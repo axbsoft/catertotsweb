@@ -2908,20 +2908,30 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div
                                         key={idx}
                                         onClick={() => !isClosed && setSelectedDay(day)}
-                                        className={`p-6 flex items-center gap-6 group transition-colors ${isClosed && !order ? 'bg-stone-50/50 cursor-default' : 'hover:bg-orange-50 cursor-pointer'}`}
+                                        className={`p-4 sm:p-6 flex items-center gap-3 sm:gap-5 group transition-colors ${isClosed && !order ? 'bg-stone-50/50 cursor-default' : 'hover:bg-orange-50 cursor-pointer'}`}
                                     >
-                                        <div className="w-16 text-center shrink-0">
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</p>
-                                            <p className={`text-2xl font-black font-display ${isClosed && !order ? 'text-stone-300' : 'text-stone-800'}`}>{day.getDate()}</p>
+                                        <div className="w-11 sm:w-16 text-center shrink-0">
+                                            <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</p>
+                                            <p className={`text-xl sm:text-2xl font-black font-display ${isClosed && !order ? 'text-stone-300' : 'text-stone-800'}`}>{day.getDate()}</p>
                                         </div>
-                                        
-                                        <div className="flex-1">
+
+                                        <div className="flex-1 min-w-0">
                                             {entree ? (
-                                                <div className="flex items-center gap-4">
-                                                    <img src={entree.image} className={`w-12 h-12 rounded-xl object-cover shadow-sm ${isClosed ? 'grayscale opacity-50' : ''}`} />
-                                                    <div>
-                                                        <p className={`font-bold text-sm ${isClosed && !order ? 'text-stone-400' : 'text-stone-800'}`}>{entree.name}</p>
-                                                        <p className="text-xs text-stone-400 line-clamp-1">{entree.description}</p>
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <img src={entree.image} className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm shrink-0 ${isClosed ? 'grayscale opacity-50' : ''}`} />
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <p className={`font-bold text-sm truncate max-w-[9rem] sm:max-w-none ${isClosed && !order ? 'text-stone-400' : 'text-stone-800'}`}>{entree.name}</p>
+                                                            {order && (order.status === 'pending' ? (
+                                                                <span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide flex items-center gap-1 shrink-0">
+                                                                    <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                                    In Bag
+                                                                </span>
+                                                            ) : (
+                                                                <span className="bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide shrink-0">Ordered</span>
+                                                            ))}
+                                                        </div>
+                                                        <p className="text-xs text-stone-400 line-clamp-1 hidden sm:block">{entree.description}</p>
                                                     </div>
                                                 </div>
                                             ) : (
@@ -2929,42 +2939,32 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             )}
                                         </div>
 
-                                        <div className="shrink-0 flex items-center gap-2">
+                                        <div className="shrink-0 flex items-center gap-1.5">
                                             {order ? (
-                                                <>
-                                                    {order.status === 'pending' ? (
-                                                        <span className="bg-orange-100 text-orange-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
-                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
-                                                            In Bag
-                                                        </span>
-                                                    ) : (
-                                                        <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Ordered</span>
-                                                    )}
-                                                    {isEditable ? (
-                                                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                                            <button
-                                                                onClick={() => setSelectedDay(day)}
-                                                                className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
-                                                                className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors"
-                                                            >
-                                                                {order.status === 'pending' ? 'Remove' : 'Cancel'}
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-brand-red transition-colors" title="Why is this locked?">🔒</button>
-                                                    )}
-                                                </>
+                                                isEditable ? (
+                                                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                                        <button
+                                                            onClick={() => setSelectedDay(day)}
+                                                            className="px-2.5 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                        <button
+                                                            onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
+                                                            className="px-2.5 py-1.5 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors"
+                                                        >
+                                                            {order.status === 'pending' ? 'Remove' : 'Cancel'}
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-sm text-stone-400 hover:text-brand-red transition-colors px-1" title="Why is this locked?">🔒</button>
+                                                )
                                             ) : !isClosed ? (
-                                                <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
+                                                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                                     +
                                                 </div>
                                             ) : (
-                                                <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</span>
+                                                <span className="text-[9px] sm:text-[10px] font-bold text-stone-300 uppercase tracking-widest text-right">{isDayOff ? emptyDayLabel(day) : 'Closed'}</span>
                                             )}
                                         </div>
                                     </div>
