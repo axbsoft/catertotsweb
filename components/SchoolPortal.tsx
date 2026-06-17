@@ -642,57 +642,59 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                   </div>
               </div>
 
-              {/* Calendar Grid */}
-              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-                  <div className="grid grid-cols-5 gap-4 mb-4 text-center">
-                      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => <div key={d} className="text-xs font-black uppercase tracking-widest text-stone-300">{d}</div>)}
-                  </div>
-                  <div className="grid grid-cols-5 gap-4">
-                      {days.map((day, index) => {
-                          const dateStr = formatDateKey(day);
-                          const menuIds = getDailyMenuIds(dateStr);
-                          
-                          // Separate items
-                          const dailyItems = menuIds.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
-                          const entree = dailyItems.find(i => i.category === 'entree');
-                          const extras = dailyItems.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
-
-                          return (
-                              <div 
-                                  key={dateStr}
-                                  onClick={() => entree && setViewItemDetails(entree)}
-                                  style={index === 0 ? { gridColumnStart: day.getDay() } : {}}
-                                  className={`min-h-[180px] bg-stone-50 rounded-3xl p-4 border border-stone-100 flex flex-col items-center text-center relative group transition-all ${entree ? 'hover:border-orange-200 hover:shadow-md cursor-pointer' : ''}`}
-                              >
-                                  <span className="absolute top-3 left-4 text-sm font-black text-stone-400">{day.getDate()}</span>
-                                  {entree ? (
-                                      <>
-                                          <div className="mt-6 mb-2 relative">
-                                               <img src={entree.image} className="w-20 h-20 rounded-full object-cover shadow-sm bg-white border-2 border-white" />
-                                          </div>
-                                          <p className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 px-1 mb-2">{entree?.name || 'Unknown'}</p>
-                                          
-                                          {/* Extras List */}
-                                          <div className="flex flex-wrap justify-center gap-1 w-full px-1">
-                                              {extras.slice(0, 3).map(extra => (
-                                                  <span key={extra.id} className="text-[8px] font-bold text-stone-500 bg-white border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full shadow-sm">
-                                                      {extra?.name || 'Unknown'}
-                                                  </span>
-                                              ))}
-                                              {extras.length > 3 && (
-                                                  <span className="text-[8px] font-bold text-stone-400 px-1 py-0.5">+ {extras.length - 3}</span>
-                                              )}
-                                          </div>
-                                      </>
-                                  ) : (
-                                      <div className="flex-1 flex items-center justify-center">
-                                          <p className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">No Menu</p>
-                                      </div>
-                                  )}
+              {/* Menu grid — same list-style design as the parent portal */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
+                  {days.map((day, idx) => {
+                      const dateStr = formatDateKey(day);
+                      const dailyItems = getDailyMenuIds(dateStr).map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+                      const entrees = dailyItems.filter(i => i.category === 'entree');
+                      const extras = dailyItems.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
+                      const isToday = new Date().toISOString().split('T')[0] === dateStr;
+                      const hasMenu = entrees.length > 0;
+                      return (
+                          <div
+                              key={idx}
+                              className={`min-h-[180px] rounded-[2rem] p-4 flex flex-col border-2 transition-all ${hasMenu ? 'bg-white border-transparent hover:shadow-lg hover:shadow-orange-100' : 'bg-stone-50 border-transparent'} ${isToday ? 'ring-4 ring-red-50 !border-brand-red' : ''}`}
+                          >
+                              <div className="w-full flex items-center justify-between mb-3">
+                                  <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                  <span className={`text-lg font-black font-display ${hasMenu ? 'text-stone-800' : 'text-stone-300'}`}>{day.getDate()}</span>
                               </div>
-                          );
-                      })}
-                  </div>
+                              {hasMenu ? (
+                                  <>
+                                      {entrees.length > 1 && <p className="text-[9px] font-black uppercase tracking-widest text-orange-600 mb-2">Choose 1 of {entrees.length}</p>}
+                                      <div className="flex flex-col gap-2">
+                                          {entrees.map(en => (
+                                              <button
+                                                  key={en.id}
+                                                  onClick={() => setViewItemDetails(en)}
+                                                  className="flex items-center gap-2.5 text-left rounded-2xl p-1.5 hover:bg-orange-50 transition-colors group/entree"
+                                              >
+                                                  <img src={en.image} className="w-11 h-11 rounded-xl object-cover shadow-sm bg-stone-100 shrink-0" />
+                                                  <span className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 group-hover/entree:text-orange-700">{en.name}</span>
+                                              </button>
+                                          ))}
+                                      </div>
+                                      {extras.length > 0 && (
+                                          <div className="flex flex-wrap gap-1 mt-3 pt-3 border-t border-stone-100">
+                                              {extras.slice(0, 4).map(ex => (
+                                                  <span key={ex.id} className="text-[8px] font-bold text-stone-500 bg-stone-50 border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full">{ex.name}</span>
+                                              ))}
+                                              {extras.length > 4 && <span className="text-[8px] font-bold text-stone-400 px-1">+{extras.length - 4}</span>}
+                                          </div>
+                                      )}
+                                  </>
+                              ) : (
+                                  <div className="flex-1 flex items-center justify-center">
+                                      <p className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">No menu yet</p>
+                                  </div>
+                              )}
+                          </div>
+                      );
+                  })}
+                  {days.length === 0 && (
+                      <div className="col-span-full py-16 text-center text-stone-400 font-bold">No weekdays in this month.</div>
+                  )}
               </div>
 
               {/* MEAL DETAIL MODAL */}
