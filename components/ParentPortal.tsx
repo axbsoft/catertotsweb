@@ -1355,6 +1355,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       </div>
                   )}
               </div>
+
+              {/* Stripe checkout modal must be rendered inside the checkout view,
+                  since this view returns early before the component's main return. */}
+              <StripePaymentModal
+                amount={stripeChargeAmount}
+                orderIds={orders.filter(o => o.status === 'pending').map(o => o.id)}
+                isOpen={isStripeModalOpen}
+                onClose={() => setIsStripeModalOpen(false)}
+                onSuccess={handleStripeSuccess}
+              />
           </div>
       );
   }
