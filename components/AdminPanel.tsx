@@ -81,7 +81,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   
   // Database Search & Filter State
   const [databaseSearch, setDatabaseSearch] = useState('');
-  const [databaseCategory, setDatabaseCategory] = useState<'ALL' | 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray'>('ALL');
+  const [databaseCategory, setDatabaseCategory] = useState<'ALL' | 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray' | 'emergency'>('ALL');
   
   // Customers Tab State
   const [users, setUsers] = useState<User[]>([]);
@@ -626,7 +626,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           const searchLower = databaseSearch.toLowerCase();
           const matchesSearch = (item?.name || '').toLowerCase().includes(searchLower) || 
                                 (item?.description || '').toLowerCase().includes(searchLower);
-          const matchesCategory = databaseCategory === 'ALL' || item.category === databaseCategory;
+          const matchesCategory = databaseCategory === 'ALL'
+              ? true
+              : databaseCategory === 'emergency'
+                  ? !!item.isEmergency
+                  : item.category === databaseCategory;
           return matchesSearch && matchesCategory;
       });
   }, [menuItems, databaseSearch, databaseCategory]);
@@ -1177,8 +1181,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <div className="p-6 border-b border-stone-100 flex items-center gap-4">
                                     <input value={databaseSearch} onChange={e => setDatabaseSearch(e.target.value)} placeholder="Search items..." className="flex-1 bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800" />
                                     <div className="flex bg-stone-100 p-1 rounded-xl overflow-x-auto">
-                                        {['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray'].map(cat => (
-                                            <button key={cat} onClick={() => setDatabaseCategory(cat as any)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${databaseCategory === cat ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{cat.replace('_', ' ')}</button>
+                                        {['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray', 'emergency'].map(cat => (
+                                            <button key={cat} onClick={() => setDatabaseCategory(cat as any)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${databaseCategory === cat ? (cat === 'emergency' ? 'bg-brand-red text-white shadow-sm' : 'bg-white shadow-sm text-stone-800') : (cat === 'emergency' ? 'text-brand-red hover:text-red-600' : 'text-stone-400 hover:text-stone-600')}`}>{cat === 'emergency' ? '🚨 Emergency' : cat.replace('_', ' ')}</button>
                                         ))}
                                     </div>
                                 </div>
@@ -1191,7 +1195,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {filteredDatabaseItems.map(item => (
                                                 <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
                                                     <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
-                                                    <td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category}</span></td>
+                                                    <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}</div></td>
                                                     <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice && <span className="text-stone-400 text-xs ml-1">/ ${item.juniorPrice.toFixed(2)}</span>}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
                                                     <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>

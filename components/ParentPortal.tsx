@@ -297,6 +297,26 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // otherwise fall back to the time-based window (normal / emergency / closed).
   const getDayWindow = (dateStr: string) => hasMenuScheduled(dateStr) ? getOrderWindow(dateStr) : 'closed';
 
+  // Does the calendar month containing `date` have ANY scheduled lunch (global or this
+  // student's school)? Lets us tell "menu not published yet" apart from a one-off empty day.
+  const monthHasAnyMenu = (date: Date): boolean => {
+      if (!activeStudent) return false;
+      const prefix = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      return Object.keys(menuSchedule).some(key => {
+          if (!((menuSchedule[key]?.length || 0) > 0) || !key.startsWith(prefix)) return false;
+          const sep = key.indexOf('::');
+          if (sep === -1) return true;                       // global menu day
+          return key.slice(sep + 2) === activeStudent.schoolId; // this school (ignores FAMILY_TRAY)
+      });
+  };
+
+  // Wording for a day that has no menu: an unpublished month reads "Menu Coming Soon",
+  // an isolated empty day inside a scheduled month reads "No Lunch".
+  const emptyDayLabel = (date: Date): string => monthHasAnyMenu(date) ? 'No Lunch' : 'Menu Coming Soon';
+  const emptyDaySubtext = (date: Date): string => monthHasAnyMenu(date)
+      ? 'No lunch is scheduled for this day.'
+      : "This month's menu hasn't been published yet — check back soon!";
+
   // Ordering window for the currently-open day (drives emergency-lunch mode).
   const selectedDayWindow = selectedDay ? getDayWindow(formatDateKey(selectedDay)) : 'normal';
   const emergencyEntrees = menuItems.filter(i => i.isEmergency && i.category === 'entree');
@@ -1786,35 +1806,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <span className={`text-xs font-black uppercase tracking-widest mb-1 ${isClosed && !order ? 'text-stone-300 dark:text-stone-650' : 'text-stone-400 dark:text-stone-500'}`}>{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                                 <span className={`text-4xl font-black font-display tracking-tighter ${dateColor}`}>{day.getDate()}</span>
                                             </div>
-                                            {order && (() => {
-                                                const isPending = order.status === 'pending';
-                                                const badgeColor = isPending
-                                                    ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300'
-                                                    : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400';
-                                                const defaultIcon = isPending
-                                                    ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
-                                                    : <span className="text-lg leading-none">✓</span>;
-                                                if (isPast || !isEditable) {
-                                                    return (
-                                                        <div className={`w-8 h-8 rounded-full ${badgeColor} flex items-center justify-center shadow-sm`} title={isPending ? 'In your bag' : 'Locked'}>
-                                                            {defaultIcon}
-                                                        </div>
-                                                    );
-                                                }
-                                                return (
-                                                    <button
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id);
-                                                        }}
-                                                        className={`w-8 h-8 rounded-full ${badgeColor} flex items-center justify-center shadow-sm transition-all hover:bg-brand-red hover:text-white hover:scale-110 group/btn relative z-10`}
-                                                        title={isPending ? 'Remove from bag' : 'Cancel order'}
-                                                    >
-                                                        <span className="absolute transition-opacity duration-200 opacity-100 group-hover/btn:opacity-0">{defaultIcon}</span>
-                                                        <span className="absolute transition-opacity duration-200 opacity-0 group-hover/btn:opacity-100 font-bold text-sm">✕</span>
-                                                    </button>
-                                                );
-                                            })()}
+                                            {order && (
+                                                <div className={`w-8 h-8 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'} flex items-center justify-center shadow-sm shrink-0`} title={order.status === 'pending' ? 'In your bag' : 'Confirmed'}>
+                                                    {order.status === 'pending'
+                                                        ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                        : <span className="text-lg leading-none">✓</span>}
+                                                </div>
+                                            )}
                                         </div>
                                         
                                         {!isClosed && !order && !isEmergencyDay && (
@@ -1834,24 +1832,43 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         )}
                                         
-                                        {order && (
-                                            <div className="mt-auto">
-                                                <p className="text-xs font-bold text-stone-550 dark:text-stone-400 line-clamp-1">
-                                                    {menuItems.find(i => i.id === order.entreeId)?.name || 'Meal Ordered'}
-                                                </p>
-                                                {isEditable ? (
-                                                    <p className="text-[9px] font-black uppercase tracking-wider text-stone-400 mt-1">
-                                                        Tap to edit · <span className="text-brand-red">✕ cancel</span>
-                                                    </p>
-                                                ) : (
-                                                    <p className="text-[9px] font-black uppercase tracking-wider text-stone-300 dark:text-stone-600 mt-1">🔒 Locked</p>
+                                        {order && (() => {
+                                            const orderedEntree = menuItems.find(i => i.id === order.entreeId);
+                                            return (
+                                            <div className="mt-auto flex items-center gap-3">
+                                                {orderedEntree?.image && (
+                                                    <img src={orderedEntree.image} className="w-12 h-12 rounded-2xl object-cover shadow-sm bg-stone-100 dark:bg-stone-800 shrink-0" />
                                                 )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-xs font-bold text-stone-550 dark:text-stone-400 line-clamp-1">
+                                                        {orderedEntree?.name || 'Meal Ordered'}
+                                                    </p>
+                                                    {isEditable ? (
+                                                        <div className="flex flex-wrap gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
+                                                            <button
+                                                                onClick={() => setSelectedDay(day)}
+                                                                className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
+                                                                className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/20 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors"
+                                                            >
+                                                                {order.status === 'pending' ? 'Remove' : 'Cancel'}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <p className="text-[9px] font-black uppercase tracking-wider text-stone-300 dark:text-stone-600 mt-1">🔒 Locked</p>
+                                                    )}
+                                                </div>
                                             </div>
-                                        )}
+                                            );
+                                        })()}
                                         
                                         {isClosed && !order && (
                                             <div className="mt-auto">
-                                                <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</p>
+                                                <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</p>
                                             </div>
                                         )}
                                     </div>
@@ -2051,8 +2068,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
-                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? 'Day Off' : 'Ordering Closed'}</p>
-                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? 'No lunch is scheduled for this day.' : 'Ordering is no longer available for this date.'}</p>
+                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? emptyDayLabel(mobileFocusedDay) : 'Ordering Closed'}</p>
+                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? emptyDaySubtext(mobileFocusedDay) : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
                                                 )}
                                             </div>
@@ -2167,7 +2184,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             <span className="mt-4 px-4 py-1.5 bg-stone-100 dark:bg-stone-800 text-stone-500 hover:bg-orange-100 hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
                                                         )
                                                     ) : (
-                                                        <p className="text-stone-300 dark:text-stone-600 font-bold text-xs uppercase tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</p>
+                                                        <p className="text-stone-300 dark:text-stone-600 font-bold text-xs uppercase tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</p>
                                                     )}
                                                 </div>
                                             </div>
@@ -2354,8 +2371,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
-                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? 'Day Off' : 'Ordering Closed'}</p>
-                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? 'No lunch is scheduled for this day.' : 'Ordering is no longer available for this date.'}</p>
+                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? emptyDayLabel(mobileFocusedDay) : 'Ordering Closed'}</p>
+                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? emptyDaySubtext(mobileFocusedDay) : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
                                                 )}
                                             </div>
@@ -2421,7 +2438,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     +
                                                 </div>
                                             ) : (
-                                                <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</span>
+                                                <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</span>
                                             )}
                                         </div>
                                     </div>
