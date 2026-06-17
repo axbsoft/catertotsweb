@@ -10,6 +10,7 @@
 // Returns { configured: false } when the server isn't set up yet.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
 import { computeOrderTotal } from "../_lib/pricing";
+import { logTransaction } from "../_lib/ledger";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -77,6 +78,16 @@ export default async function handler(req: any, res: any) {
       }
       return { ok: true, refund };
     });
+
+    if ((result as any).ok && (result as any).refund > 0) {
+      await logTransaction(db, {
+        userId: uid,
+        type: "REFUND",
+        amount: (result as any).refund,
+        description: "Refund — meal change (cheaper)",
+        orderId: String(orderId),
+      });
+    }
 
     res.status(200).json(result);
   } catch (err: any) {

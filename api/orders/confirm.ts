@@ -13,6 +13,7 @@
 import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
 import { computeOrderTotal } from "../_lib/pricing";
+import { logTransaction } from "../_lib/ledger";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -156,6 +157,17 @@ export default async function handler(req: any, res: any) {
       } catch (e) {
         console.warn("Could not increment coupon usage for", couponCode, e);
       }
+    }
+
+    // Log wallet credit that was applied to this checkout (so it shows in the
+    // parent's Wallet ledger). Bulk (school) credit is owned by the school uid.
+    if (creditUsed > 0 && confirmed > 0) {
+      await logTransaction(db, {
+        userId: uid,
+        type: "ADJUSTMENT",
+        amount: -(Math.round(creditUsed * 100) / 100),
+        description: collectionName === "bulk_orders" ? "Wallet credit applied to delivery" : "Wallet credit applied to order",
+      });
     }
 
     res.status(200).json({ ok: true, confirmed });

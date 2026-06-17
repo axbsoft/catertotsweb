@@ -10,6 +10,7 @@
 // can fall back to the legacy path during testing.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
 import { getRefundRate } from "../_lib/refund";
+import { logTransaction } from "../_lib/ledger";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -65,6 +66,16 @@ export default async function handler(req: any, res: any) {
         }
       }
     });
+
+    if (refund > 0) {
+      await logTransaction(db, {
+        userId: uid,
+        type: "REFUND",
+        amount: Math.round(refund * 100) / 100,
+        description: "Refund — cancelled lunch",
+        orderId,
+      });
+    }
 
     res.status(200).json({ ok: true, refundAmount: refund });
   } catch (err: any) {
