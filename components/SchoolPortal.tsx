@@ -1381,41 +1381,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" />
 
-        {/* School Profile Section */}
-        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-48 h-48 bg-orange-50 rounded-full translate-x-12 -translate-y-12 opacity-50"></div>
-            
-            <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                <div className="flex items-center gap-6">
-                    <div className="w-20 h-20 bg-gradient-to-br from-brand-green to-brand-greenDark rounded-2xl flex items-center justify-center text-3xl shadow-lg shadow-green-900/20 text-white font-display">
-                        {assignedSchool.name.charAt(0)}
-                    </div>
-                    <div>
-                        <div className="flex items-center gap-3 mb-1">
-                            <h1 className="text-3xl font-black text-stone-800 tracking-tight font-display">{assignedSchool.name}</h1>
-                            <button onClick={() => setShowSchoolModal(true)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:text-orange-500 hover:bg-orange-50 transition-all" title="Edit School Info">
-                                ✎
-                            </button>
-                        </div>
-                        <div className="flex flex-col gap-1 text-sm font-medium text-stone-500">
-                            <span className="flex items-center gap-2">
-                                <svg className="w-4 h-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                                {assignedSchool.address}
-                            </span>
-                        </div>
-                    </div>
-                </div>
-
-                <div onClick={copyToClipboard} className="bg-orange-50 hover:bg-orange-100 border-2 border-orange-100 cursor-pointer transition-all py-3 px-6 rounded-2xl flex flex-col items-center min-w-[160px] group">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-orange-400 mb-1 group-hover:text-orange-600">Access Code</span>
-                    <div className="flex items-center gap-2">
-                        <span className="font-black text-2xl tracking-tight text-stone-800 font-display">{assignedSchool.code}</span>
-                        <svg className="w-4 h-4 text-orange-300 group-hover:text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         {/* Edit School Modal */}
         {showSchoolModal && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-sm animate-in fade-in">
@@ -1447,40 +1412,59 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             </div>
         )}
 
-        {/* Calendar Navigation */}
-        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="flex items-center gap-6">
-                <button onClick={handlePrevDate} className="w-12 h-12 rounded-full bg-white flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-200 shadow-sm">←</button>
-                <div className="text-center min-w-[160px]">
-                    <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
-                    <h2 className="text-4xl font-black text-stone-800 font-display tracking-tighter leading-none">{viewTitle}</h2>
-                </div>
-                <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-white flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-200 shadow-sm">→</button>
+        {/* Banner — month/year, school name & view switcher (matches the parent portal) */}
+        <div className="relative">
+            <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
+                <div className="absolute top-0 right-0 w-64 h-64 bg-green-50 rounded-full -translate-y-1/2 translate-x-1/2"></div>
+                <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2"></div>
             </div>
-            
-            <div className="flex items-center gap-2 p-1 bg-stone-100 rounded-xl">
-                {[
-                    { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
-                    { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
-                    { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> },
-                ].map(item => (
-                    <button
-                        key={item.id}
-                        onClick={() => setCalendarView(item.id as any)}
-                        title={item.label}
-                        className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-green text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
-                    >
-                        {item.icon}
+            <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row justify-between items-center gap-6">
+                {/* Month nav + school name */}
+                <div className="flex items-center gap-6">
+                    <button onClick={handlePrevDate} className="w-12 h-12 rounded-full bg-brand-green text-white flex items-center justify-center hover:bg-brand-greenDark shadow-md shadow-brand-green/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     </button>
-                ))}
-                <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
-                <button
-                    onClick={() => setViewMode('quick-fill')}
-                    title="Quick Fill"
-                    className="p-2 rounded-lg transition-all text-brand-green hover:bg-green-50 hover:text-brand-greenDark"
-                >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
-                </button>
+                    <div className="text-center min-w-[140px]">
+                        <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
+                        <h2 className="text-4xl md:text-5xl font-black text-stone-800 font-display tracking-tighter leading-none whitespace-nowrap">{viewTitle}</h2>
+                        <div className="flex items-center justify-center gap-1.5 mt-2 opacity-70 hover:opacity-100 transition-opacity">
+                            <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500 truncate max-w-[180px]">{assignedSchool.name}</span>
+                            <button onClick={() => setShowSchoolModal(true)} title="Edit school info" className="text-stone-300 hover:text-brand-green transition-colors">
+                                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2 2 0 112.828 2.828L11.828 13.828 8 15l1.172-3.828z" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-brand-green text-white flex items-center justify-center hover:bg-brand-greenDark shadow-md shadow-brand-green/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+                    </button>
+                </div>
+
+                {/* View switcher */}
+                <div className="flex items-center gap-2 p-1 bg-stone-100 rounded-xl">
+                    {[
+                        { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
+                        { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
+                        { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> },
+                    ].map(item => (
+                        <button
+                            key={item.id}
+                            onClick={() => setCalendarView(item.id as any)}
+                            title={item.label}
+                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-green text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                        >
+                            {item.icon}
+                        </button>
+                    ))}
+                    <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
+                    <button
+                        onClick={() => setViewMode('quick-fill')}
+                        title="Quick Fill"
+                        className="p-2 rounded-lg transition-all text-brand-green hover:bg-green-50 hover:text-brand-greenDark"
+                    >
+                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                    </button>
+                </div>
             </div>
         </div>
 
