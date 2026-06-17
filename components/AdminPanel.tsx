@@ -1161,13 +1161,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </button>
                                             </div>
                                         </div>
-                                        <input placeholder="Search..." value={plannerSearch} onChange={(e) => setPlannerSearch(e.target.value)} className="w-full bg-stone-100 border-none rounded-xl py-2 px-4 font-bold text-xs" />
+                                        <input placeholder="Search..." value={plannerSearch} onChange={(e) => { setPlannerSearch(e.target.value); setLibraryPage(0); }} className="w-full bg-stone-100 border-none rounded-xl py-2 px-4 font-bold text-xs" />
                                     </div>
                                     <div className="flex gap-1 mb-4 p-1 bg-stone-100 rounded-xl overflow-x-auto">
                                         {['entree', 'side', 'drink', 'family_tray']
                                             .filter(c => menuContext === 'FAMILY_TRAY' ? c === 'family_tray' : c !== 'family_tray')
                                             .map(c => (
-                                                <button key={c} onClick={() => setLibraryCategory(c as any)} className={`flex-1 py-1.5 px-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${libraryCategory === c ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{c.replace('_', ' ')}</button>
+                                                <button key={c} onClick={() => { setLibraryCategory(c as any); setLibraryPage(0); }} className={`flex-1 py-1.5 px-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${libraryCategory === c ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{c.replace('_', ' ')}</button>
                                             ))}
                                     </div>
                                     {/* List of draggable items */}
@@ -1179,9 +1179,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <>
                                                 <div className="flex-1 overflow-hidden space-y-2 pr-2">
                                                     {currentItems.map(item => (
-                                                        <div key={item.id} onClick={() => togglePlannerItem(item.id)} className={`p-2 rounded-xl border flex items-center gap-3 cursor-pointer transition-all hover:scale-[1.02] bg-white border-stone-100 hover:border-stone-300`}>
+                                                        <div key={item.id} onClick={() => togglePlannerItem(item.id)} className={`p-2 rounded-xl border flex items-center gap-3 cursor-pointer transition-all hover:scale-[1.02] ${item.isEmergency ? 'bg-rose-50 border-rose-200 hover:border-brand-red' : 'bg-white border-stone-100 hover:border-stone-300'}`}>
                                                             <img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
-                                                            <div className="min-w-0"><p className="font-bold text-xs truncate text-stone-800">{item.name}</p></div>
+                                                            <div className="min-w-0">
+                                                                <p className="font-bold text-xs truncate text-stone-800">{item.name}</p>
+                                                                {item.isEmergency && <p className="text-[8px] font-black uppercase tracking-wider text-brand-red leading-none mt-0.5">🚨 Emergency</p>}
+                                                            </div>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1224,7 +1227,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 return (
                                                     <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
                                                         <div className="flex justify-between items-start"><span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span></div>
-                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.category === 'family_tray' ? 'bg-rose-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.name}</div> })}</div>
+                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-rose-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</div> })}</div>
                                                     </div>
                                                 );
                                             })}
