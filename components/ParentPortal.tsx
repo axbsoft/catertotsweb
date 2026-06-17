@@ -6,7 +6,6 @@ import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable } from '../const
 import { getMealInsights, getDailyQuote } from '../services/geminiService';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
-import { StripePaymentModal } from './StripePaymentModal';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
@@ -169,10 +168,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [useCredits, setUseCredits] = useState(true);
   const [donationAmount, setDonationAmount] = useState<number>(0);
   const [customDonation, setCustomDonation] = useState<string>('');
-
-  // Stripe Elements custom states
-  const [isStripeModalOpen, setIsStripeModalOpen] = useState(false);
-  const [stripeChargeAmount, setStripeChargeAmount] = useState(0);
 
   // Menu View State
   const [menuViewMonth, setMenuViewMonth] = useState(new Date());
@@ -413,19 +408,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           }
       }
   }, [viewMode, orders, students]);
-
-  const handleStripeSuccess = () => {
-    const pendingOrders = orders.filter(o => o.status === 'pending');
-    const ordersTotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
-    const totalAmount = ordersTotal + donationAmount;
-    
-    const userCredit = user.creditBalance || 0;
-    const effectiveCredit = useCredits ? userCredit : 0;
-    const creditToUse = Math.min(totalAmount, effectiveCredit);
-
-    onConfirmOrders(creditToUse);
-    setIsStripeModalOpen(false);
-  };
 
   const handlePaymentProcessing = async () => {
     setPaymentError('');
@@ -1357,16 +1339,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       </div>
                   )}
               </div>
-
-              {/* Stripe checkout modal must be rendered inside the checkout view,
-                  since this view returns early before the component's main return. */}
-              <StripePaymentModal
-                amount={stripeChargeAmount}
-                orderIds={orders.filter(o => o.status === 'pending').map(o => o.id)}
-                isOpen={isStripeModalOpen}
-                onClose={() => setIsStripeModalOpen(false)}
-                onSuccess={handleStripeSuccess}
-              />
           </div>
       );
   }
@@ -2469,14 +2441,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 )}
             </div>
         )}
-        
-        <StripePaymentModal
-          amount={stripeChargeAmount}
-          orderIds={orders.filter(o => o.status === 'pending').map(o => o.id)}
-          isOpen={isStripeModalOpen}
-          onClose={() => setIsStripeModalOpen(false)}
-          onSuccess={handleStripeSuccess}
-        />
     </div>
   );
 };

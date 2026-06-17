@@ -133,26 +133,4 @@ export const stripeService = {
       return { success: false, error: e.message || "Network error during subscription creation." };
     }
   },
-
-  /**
-   * Unused legacy wrapper preserved for compatibility signatures
-   */
-  processOrderPayment: async (amount: number, orderIds: string[]): Promise<{ success: boolean; error?: string }> => {
-    // This is handled visually by our StripePaymentModal now, but we keep this as backup
-    try {
-      const res = await stripeService.createPaymentIntent(amount, orderIds);
-      if (res.error) return { success: false, error: res.error };
-      return { success: true };
-    } catch (e: any) {
-      return { success: false, error: e.message };
-    }
-  },
-
-  /**
-   * Refund handler
-   */
-  processRefund: async (amount: number, orderId: string): Promise<{ success: boolean; error?: string }> => {
-    console.log(`Processing backend refund of $${amount.toFixed(2)} for ${orderId}`);
-    return { success: true };
-  }
 };
