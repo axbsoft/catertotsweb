@@ -12,6 +12,7 @@
 // can fall back to the legacy client-side path during testing.
 import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
+import { computeOrderTotal } from "../_lib/pricing";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -62,6 +63,39 @@ export default async function handler(req: any, res: any) {
         return;
       }
       const meta = session.metadata || {};
+
+      // Staged paid-meal UPGRADE: the parent edited an already-paid meal to a
+      // pricier one and just paid the difference. Apply the new contents to the
+      // (still confirmed) order, repriced from live menu prices — server-authoritative.
+      if (meta.editOrderId) {
+        const ref = db.collection("orders").doc(String(meta.editOrderId));
+        const snap = await ref.get();
+        if (!snap.exists || (snap.data() as any).userId !== uid) {
+          res.status(403).json({ error: "Not your order." });
+          return;
+        }
+        const sideIds = String(meta.edit_sideIds || "").split(",").map(s => s.trim()).filter(Boolean);
+        const contents = {
+          entreeId: meta.edit_entreeId || undefined,
+          sideIds,
+          drinkId: meta.edit_drinkId || undefined,
+          familyTrayId: meta.edit_trayId || undefined,
+          portionSize: (meta.edit_portion === "Junior" ? "Junior" : "Regular") as "Junior" | "Regular",
+        };
+        const newTotal = await computeOrderTotal(contents);
+        await ref.update({
+          entreeId: contents.entreeId || "",
+          sideIds: contents.sideIds,
+          drinkId: contents.drinkId || null,
+          familyTrayId: contents.familyTrayId || null,
+          portionSize: contents.portionSize,
+          totalPrice: newTotal,
+          editedAt: new Date().toISOString(),
+        });
+        res.status(200).json({ ok: true, edited: true });
+        return;
+      }
+
       orderIds = String(meta.orderIds || "").split(",").map(s => s.trim()).filter(Boolean);
       creditUsed = Math.max(0, Number(meta.creditUsed || 0));
       couponCode = String(meta.couponCode || "").trim().toUpperCase();

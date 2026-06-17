@@ -129,6 +129,7 @@ interface ParentPortalProps {
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
   onUpdatePaidOrder?: (order: OrderDetail) => void;
+  onEditPaidOrder?: (order: OrderDetail) => Promise<{ ok?: boolean; refund?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
   onAutoFillSubscription?: (orders: OrderDetail[]) => void;
   onCancelOrder: (orderId: string) => void;
   onConfirmOrders: (creditUsed?: number) => void;
@@ -154,6 +155,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   onAddOrder,
   onAddMultipleOrders,
   onUpdatePaidOrder,
+  onEditPaidOrder,
   onAutoFillSubscription,
   onCancelOrder,
   onConfirmOrders,
@@ -952,11 +954,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
-          // Editing a meal that's ALREADY PAID (confirmed, non-subscription): allow it
-          // only as a like-for-like swap — keep it paid and keep the original price. A
-          // change that alters the price is blocked (cancel for credit + re-order instead).
+          // Editing a meal that's ALREADY PAID (confirmed, non-subscription).
           const isPaidEdit = !!existing && existing.status === 'confirmed' && !subscribed;
-          const blocked = isPaidEdit && Math.abs(total - (existing!.totalPrice || 0)) > 0.005;
+          const oldTotal = existing?.totalPrice || 0;
+          const delta = total - oldTotal; // >0 costs more, <0 cheaper, 0 like-for-like
 
           const order: OrderDetail = {
               // Deterministic id per student+date so re-saving overwrites instead of duplicating.
@@ -970,7 +971,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               drinkId: finalDrinkId,
               familyTrayId: trayId,
               status: subscribed ? 'confirmed' : (isPaidEdit ? 'confirmed' : 'pending'),
-              totalPrice: subscribed ? 0 : (isPaidEdit ? (existing!.totalPrice || 0) : total),
+              // Like-for-like keeps the paid price; a real edit carries the new total
+              // (applied server-side via the secure edit/pay flow).
+              totalPrice: subscribed ? 0 : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
               portionSize: portion,
               notes,
               rating: existing ? existing.rating : undefined,
@@ -978,7 +981,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               userId: user.id,
               subscription: subscribed || undefined,
           };
-          return { order, paidEdit: isPaidEdit && !blocked, blocked, student };
+          return { order, student, subscribed, isPaidEdit, oldTotal, newTotal: total, delta };
       };
 
       // A sibling at a different school can only get this meal if their school's menu
@@ -994,20 +997,31 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const targets = allTargets.filter(s => s.id === activeStudent.id || entreeAvailableForSchool(s.schoolId));
       const skipped = allTargets.filter(s => s.id !== activeStudent.id && !entreeAvailableForSchool(s.schoolId));
 
-      const built = targets.map(buildOrderFor);
-      const priceBlocked = built.filter(b => b.blocked);
-      const allowed = built.filter(b => !b.blocked);
-      const subscriptionOrders = allowed.filter(b => b.order.subscription).map(b => b.order);
-      const paidEdits = allowed.filter(b => b.paidEdit).map(b => b.order);
-      const newOrders = allowed.filter(b => !b.order.subscription && !b.paidEdit).map(b => b.order);
+      const infos = targets.map(buildOrderFor);
+      const active = infos.find(i => i.student.id === activeStudent.id);
+
+      // Editing an ALREADY-PAID meal where the price changes is handled on its own
+      // (apply + refund if cheaper, or pay the difference via Stripe if pricier).
+      // We support this for the active student's order; co-ordering siblings here is
+      // for creating identical NEW meals, so a price-changing paid edit is single-kid.
+      if (active && active.isPaidEdit && Math.abs(active.delta) > 0.005) {
+          runPaidEditDelta(active.order, active.oldTotal, active.newTotal);
+          return;
+      }
+
+      const subscriptionOrders = infos.filter(i => i.order.subscription).map(i => i.order);
+      // Like-for-like paid edits keep their paid status (a normal submit would reset
+      // them to "pending"), so they go through a dedicated path.
+      const samewiseEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) <= 0.005).map(i => i.order);
+      // A sibling's paid edit that would change the price isn't supported inline.
+      const siblingPriceEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) > 0.005);
+      const newOrders = infos.filter(i => !i.order.subscription && !i.isPaidEdit).map(i => i.order);
 
       if (subscriptionOrders.length > 0 && onAutoFillSubscription) {
           onAutoFillSubscription(subscriptionOrders);
       }
-      // Like-for-like edits to already-paid meals keep their paid status — they go
-      // through a dedicated path (a normal submit would reset them to "pending").
-      if (paidEdits.length > 0 && onUpdatePaidOrder) {
-          paidEdits.forEach(onUpdatePaidOrder);
+      if (samewiseEdits.length > 0 && onUpdatePaidOrder) {
+          samewiseEdits.forEach(onUpdatePaidOrder);
       }
       if (newOrders.length > 0) {
           if (newOrders.length > 1 && onAddMultipleOrders) onAddMultipleOrders(newOrders);
@@ -1016,21 +1030,78 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       if (skipped.length > 0) {
           const names = skipped.map(s => s.name?.split(' ')[0]).join(', ');
-          alert(`${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so ${skipped.length === 1 ? 'they were' : 'they were'} skipped — order for them from their own menu.`);
+          alert(`${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so they were skipped — order for them from their own menu.`);
       }
-      if (priceBlocked.length > 0) {
-          const names = priceBlocked.map(b => b.student.name?.split(' ')[0]).join(', ');
-          alert(`This change would alter the price of a meal you've already paid for, so it wasn't saved for ${names}. You can swap to another meal of the same price for free — or cancel for credit and re-order to change the price.`);
+      if (siblingPriceEdits.length > 0) {
+          const names = siblingPriceEdits.map(i => i.student.name?.split(' ')[0]).join(', ');
+          alert(`${names} already ${siblingPriceEdits.length === 1 ? 'has a paid meal' : 'have paid meals'} that day at a different price — edit ${siblingPriceEdits.length === 1 ? 'that meal' : 'those meals'} from their own day to change it.`);
       }
-
-      const savedSomething = subscriptionOrders.length + paidEdits.length + newOrders.length > 0;
-      // If the only thing that happened was a blocked paid edit, keep the editor open
-      // so the parent can revert to the original price instead of losing their changes.
-      if (priceBlocked.length > 0 && !savedSomething) return;
 
       setCoOrderIds([]);
       setCoDropdownOpen(false);
       setSelectedDay(null);
+  };
+
+  // Apply a price-changing edit to an already-paid meal. Cheaper/equal is applied
+  // server-side (with any savings refunded to the wallet); a pricier swap sends the
+  // parent to Stripe to pay just the difference, after which the server applies it.
+  const runPaidEditDelta = async (order: OrderDetail, oldTotal: number, newTotal: number) => {
+      const delta = Math.round((newTotal - oldTotal) * 100) / 100;
+
+      if (delta <= 0) {
+          if (!onEditPaidOrder) { alert("Editing paid meals isn't available right now."); return; }
+          const res = await onEditPaidOrder(order);
+          if (res?.configured === false) {
+              alert("Changing a paid meal needs the server to be set up. Please try again shortly.");
+              return;
+          }
+          if (res?.requiresPayment && res.delta) { await startUpgradePayment(order, res.delta); return; }
+          if (res?.error) { alert(res.error); return; }
+          if (res?.ok) {
+              setCoOrderIds([]); setCoDropdownOpen(false); setSelectedDay(null);
+              if (res.refund && res.refund > 0) alert(`Meal updated! $${res.refund.toFixed(2)} was credited to your wallet.`);
+          }
+          return;
+      }
+
+      // Costs more → pay the difference.
+      await startUpgradePayment(order, delta);
+  };
+
+  // Start a Stripe Checkout for just the upgrade difference on a paid meal.
+  const startUpgradePayment = async (order: OrderDetail, delta: number) => {
+      const entree = menuItems.find(i => i.id === order.entreeId);
+      const stu = students.find(s => s.id === order.studentId);
+      const when = new Date(order.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      setIsProcessingPayment(true);
+      const successUrl = `${window.location.origin}/?redirect_status=succeeded&session_id={CHECKOUT_SESSION_ID}`;
+      const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
+      const res = await stripeService.createCheckoutSession({
+          lineItems: [{
+              name: `Meal change — ${entree?.name || 'Lunch'}`,
+              description: `${stu?.name || 'Student'} · ${when} · balance for your updated meal`,
+              amount: delta,
+              image: entree?.image,
+          }],
+          orderIds: [],
+          successUrl,
+          cancelUrl,
+          metadata: {
+              uid: user.id,
+              editOrderId: order.id,
+              edit_entreeId: order.entreeId || '',
+              edit_sideIds: (order.sideIds || []).join(','),
+              edit_drinkId: order.drinkId || '',
+              edit_trayId: order.familyTrayId || '',
+              edit_portion: order.portionSize,
+          },
+      });
+      if (res.url) {
+          window.location.href = res.url;
+      } else {
+          setIsProcessingPayment(false);
+          alert(res.error || 'Could not start checkout for the difference. Please try again.');
+      }
   };
 
   // Change a cart line's portion (Jr/Reg) and re-price it. The deterministic id means

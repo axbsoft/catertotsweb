@@ -146,6 +146,36 @@ const updatePaidOrder = async (order: OrderDetail) => {
     return order;
 };
 
+// --- SECURE PAID-MEAL EDIT (same price or cheaper) ---
+// Asks the server to apply new contents to a paid meal and refund any savings.
+// Returns { requiresPayment, delta } when the new meal costs more (caller then
+// sends the parent to Stripe for the difference), or { configured:false } when
+// the server isn't set up.
+const editPaidOrder = async (order: OrderDetail): Promise<{ ok?: boolean; refund?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }> => {
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) return { error: "Not signed in." };
+        const resp = await fetch('/api/orders/edit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+                orderId: order.id,
+                entreeId: order.entreeId,
+                sideIds: order.sideIds || [],
+                drinkId: order.drinkId,
+                familyTrayId: order.familyTrayId,
+                portionSize: order.portionSize,
+                notes: order.notes,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) return { error: data.error || "Failed to edit order." };
+        return data;
+    } catch (e: any) {
+        return { error: e?.message || "Network error editing order." };
+    }
+};
+
 // --- CONFIRM BATCH (Checkout) ---
 const confirmOrders = async (orderIds: string[], user: User | null, creditUsed?: number) => {
     if (USE_CLOUD_FUNCTIONS) {
@@ -345,6 +375,7 @@ export const orderService = {
     submitOrder,
     submitMultipleOrders,
     updatePaidOrder,
+    editPaidOrder,
     confirmOrders,
     confirmPaidSession,
     confirmWithCredit,
