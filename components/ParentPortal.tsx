@@ -2772,7 +2772,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </div>
                             </div>
 
-                            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-10 pb-40">
+                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-10 pb-8">
                                 {/* Emergency lunch banner */}
                                 {isEmergencyOrder && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex items-start gap-4">
@@ -2991,7 +2991,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </div>
 
                             {/* Sticky footer */}
-                            <div className="p-4 sm:p-5 bg-white border-t border-stone-100 absolute bottom-0 left-0 right-0 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
+                            <div className="shrink-0 p-4 sm:p-5 bg-white border-t border-stone-100 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
                                 <div className="max-w-5xl mx-auto">
                                     <button
                                         onClick={handleSaveOrder}
