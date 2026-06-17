@@ -1491,14 +1491,22 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     )}
                                 </div>
 
-                                <div className="shrink-0">
+                                <div className="shrink-0 flex items-center gap-2">
                                     {existingOrder ? (
-                                        <div className="flex items-center gap-4 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
-                                            <div>
-                                                <span className="text-[10px] font-bold uppercase tracking-wide block leading-none mb-1">Ordered</span>
-                                                <span className="text-lg font-black leading-none">{existingOrder.items.reduce((acc, i) => acc + i.quantity, 0)}</span>
+                                        <>
+                                            <div className="flex items-center gap-4 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+                                                <div>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wide block leading-none mb-1">Ordered</span>
+                                                    <span className="text-lg font-black leading-none">{existingOrder.items.reduce((acc, i) => acc + i.quantity, 0)}</span>
+                                                </div>
                                             </div>
-                                        </div>
+                                            {!isClosed && (
+                                                <div className="flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                                    <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                    <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors">Cancel</button>
+                                                </div>
+                                            )}
+                                        </>
                                     ) : !isClosed ? (
                                         <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                             +
@@ -1569,9 +1577,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             <img src={entree.image} className="w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100" />
                                             <p className="font-bold text-stone-800 text-sm leading-tight px-2">{entree.name}</p>
                                             {existingOrder ? (
-                                                <div className="mt-4">
+                                                <div className="mt-4 flex flex-col items-center">
                                                     <p className="text-3xl font-black text-emerald-600 leading-none">{totalMeals}</p>
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Ordered</p>
+                                                    {!isPast && (
+                                                        <div className="flex flex-wrap justify-center gap-1.5 mt-3" onClick={(e) => e.stopPropagation()}>
+                                                            <button onClick={() => setSelectedDay(day)} className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                            <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-3 py-1.5 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors">Cancel</button>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <span className="mt-4 px-4 py-1.5 bg-stone-100 text-stone-500 group-hover:bg-orange-100 group-hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
@@ -1660,6 +1674,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     )}
                                     <p className="text-2xl font-black text-emerald-600 leading-none">{totalMeals}</p>
                                     <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Meals Ordered</p>
+                                    {!isPast && (
+                                        <div className="flex flex-wrap justify-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                                            <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                            <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors">Cancel</button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>

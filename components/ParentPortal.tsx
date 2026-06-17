@@ -2546,6 +2546,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const isDayOff = !hasMenuScheduled(dateStr);
                                 const isEmergencyDay = dayWindow === 'emergency';
                                 const isClosed = !order && dayWindow === 'closed';
+                                // The day's entrée(s) — used to preview the meal (centered image) on open, un-ordered days.
+                                const dayMenuEntrees = !order && !isClosed ? getDailyMenu(day).filter(i => i.category === 'entree') : [];
+                                const previewEntree = dayMenuEntrees[0];
 
                                 // Visual State
                                 let cardBg = "bg-white dark:bg-stone-850 border-transparent hover:border-orange-200 dark:hover:border-stone-750 hover:-translate-y-1";
@@ -2573,82 +2576,81 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 }
 
                                 return (
-                                    <div 
+                                    <div
                                         key={idx}
                                         id={`desktop-month-day-card-${dateStr}`}
                                         onClick={() => !isClosed && setSelectedDay(day)}
-                                        className={`aspect-[4/3] rounded-[2rem] p-6 flex flex-col justify-between transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow} ${isClosed && !order ? '' : 'cursor-pointer'}`}
+                                        className={`aspect-[4/3] rounded-[2rem] p-5 flex flex-col transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow} ${isClosed && !order ? '' : 'cursor-pointer'}`}
                                     >
+                                        {/* Top: date + status */}
                                         <div className="flex justify-between items-start">
                                             <div className="flex flex-col">
-                                                <span className={`text-xs font-black uppercase tracking-widest mb-1 ${isClosed && !order ? 'text-stone-300 dark:text-stone-650' : 'text-stone-400 dark:text-stone-500'}`}>{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                <span className={`text-4xl font-black font-display tracking-tighter ${dateColor}`}>{day.getDate()}</span>
+                                                <span className={`text-[10px] font-black uppercase tracking-widest mb-0.5 ${isClosed && !order ? 'text-stone-300 dark:text-stone-650' : 'text-stone-400 dark:text-stone-500'}`}>{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                <span className={`text-3xl font-black font-display tracking-tighter ${dateColor}`}>{day.getDate()}</span>
                                             </div>
                                             {order && (
-                                                <div className={`w-8 h-8 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'} flex items-center justify-center shadow-sm shrink-0`} title={order.status === 'pending' ? 'In your bag' : 'Confirmed'}>
+                                                <div className={`w-7 h-7 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'} flex items-center justify-center shadow-sm shrink-0`} title={order.status === 'pending' ? 'In your bag' : 'Confirmed'}>
                                                     {order.status === 'pending'
-                                                        ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
-                                                        : <span className="text-lg leading-none">✓</span>}
+                                                        ? <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                        : <span className="text-base leading-none">✓</span>}
                                                 </div>
                                             )}
                                         </div>
-                                        
-                                        {!isClosed && !order && !isEmergencyDay && (
-                                            <div className="mt-auto self-start">
-                                                <span className="w-8 h-8 rounded-full bg-stone-100 dark:bg-stone-800 group-hover:bg-orange-100 flex items-center justify-center text-stone-400 group-hover:text-orange-500 transition-colors">
-                                                    +
-                                                </span>
-                                            </div>
-                                        )}
 
-                                        {!order && isEmergencyDay && (
-                                            <div className="mt-auto">
-                                                <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">
-                                                    🚨 Emergency Meal
-                                                </span>
-                                                <p className="text-[10px] font-black uppercase tracking-wider text-brand-red mt-1.5">Tap to order</p>
-                                            </div>
-                                        )}
-                                        
-                                        {order && (() => {
+                                        {/* Middle: centered meal image (school style) */}
+                                        {order ? (() => {
                                             const orderedEntree = menuItems.find(i => i.id === order.entreeId);
                                             return (
-                                            <div className="mt-auto flex items-center gap-3">
+                                            <div className="mt-auto flex flex-col items-center text-center w-full">
                                                 {orderedEntree?.image && (
-                                                    <img src={orderedEntree.image} className="w-12 h-12 rounded-2xl object-cover shadow-sm bg-stone-100 dark:bg-stone-800 shrink-0" />
+                                                    <img src={orderedEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
                                                 )}
-                                                <div className="min-w-0 flex-1">
-                                                    <p className="text-xs font-bold text-stone-550 dark:text-stone-400 line-clamp-1">
-                                                        {orderedEntree?.name || 'Meal Ordered'}
-                                                    </p>
-                                                    {isMealOver(order.date) && order.status !== 'cancelled' ? (
-                                                        <div className="mt-1.5">{renderMealRating(order, true)}</div>
-                                                    ) : isEditable ? (
-                                                        <div className="flex flex-wrap gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
-                                                            <button
-                                                                onClick={() => setSelectedDay(day)}
-                                                                className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
-                                                                className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/20 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors"
-                                                            >
-                                                                {order.status === 'pending' ? 'Remove' : 'Cancel'}
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-[9px] font-black uppercase tracking-wider text-stone-400 dark:text-stone-500 hover:text-brand-red mt-1 transition-colors">🔒 Locked</button>
-                                                    )}
-                                                </div>
+                                                <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{orderedEntree?.name || 'Meal Ordered'}</p>
+                                                {isMealOver(order.date) && order.status !== 'cancelled' ? (
+                                                    <div className="mt-2">{renderMealRating(order, true)}</div>
+                                                ) : isEditable ? (
+                                                    <div className="flex flex-wrap justify-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                                                        <button
+                                                            onClick={() => setSelectedDay(day)}
+                                                            className="px-2.5 py-1 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                        <button
+                                                            onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
+                                                            className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/20 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors"
+                                                        >
+                                                            {order.status === 'pending' ? 'Remove' : 'Cancel'}
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-[9px] font-black uppercase tracking-wider text-stone-400 dark:text-stone-500 hover:text-brand-red mt-1.5 transition-colors">🔒 Locked</button>
+                                                )}
                                             </div>
                                             );
-                                        })()}
-                                        
-                                        {isClosed && !order && (
-                                            <div className="mt-auto">
+                                        })() : isClosed ? (
+                                            <div className="mt-auto text-center w-full">
                                                 <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</p>
+                                            </div>
+                                        ) : isEmergencyDay ? (
+                                            <div className="mt-auto flex flex-col items-center text-center w-full">
+                                                {previewEntree?.image && (
+                                                    <img src={previewEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
+                                                )}
+                                                <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">🚨 Emergency</span>
+                                                <p className="text-[9px] font-black uppercase tracking-wider text-brand-red mt-1">Tap to order</p>
+                                            </div>
+                                        ) : (
+                                            <div className="mt-auto flex flex-col items-center text-center w-full">
+                                                {previewEntree?.image ? (
+                                                    <>
+                                                        <img src={previewEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2 group-hover:scale-105 transition-transform" />
+                                                        <p className="text-[10px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{previewEntree.name}</p>
+                                                        {dayMenuEntrees.length > 1 && <p className="text-[8px] font-black uppercase tracking-wider text-orange-500 mt-0.5">Choose 1 of {dayMenuEntrees.length}</p>}
+                                                    </>
+                                                ) : (
+                                                    <span className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 group-hover:bg-orange-100 flex items-center justify-center text-stone-400 group-hover:text-orange-500 transition-colors">+</span>
+                                                )}
                                             </div>
                                         )}
                                     </div>
