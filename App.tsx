@@ -220,6 +220,34 @@ const App: React.FC = () => {
       }
   }, [user, bulkOrders]);
 
+  // --- 3c. STRIPE SUBSCRIPTION SUCCESS RETURN ---
+  useEffect(() => {
+      if (!user || user.role !== Role.PARENT) return;
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('subscription') === 'success') {
+          const plan = params.get('plan') as 'monthly' | 'annual' | null;
+          const studentId = params.get('student');
+
+          if (plan && studentId && user.students?.some(s => s.id === studentId)) {
+              const renews = new Date();
+              if (plan === 'annual') renews.setFullYear(renews.getFullYear() + 1);
+              else renews.setMonth(renews.getMonth() + 1);
+
+              const updatedStudents = user.students.map(s =>
+                  s.id === studentId
+                      ? { ...s, subscription: { status: 'active', plan, renewsAt: renews.toISOString() } }
+                      : s
+              );
+              handleUpdateUser({ students: updatedStudents });
+          }
+
+          window.history.replaceState({}, document.title, window.location.pathname);
+          setCurrentView('planner');
+          alert('Welcome to the Cater Tots Club! Your lunch subscription is now active.');
+      }
+  }, [user]);
+
 
   // --- HANDLERS ---
 

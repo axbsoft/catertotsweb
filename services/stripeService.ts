@@ -76,32 +76,32 @@ export const stripeService = {
   },
 
   /**
-   * Create subscription transaction backend-side.
+   * Start a Stripe Checkout Session in subscription mode for the lunch plan and
+   * return its hosted URL. The caller redirects the browser to this URL; Stripe
+   * handles the recurring billing and returns to successUrl.
    */
-  createSubscription: async (planId: 'monthly' | 'annual', studentId: string): Promise<{ success: boolean; mockMode?: boolean; clientSecret?: string; error?: string }> => {
+  createSubscription: async (params: {
+    planId: 'monthly' | 'annual';
+    studentId: string;
+    email?: string;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
     try {
       const response = await fetch("/api/stripe/create-subscription", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ planId, studentId }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
       });
 
+      const data = await response.json();
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to create subscription on backend");
+        throw new Error(data.error || "Failed to create subscription on backend");
       }
-
-      const resJson = await response.json();
-      return {
-        success: true,
-        mockMode: !!resJson.mockMode,
-        clientSecret: resJson.clientSecret,
-      };
+      return data;
     } catch (e: any) {
       console.error("stripeService.createSubscription error:", e);
-      return { success: false, error: e.message || "Network error during subscription creation." };
+      return { error: e.message || "Network error during subscription creation." };
     }
   },
 };

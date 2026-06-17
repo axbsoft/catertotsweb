@@ -3,34 +3,40 @@ import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
 
 interface MembershipPageProps {
-  activeStudentId?: string; // Add this prop to link subscription
-  onSelectPlan: (plan: 'monthly' | 'annual') => void;
+  activeStudentId?: string; // Links the subscription to a student
+  email?: string;
   onCancel: () => void;
 }
 
-const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, onSelectPlan, onCancel }) => {
+const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, onCancel }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubscribe = async (plan: 'monthly' | 'annual') => {
     if (!activeStudentId) {
-        setError("Student not selected.");
+        setError("Please select a student first.");
         return;
     }
-    
+
     setIsProcessing(true);
     setError('');
 
-    try {
-        const result = await stripeService.createSubscription(plan, activeStudentId);
-        if (result.success) {
-            onSelectPlan(plan);
-        } else {
-            setError(result.error || "Subscription failed.");
-        }
-    } catch (e) {
-        setError("Network error. Please try again.");
-    } finally {
+    const successUrl = `${window.location.origin}/?subscription=success&plan=${plan}&student=${activeStudentId}`;
+    const cancelUrl = `${window.location.origin}/?subscription=cancelled`;
+
+    const result = await stripeService.createSubscription({
+        planId: plan,
+        studentId: activeStudentId,
+        email,
+        successUrl,
+        cancelUrl,
+    });
+
+    if (result.url) {
+        // Redirect to Stripe's hosted subscription checkout.
+        window.location.href = result.url;
+    } else {
+        setError(result.error || "Could not start subscription checkout. Please try again.");
         setIsProcessing(false);
     }
   };

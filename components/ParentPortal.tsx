@@ -843,26 +843,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // ... rest of the file (membership, onboarding, etc.) ...
   if (viewMode === 'membership') {
       return (
-          <MembershipPage 
+          <MembershipPage
              activeStudentId={selectedStudentId}
-             onSelectPlan={(plan) => {
-                 const updatedStudents = students.map(s => {
-                     if (s.id === selectedStudentId) {
-                         return {
-                             ...s,
-                             subscription: {
-                                 status: 'active',
-                                 plan,
-                                 renewsAt: new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString()
-                             }
-                         } as Student;
-                     }
-                     return s;
-                 });
-                 onUpdateUser({ students: updatedStudents });
-                 setViewMode('planner');
-                 alert('Welcome to the Club! Subscription active.');
-             }}
+             email={user.email}
              onCancel={() => setViewMode('planner')}
           />
       );

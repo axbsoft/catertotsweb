@@ -1,4 +1,6 @@
-// Vercel Serverless Function: creates a membership subscription session.
+// Vercel Serverless Function: creates a Stripe Checkout Session in SUBSCRIPTION
+// mode for the Cater Tots Club lunch plan, and returns its hosted URL. Plan
+// pricing is defined server-side so it cannot be tampered with from the client.
 // Falls back to a safe "demo mode" when no real STRIPE_SECRET_KEY is configured.
 import Stripe from "stripe";
 
@@ -14,6 +16,12 @@ function getStripe(): Stripe | null {
   return stripeInstance;
 }
 
+// Source of truth for recurring billing (amounts in cents).
+const PLANS: Record<string, { amount: number; interval: "month" | "year"; name: string }> = {
+  monthly: { amount: 17500, interval: "month", name: "Cater Tots Club — Monthly Lunch Plan" },
+  annual: { amount: 150000, interval: "year", name: "Cater Tots Club — Annual Lunch Plan (School Year)" },
+};
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
@@ -23,30 +31,50 @@ export default async function handler(req: any, res: any) {
   try {
     const body =
       typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { planId, studentId } = body;
+    const { planId, studentId, email, successUrl, cancelUrl } = body;
 
-    if (!planId || !studentId) {
-      res.status(400).json({ error: "Missing planId or studentId." });
+    const plan = PLANS[planId];
+    if (!plan || !studentId) {
+      res.status(400).json({ error: "Missing or invalid planId / studentId." });
+      return;
+    }
+    if (!successUrl || !cancelUrl) {
+      res.status(400).json({ error: "Missing success or cancel URL." });
       return;
     }
 
     const stripe = getStripe();
     if (!stripe) {
-      // Demo / simulation mode when keys are missing or placeholder.
       res.status(200).json({
         mockMode: true,
-        clientSecret: "mock_sub_client_secret_" + Math.random().toString(36).substring(2),
-        subscriptionId: "sub_mock_" + Math.random().toString(36).substring(2),
-        message: "Demo subscription session created.",
+        error:
+          "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server, so no real subscription can be created.",
       });
       return;
     }
 
-    // With real credentials you would create a customer + subscription here.
-    res.status(200).json({
-      success: true,
-      message: "Stripe subscription flow handled by backend.",
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      payment_method_types: ["card"],
+      line_items: [
+        {
+          price_data: {
+            currency: "usd",
+            product_data: { name: plan.name },
+            unit_amount: plan.amount,
+            recurring: { interval: plan.interval },
+          },
+          quantity: 1,
+        },
+      ],
+      customer_email: email || undefined,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      metadata: { type: "subscription", planId, studentId },
+      subscription_data: { metadata: { planId, studentId } },
     });
+
+    res.status(200).json({ url: session.url });
   } catch (err: any) {
     res
       .status(500)
