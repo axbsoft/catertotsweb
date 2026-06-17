@@ -183,6 +183,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [couponError, setCouponError] = useState('');
   const [couponChecking, setCouponChecking] = useState(false);
 
+  // When a parent taps a past-cutoff (locked) order, we explain why it's locked
+  // and offer the one legitimate action left — cancelling for the tiered credit.
+  const [lockedOrder, setLockedOrder] = useState<OrderDetail | null>(null);
+
   // Menu View State
   const [menuViewMonth, setMenuViewMonth] = useState(new Date());
   const [viewItemDetails, setViewItemDetails] = useState<MenuItem | null>(null);
@@ -2020,6 +2024,68 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     <div className="pb-20 animate-in fade-in duration-500">
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="parent" />
+
+        {/* Locked-order explainer — shown when a parent taps a past-cutoff meal */}
+        {lockedOrder && (() => {
+            const rate = getRefundRate(lockedOrder.date);
+            const credit = lockedOrder.totalPrice * rate;
+            const lockedEntree = menuItems.find(i => i.id === lockedOrder.entreeId);
+            const served = new Date(lockedOrder.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+            const doCancel = () => {
+                onCancelOrder(lockedOrder.id);
+                setLockedOrder(null);
+            };
+            return (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setLockedOrder(null)}>
+                    <div className="bg-white rounded-[2rem] max-w-sm w-full overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
+                        <div className="bg-stone-100 h-1.5" />
+                        <div className="p-7">
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="w-12 h-12 rounded-2xl bg-stone-100 flex items-center justify-center text-2xl shrink-0">🔒</div>
+                                <div className="min-w-0">
+                                    <h3 className="text-lg font-black text-stone-800 font-display leading-tight">This lunch is locked</h3>
+                                    <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wide truncate">{lockedEntree?.name || 'Meal'} · {served}</p>
+                                </div>
+                            </div>
+                            <p className="text-sm text-stone-500 font-medium leading-relaxed mb-5">
+                                The kitchen is already preparing this meal, so it can't be changed — edits close at <b className="text-stone-700">9:01 AM the day before</b> service.
+                            </p>
+
+                            {lockedOrder.status === 'confirmed' && (
+                                <div className={`rounded-2xl p-4 mb-5 border ${credit > 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-stone-50 border-stone-100'}`}>
+                                    {credit > 0 ? (
+                                        <p className="text-sm font-bold text-emerald-800 leading-snug">
+                                            You can still cancel and get <b>{Math.round(rate * 100)}% credit (${credit.toFixed(2)})</b> back to your wallet.
+                                        </p>
+                                    ) : (
+                                        <p className="text-sm font-bold text-stone-500 leading-snug">
+                                            You can still cancel, but <b>no credit</b> is issued for same-day cancellations.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="flex flex-col gap-2">
+                                {lockedOrder.status === 'confirmed' && (
+                                    <button
+                                        onClick={() => { if (window.confirm(cancelConfirmMessage(lockedOrder))) doCancel(); }}
+                                        className="w-full px-6 py-3.5 bg-brand-red text-white rounded-xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors"
+                                    >
+                                        {credit > 0 ? `Cancel for $${credit.toFixed(2)} credit` : 'Cancel this order'}
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setLockedOrder(null)}
+                                    className="w-full px-6 py-3 text-stone-400 hover:text-stone-600 font-black uppercase text-xs tracking-widest transition-colors"
+                                >
+                                    Keep my lunch
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        })()}
         {/* We reuse the code from original file for the main calendar rendering, omitted here for brevity as no changes requested there except passing props to KidView which is handled in the kid-view check block above */}
         {/* ... (The implementation of viewMode === 'planner' is same as original) ... */}
         {viewMode === 'planner' && (
@@ -2274,7 +2340,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             </button>
                                                         </div>
                                                     ) : (
-                                                        <p className="text-[9px] font-black uppercase tracking-wider text-stone-300 dark:text-stone-600 mt-1">🔒 Locked</p>
+                                                        <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-[9px] font-black uppercase tracking-wider text-stone-400 dark:text-stone-500 hover:text-brand-red mt-1 transition-colors">🔒 Locked</button>
                                                     )}
                                                 </div>
                                             </div>
@@ -2589,7 +2655,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                     </button>
                                                                 </div>
                                                             ) : (
-                                                                <p className="mt-3 text-[10px] font-bold uppercase tracking-widest text-stone-400">🔒 Locked</p>
+                                                                <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="mt-3 text-[10px] font-bold uppercase tracking-widest text-stone-400 hover:text-brand-red transition-colors">🔒 Locked</button>
                                                             )}
                                                         </>
                                                     ) : !isClosed ? (
@@ -2865,7 +2931,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             </button>
                                                         </div>
                                                     ) : (
-                                                        <span className="text-[10px] font-black uppercase tracking-wider text-stone-300">🔒</span>
+                                                        <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-brand-red transition-colors" title="Why is this locked?">🔒</button>
                                                     )}
                                                 </>
                                             ) : !isClosed ? (
