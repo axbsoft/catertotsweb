@@ -91,7 +91,8 @@ export default async function handler(req: any, res: any) {
     );
     let couponDiscount = 0;
     if (couponCode || Number(discountAmount) > 0) {
-      const resolved = await resolveCouponDiscount(couponCode, mealSubtotal, "parent");
+      const audience = (metadata && metadata.type === "bulk") ? "school" : "parent";
+      const resolved = await resolveCouponDiscount(couponCode, mealSubtotal, audience);
       // resolved === null means the Admin SDK isn't configured yet — fall back to the
       // client-provided amount (testing posture). Otherwise trust the server number.
       couponDiscount = resolved === null ? Math.max(0, Number(discountAmount) || 0) : resolved;

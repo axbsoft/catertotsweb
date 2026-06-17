@@ -93,7 +93,7 @@ const Layout: React.FC<LayoutProps> = ({
     ];
   } else if (userRole === Role.SCHOOL_ADMIN) {
     navItems = [
-      { label: 'New Order', onClick: onOpenPlanner, active: isSchoolOrderActive },
+      { label: 'Order Menu', onClick: onOpenPlanner, active: isSchoolOrderActive },
       { label: 'Full Menu', onClick: onOpenMenu, active: currentView === 'menu-view' },
       { label: 'History', onClick: onOpenHistory, active: currentView === 'history' },
     ];
