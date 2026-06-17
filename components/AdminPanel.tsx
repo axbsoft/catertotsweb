@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
@@ -74,6 +74,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // New State for Edit/Import/Delete
   const [showItemModal, setShowItemModal] = useState(false);
   const [wizardStep, setWizardStep] = useState(1); // 1 = Details, 2 = Pricing
+  const stepAdvancedAtRef = useRef(0); // guards against an accidental save right after advancing a step
   const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null); // Track item to delete
   const [templateName, setTemplateName] = useState('');
   const [templates, setTemplates] = useState<MenuTemplate[]>([]);
@@ -798,9 +799,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const saveItem = (e: React.FormEvent) => {
       e.preventDefault();
       if (wizardStep < 2) {
+          stepAdvancedAtRef.current = Date.now();
           setWizardStep(prev => prev + 1);
           return;
       }
+      // Ignore a save that fires immediately after advancing to this step. The Next Step
+      // button turns into Finish & Save in the same spot, so a double-tap/ghost-click can
+      // otherwise submit the form before the user has touched the pricing fields.
+      if (Date.now() - stepAdvancedAtRef.current < 700) return;
       if (!editingItem.name || !editingItem.id) return;
       const finalItem = {
           ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
@@ -1402,7 +1408,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                                 <div className="pt-6 mt-4 border-t border-stone-100 flex justify-between gap-4 shrink-0">
                                     {wizardStep > 1 ? <button type="button" onClick={() => setWizardStep(prev => prev - 1)} className="px-8 py-4 bg-stone-100 text-stone-600 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Back</button> : <button type="button" onClick={() => setShowItemModal(false)} className="px-8 py-4 bg-stone-100 text-stone-500 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Cancel</button>}
-                                    {wizardStep < 2 ? <button type="button" onClick={() => setWizardStep(prev => prev + 1)} className="flex-1 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black shadow-xl transition-all">Next Step</button> : <button type="submit" className="flex-1 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-200 transition-all">Finish & Save</button>}
+                                    {wizardStep < 2 ? <button type="button" onClick={() => { stepAdvancedAtRef.current = Date.now(); setWizardStep(prev => prev + 1); }} className="flex-1 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black shadow-xl transition-all">Next Step</button> : <button type="submit" className="flex-1 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-200 transition-all">Finish & Save</button>}
                                 </div>
                             </form>
                         </div>

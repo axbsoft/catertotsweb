@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, EMERGENCY_PRICE, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -769,26 +769,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const findItem = (id: string) => menuItems.find(i => i.id === id);
       const getPrice = (item: MenuItem) => activeStudent.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
 
+      // Emergency lunch is a fixed bundle: chosen entree + apples + carrots + water,
+      // but priced normally (sum of the actual item prices) — not a flat rate.
+      const finalSideIds = isEmergency ? [...EMERGENCY_SIDE_IDS] : sideIds;
+      const finalDrinkId = isEmergency ? EMERGENCY_DRINK_ID : (drinkId || undefined);
+      const finalFamilyTrayId = isEmergency ? undefined : (familyTrayId || undefined);
+
       let total = 0;
-      if (isEmergency) {
-          total = EMERGENCY_PRICE;
-      } else {
-          if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
-          sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-          if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i); }
-          if (familyTrayId) { const i = findItem(familyTrayId); if(i) total += i.price; }
-      }
+      if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
+      finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
+      if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
+      if (finalFamilyTrayId) { const i = findItem(finalFamilyTrayId); if(i) total += i.price; }
 
       // Find active existing order to update, or create new
       const existing = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
 
       // Club subscribers switch meals for free — except emergency lunches, which are always paid.
       const subscribed = activeStudent.subscription?.status === 'active' && !isEmergency;
-
-      // Emergency lunch is a fixed bundle: chosen entree + apples + carrots + water.
-      const finalSideIds = isEmergency ? [...EMERGENCY_SIDE_IDS] : sideIds;
-      const finalDrinkId = isEmergency ? EMERGENCY_DRINK_ID : (drinkId || undefined);
-      const finalFamilyTrayId = isEmergency ? undefined : (familyTrayId || undefined);
 
       const orderData: OrderDetail = {
           id: existing ? existing.id : (subscribed ? `sub_${activeStudent.id}_${dateStr}` : Math.random().toString(36).substr(2, 9)),
@@ -1833,7 +1830,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">
                                                     🚨 Emergency Meal
                                                 </span>
-                                                <p className="text-[10px] font-black uppercase tracking-wider text-brand-red mt-1.5">Tap to order · ${EMERGENCY_PRICE.toFixed(2)}</p>
+                                                <p className="text-[10px] font-black uppercase tracking-wider text-brand-red mt-1.5">Tap to order</p>
                                             </div>
                                         )}
                                         
@@ -2043,7 +2040,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             {getDayWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
                                                         </div>
                                                         <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getDayWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
-                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
+                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order an emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
                                                         <button
                                                             id="mobile-add-meal-btn-month"
                                                             onClick={() => setSelectedDay(mobileFocusedDay)}
@@ -2165,7 +2162,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         </>
                                                     ) : !isClosed ? (
                                                         getDayWindow(dateStr) === 'emergency' ? (
-                                                            <span className="mt-4 px-4 py-1.5 bg-brand-red text-white text-[10px] font-black uppercase tracking-widest rounded-full">🚨 Emergency ${EMERGENCY_PRICE.toFixed(2)}</span>
+                                                            <span className="mt-4 px-4 py-1.5 bg-brand-red text-white text-[10px] font-black uppercase tracking-widest rounded-full">🚨 Emergency</span>
                                                         ) : (
                                                             <span className="mt-4 px-4 py-1.5 bg-stone-100 dark:bg-stone-800 text-stone-500 hover:bg-orange-100 hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
                                                         )
@@ -2346,7 +2343,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             {getDayWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
                                                         </div>
                                                         <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getDayWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
-                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
+                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order an emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
                                                         <button
                                                             id="mobile-add-meal-btn"
                                                             onClick={() => setSelectedDay(mobileFocusedDay)}
@@ -2460,7 +2457,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex items-start gap-4">
                                         <div className="text-2xl">🚨</div>
                                         <div>
-                                            <p className="font-black text-brand-red uppercase tracking-wide text-sm">Emergency Lunch · ${EMERGENCY_PRICE.toFixed(2)}</p>
+                                            <p className="font-black text-brand-red uppercase tracking-wide text-sm">Emergency Lunch</p>
                                             <p className="text-xs text-rose-700 font-bold mt-1">The regular cut-off has passed for this day. Pick one emergency entrée below — it comes with apple slices, carrot sticks &amp; water.</p>
                                         </div>
                                     </div>
@@ -2482,7 +2479,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <img src={item.image} className="w-32 h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white" />
                                                 <div>
                                                     <p className="font-bold text-stone-800 text-lg leading-tight mb-1">{item.name}</p>
-                                                    <p className="text-xs font-bold text-stone-400">{selectedDayWindow === 'emergency' ? `$${EMERGENCY_PRICE.toFixed(2)} · full lunch` : `$${(activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price).toFixed(2)}`}</p>
+                                                    <p className="text-xs font-bold text-stone-400">${(activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price).toFixed(2)}</p>
                                                 </div>
                                             </div>
                                         ))}
@@ -2622,10 +2619,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 let total = 0;
                                                 const findItem = (id: string) => menuItems.find(i => i.id === id);
                                                 const getPrice = (item: MenuItem) => activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                                                // On emergency days the sides/drink are auto-bundled (apples + carrots + water),
+                                                // so reflect that fixed bundle in the displayed total.
+                                                const sideIds = selectedDayWindow === 'emergency' ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+                                                const drinkId = selectedDayWindow === 'emergency' ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
                                                 if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if(i) total += getPrice(i); }
-                                                mealSelection.sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-                                                if (mealSelection.drinkId) { const i = findItem(mealSelection.drinkId); if(i) total += getPrice(i); }
-                                                if (mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
+                                                sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
+                                                if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i); }
+                                                if (selectedDayWindow !== 'emergency' && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
                                                 return total.toFixed(2);
                                             })()}
                                         </p>
