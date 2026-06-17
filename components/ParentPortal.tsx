@@ -1193,25 +1193,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   const isPrevDisabled = useMemo(() => {
       const today = new Date();
-      today.setHours(0,0,0,0);
+      today.setHours(0, 0, 0, 0);
+      // Parents can look back up to one year.
+      const earliestDay = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
+      const earliestMonth = new Date(today.getFullYear() - 1, today.getMonth(), 1);
       if (calendarView === 'week') {
-          // Find Sunday of the week containing currentMonth
-          const current = new Date(currentMonth);
-          const day = current.getDay();
-          const diff = current.getDate() - day; 
-          const sunday = new Date(current.setDate(diff));
-          
-          // Friday of the PREVIOUS week is 2 days before that Sunday
-          const prevFriday = new Date(sunday);
-          prevFriday.setDate(sunday.getDate() - 2);
-          prevFriday.setHours(0,0,0,0);
-          return prevFriday < today;
-      } else {
-          // Previous month's last day
-          const prevMonthLastDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 0);
-          prevMonthLastDay.setHours(0,0,0,0);
-          return prevMonthLastDay < today;
+          const prevWeek = new Date(currentMonth);
+          prevWeek.setDate(prevWeek.getDate() - 7);
+          prevWeek.setHours(0, 0, 0, 0);
+          return prevWeek < earliestDay;
       }
+      const prevMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1);
+      return prevMonth < earliestMonth;
   }, [calendarView, currentMonth]);
 
   const handlePrevDate = () => {
@@ -1252,11 +1245,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const date = new Date(year, month, 1);
       const today = new Date();
       today.setHours(0,0,0,0);
-      
+      // Past months are shown in full (for reviewing/rating); the current month still
+      // hides already-passed days so it stays focused on what's orderable.
+      const isPastMonth = year < today.getFullYear() || (year === today.getFullYear() && month < today.getMonth());
+
       while(date.getMonth() === month) {
-          if (date.getDay() !== 0 && date.getDay() !== 6) { 
+          if (date.getDay() !== 0 && date.getDay() !== 6) {
               const d = new Date(date);
-              if (d >= today) {
+              if (isPastMonth || d >= today) {
                   days.push(d);
               }
           }
