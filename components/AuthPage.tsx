@@ -16,12 +16,12 @@ type SignupType = 'PARENT' | 'SCHOOL';
 const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [view, setView] = useState<AuthView>('LOGIN');
   const [signupType, setSignupType] = useState<SignupType>('PARENT');
-  
+
   // Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-  
+
   // New Fields for Signup
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -29,7 +29,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [address, setAddress] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [schoolName, setSchoolName] = useState(''); // School Only
-  
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -38,7 +38,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const autocompleteInstance = useRef<any>(null);
 
   useEffect(() => {
-    // Only init if needed
     if (view !== 'SIGNUP') return;
 
     const initAutocomplete = () => {
@@ -49,31 +48,27 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                     fields: ['formatted_address'],
                     componentRestrictions: { country: 'us' }
                 });
-                
+
                 autocompleteInstance.current = autocomplete;
-                
+
                 const listener = autocomplete.addListener('place_changed', () => {
                     const place = autocomplete.getPlace();
-                    // CRITICAL: Only store string, never the place object itself
                     if (place && typeof place.formatted_address === 'string') {
                         setAddress(place.formatted_address);
                     }
                 });
 
-                // Cleanup listener on unmount
                 return () => {
                     if ((window as any).google && (window as any).google.maps.event && listener) {
                         (window as any).google.maps.event.removeListener(listener);
                     }
                 };
             } catch (error) {
-                // Avoid logging full error object if it contains circular refs from Google Maps
                 console.error("Error initializing Google Autocomplete");
             }
         }
     };
 
-    // Slight delay to ensure DOM is ready and script loaded
     const timer = setTimeout(initAutocomplete, 500);
 
     return () => {
@@ -95,7 +90,6 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     setLoading(true);
 
     try {
-        // Detect if we are running inside an iframe (like the AI Studio preview)
         const isIframe = window.self !== window.top;
         const persistenceType = isIframe ? inMemoryPersistence : (rememberMe ? browserLocalPersistence : browserSessionPersistence);
 
@@ -103,22 +97,16 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
             await setPersistence(auth, persistenceType);
             await signInWithEmailAndPassword(auth, email, password);
         } else {
-            // SIGNUP
             if (password !== confirmPassword) {
                 throw new Error("Passwords do not match!");
             }
-            
-            // 1. Create Auth User
-            await setPersistence(auth, persistenceType); 
+
+            await setPersistence(auth, persistenceType);
             const userCredential = await createUserWithEmailAndPassword(auth, email, password);
             const user = userCredential.user;
 
-            // 2. Security Enforcement
-            // Always set role to PARENT initially. 
-            // Admins must manually promote to SCHOOL_ADMIN or SUPER_ADMIN in Firebase Console.
             const role = Role.PARENT;
 
-            // 3. Create User Profile
             const userProfile = {
                 id: user.uid,
                 email: email,
@@ -126,21 +114,19 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 phone: phone,
                 address: address,
                 role: role,
-                // If they signed up as a school, we mark it here for Admin review
-                requestedRole: signupType === 'SCHOOL' ? 'SCHOOL_ADMIN' : 'PARENT', 
+                requestedRole: signupType === 'SCHOOL' ? 'SCHOOL_ADMIN' : 'PARENT',
                 schoolName: signupType === 'SCHOOL' ? schoolName : null,
                 students: [],
-                creditBalance: 0, // Must be 0 to pass security rules
+                creditBalance: 0,
                 createdAt: new Date().toISOString()
             };
 
             await setDoc(doc(db, "users", user.uid), userProfile);
         }
     } catch (err: any) {
-        // Sanitize error logging to prevent circular JSON errors
         const safeMessage = err.message || "An unknown error occurred";
         console.error("Auth Error:", safeMessage);
-        
+
         let msg = "An error occurred.";
         if (err.code === 'auth/email-already-in-use') msg = "Email already in use.";
         if (err.code === 'auth/invalid-credential') msg = "Invalid email or password.";
@@ -170,65 +156,65 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       autocompleteInstance.current = null;
   };
 
+  const inputClass = "w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-brand-green focus:border-brand-green outline-none text-sm placeholder:text-stone-400 transition-all";
+
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
-      {/* Left Side - Visuals */}
-      <div className="hidden lg:flex w-1/2 bg-orange-500 relative overflow-hidden items-center justify-center">
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1498837167922-ddd27525d352?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80')] bg-cover bg-center mix-blend-multiply opacity-20"></div>
-        <div className="absolute inset-0 bg-gradient-to-br from-orange-600/90 to-orange-400/90"></div>
-        
+    <div className="min-h-screen flex bg-brand-cream">
+      {/* Left Side - Brand visual (desktop only) */}
+      <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-brand-green to-brand-greenDark relative overflow-hidden items-center justify-center">
+        <div className="absolute -top-16 -left-16 w-72 h-72 rounded-full bg-brand-lime/20 blur-2xl"></div>
+        <div className="absolute -bottom-20 -right-10 w-80 h-80 rounded-full bg-brand-red/20 blur-2xl"></div>
+
         <div className="relative z-10 text-white p-12 max-w-xl">
-            <img src={logo} alt="Cater Tots Too Logo" className="w-24 h-24 object-contain mb-8 filter drop-shadow-lg" referrerPolicy="no-referrer" />
-            <h1 className="text-5xl font-black uppercase tracking-tighter mb-6 leading-tight">
-                {view === 'LOGIN' ? 'Welcome back.' : 'Join the revolution.'}
+            <div className="bg-white/95 rounded-[2rem] p-5 w-fit shadow-xl mb-8">
+              <img src={logo} alt="CaterTots" className="w-28 h-28 object-contain" referrerPolicy="no-referrer" />
+            </div>
+            <h1 className="text-5xl font-black tracking-tighter mb-6 leading-[1.05] font-display">
+                {view === 'LOGIN' ? 'Welcome back!' : 'Lunch, sorted.'}
             </h1>
             <p className="text-lg font-medium opacity-90 leading-relaxed">
-                Streamline your school lunch program with Cater Tots Too. 
-                Fresh ingredients, easy ordering, and happy kids.
+                Healthy, kid-approved school lunches with easy ordering, dietary safety, and lunch on autopilot. 🍎
             </p>
         </div>
       </div>
 
       {/* Right Side - Forms */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-md animate-in slide-in-from-right-8 duration-500 flex flex-col justify-center h-full max-h-[900px]">
-            
-            <div className="text-center mb-6 shrink-0">
-                <h2 className="text-3xl font-black text-slate-900 dark:text-white uppercase tracking-tighter mb-1">
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-5 sm:p-8 lg:p-12">
+        <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-500">
+
+            {/* Mobile logo */}
+            <div className="lg:hidden flex flex-col items-center mb-6">
+              <img src={logo} alt="CaterTots" className="w-20 h-20 object-contain mb-2" referrerPolicy="no-referrer" />
+            </div>
+
+            <div className="text-center mb-6">
+                <h2 className="text-3xl font-black text-brand-greenDark tracking-tighter mb-1 font-display">
                     {view === 'LOGIN' ? 'Sign In' : 'Create Account'}
                 </h2>
-                <p className="text-slate-500 dark:text-slate-400 text-sm">
-                    {view === 'LOGIN' 
-                        ? 'Access your dashboard to manage orders.' 
-                        : 'Join the Cater Tots community today.'}
+                <p className="text-stone-500 text-sm font-medium">
+                    {view === 'LOGIN'
+                        ? 'Access your dashboard to manage lunches.'
+                        : 'Join the CaterTots community today.'}
                 </p>
             </div>
 
             {error && (
-                <div className="bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 p-3 rounded-xl text-sm font-bold text-center mb-4 border border-red-200 dark:border-red-800">
+                <div className="bg-rose-50 text-brand-red p-3.5 rounded-2xl text-sm font-bold text-center mb-4 border border-rose-200">
                     {error}
                 </div>
             )}
 
             {view === 'SIGNUP' && (
-                <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-6 shrink-0">
-                    <button 
+                <div className="flex bg-stone-100 p-1 rounded-2xl mb-6">
+                    <button
                         onClick={() => setSignupType('PARENT')}
-                        className={`flex-1 py-2.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
-                            signupType === 'PARENT' 
-                            ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' 
-                            : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                        }`}
+                        className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${signupType === 'PARENT' ? 'bg-white shadow text-brand-greenDark' : 'text-stone-400 hover:text-stone-600'}`}
                     >
                         For Parents
                     </button>
-                    <button 
+                    <button
                         onClick={() => setSignupType('SCHOOL')}
-                        className={`flex-1 py-2.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${
-                            signupType === 'SCHOOL' 
-                            ? 'bg-white dark:bg-slate-700 shadow text-slate-900 dark:text-white' 
-                            : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-                        }`}
+                        className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${signupType === 'SCHOOL' ? 'bg-white shadow text-brand-greenDark' : 'text-stone-400 hover:text-stone-600'}`}
                     >
                         For Schools
                     </button>
@@ -239,132 +225,74 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 {view === 'SIGNUP' ? (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-3">
                         <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <input required value={firstName} onChange={e => setFirstName(e.target.value)} type="text" placeholder="First Name" className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" />
-                            </div>
-                            <div>
-                                <input required value={lastName} onChange={e => setLastName(e.target.value)} type="text" placeholder="Last Name" className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" />
-                            </div>
+                            <input required value={firstName} onChange={e => setFirstName(e.target.value)} type="text" placeholder="First Name" className={inputClass} />
+                            <input required value={lastName} onChange={e => setLastName(e.target.value)} type="text" placeholder="Last Name" className={inputClass} />
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className={signupType === 'PARENT' ? "col-span-2" : ""}>
-                                <input required value={phone} onChange={e => setPhone(e.target.value)} type="tel" placeholder="Phone Number" className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" />
+                                <input required value={phone} onChange={e => setPhone(e.target.value)} type="tel" placeholder="Phone Number" className={inputClass} />
                             </div>
                             {signupType === 'SCHOOL' && (
-                                <div>
-                                    <input required type="text" value={schoolName} onChange={e => setSchoolName(e.target.value)} placeholder="School Name" className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" />
-                                </div>
+                                <input required type="text" value={schoolName} onChange={e => setSchoolName(e.target.value)} placeholder="School Name" className={inputClass} />
                             )}
                         </div>
 
-                        <div>
-                            <input 
-                                ref={addressInputRef}
-                                required 
-                                value={address} 
-                                onChange={e => setAddress(e.target.value)} 
-                                type="text" 
-                                autoComplete="off"
-                                id="google-address-input"
-                                name="google-address-input"
-                                placeholder="Start typing address..." 
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm placeholder:text-slate-400" 
-                            />
-                        </div>
-                        
-                        <div>
-                            <input 
-                                required 
-                                type="email" 
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="Email Address" 
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" 
-                            />
-                        </div>
+                        <input
+                            ref={addressInputRef}
+                            required
+                            value={address}
+                            onChange={e => setAddress(e.target.value)}
+                            type="text"
+                            autoComplete="off"
+                            id="google-address-input"
+                            name="google-address-input"
+                            placeholder="Start typing address..."
+                            className={inputClass}
+                        />
+
+                        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
 
                         <div className="grid grid-cols-2 gap-3">
-                             <div>
-                                <input 
-                                    required 
-                                    type="password" 
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Password" 
-                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" 
-                                />
-                            </div>
-                            <div>
-                                <input 
-                                    required 
-                                    type="password" 
-                                    value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
-                                    placeholder="Confirm" 
-                                    className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-3 px-4 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500 text-sm" 
-                                />
-                            </div>
+                            <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className={inputClass} />
+                            <input required type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm" className={inputClass} />
                         </div>
                     </div>
                 ) : (
-                    <div className="space-y-4 pt-4">
+                    <div className="space-y-4 pt-1">
                         <div>
-                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1 block">Email</label>
-                            <input 
-                                required 
-                                type="email" 
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="you@example.com" 
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-4 px-6 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500" 
-                            />
+                            <label className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5 block ml-1">Email</label>
+                            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={inputClass} />
                         </div>
                         <div>
-                            <div className="flex justify-between mb-1">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">Password</label>
-                                <a href="#" className="text-[10px] font-bold text-orange-500 hover:text-orange-600">Forgot?</a>
+                            <div className="flex justify-between mb-1.5 ml-1">
+                                <label className="text-[10px] font-black uppercase tracking-widest text-stone-400 block">Password</label>
+                                <a href="#" className="text-[10px] font-bold text-brand-green hover:text-brand-greenDark">Forgot?</a>
                             </div>
-                            <input 
-                                required 
-                                type="password" 
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                placeholder="••••••••" 
-                                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl py-4 px-6 font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-orange-500" 
-                            />
+                            <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className={inputClass} />
                         </div>
-                        
-                        <div className="flex items-center gap-2 mt-1">
-                            <input 
-                                type="checkbox" 
-                                id="remember-me"
-                                checked={rememberMe}
-                                onChange={(e) => setRememberMe(e.target.checked)}
-                                className="w-4 h-4 text-orange-500 bg-slate-50 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 dark:bg-slate-900 dark:border-gray-600"
-                            />
-                            <label htmlFor="remember-me" className="text-xs font-bold text-slate-500 dark:text-slate-400 cursor-pointer select-none">Remember login</label>
+
+                        <div className="flex items-center gap-2 mt-1 ml-1">
+                            <input type="checkbox" id="remember-me" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="w-4 h-4 accent-brand-green rounded" />
+                            <label htmlFor="remember-me" className="text-xs font-bold text-stone-500 cursor-pointer select-none">Remember login</label>
                         </div>
                     </div>
                 )}
 
-                <button 
-                    type="submit" 
+                <button
+                    type="submit"
                     disabled={loading}
-                    className="w-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black py-4 rounded-xl text-xs uppercase tracking-widest hover:bg-slate-800 dark:hover:bg-slate-200 transition-all shadow-xl active:scale-95 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className="w-full bg-brand-green text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-all shadow-lg shadow-brand-green/30 active:scale-95 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                     {loading && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
                     {view === 'LOGIN' ? 'Sign In' : 'Create Account'}
                 </button>
             </form>
 
-            <div className="mt-6 text-center shrink-0">
-                <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
+            <div className="mt-6 text-center">
+                <p className="text-stone-500 text-sm font-medium">
                     {view === 'LOGIN' ? "Don't have an account? " : "Already have an account? "}
-                    <button 
-                        onClick={handleSwitchView} 
-                        className="text-orange-500 hover:text-orange-600 font-bold"
-                    >
+                    <button onClick={handleSwitchView} className="text-brand-green hover:text-brand-greenDark font-black">
                         {view === 'LOGIN' ? 'Sign Up' : 'Log In'}
                     </button>
                 </p>
