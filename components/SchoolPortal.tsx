@@ -1,8 +1,9 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement } from '../types';
+import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon } from '../types';
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
 import { stripeService } from '../services/stripeService';
+import { marketingService, evaluateCoupon } from '../services/marketingService';
 import Announcements from './Announcements';
 
 interface SchoolPortalProps {
@@ -40,6 +41,36 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date(2026, 0, 1));
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('month');
+
+  // Coupon / promo code state for the checkout bag.
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+
+  const couponDiscountFor = (subtotal: number): number => {
+      if (!appliedCoupon) return 0;
+      const res = evaluateCoupon(appliedCoupon, { subtotal, audience: 'school' });
+      return res.ok ? res.discount : 0;
+  };
+
+  const handleApplyCoupon = async (subtotal: number) => {
+      setCouponError('');
+      const code = couponInput.trim();
+      if (!code) return;
+      setCouponChecking(true);
+      try {
+          const res = await marketingService.validateCoupon(code, { subtotal, audience: 'school' });
+          if (res.ok && res.coupon) { setAppliedCoupon(res.coupon); setCouponError(''); }
+          else { setAppliedCoupon(null); setCouponError(res.reason || "That code isn't valid."); }
+      } catch {
+          setAppliedCoupon(null); setCouponError('Could not check that code. Please try again.');
+      } finally {
+          setCouponChecking(false);
+      }
+  };
+
+  const handleRemoveCoupon = () => { setAppliedCoupon(null); setCouponInput(''); setCouponError(''); };
 
   // Menu View State
   const [menuViewMonth, setMenuViewMonth] = useState(new Date());
@@ -424,7 +455,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     setPaymentError('');
 
     const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
-    const totalAmount = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
+    const ordersSubtotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
+    const couponDiscount = couponDiscountFor(ordersSubtotal);
+    const totalAmount = Math.max(0, ordersSubtotal - couponDiscount);
 
     // Calculate how much needs to be paid via Stripe
     const userCredit = user.creditBalance || 0;
@@ -455,6 +488,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             uid: user.id,                     // school admin (server confirms against this)
             creditUsed: String(creditToUse),  // wallet credit applied (server deducts this)
         };
+        if (appliedCoupon && couponDiscount > 0) {
+            metadata.couponCode = appliedCoupon.code;
+            metadata.couponDiscount = String(couponDiscount);
+        }
         let metaIdx = 0;
 
         pendingOrders.forEach(o => {
@@ -482,6 +519,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         const res = await stripeService.createCheckoutSession({
             lineItems,
             creditAmount: creditToUse,
+            discountAmount: couponDiscount,
+            couponCode: appliedCoupon?.code,
             orderIds: pendingIds,
             successUrl,
             cancelUrl,
@@ -832,8 +871,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   if (viewMode === 'checkout') {
       const pendingBulk = bulkOrders.filter(o => o.status === 'pending');
       const ordersTotal = pendingBulk.reduce((a, b) => a + b.totalPrice, 0);
-      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, ordersTotal) : 0;
-      const totalDue = Math.max(0, ordersTotal - creditApplied);
+      const couponDiscount = couponDiscountFor(ordersTotal);
+      const discountedSubtotal = Math.max(0, ordersTotal - couponDiscount);
+      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, discountedSubtotal) : 0;
+      const totalDue = Math.max(0, discountedSubtotal - creditApplied);
       const isEmpty = pendingBulk.length === 0 && (user.creditBalance || 0) <= 0;
 
       return (
@@ -919,11 +960,54 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                               </div>
                           )}
 
+                          {/* Promo code */}
+                          <div className="mb-5">
+                              {appliedCoupon && couponDiscount > 0 ? (
+                                  <div className="flex items-center justify-between p-3 bg-orange-50 rounded-2xl border border-orange-100">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                          <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 shrink-0">🎟️</div>
+                                          <div className="min-w-0">
+                                              <p className="text-[9px] font-black text-orange-600 uppercase tracking-widest leading-none">Promo applied</p>
+                                              <p className="text-sm font-black text-orange-800 leading-tight truncate">{appliedCoupon.code}</p>
+                                          </div>
+                                      </div>
+                                      <button onClick={handleRemoveCoupon} className="text-[10px] font-black uppercase tracking-wider text-orange-400 hover:text-brand-red px-2 shrink-0">Remove</button>
+                                  </div>
+                              ) : (
+                                  <div>
+                                      <div className="flex items-center gap-2">
+                                          <input
+                                              type="text"
+                                              value={couponInput}
+                                              onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
+                                              onKeyDown={e => { if (e.key === 'Enter') handleApplyCoupon(ordersTotal); }}
+                                              placeholder="Promo code"
+                                              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-bold uppercase tracking-wide outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400"
+                                          />
+                                          <button
+                                              onClick={() => handleApplyCoupon(ordersTotal)}
+                                              disabled={couponChecking || !couponInput.trim()}
+                                              className="shrink-0 px-4 py-2.5 bg-stone-800 text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-stone-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                          >
+                                              {couponChecking ? '…' : 'Apply'}
+                                          </button>
+                                      </div>
+                                      {couponError && <p className="text-[11px] font-bold text-rose-500 mt-1.5 px-1">{couponError}</p>}
+                                  </div>
+                              )}
+                          </div>
+
                           <div className="space-y-2.5 text-sm">
                               <div className="flex justify-between text-stone-500 font-bold">
                                   <span>Subtotal ({pendingBulk.length})</span>
                                   <span className="text-stone-800">${ordersTotal.toFixed(2)}</span>
                               </div>
+                              {couponDiscount > 0 && (
+                                  <div className="flex justify-between text-orange-600 font-bold">
+                                      <span>Promo ({appliedCoupon?.code})</span>
+                                      <span>−${couponDiscount.toFixed(2)}</span>
+                                  </div>
+                              )}
                               {creditApplied > 0 && (
                                   <div className="flex justify-between text-emerald-600 font-bold">
                                       <span>Wallet credit</span>
@@ -1372,18 +1456,29 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                 <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-white flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-200 shadow-sm">→</button>
             </div>
             
-            <div className="flex items-center gap-4">
-                <button 
+            <div className="flex items-center gap-2 p-1 bg-stone-100 rounded-xl">
+                {[
+                    { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
+                    { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
+                    { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> },
+                ].map(item => (
+                    <button
+                        key={item.id}
+                        onClick={() => setCalendarView(item.id as any)}
+                        title={item.label}
+                        className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-green text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                    >
+                        {item.icon}
+                    </button>
+                ))}
+                <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
+                <button
                     onClick={() => setViewMode('quick-fill')}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 font-bold text-[10px] uppercase tracking-widest transition-all"
+                    title="Quick Fill"
+                    className="p-2 rounded-lg transition-all text-brand-green hover:bg-green-50 hover:text-brand-greenDark"
                 >
-                    <span className="text-lg">🚀</span> Quick Fill
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                 </button>
-                <div className="flex p-1 bg-stone-100 rounded-xl">
-                    <button onClick={() => setCalendarView('month')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'month' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>Month</button>
-                    <button onClick={() => setCalendarView('week')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'week' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>Week</button>
-                    <button onClick={() => setCalendarView('list')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'list' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>List</button>
-                </div>
             </div>
         </div>
 
@@ -1585,9 +1680,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             )}
                             
                             {existingOrder && (
-                                <div className="mt-auto">
-                                    <p className="text-xl font-black text-stone-800 leading-none">{totalMeals}</p>
-                                    <p className="text-[10px] font-bold text-stone-400 uppercase">Meals Ordered</p>
+                                <div className="mt-auto flex flex-col items-center text-center w-full">
+                                    {entree && (
+                                        <>
+                                            <img src={entree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
+                                            <p className="text-[10px] font-bold text-stone-800 leading-tight line-clamp-1 px-1 mb-1.5 w-full">{entree.name}</p>
+                                        </>
+                                    )}
+                                    <p className="text-2xl font-black text-emerald-600 leading-none">{totalMeals}</p>
+                                    <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Meals Ordered</p>
                                 </div>
                             )}
                         </div>
