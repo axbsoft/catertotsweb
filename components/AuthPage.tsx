@@ -4,7 +4,7 @@ import { auth, db } from '../lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
 import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { Role } from '../types';
-import logo from '../src/assets/images/cater_tots_exact_logo_1781557893402.jpg';
+import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface AuthPageProps {
   onLogin: () => void;
@@ -166,8 +166,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
         <div className="absolute -bottom-20 -right-10 w-80 h-80 rounded-full bg-brand-red/20 blur-2xl"></div>
 
         <div className="relative z-10 text-white p-12 max-w-xl">
-            <div className="bg-white/95 rounded-[2rem] p-5 w-fit shadow-xl mb-8">
-              <img src={logo} alt="CaterTots" className="w-28 h-28 object-contain" referrerPolicy="no-referrer" />
+            <div className="bg-white rounded-[2rem] p-6 w-fit shadow-xl mb-8">
+              <img src={logo} alt="CaterTots" className="h-24 w-auto max-w-[300px] object-contain" referrerPolicy="no-referrer" />
             </div>
             <h1 className="text-5xl font-black tracking-tighter mb-6 leading-[1.05] font-display">
                 {view === 'LOGIN' ? 'Welcome back!' : 'Lunch, sorted.'}
@@ -184,7 +184,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
 
             {/* Mobile logo */}
             <div className="lg:hidden flex flex-col items-center mb-6">
-              <img src={logo} alt="CaterTots" className="w-20 h-20 object-contain mb-2" referrerPolicy="no-referrer" />
+              <img src={logo} alt="CaterTots" className="h-16 w-auto max-w-[240px] object-contain" referrerPolicy="no-referrer" />
             </div>
 
             <div className="text-center mb-6">

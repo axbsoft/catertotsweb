@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating } from '../types';
-import logo from '../src/assets/images/cater_tots_exact_logo_1781557893402.jpg';
+import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
@@ -919,7 +919,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return (
           <div className="max-w-2xl mx-auto py-12 px-4 animate-in fade-in slide-in-from-bottom-4">
               <div className="text-center mb-12 flex flex-col items-center">
-                  <img src={logo} alt="Cater Tots Too Logo" className="w-24 h-24 object-contain mb-4 filter drop-shadow-md" referrerPolicy="no-referrer" />
+                  <img src={logo} alt="CaterTots" className="h-20 w-auto max-w-[260px] object-contain mb-4" referrerPolicy="no-referrer" />
                   <h1 className="text-4xl font-black text-stone-800 font-display mb-3">{isEdit ? 'Update Profile' : 'Welcome to Cater Tots Too'}</h1>
                   <p className="text-stone-500 font-medium text-lg">Let's get {isEdit ? 'everything' : 'your student'} set up for success.</p>
               </div>

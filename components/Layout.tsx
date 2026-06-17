@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Role, ViewMode, AdminTab, User } from '../types';
-import logo from '../src/assets/images/cater_tots_exact_logo_1781557893402.jpg';
+import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -143,11 +143,7 @@ const Layout: React.FC<LayoutProps> = ({
             className={`flex items-center gap-2.5 select-none shrink-0 ${canNavigateBrand ? 'cursor-pointer group' : 'cursor-default'}`}
             onClick={canNavigateBrand ? onOpenPlanner : undefined}
           >
-            <img src={logo} alt="CaterTots" className="w-10 h-10 sm:w-12 sm:h-12 object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
-            <div className="hidden xs:flex sm:flex flex-col leading-none">
-              <span className="text-lg sm:text-xl font-black text-brand-greenDark dark:text-white tracking-tight font-display">CaterTots</span>
-              <span className="text-[9px] sm:text-[10px] font-black tracking-widest text-brand-red uppercase">Lunch, sorted</span>
-            </div>
+            <img src={logo} alt="CaterTots" className="h-10 sm:h-14 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
           </div>
 
           {/* Desktop nav */}
@@ -288,10 +284,7 @@ const Layout: React.FC<LayoutProps> = ({
 
       {/* Footer */}
       <footer className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 text-center">
-        <div className="flex items-center justify-center gap-2 mb-1">
-          <img src={logo} alt="" className="w-6 h-6 object-contain" referrerPolicy="no-referrer" />
-          <span className="font-black text-brand-greenDark font-display">CaterTots</span>
-        </div>
+        <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain mx-auto mb-2" referrerPolicy="no-referrer" />
         <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
       </footer>
     </div>
