@@ -216,6 +216,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [mobileFocusedDay, setMobileFocusedDay] = useState<Date | null>(null);
+  // On mobile, focusing a day scrolls its detail panel into view right under the calendar.
+  const mobileDetailRef = useRef<HTMLDivElement>(null);
+  const handleMobileDayTap = (day: Date) => {
+      setMobileFocusedDay(day);
+      setTimeout(() => {
+          if (typeof window !== 'undefined' && window.innerWidth < 640) {
+              mobileDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+      }, 60);
+  };
   
   // School Resolution State
   const [activeSchoolName, setActiveSchoolName] = useState('');
@@ -228,7 +238,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       drinkId: string | null;
       familyTrayId: string | null;
       notes: string;
-  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '' });
+      portionSize: PortionSize;
+  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: 'Regular' });
 
   // NEW: Quick Fill Grid State
   const [quickFillCart, setQuickFillCart] = useState<Record<string, QuickFillItem>>({});
@@ -430,10 +441,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 sideIds: existingOrder.sideIds || [],
                 drinkId: existingOrder.drinkId || null,
                 familyTrayId: existingOrder.familyTrayId || null,
-                notes: existingOrder.notes || ''
+                notes: existingOrder.notes || '',
+                portionSize: existingOrder.portionSize || activeStudent.portionSize
             });
         } else {
-            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '' });
+            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: activeStudent.portionSize });
         }
         setCategoryFilter('ALL');
     }
@@ -789,8 +801,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return;
       }
 
+      const portion = mealSelection.portionSize || activeStudent.portionSize;
       const findItem = (id: string) => menuItems.find(i => i.id === id);
-      const getPrice = (item: MenuItem) => activeStudent.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+      const getPrice = (item: MenuItem) => portion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
 
       // Emergency lunch is a fixed bundle: chosen entree + apples + carrots + water,
       // but priced normally (sum of the actual item prices) — not a flat rate.
@@ -824,7 +837,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           familyTrayId: finalFamilyTrayId,
           status: subscribed ? 'confirmed' : 'pending',
           totalPrice: subscribed ? 0 : total,
-          portionSize: activeStudent.portionSize,
+          portionSize: portion,
           notes,
           rating: existing ? existing.rating : undefined,
           itemRatings: existing ? existing.itemRatings : undefined,
@@ -1949,7 +1962,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <button
                                                     key={idx}
                                                     id={`mobile-month-day-btn-${dateStr}`}
-                                                    onClick={() => setMobileFocusedDay(day)}
+                                                    onClick={() => handleMobileDayTap(day)}
                                                     className={`flex flex-col items-center justify-between py-2 px-1 min-h-[4.2rem] rounded-xl border transition-all select-none relative ${
                                                         isSelected
                                                         ? 'bg-orange-500 dark:bg-orange-600 text-white border-transparent shadow-[0_4px_12px_rgba(47,143,79,0.35)]'
@@ -1995,7 +2008,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const fullDateString = mobileFocusedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
                                         return (
-                                            <div className="bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 p-6 shadow-md shadow-stone-100/50 dark:shadow-none mt-4">
+                                            <div ref={mobileDetailRef} className="bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 p-6 shadow-md shadow-stone-100/50 dark:shadow-none mt-4 scroll-mt-4">
                                                 <div className="flex justify-between items-center mb-6 pb-4 border-b border-stone-100 dark:border-stone-800">
                                                     <div>
                                                         <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 dark:text-stone-500">
@@ -2249,7 +2262,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <button
                                                     key={idx}
                                                     id={`mobile-day-tab-${dateStr}`}
-                                                    onClick={() => setMobileFocusedDay(day)}
+                                                    onClick={() => handleMobileDayTap(day)}
                                                     className={`flex flex-col items-center justify-between py-2 px-3 min-w-[72px] h-[5.8rem] rounded-[1.25rem] border transition-all snap-start select-none ${
                                                         isSelected
                                                         ? 'bg-orange-500 dark:bg-orange-600 text-white border-transparent shadow-lg shadow-orange-100/40 dark:shadow-none'
@@ -2298,7 +2311,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const fullDateString = mobileFocusedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
                                         return (
-                                            <div className="bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 p-6 shadow-md shadow-stone-100/50 dark:shadow-none animate-in fade-in slide-in-from-bottom-2 duration-200 mt-4">
+                                            <div ref={mobileDetailRef} className="bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 p-6 shadow-md shadow-stone-100/50 dark:shadow-none animate-in fade-in slide-in-from-bottom-2 duration-200 mt-4 scroll-mt-4">
                                                 <div className="flex justify-between items-center mb-6 pb-4 border-b border-stone-100 dark:border-stone-800">
                                                     <div>
                                                         <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 dark:text-stone-500">
@@ -2460,16 +2473,36 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             )}
                                         </div>
 
-                                        <div className="shrink-0">
+                                        <div className="shrink-0 flex items-center gap-2">
                                             {order ? (
-                                                order.status === 'pending' ? (
-                                                    <span className="bg-orange-100 text-orange-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
-                                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
-                                                        In Bag
-                                                    </span>
-                                                ) : (
-                                                    <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Ordered</span>
-                                                )
+                                                <>
+                                                    {order.status === 'pending' ? (
+                                                        <span className="bg-orange-100 text-orange-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
+                                                            <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                            In Bag
+                                                        </span>
+                                                    ) : (
+                                                        <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Ordered</span>
+                                                    )}
+                                                    {isEditable ? (
+                                                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                                            <button
+                                                                onClick={() => setSelectedDay(day)}
+                                                                className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
+                                                                className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors"
+                                                            >
+                                                                {order.status === 'pending' ? 'Remove' : 'Cancel'}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[10px] font-black uppercase tracking-wider text-stone-300">🔒</span>
+                                                    )}
+                                                </>
                                             ) : !isClosed ? (
                                                 <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                                     +
@@ -2490,7 +2523,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const isEmergencyOrder = selectedDayWindow === 'emergency';
                     const dayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
                     const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
-                    const getPrice = (item: MenuItem) => activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                    const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
                     const mealTotal = (() => {
                         let total = 0;
@@ -2523,8 +2556,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </h2>
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                    {activeStudent && <span className="hidden xs:inline-flex sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.name?.split(' ')[0]}</span>}
-                                    {activeStudent && <span className="bg-stone-100 text-stone-500 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.portionSize}</span>}
+                                    {activeStudent && <span className="hidden sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.name?.split(' ')[0]}</span>}
+                                    {/* Portion toggle */}
+                                    <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Portion size">
+                                        {(['Junior', 'Regular'] as PortionSize[]).map(p => (
+                                            <button
+                                                key={p}
+                                                onClick={() => setMealSelection(prev => ({ ...prev, portionSize: p }))}
+                                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide transition-all ${mealSelection.portionSize === p ? 'bg-white text-stone-800 shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                                            >
+                                                {p === 'Junior' ? 'Jr' : 'Reg'}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
 
@@ -2557,9 +2601,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             >
                                                 {isSelected && <span className={`absolute top-3 right-3 ${isEmergencyOrder ? 'bg-brand-red' : 'bg-orange-500'} text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm`}>✓</span>}
                                                 <img src={item.image} className="w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white" />
-                                                <div>
+                                                <div className="flex flex-col items-center">
                                                     <p className="font-black text-stone-800 text-sm sm:text-lg leading-tight mb-1">{item.name}</p>
-                                                    <p className="text-xs font-bold text-stone-400">${getPrice(item).toFixed(2)}</p>
+                                                    <p className="text-xs font-bold text-stone-400 mb-2">${getPrice(item).toFixed(2)}</p>
+                                                    {(item.tags || []).length > 0 && (
+                                                        <div className="flex flex-wrap justify-center gap-1">
+                                                            {item.tags.slice(0, 3).map(t => (
+                                                                <span key={t} className="bg-orange-50 text-orange-700 text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full">{t}</span>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                             );
