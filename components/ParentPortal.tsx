@@ -1662,14 +1662,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   {/* Family tray — its own line item */}
                                   {familyTray && (
                                       <div className="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border border-rose-100 shadow-sm">
-                                          <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-rose-50 rounded-2xl flex items-center justify-center text-2xl shrink-0">👨‍👩‍👧‍👦</div>
+                                          {/* Date chip — same as the meal rows */}
+                                          <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
+                                              <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
+                                              <span className="text-2xl font-black text-brand-red font-display leading-none">{new Date(order.date).getDate()}</span>
+                                              <span className="text-[8px] text-stone-400 font-bold uppercase tracking-wider mt-0.5">{new Date(order.date).toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                          </div>
                                           {familyTray.image && (
                                               <img src={familyTray.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={familyTray.name} />
                                           )}
                                           <div className="min-w-0 flex-1">
                                               <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                                  <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">Family Tray</span>
-                                                  <span className="bg-stone-100 text-stone-500 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{new Date(order.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                                  <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">👨‍👩‍👧‍👦 Family Tray</span>
                                               </div>
                                               <p className="font-black text-stone-800 text-sm leading-tight truncate">{familyTray.name}</p>
                                               <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">Feeds 4–6 · pick up with {student?.name?.split(' ')[0] || 'your child'}</p>
@@ -1683,58 +1687,45 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   </React.Fragment>
                               )
                           })}
-
-                          {/* PAY IT FORWARD SECTION */}
-                          <div className="bg-gradient-to-br from-rose-50 to-pink-50 p-6 rounded-[2rem] border border-rose-100 shadow-sm relative overflow-hidden">
-                              <div className="absolute top-0 right-0 text-[100px] opacity-5 pointer-events-none select-none">❤️</div>
-                              <div className="relative z-10">
-                                  <div className="flex items-center gap-3 mb-4">
-                                      <div className="w-10 h-10 rounded-full bg-rose-200 flex items-center justify-center text-rose-600 shadow-sm">👼</div>
-                                      <div>
-                                          <h3 className="font-black text-rose-900 text-lg font-display leading-tight">Pay It Forward</h3>
-                                          <p className="text-xs font-bold text-rose-400 uppercase tracking-wide">Support the Summer Lunch Fund</p>
-                                      </div>
-                                  </div>
-                                  <p className="text-rose-800/80 text-sm font-medium mb-4">
-                                      Your donation helps provide healthy meals to students in need during the summer break.
-                                  </p>
-                                  <div className="flex flex-wrap gap-3">
-                                      {[2, 5, 10].map(amount => (
-                                          <button
-                                              key={amount}
-                                              onClick={() => { setDonationAmount(amount); setCustomDonation(''); }}
-                                              className={`px-4 py-2 rounded-xl font-black text-sm transition-all border-2 ${donationAmount === amount ? 'bg-rose-500 text-white border-rose-500 shadow-lg shadow-rose-500/30' : 'bg-white text-rose-400 border-rose-100 hover:border-rose-300'}`}
-                                          >
-                                              ${amount}
-                                          </button>
-                                      ))}
-                                      <div className="relative">
-                                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-rose-400 font-bold">$</span>
-                                          <input
-                                              type="number"
-                                              placeholder="Other"
-                                              value={customDonation}
-                                              onChange={(e) => {
-                                                  const val = parseFloat(e.target.value);
-                                                  setCustomDonation(e.target.value);
-                                                  setDonationAmount(isNaN(val) ? 0 : val);
-                                              }}
-                                              className={`w-24 px-4 pl-6 py-2 rounded-xl font-bold text-sm outline-none border-2 transition-all ${customDonation ? 'border-rose-500 text-rose-600 bg-white ring-2 ring-rose-100' : 'border-rose-100 text-rose-800 bg-white focus:border-rose-300'}`}
-                                          />
-                                      </div>
-                                  </div>
-                                  {donationAmount > 0 && (
-                                      <p className="mt-3 text-xs font-bold text-rose-500 animate-in slide-in-from-left-2">
-                                          ❤️ Thanks for being an angel! (+${donationAmount.toFixed(2)})
-                                      </p>
-                                  )}
-                              </div>
-                          </div>
                       </div>
 
                       {/* RIGHT: order summary (sticky on desktop) */}
                       <div className="bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
                           <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
+
+                          {/* Pay It Forward — compact, so parents with long lists still see it */}
+                          <div className="mb-5 p-3 bg-rose-50 rounded-2xl border border-rose-100">
+                              <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-1">❤️ Pay It Forward</p>
+                              <p className="text-[11px] text-rose-700/80 font-medium leading-snug mb-2.5">Add a little to feed a student in need.</p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                  {[2, 5, 10].map(amount => (
+                                      <button
+                                          key={amount}
+                                          onClick={() => { setDonationAmount(amount); setCustomDonation(''); }}
+                                          className={`px-3 py-1.5 rounded-lg font-black text-xs transition-all border ${donationAmount === amount && !customDonation ? 'bg-rose-500 text-white border-rose-500' : 'bg-white text-rose-500 border-rose-200 hover:border-rose-300'}`}
+                                      >
+                                          ${amount}
+                                      </button>
+                                  ))}
+                                  <div className="relative">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rose-400 font-bold text-xs">$</span>
+                                      <input
+                                          type="number"
+                                          placeholder="Other"
+                                          value={customDonation}
+                                          onChange={(e) => {
+                                              const val = parseFloat(e.target.value);
+                                              setCustomDonation(e.target.value);
+                                              setDonationAmount(isNaN(val) ? 0 : val);
+                                          }}
+                                          className={`w-20 pl-5 pr-2 py-1.5 rounded-lg font-bold text-xs outline-none border transition-all ${customDonation ? 'border-rose-500 text-rose-600 bg-white ring-1 ring-rose-100' : 'border-rose-200 text-rose-800 bg-white focus:border-rose-300'}`}
+                                      />
+                                  </div>
+                                  {donationAmount > 0 && (
+                                      <button onClick={() => { setDonationAmount(0); setCustomDonation(''); }} className="text-[10px] font-black uppercase tracking-wide text-rose-400 hover:text-brand-red px-1">Clear</button>
+                                  )}
+                              </div>
+                          </div>
 
                           {/* Wallet credit */}
                           {(user.creditBalance || 0) > 0 && (
