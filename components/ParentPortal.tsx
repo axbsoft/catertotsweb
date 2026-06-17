@@ -128,6 +128,7 @@ interface ParentPortalProps {
   orders: OrderDetail[];
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
+  onUpdatePaidOrder?: (order: OrderDetail) => void;
   onAutoFillSubscription?: (orders: OrderDetail[]) => void;
   onCancelOrder: (orderId: string) => void;
   onConfirmOrders: (creditUsed?: number) => void;
@@ -152,6 +153,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   orders,
   onAddOrder,
   onAddMultipleOrders,
+  onUpdatePaidOrder,
   onAutoFillSubscription,
   onCancelOrder,
   onConfirmOrders,
@@ -933,7 +935,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       // Build the identical meal for one student (used for the active kid, and — when
       // "order the same for all my kids" is on — every other eligible student too).
-      const buildOrderFor = (student: Student): OrderDetail => {
+      const buildOrderFor = (student: Student) => {
           // The active student uses the portion toggle; siblings use their own default.
           const portion: PortionSize = student.id === activeStudent.id
               ? (mealSelection.portionSize || student.portionSize)
@@ -950,8 +952,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
+          // Editing a meal that's ALREADY PAID (confirmed, non-subscription): allow it
+          // only as a like-for-like swap — keep it paid and keep the original price. A
+          // change that alters the price is blocked (cancel for credit + re-order instead).
+          const isPaidEdit = !!existing && existing.status === 'confirmed' && !subscribed;
+          const blocked = isPaidEdit && Math.abs(total - (existing!.totalPrice || 0)) > 0.005;
 
-          return {
+          const order: OrderDetail = {
               // Deterministic id per student+date so re-saving overwrites instead of duplicating.
               id: existing ? existing.id : (subscribed ? `sub_${student.id}_${dateStr}` : `ord_${student.id}_${dateStr}`),
               studentId: student.id,
@@ -962,8 +969,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
               familyTrayId: trayId,
-              status: subscribed ? 'confirmed' : 'pending',
-              totalPrice: subscribed ? 0 : total,
+              status: subscribed ? 'confirmed' : (isPaidEdit ? 'confirmed' : 'pending'),
+              totalPrice: subscribed ? 0 : (isPaidEdit ? (existing!.totalPrice || 0) : total),
               portionSize: portion,
               notes,
               rating: existing ? existing.rating : undefined,
@@ -971,6 +978,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               userId: user.id,
               subscription: subscribed || undefined,
           };
+          return { order, paidEdit: isPaidEdit && !blocked, blocked, student };
       };
 
       // A sibling at a different school can only get this meal if their school's menu
@@ -987,21 +995,38 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const skipped = allTargets.filter(s => s.id !== activeStudent.id && !entreeAvailableForSchool(s.schoolId));
 
       const built = targets.map(buildOrderFor);
-      const subscriptionOrders = built.filter(o => o.subscription);
-      const paidOrders = built.filter(o => !o.subscription);
+      const priceBlocked = built.filter(b => b.blocked);
+      const allowed = built.filter(b => !b.blocked);
+      const subscriptionOrders = allowed.filter(b => b.order.subscription).map(b => b.order);
+      const paidEdits = allowed.filter(b => b.paidEdit).map(b => b.order);
+      const newOrders = allowed.filter(b => !b.order.subscription && !b.paidEdit).map(b => b.order);
 
       if (subscriptionOrders.length > 0 && onAutoFillSubscription) {
           onAutoFillSubscription(subscriptionOrders);
       }
-      if (paidOrders.length > 0) {
-          if (paidOrders.length > 1 && onAddMultipleOrders) onAddMultipleOrders(paidOrders);
-          else paidOrders.forEach(onAddOrder);
+      // Like-for-like edits to already-paid meals keep their paid status — they go
+      // through a dedicated path (a normal submit would reset them to "pending").
+      if (paidEdits.length > 0 && onUpdatePaidOrder) {
+          paidEdits.forEach(onUpdatePaidOrder);
+      }
+      if (newOrders.length > 0) {
+          if (newOrders.length > 1 && onAddMultipleOrders) onAddMultipleOrders(newOrders);
+          else newOrders.forEach(onAddOrder);
       }
 
       if (skipped.length > 0) {
           const names = skipped.map(s => s.name?.split(' ')[0]).join(', ');
-          alert(`Added for ${targets.length} ${targets.length === 1 ? 'kid' : 'kids'}. ${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so ${skipped.length === 1 ? 'they were' : 'they were'} skipped — order for them from their own menu.`);
+          alert(`${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so ${skipped.length === 1 ? 'they were' : 'they were'} skipped — order for them from their own menu.`);
       }
+      if (priceBlocked.length > 0) {
+          const names = priceBlocked.map(b => b.student.name?.split(' ')[0]).join(', ');
+          alert(`This change would alter the price of a meal you've already paid for, so it wasn't saved for ${names}. You can swap to another meal of the same price for free — or cancel for credit and re-order to change the price.`);
+      }
+
+      const savedSomething = subscriptionOrders.length + paidEdits.length + newOrders.length > 0;
+      // If the only thing that happened was a blocked paid edit, keep the editor open
+      // so the parent can revert to the original price instead of losing their changes.
+      if (priceBlocked.length > 0 && !savedSomething) return;
 
       setCoOrderIds([]);
       setCoDropdownOpen(false);
