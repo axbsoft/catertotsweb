@@ -52,6 +52,8 @@ export const stripeService = {
     lineItems: { name: string; amount: number; image?: string; description?: string }[];
     donationAmount?: number;
     creditAmount?: number;
+    discountAmount?: number;
+    couponCode?: string;
     orderIds: string[];
     successUrl: string;
     cancelUrl: string;

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating } from './types';
+import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement } from './types';
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
 import AuthPage from './components/AuthPage';
@@ -11,6 +11,7 @@ import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where } from 'firebase/firestore';
 import { orderService } from './services/orderService';
+import { marketingService } from './services/marketingService';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -22,6 +23,8 @@ const App: React.FC = () => {
   const [bulkOrders, setBulkOrders] = useState<BulkOrder[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [menuSchedule, setMenuSchedule] = useState<Record<string, string[]>>({});
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   
   // UI State
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -163,6 +166,27 @@ const App: React.FC = () => {
               setMenuSchedule(newSchedule);
           }
       });
+      return () => unsubscribe();
+  }, [user]);
+
+  // Announcements (marketing banners/popups) — everyone who is signed in reads
+  // these so they can show in the parent and school portals.
+  useEffect(() => {
+      if (!user) return;
+      const unsubscribe = onSnapshot(collection(db, "announcements"), (snapshot) => {
+          setAnnouncements(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Announcement)));
+      }, () => setAnnouncements([]));
+      return () => unsubscribe();
+  }, [user]);
+
+  // Coupons — only staff need the full list (for the Marketing tab). Parents
+  // validate a single typed code via a direct getDoc, so they don't subscribe here.
+  useEffect(() => {
+      if (!user) return;
+      if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF) return;
+      const unsubscribe = onSnapshot(collection(db, "coupons"), (snapshot) => {
+          setCoupons(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Coupon)));
+      }, () => setCoupons([]));
       return () => unsubscribe();
   }, [user]);
 
@@ -497,6 +521,24 @@ const App: React.FC = () => {
       console.log(`Issued $${amount} to student ${studentId}`);
   };
 
+  // --- MARKETING (coupons + announcements) ---
+  const handleSaveCoupon = async (coupon: Coupon) => {
+      try { await marketingService.saveCoupon(coupon); }
+      catch (e: any) { alert("Failed to save coupon: " + (e?.message || e)); }
+  };
+  const handleDeleteCoupon = async (id: string) => {
+      try { await marketingService.deleteCoupon(id); }
+      catch (e: any) { alert("Failed to delete coupon: " + (e?.message || e)); }
+  };
+  const handleSaveAnnouncement = async (a: Announcement) => {
+      try { await marketingService.saveAnnouncement(a); }
+      catch (e: any) { alert("Failed to save announcement: " + (e?.message || e)); }
+  };
+  const handleDeleteAnnouncement = async (id: string) => {
+      try { await marketingService.deleteAnnouncement(id); }
+      catch (e: any) { alert("Failed to delete announcement: " + (e?.message || e)); }
+  };
+
 
 
   const handleImpersonate = async (userId: string) => {
@@ -586,6 +628,7 @@ const App: React.FC = () => {
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
                     onUpdateUser={handleUpdateUser}
+                    announcements={announcements}
                 />
             )}
 
@@ -601,11 +644,12 @@ const App: React.FC = () => {
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
                     onUpdateUser={handleUpdateUser}
+                    announcements={announcements}
                 />
             )}
 
             {(user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF) && (
-                <AdminPanel 
+                <AdminPanel
                     currentUser={user}
                     orders={orders}
                     bulkOrders={bulkOrders}
@@ -619,6 +663,12 @@ const App: React.FC = () => {
                     onIssueCredit={handleIssueCredit}
                     onImpersonate={handleImpersonate}
                     onSetActiveTab={setAdminView}
+                    coupons={coupons}
+                    announcements={announcements}
+                    onSaveCoupon={handleSaveCoupon}
+                    onDeleteCoupon={handleDeleteCoupon}
+                    onSaveAnnouncement={handleSaveAnnouncement}
+                    onDeleteAnnouncement={handleDeleteAnnouncement}
                 />
             )}
         </Layout>

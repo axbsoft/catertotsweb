@@ -4,6 +4,7 @@
 // emailed receipt. Per-order info is also written to the PaymentIntent metadata
 // so downstream automations (e.g. Zapier) can read it for label printing.
 import Stripe from "stripe";
+import { resolveCouponDiscount } from "../_lib/coupon";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -30,6 +31,8 @@ export default async function handler(req: any, res: any) {
       lineItems,
       donationAmount = 0,
       creditAmount = 0,
+      discountAmount = 0,
+      couponCode,
       orderIds = [],
       successUrl,
       cancelUrl,
@@ -79,6 +82,22 @@ export default async function handler(req: any, res: any) {
       };
     });
 
+    // Re-validate the promo code server-side so the browser can't forge a discount.
+    // The meal subtotal is the sum of the meal line items (excludes the donation,
+    // which is pushed separately below — order matters: compute BEFORE that push).
+    const mealSubtotal = line_items.reduce(
+      (sum, li) => sum + (li.price_data.unit_amount || 0) / 100,
+      0
+    );
+    let couponDiscount = 0;
+    if (couponCode || Number(discountAmount) > 0) {
+      const resolved = await resolveCouponDiscount(couponCode, mealSubtotal, "parent");
+      // resolved === null means the Admin SDK isn't configured yet — fall back to the
+      // client-provided amount (testing posture). Otherwise trust the server number.
+      couponDiscount = resolved === null ? Math.max(0, Number(discountAmount) || 0) : resolved;
+      couponDiscount = Math.min(couponDiscount, mealSubtotal);
+    }
+
     if (Number(donationAmount) > 0) {
       line_items.push({
         price_data: {
@@ -90,14 +109,19 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // Apply account credit as a one-time discount so the charged total reconciles.
+    // Stripe allows a single coupon per Checkout Session, so combine the promo
+    // discount and any wallet credit into one amount_off coupon.
     let discounts: { coupon: string }[] | undefined;
-    if (Number(creditAmount) > 0) {
+    const totalOff = Math.round((Number(creditAmount || 0) + couponDiscount) * 100);
+    if (totalOff > 0) {
+      const parts: string[] = [];
+      if (couponDiscount > 0) parts.push(couponCode ? `Promo ${couponCode}` : "Promo");
+      if (Number(creditAmount) > 0) parts.push("Account Credit");
       const coupon = await stripe.coupons.create({
-        amount_off: Math.round(Number(creditAmount) * 100),
+        amount_off: totalOff,
         currency: "usd",
         duration: "once",
-        name: "Account Credit Applied",
+        name: parts.join(" + ") || "Discount Applied",
       });
       discounts = [{ coupon: coupon.id }];
     }

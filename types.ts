@@ -8,7 +8,7 @@ export enum Role {
 }
 
 export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view';
-export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports';
+export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'marketing';
 export type PortionSize = 'Regular' | 'Junior';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 
@@ -128,4 +128,43 @@ export interface MenuTemplate {
     itemCount: number;
     sourceSchoolName?: string;
     savedAt?: string;
+}
+
+// Who a coupon / announcement is shown to.
+export type MarketingAudience = 'all' | 'parent' | 'school';
+
+// A promo code parents can enter at checkout (e.g. JULY4 for 5% off).
+// The doc id is the uppercased code so lookups are a single getDoc.
+export interface Coupon {
+  id: string;
+  code: string;            // uppercased, e.g. "JULY4"
+  description?: string;    // internal label, e.g. "July 4th Sale"
+  discountType: 'percent' | 'fixed';
+  value: number;           // percent (0–100) or dollar amount
+  active: boolean;
+  audience: MarketingAudience;
+  minSubtotal?: number;    // only valid above this cart subtotal
+  startsAt?: string;       // ISO date (optional schedule start)
+  expiresAt?: string;      // ISO date (optional schedule end)
+  usageLimit?: number;     // total redemptions allowed (0/undefined = unlimited)
+  usedCount?: number;
+  createdAt?: string;
+}
+
+// A marketing message shown in the parent / school portals as a top banner or
+// a one-time popup. Managed from the admin Marketing tab.
+export interface Announcement {
+  id: string;
+  title?: string;
+  message: string;
+  style: 'sale' | 'info' | 'alert';  // drives the color treatment
+  display: 'banner' | 'popup';
+  audience: MarketingAudience;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  active: boolean;
+  dismissible: boolean;
+  startsAt?: string;       // ISO date (optional schedule start)
+  endsAt?: string;         // ISO date (optional schedule end)
+  createdAt?: string;
 }

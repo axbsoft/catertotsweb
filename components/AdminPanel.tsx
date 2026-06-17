@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder } from '../types';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -20,6 +20,12 @@ interface AdminPanelProps {
   onIssueCredit: (studentId: string, amount: number, reason: string) => void;
   onImpersonate: (userId: string) => void;
   onSetActiveTab?: (tab: AdminTab) => void;
+  coupons?: Coupon[];
+  announcements?: Announcement[];
+  onSaveCoupon?: (coupon: Coupon) => void;
+  onDeleteCoupon?: (id: string) => void;
+  onSaveAnnouncement?: (a: Announcement) => void;
+  onDeleteAnnouncement?: (id: string) => void;
 }
 
 const ITEMS_PER_PAGE = 13;
@@ -51,7 +57,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   activeTab,
   onIssueCredit,
   onImpersonate,
-  onSetActiveTab
+  onSetActiveTab,
+  coupons = [],
+  announcements = [],
+  onSaveCoupon,
+  onDeleteCoupon,
+  onSaveAnnouncement,
+  onDeleteAnnouncement
 }) => {
   const [menuViewMode, setMenuViewMode] = useState<'planner' | 'database'>('planner');
 
@@ -106,6 +118,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   });
   const [activityFilter, setActivityFilter] = useState<'orders' | 'credit' | 'menu'>('orders');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  // --- MARKETING TAB STATE ---
+  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements'>('coupons');
+  const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+  const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+
+  const blankCoupon = (): Coupon => ({
+      id: '', code: '', description: '', discountType: 'percent', value: 10,
+      active: true, audience: 'parent', minSubtotal: 0, usageLimit: 0, usedCount: 0,
+  });
+  const blankAnnouncement = (): Announcement => ({
+      id: '', title: '', message: '', style: 'sale', display: 'banner',
+      audience: 'all', ctaLabel: '', ctaUrl: '', active: true, dismissible: true,
+  });
+
+  const saveCouponFromEditor = () => {
+      if (!editingCoupon) return;
+      const code = editingCoupon.code.trim().toUpperCase().replace(/\s+/g, '');
+      if (!code) { alert('Enter a code (e.g. JULY4).'); return; }
+      if (!(editingCoupon.value > 0)) { alert('Enter a discount value greater than 0.'); return; }
+      onSaveCoupon?.({ ...editingCoupon, code });
+      setEditingCoupon(null);
+  };
+  const saveAnnouncementFromEditor = () => {
+      if (!editingAnnouncement) return;
+      if (!editingAnnouncement.message.trim()) { alert('Enter a message.'); return; }
+      onSaveAnnouncement?.(editingAnnouncement);
+      setEditingAnnouncement(null);
+  };
 
   // We initialize nutrition structure to avoid undefined errors
   const [editingItem, setEditingItem] = useState<Partial<MenuItem>>({
@@ -1704,6 +1745,284 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-[11px] text-stone-400 font-medium text-center">Counts reflect <b>confirmed (paid)</b> orders for the selected date — parent meals and school bulk deliveries combined.</p>
                     </div>
                 )}
+            </div>
+        )}
+
+        {activeTab === 'marketing' && (
+            <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
+                    <div>
+                        <h1 className="text-3xl font-black text-stone-800 font-display">Marketing</h1>
+                        <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
+                    </div>
+                    <div className="flex p-1 bg-stone-100 rounded-2xl w-fit">
+                        {(['coupons', 'announcements'] as const).map(view => (
+                            <button
+                                key={view}
+                                onClick={() => setMarketingView(view)}
+                                className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${marketingView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
+                            >
+                                {view === 'coupons' ? 'Promo Codes' : 'Announcements'}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* COUPONS */}
+                {marketingView === 'coupons' && (
+                    <div className="space-y-4">
+                        <div className="flex justify-end">
+                            <button onClick={() => setEditingCoupon(blankCoupon())} className="px-5 py-3 bg-brand-red text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors flex items-center gap-2">
+                                <span className="text-base leading-none">+</span> New Promo Code
+                            </button>
+                        </div>
+                        {coupons.length === 0 ? (
+                            <div className="bg-white rounded-[2rem] p-12 text-center shadow-sm border border-stone-100">
+                                <div className="text-4xl mb-3">🎟️</div>
+                                <p className="font-black text-stone-600 font-display">No promo codes yet</p>
+                                <p className="text-sm text-stone-400 font-medium mt-1">Create a code like <b>JULY4</b> for a 4th of July sale.</p>
+                            </div>
+                        ) : (
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {coupons.map(c => {
+                                    const expired = c.expiresAt && new Date() > new Date(c.expiresAt);
+                                    return (
+                                    <div key={c.id} className={`bg-white rounded-3xl p-5 shadow-sm border ${c.active && !expired ? 'border-stone-100' : 'border-stone-100 opacity-60'}`}>
+                                        <div className="flex items-start justify-between gap-2 mb-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-mono font-black text-lg text-stone-800 tracking-wide truncate">{c.code}</span>
+                                                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${c.active && !expired ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-400'}`}>{expired ? 'Expired' : c.active ? 'Active' : 'Off'}</span>
+                                                </div>
+                                                {c.description && <p className="text-xs text-stone-400 font-medium truncate mt-0.5">{c.description}</p>}
+                                            </div>
+                                            <div className="text-right shrink-0">
+                                                <div className="text-2xl font-black text-brand-red font-display leading-none">{c.discountType === 'percent' ? `${c.value}%` : `$${c.value}`}</div>
+                                                <div className="text-[9px] font-black text-stone-400 uppercase tracking-wide">off</div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 mb-4 text-[10px] font-bold">
+                                            <span className="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full uppercase tracking-wide">{c.audience}</span>
+                                            {!!c.minSubtotal && <span className="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full">min ${c.minSubtotal}</span>}
+                                            {!!c.usageLimit && <span className="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full">{c.usedCount || 0}/{c.usageLimit} used</span>}
+                                            {!c.usageLimit && (c.usedCount || 0) > 0 && <span className="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full">{c.usedCount} used</span>}
+                                            {c.expiresAt && <span className="bg-stone-100 text-stone-500 px-2 py-0.5 rounded-full">ends {new Date(c.expiresAt).toLocaleDateString()}</span>}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <button onClick={() => setEditingCoupon({ ...c })} className="flex-1 py-2 bg-stone-50 hover:bg-stone-100 text-stone-600 rounded-xl font-black uppercase text-[10px] tracking-widest transition-colors">Edit</button>
+                                            <button onClick={() => { if (confirm(`Delete promo code ${c.code}?`)) onDeleteCoupon?.(c.id); }} className="px-3 py-2 bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red rounded-xl transition-colors" title="Delete">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* ANNOUNCEMENTS */}
+                {marketingView === 'announcements' && (
+                    <div className="space-y-4">
+                        <div className="flex justify-end">
+                            <button onClick={() => setEditingAnnouncement(blankAnnouncement())} className="px-5 py-3 bg-brand-red text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors flex items-center gap-2">
+                                <span className="text-base leading-none">+</span> New Announcement
+                            </button>
+                        </div>
+                        {announcements.length === 0 ? (
+                            <div className="bg-white rounded-[2rem] p-12 text-center shadow-sm border border-stone-100">
+                                <div className="text-4xl mb-3">📣</div>
+                                <p className="font-black text-stone-600 font-display">No announcements yet</p>
+                                <p className="text-sm text-stone-400 font-medium mt-1">Post a banner or popup to promote a sale or share news.</p>
+                            </div>
+                        ) : (
+                            <div className="grid sm:grid-cols-2 gap-4">
+                                {announcements.map(a => {
+                                    const styleColor = a.style === 'sale' ? 'bg-brand-red' : a.style === 'info' ? 'bg-brand-green' : 'bg-amber-400';
+                                    return (
+                                    <div key={a.id} className={`bg-white rounded-3xl p-5 shadow-sm border border-stone-100 ${a.active ? '' : 'opacity-60'}`}>
+                                        <div className="flex items-start justify-between gap-2 mb-2">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className={`w-2.5 h-2.5 rounded-full ${styleColor}`}></span>
+                                                <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{a.display}</span>
+                                                <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{a.audience}</span>
+                                                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${a.active ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-400'}`}>{a.active ? 'Live' : 'Off'}</span>
+                                            </div>
+                                        </div>
+                                        {a.title && <p className="font-black text-stone-800 text-sm leading-tight">{a.title}</p>}
+                                        <p className="text-xs text-stone-500 font-medium leading-snug mt-0.5">{a.message}</p>
+                                        {a.ctaLabel && <p className="text-[10px] text-stone-400 font-bold mt-2">Button: {a.ctaLabel} → {a.ctaUrl}</p>}
+                                        <div className="flex gap-2 mt-4">
+                                            <button onClick={() => setEditingAnnouncement({ ...a })} className="flex-1 py-2 bg-stone-50 hover:bg-stone-100 text-stone-600 rounded-xl font-black uppercase text-[10px] tracking-widest transition-colors">Edit</button>
+                                            <button onClick={() => { if (confirm('Delete this announcement?')) onDeleteAnnouncement?.(a.id); }} className="px-3 py-2 bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red rounded-xl transition-colors" title="Delete">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        )}
+
+        {/* Promo code editor */}
+        {editingCoupon && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                    <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
+                        <h3 className="text-xl font-black text-stone-800 font-display">{editingCoupon.id ? 'Edit Promo Code' : 'New Promo Code'}</h3>
+                        <button onClick={() => setEditingCoupon(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    <div className="p-7 space-y-5 overflow-y-auto custom-scrollbar min-h-0">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Code</label>
+                                <input value={editingCoupon.code} onChange={e => setEditingCoupon({ ...editingCoupon, code: e.target.value.toUpperCase() })} placeholder="JULY4" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-mono font-black text-stone-800 uppercase tracking-wide outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Audience</label>
+                                <select value={editingCoupon.audience} onChange={e => setEditingCoupon({ ...editingCoupon, audience: e.target.value as MarketingAudience })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200">
+                                    <option value="parent">Parents</option>
+                                    <option value="school">Schools</option>
+                                    <option value="all">Everyone</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Internal label (optional)</label>
+                            <input value={editingCoupon.description || ''} onChange={e => setEditingCoupon({ ...editingCoupon, description: e.target.value })} placeholder="July 4th Sale" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Discount type</label>
+                                <select value={editingCoupon.discountType} onChange={e => setEditingCoupon({ ...editingCoupon, discountType: e.target.value as 'percent' | 'fixed' })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200">
+                                    <option value="percent">Percent (%)</option>
+                                    <option value="fixed">Fixed ($)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Value</label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 font-bold">{editingCoupon.discountType === 'percent' ? '%' : '$'}</span>
+                                    <input type="number" min={0} value={editingCoupon.value} onChange={e => setEditingCoupon({ ...editingCoupon, value: parseFloat(e.target.value) || 0 })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 pl-8 pr-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Min subtotal ($)</label>
+                                <input type="number" min={0} value={editingCoupon.minSubtotal || 0} onChange={e => setEditingCoupon({ ...editingCoupon, minSubtotal: parseFloat(e.target.value) || 0 })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Usage limit (0 = ∞)</label>
+                                <input type="number" min={0} value={editingCoupon.usageLimit || 0} onChange={e => setEditingCoupon({ ...editingCoupon, usageLimit: parseInt(e.target.value) || 0 })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Starts (optional)</label>
+                                <input type="date" value={editingCoupon.startsAt ? editingCoupon.startsAt.slice(0, 10) : ''} onChange={e => setEditingCoupon({ ...editingCoupon, startsAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Expires (optional)</label>
+                                <input type="date" value={editingCoupon.expiresAt ? editingCoupon.expiresAt.slice(0, 10) : ''} onChange={e => setEditingCoupon({ ...editingCoupon, expiresAt: e.target.value ? new Date(e.target.value + 'T23:59:59').toISOString() : undefined })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                        </div>
+                        <label className="flex items-center justify-between bg-stone-50 rounded-xl px-4 py-3 cursor-pointer">
+                            <span className="font-black text-stone-700 text-sm">Active</span>
+                            <input type="checkbox" checked={editingCoupon.active} onChange={e => setEditingCoupon({ ...editingCoupon, active: e.target.checked })} className="w-5 h-5 accent-emerald-500" />
+                        </label>
+                    </div>
+                    <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
+                        <button onClick={() => setEditingCoupon(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
+                        <button onClick={saveCouponFromEditor} className="flex-1 py-3 bg-brand-red hover:bg-red-600 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg shadow-red-500/20 transition-colors">Save Code</button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Announcement editor */}
+        {editingAnnouncement && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                    <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
+                        <h3 className="text-xl font-black text-stone-800 font-display">{editingAnnouncement.id ? 'Edit Announcement' : 'New Announcement'}</h3>
+                        <button onClick={() => setEditingAnnouncement(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    <div className="p-7 space-y-5 overflow-y-auto custom-scrollbar min-h-0">
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Title (optional)</label>
+                            <input value={editingAnnouncement.title || ''} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, title: e.target.value })} placeholder="4th of July Sale! 🎉" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Message</label>
+                            <textarea value={editingAnnouncement.message} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, message: e.target.value })} placeholder="Use code JULY for 5% off all lunches this week." rows={3} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200 resize-none" />
+                        </div>
+                        <div className="grid grid-cols-3 gap-3">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Style</label>
+                                <select value={editingAnnouncement.style} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, style: e.target.value as Announcement['style'] })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-3 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200">
+                                    <option value="sale">Sale</option>
+                                    <option value="info">Info</option>
+                                    <option value="alert">Alert</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Display</label>
+                                <select value={editingAnnouncement.display} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, display: e.target.value as Announcement['display'] })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-3 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200">
+                                    <option value="banner">Banner</option>
+                                    <option value="popup">Popup</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Audience</label>
+                                <select value={editingAnnouncement.audience} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, audience: e.target.value as MarketingAudience })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-3 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200">
+                                    <option value="all">Everyone</option>
+                                    <option value="parent">Parents</option>
+                                    <option value="school">Schools</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Button label (optional)</label>
+                                <input value={editingAnnouncement.ctaLabel || ''} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, ctaLabel: e.target.value })} placeholder="Order now" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Button link (optional)</label>
+                                <input value={editingAnnouncement.ctaUrl || ''} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, ctaUrl: e.target.value })} placeholder="/ or https://…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Starts (optional)</label>
+                                <input type="date" value={editingAnnouncement.startsAt ? editingAnnouncement.startsAt.slice(0, 10) : ''} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, startsAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Ends (optional)</label>
+                                <input type="date" value={editingAnnouncement.endsAt ? editingAnnouncement.endsAt.slice(0, 10) : ''} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, endsAt: e.target.value ? new Date(e.target.value + 'T23:59:59').toISOString() : undefined })} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-stone-200" />
+                            </div>
+                        </div>
+                        <div className="flex gap-3">
+                            <label className="flex-1 flex items-center justify-between bg-stone-50 rounded-xl px-4 py-3 cursor-pointer">
+                                <span className="font-black text-stone-700 text-sm">Active</span>
+                                <input type="checkbox" checked={editingAnnouncement.active} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, active: e.target.checked })} className="w-5 h-5 accent-emerald-500" />
+                            </label>
+                            <label className="flex-1 flex items-center justify-between bg-stone-50 rounded-xl px-4 py-3 cursor-pointer">
+                                <span className="font-black text-stone-700 text-sm">Dismissible</span>
+                                <input type="checkbox" checked={editingAnnouncement.dismissible} onChange={e => setEditingAnnouncement({ ...editingAnnouncement, dismissible: e.target.checked })} className="w-5 h-5 accent-emerald-500" />
+                            </label>
+                        </div>
+                    </div>
+                    <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
+                        <button onClick={() => setEditingAnnouncement(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
+                        <button onClick={saveAnnouncementFromEditor} className="flex-1 py-3 bg-brand-red hover:bg-red-600 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg shadow-red-500/20 transition-colors">Save</button>
+                    </div>
+                </div>
             </div>
         )}
 
