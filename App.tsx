@@ -198,32 +198,38 @@ const App: React.FC = () => {
       const redirectStatus = params.get('redirect_status');
 
       if (redirectStatus === 'succeeded') {
+          const sessionId = params.get('session_id');
           const pending = orders.filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending');
-          if (pending.length > 0) {
-              const sessionId = params.get('session_id');
-              const confirmAll = async () => {
-                  try {
-                      // Prefer the secure server confirm (verifies real payment). Fall back to
-                      // the client-side confirm if the server isn't configured yet.
-                      let handled = false;
-                      if (sessionId) {
-                          handled = await orderService.confirmPaidSession(sessionId);
-                      }
-                      if (!handled) {
-                          await orderService.confirmOrders(pending.map(o => o.id), user);
-                      }
-                      // Safely clear the Stripe session parameters from URL
-                      window.history.replaceState({}, document.title, window.location.pathname);
+          // Nothing to do if there's no session and no pending orders.
+          if (!sessionId && pending.length === 0) {
+              window.history.replaceState({}, document.title, window.location.pathname);
+              return;
+          }
+          const confirmAll = async () => {
+              try {
+                  // Prefer the secure server confirm (verifies real payment). It also
+                  // applies a staged paid-meal upgrade when the session carries one.
+                  let handled = false;
+                  if (sessionId) {
+                      handled = await orderService.confirmPaidSession(sessionId);
+                  }
+                  if (!handled && pending.length > 0) {
+                      await orderService.confirmOrders(pending.map(o => o.id), user);
+                  }
+                  // Safely clear the Stripe session parameters from URL
+                  window.history.replaceState({}, document.title, window.location.pathname);
+                  if (pending.length > 0) {
                       setCurrentView('history');
                       alert("Payment successful! Your lunch orders have been confirmed and are being scheduled.");
-                  } catch (e) {
-                      console.error("Failed to auto-confirm pending orders after redirect:", e);
+                  } else {
+                      setCurrentView('planner');
+                      alert("Payment successful! Your meal change has been updated.");
                   }
-              };
-              confirmAll();
-          } else {
-              window.history.replaceState({}, document.title, window.location.pathname);
-          }
+              } catch (e) {
+                  console.error("Failed to process Stripe redirect:", e);
+              }
+          };
+          confirmAll();
       }
   }, [user, orders]);
 
@@ -365,6 +371,20 @@ const App: React.FC = () => {
           setOrders(original);
           alert("Couldn't update your meal: " + (error instanceof Error ? error.message : String(error)));
       }
+  };
+
+  // Price-changing edit to a paid meal. Cheaper/equal is applied server-side (with
+  // any savings refunded); a pricier swap returns { requiresPayment } so the portal
+  // sends the parent to Stripe for the difference.
+  const handleEditPaidOrder = async (order: OrderDetail) => {
+      const res = await orderService.editPaidOrder(order);
+      if (res.ok) {
+          setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...order } : o));
+          if (res.refund && res.refund > 0) {
+              handleUpdateUser({ creditBalance: (user?.creditBalance || 0) + res.refund });
+          }
+      }
+      return res;
   };
 
   const handleCancelOrder = async (id: string) => {
@@ -635,6 +655,7 @@ const App: React.FC = () => {
                     onAddOrder={handleAddOrder}
                     onAddMultipleOrders={handleAddMultipleOrders}
                     onUpdatePaidOrder={handleUpdatePaidOrder}
+                    onEditPaidOrder={handleEditPaidOrder}
                     onAutoFillSubscription={handleAutoFillSubscription}
                     onCancelOrder={handleCancelOrder}
                     onConfirmOrders={handleConfirmOrders}
