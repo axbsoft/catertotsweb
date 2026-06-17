@@ -442,6 +442,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             return {
                 name: `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)} · ${mealNameFor(o)}`,
                 amount: o.totalPrice,
+                image: findItem(o.entreeId)?.image,
             };
         });
 

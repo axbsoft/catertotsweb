@@ -56,14 +56,23 @@ export default async function handler(req: any, res: any) {
     }
 
     // One Stripe line item per order — these appear on the pay page and receipt.
-    const line_items = lineItems.map((li: { name: string; amount: number }) => ({
-      price_data: {
-        currency: "usd",
-        product_data: { name: String(li.name || "Lunch order").slice(0, 250) },
-        unit_amount: Math.max(0, Math.round(Number(li.amount) * 100)),
-      },
-      quantity: 1,
-    }));
+    const line_items = lineItems.map((li: { name: string; amount: number; image?: string }) => {
+      const product_data: { name: string; images?: string[] } = {
+        name: String(li.name || "Lunch order").slice(0, 250),
+      };
+      // Stripe only accepts public http(s) image URLs; ignore anything else.
+      if (li.image && /^https?:\/\//.test(li.image)) {
+        product_data.images = [li.image];
+      }
+      return {
+        price_data: {
+          currency: "usd",
+          product_data,
+          unit_amount: Math.max(0, Math.round(Number(li.amount) * 100)),
+        },
+        quantity: 1,
+      };
+    });
 
     if (Number(donationAmount) > 0) {
       line_items.push({
