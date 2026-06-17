@@ -821,121 +821,135 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // 3. Checkout View (Bag)
   if (viewMode === 'checkout') {
+      const pendingBulk = bulkOrders.filter(o => o.status === 'pending');
+      const ordersTotal = pendingBulk.reduce((a, b) => a + b.totalPrice, 0);
+      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, ordersTotal) : 0;
+      const totalDue = Math.max(0, ordersTotal - creditApplied);
+      const isEmpty = pendingBulk.length === 0 && (user.creditBalance || 0) <= 0;
+
       return (
-          <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-                  <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter font-display">Your Bag</h2>
-                  
-                  {/* Wallet Widget */}
-                  <div className="bg-white px-5 py-3 rounded-2xl border border-stone-100 shadow-sm flex items-center gap-6">
-                      <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">💎</div>
-                          <div>
-                              <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">School Wallet</p>
-                              <p className="text-xl font-black text-emerald-800">${(user.creditBalance || 0).toFixed(2)}</p>
-                          </div>
-                      </div>
-                      {user.creditBalance > 0 && (
-                          <>
-                            <div className="h-8 w-px bg-stone-100"></div>
-                            <label className="flex items-center cursor-pointer">
-                                <div className="relative">
-                                    <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
-                                    <div className={`block w-8 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
-                                    <div className={`dot absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'transform translate-x-3' : ''}`}></div>
-                                </div>
-                                <div className="ml-2 font-bold text-stone-500 text-xs">Apply</div>
-                            </label>
-                          </>
-                      )}
+          <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
+              {/* Header */}
+              <div className="flex items-center gap-3 mb-6 px-1">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back to calendar">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <div>
+                      <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">Your Bag</h2>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">{pendingBulk.length} {pendingBulk.length === 1 ? 'delivery' : 'deliveries'} ready to confirm</p>
                   </div>
               </div>
 
-              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-                  {bulkOrders.filter(o => o.status === 'pending').length === 0 && (user.creditBalance || 0) <= 0 ? (
-                      <div className="text-center py-20">
-                          <div className="w-20 h-20 bg-stone-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
-                          <p className="text-stone-400 font-bold mb-4">Your bag is empty.</p>
-                          <br/>
-                          <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-stone-900 text-white rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-black transition-colors">Start Ordering</button>
-                      </div>
-                  ) : (
-                      <div className="space-y-6">
-                          {bulkOrders.filter(o => o.status === 'pending').map(order => {
+              {isEmpty ? (
+                  <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+                      <div className="w-20 h-20 bg-orange-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
+                      <p className="text-stone-500 font-black text-lg font-display mb-1">Your bag is empty</p>
+                      <p className="text-stone-400 text-sm font-medium mb-6">Plan some deliveries and they'll show up here.</p>
+                      <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-brand-red text-white rounded-xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors">Start Ordering</button>
+                  </div>
+              ) : (
+                  <div className="grid lg:grid-cols-[1fr_22rem] gap-6 items-start">
+                      {/* LEFT: deliveries */}
+                      <div className="space-y-4">
+                          {pendingBulk.map(order => {
                               const totalItems = order.items.reduce((a, b) => a + b.quantity, 0);
                               const dateObj = new Date(order.date);
-                              
-                              // Find Main Entree Item Name
-                              // We look for an item in the order that is an entree in the global menu
                               const mainItem = order.items
                                   .map(i => ITEMS.find(m => m.id === i.itemId))
-                                  .find(m => m?.category === 'entree') 
-                                  || ITEMS.find(m => m.id === order.items[0]?.itemId); // Fallback to first item
+                                  .find(m => m?.category === 'entree')
+                                  || ITEMS.find(m => m.id === order.items[0]?.itemId);
 
                               return (
-                                  <div key={order.id} className="flex items-center justify-between p-6 bg-stone-50 rounded-3xl border border-stone-100 group hover:border-orange-200 transition-colors">
-                                      <div className="flex items-center gap-6">
-                                          {/* Calendar Icon Style (Matching Parent) */}
-                                          <div className="w-16 h-16 bg-white rounded-2xl flex flex-col items-center justify-center font-bold text-stone-800 shadow-sm border border-stone-100 shrink-0">
-                                              <span className="text-xs text-stone-400 uppercase">{dateObj.toLocaleDateString('en-US', { month: 'short' })}</span>
-                                              <span className="text-2xl font-black">{dateObj.getDate()}</span>
-                                          </div>
-                                          
-                                          {/* Added Image */}
-                                          <img 
-                                            src={mainItem?.image} 
-                                            className="w-16 h-16 rounded-2xl object-cover bg-stone-100 border border-stone-200 shadow-sm shrink-0 hidden sm:block" 
-                                            alt={mainItem?.name}
-                                          />
-
-                                          <div>
-                                              {/* Meal Name as Main Title */}
-                                              <p className="font-bold text-stone-800 text-lg">{mainItem?.name || 'Meal Order'}</p>
-                                              
-                                              {/* Metadata Tags */}
-                                              <div className="flex gap-2 text-xs text-stone-500 font-medium items-center mt-1">
-                                                  <span className="bg-white px-2 py-0.5 rounded border border-stone-200 font-bold text-stone-600">{totalItems} Meals</span>
-                                                  <span className={`bg-white px-2 py-0.5 rounded border border-stone-200 uppercase text-[10px] font-black tracking-wide ${order.serviceStyle === 'family' ? 'text-purple-600 border-purple-100 bg-purple-50' : 'text-orange-600 border-orange-100 bg-orange-50'}`}>
-                                                      {order.serviceStyle}
-                                                  </span>
-                                              </div>
-                                          </div>
+                                  <div key={order.id} className="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border border-stone-100 shadow-sm hover:border-orange-200 transition-colors">
+                                      {/* Date chip */}
+                                      <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
+                                          <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{dateObj.toLocaleDateString('en-US', { month: 'short' })}</span>
+                                          <span className="text-2xl font-black text-brand-red font-display leading-none">{dateObj.getDate()}</span>
+                                          <span className="text-[8px] text-stone-400 font-bold uppercase tracking-wider mt-0.5">{dateObj.toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                       </div>
-                                      <div className="flex items-center gap-8">
-                                          <span className="font-black text-stone-800 text-lg">${order.totalPrice.toFixed(2)}</span>
-                                          <button onClick={() => onRemoveBulkOrder(order.id)} className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-stone-400 hover:text-rose-500 hover:border-rose-200 transition-colors">✕</button>
+                                      {mainItem?.image && (
+                                          <img src={mainItem.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={mainItem?.name || 'Meal'} />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                              <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{totalItems} meals</span>
+                                              <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${order.serviceStyle === 'family' ? 'bg-purple-50 text-purple-600' : 'bg-stone-100 text-stone-500'}`}>{order.serviceStyle}</span>
+                                          </div>
+                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{mainItem?.name || 'Meal Order'}</p>
+                                      </div>
+                                      <div className="flex flex-col items-end gap-2 shrink-0">
+                                          <span className="font-black text-stone-800 text-base sm:text-lg font-display">${order.totalPrice.toFixed(2)}</span>
+                                          <button onClick={() => onRemoveBulkOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
                                       </div>
                                   </div>
                               )
                           })}
-                          
-                          {/* Payment Summary Section */}
-                          <div className="pt-8 border-t border-stone-100 mt-8">
-                              <div className="flex justify-between items-center mb-6">
-                                  <div>
-                                      <p className="text-xs text-stone-400 font-black uppercase tracking-widest mb-1">Total Due</p>
-                                      <p className="text-4xl font-black text-stone-800 font-display">
-                                        ${Math.max(0, bulkOrders.filter(o => o.status === 'pending').reduce((a, b) => a + b.totalPrice, 0) - (useCredits ? (user.creditBalance || 0) : 0)).toFixed(2)}
-                                      </p>
+                      </div>
+
+                      {/* RIGHT: order summary */}
+                      <div className="bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
+                          <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
+
+                          {(user.creditBalance || 0) > 0 && (
+                              <div className="flex items-center justify-between mb-5 p-3 bg-emerald-50 rounded-2xl border border-emerald-100">
+                                  <div className="flex items-center gap-2.5">
+                                      <div className="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">💎</div>
+                                      <div>
+                                          <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none">School Wallet</p>
+                                          <p className="text-base font-black text-emerald-800 leading-tight">${(user.creditBalance || 0).toFixed(2)}</p>
+                                      </div>
                                   </div>
-                                  <button 
-                                    onClick={handlePaymentProcessing}
-                                    disabled={isProcessingPayment || bulkOrders.filter(o => o.status === 'pending').length === 0}
-                                    className="px-10 py-5 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-black shadow-xl shadow-stone-900/20 hover:-translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
-                                  >
-                                      {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                                      {isProcessingPayment ? 'Processing...' : 'Pay & Confirm'}
-                                  </button>
+                                  <label className="flex items-center cursor-pointer gap-2">
+                                      <span className="font-bold text-emerald-700 text-[11px] uppercase tracking-wide">Apply</span>
+                                      <div className="relative">
+                                          <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
+                                          <div className={`block w-9 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
+                                          <div className={`absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'translate-x-4' : ''}`}></div>
+                                      </div>
+                                  </label>
                               </div>
-                              {paymentError && (
-                                  <div className="bg-rose-50 text-rose-600 p-4 rounded-xl text-center font-bold text-sm border border-rose-200 animate-in fade-in">
-                                      {paymentError}
+                          )}
+
+                          <div className="space-y-2.5 text-sm">
+                              <div className="flex justify-between text-stone-500 font-bold">
+                                  <span>Subtotal ({pendingBulk.length})</span>
+                                  <span className="text-stone-800">${ordersTotal.toFixed(2)}</span>
+                              </div>
+                              {creditApplied > 0 && (
+                                  <div className="flex justify-between text-emerald-600 font-bold">
+                                      <span>Wallet credit</span>
+                                      <span>−${creditApplied.toFixed(2)}</span>
                                   </div>
                               )}
                           </div>
+
+                          <div className="flex justify-between items-end pt-4 mt-4 border-t border-stone-100">
+                              <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
+                              <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
+                          </div>
+
+                          <button
+                            onClick={handlePaymentProcessing}
+                            disabled={isProcessingPayment || pendingBulk.length === 0}
+                            className="w-full mt-5 px-6 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-3"
+                          >
+                              {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                              {isProcessingPayment ? 'Processing...' : `Pay $${totalDue.toFixed(2)}`}
+                          </button>
+
+                          <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                              Secure checkout powered by Stripe
+                          </p>
+
+                          {paymentError && (
+                              <div className="mt-4 bg-rose-50 text-rose-600 p-3 rounded-xl text-center font-bold text-xs border border-rose-200">
+                                  {paymentError}
+                              </div>
+                          )}
                       </div>
-                  )}
-              </div>
+                  </div>
+              )}
           </div>
       );
   }
@@ -1020,9 +1034,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                               </button>
                           </div>
 
-                          <button 
+                          <button
                               onClick={applyGlobalQuickFill}
-                              className="h-[42px] px-6 bg-stone-900 hover:bg-black text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-stone-900/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center mt-4 md:mt-0"
+                              className="h-[42px] px-6 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-emerald-500/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center mt-4 md:mt-0"
                           >
                               Apply to All
                           </button>
@@ -1126,9 +1140,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">
                           {Object.keys(quickFillCounts).filter(k => quickFillCounts[k].regular > 0 || quickFillCounts[k].junior > 0).length} Days Selected
                       </p>
-                      <button 
+                      <button
                           onClick={saveQuickFill}
-                          className="px-8 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-black shadow-xl active:scale-95 transition-transform"
+                          className="px-8 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 active:scale-95 transition-transform"
                       >
                           Confirm Orders
                       </button>
@@ -1251,9 +1265,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                 <span className="text-sm font-bold text-stone-400 uppercase tracking-widest">Est. Total</span>
                                 <span className="text-4xl font-black text-stone-800 font-display">${currentStats.grandTotal.toFixed(2)}</span>
                             </div>
-                            <button 
+                            <button
                                 onClick={handleSaveDayOrder}
-                                className="w-full py-4 bg-stone-900 text-white font-black text-sm uppercase tracking-widest rounded-2xl hover:bg-black transition-all shadow-lg hover:-translate-y-1 active:scale-95"
+                                className="w-full py-4 bg-emerald-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 hover:-translate-y-1 active:scale-95"
                             >
                                 {bulkOrders.find(o => o.date === dateStr) ? 'Update Order' : 'Add to Calendar'}
                             </button>
@@ -1275,7 +1289,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             
             <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                 <div className="flex items-center gap-6">
-                    <div className="w-20 h-20 bg-gradient-to-br from-stone-800 to-stone-600 rounded-2xl flex items-center justify-center text-3xl shadow-lg text-white font-display">
+                    <div className="w-20 h-20 bg-gradient-to-br from-brand-green to-brand-greenDark rounded-2xl flex items-center justify-center text-3xl shadow-lg shadow-green-900/20 text-white font-display">
                         {assignedSchool.name.charAt(0)}
                     </div>
                     <div>
@@ -1329,7 +1343,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Parent Access Code</label>
                             <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 focus:ring-orange-200" />
                         </div>
-                        <button type="submit" className="w-full py-4 mt-2 rounded-2xl bg-stone-900 text-white font-black text-sm uppercase tracking-widest hover:bg-black shadow-lg">Save Changes</button>
+                        <button type="submit" className="w-full py-4 mt-2 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20">Save Changes</button>
                     </form>
                 </div>
             </div>
@@ -1354,9 +1368,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     <span className="text-lg">🚀</span> Quick Fill
                 </button>
                 <div className="flex p-1 bg-stone-100 rounded-xl">
-                    <button onClick={() => setCalendarView('month')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'month' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Month</button>
-                    <button onClick={() => setCalendarView('week')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'week' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Week</button>
-                    <button onClick={() => setCalendarView('list')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'list' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>List</button>
+                    <button onClick={() => setCalendarView('month')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'month' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>Month</button>
+                    <button onClick={() => setCalendarView('week')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'week' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>Week</button>
+                    <button onClick={() => setCalendarView('list')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'list' ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>List</button>
                 </div>
             </div>
         </div>
