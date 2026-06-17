@@ -104,4 +104,30 @@ export const stripeService = {
       return { error: e.message || "Network error during subscription creation." };
     }
   },
+
+  /**
+   * Open the Stripe Customer Portal so the parent can manage/cancel their
+   * subscription. Returns the hosted portal URL to redirect to.
+   */
+  createPortalSession: async (params: {
+    email: string;
+    returnUrl: string;
+  }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
+    try {
+      const response = await fetch("/api/stripe/create-portal-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to open the subscription portal.");
+      }
+      return data;
+    } catch (e: any) {
+      console.error("stripeService.createPortalSession error:", e);
+      return { error: e.message || "Network error opening the subscription portal." };
+    }
+  },
 };

@@ -41,6 +41,21 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
     }
   };
 
+  const handleManageSubscription = async () => {
+    setIsProcessing(true);
+    setError('');
+    const result = await stripeService.createPortalSession({
+        email: email || '',
+        returnUrl: `${window.location.origin}/`,
+    });
+    if (result.url) {
+        window.location.href = result.url;
+    } else {
+        setError(result.error || "Could not open the subscription portal.");
+        setIsProcessing(false);
+    }
+  };
+
   return (
     <div className="w-full min-h-[80vh] flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-500 py-12 relative">
       {isProcessing && (
@@ -149,7 +164,15 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         </div>
       </div>
 
-      <button onClick={onCancel} className="mt-16 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors border-b-2 border-transparent hover:border-stone-300 pb-1">
+      <button
+        onClick={handleManageSubscription}
+        disabled={isProcessing}
+        className="mt-16 text-orange-500 font-black text-xs uppercase tracking-widest hover:text-orange-600 transition-colors border-b-2 border-transparent hover:border-orange-300 pb-1 disabled:opacity-50"
+      >
+        Already a member? Manage or cancel your subscription
+      </button>
+
+      <button onClick={onCancel} className="mt-6 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors border-b-2 border-transparent hover:border-stone-300 pb-1">
         No thanks, I'll pay per meal
       </button>
     </div>
