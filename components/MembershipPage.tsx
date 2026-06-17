@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
+import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface MembershipPageProps {
   activeStudentId?: string; // Links the subscription to a student
@@ -57,9 +58,9 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
   };
 
   return (
-    <div className="w-full min-h-[80vh] flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-500 py-12 relative">
+    <div className="w-full max-w-5xl mx-auto flex flex-col items-center animate-in fade-in zoom-in-95 duration-500 py-8 sm:py-12 px-4 relative">
       {isProcessing && (
-          <div className="absolute inset-0 z-50 bg-white/50 backdrop-blur-sm flex items-center justify-center rounded-[3rem]">
+          <div className="fixed inset-0 z-50 bg-white/60 backdrop-blur-sm flex items-center justify-center">
               <div className="bg-white p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-4">
                   <svg className="animate-spin h-10 w-10 text-orange-500" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                   <p className="font-black text-stone-800 uppercase tracking-widest text-xs">Setting up Plan...</p>
@@ -67,45 +68,54 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
           </div>
       )}
 
-      <div className="bg-orange-500 text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest mb-8 shadow-lg shadow-orange-500/20">
-        Cater Tots Club
+      {/* Hero */}
+      <img src={logo} alt="Cater Tots" className="h-14 sm:h-16 w-auto mb-6" />
+
+      <div className="bg-brand-red text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest mb-6 shadow-lg shadow-red-500/20 flex items-center gap-1.5">
+        🍎 Tots Club Membership
       </div>
-      
-      <h1 className="text-5xl md:text-7xl font-black text-stone-800 uppercase tracking-tighter mb-4 text-center font-display leading-[0.9]">
+
+      <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-stone-800 uppercase tracking-tighter mb-4 text-center font-display leading-[0.9]">
         Lunch On Autopilot.
       </h1>
-      
-      <p className="text-stone-500 text-lg font-medium max-w-2xl text-center mb-16 leading-relaxed">
-        Save money and never worry about packing lunch again. Includes <br className="hidden md:block"/>
-        daily meals, drinks, and unlimited switches.
+
+      <p className="text-stone-500 text-base sm:text-lg font-medium max-w-2xl text-center mb-6 leading-relaxed">
+        Save money and never worry about packing lunch again — daily meals, drinks, and unlimited switches, handled for you.
       </p>
 
+      {/* Quick value chips */}
+      <div className="flex flex-wrap justify-center gap-2 mb-10">
+        {['🥗 Fresh daily meals', '🔄 Unlimited switches', '✖️ Cancel anytime'].map(chip => (
+          <span key={chip} className="bg-white border border-stone-100 shadow-sm text-stone-600 text-[11px] font-bold px-3 py-1.5 rounded-full">{chip}</span>
+        ))}
+      </div>
+
       {error && (
-        <div className="mb-8 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm">
+        <div className="mb-8 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm text-center max-w-md w-full">
             {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-5xl w-full px-4 items-center">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 w-full items-stretch">
         {/* Monthly Plan */}
-        <div className="bg-white rounded-[3rem] p-8 md:p-12 flex flex-col border border-stone-200 relative group hover:border-orange-200 hover:shadow-xl transition-all h-full">
-          <h3 className="text-2xl font-black text-stone-800 uppercase tracking-tighter mb-4 font-display">Monthly</h3>
-          <div className="flex items-baseline mb-2">
-            <span className="text-6xl font-black text-stone-800 tracking-tighter font-display">$175</span>
+        <div className="bg-white rounded-[2.5rem] p-7 sm:p-10 flex flex-col border-2 border-stone-100 relative hover:border-orange-200 hover:shadow-xl transition-all">
+          <h3 className="text-xl font-black text-stone-800 uppercase tracking-tighter mb-1 font-display">Monthly</h3>
+          <p className="text-stone-400 text-xs font-bold mb-5 uppercase tracking-wide">Flexible &amp; easy</p>
+          <div className="flex items-baseline mb-8">
+            <span className="text-5xl sm:text-6xl font-black text-stone-800 tracking-tighter font-display">$175</span>
             <span className="text-stone-400 font-bold ml-2 text-sm">/ month</span>
           </div>
-          <p className="text-stone-400 text-xs font-bold mb-8 uppercase tracking-wide">Flexible & Easy</p>
-          
-          <ul className="space-y-5 mb-12 flex-1">
+
+          <ul className="space-y-4 mb-10 flex-1">
             {[
-              'Daily Entree + 2 Sides + Drink',
-              'Save ~$25/mo vs Daily',
-              'Cancel Anytime',
-              'Priority Support'
+              'Daily Entrée + 2 Sides + Drink',
+              'Save ~$25/mo vs daily',
+              'Cancel anytime',
+              'Priority support'
             ].map((feature, i) => (
-              <li key={i} className="flex items-center gap-4">
-                <div className="w-6 h-6 rounded-full bg-stone-100 flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5 text-stone-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
+              <li key={i} className="flex items-center gap-3">
+                <div className="w-6 h-6 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
+                  <svg className="w-3.5 h-3.5 text-orange-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
@@ -114,65 +124,71 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
             ))}
           </ul>
 
-          <button 
+          <button
             onClick={() => handleSubscribe('monthly')}
             disabled={isProcessing}
-            className="w-full py-5 rounded-2xl bg-stone-100 text-stone-600 font-black uppercase tracking-widest text-xs hover:bg-stone-200 transition-colors disabled:opacity-50"
+            className="w-full py-4 rounded-2xl bg-stone-100 text-stone-700 font-black uppercase tracking-widest text-xs hover:bg-stone-200 transition-colors disabled:opacity-50"
           >
             Select Monthly
           </button>
         </div>
 
-        {/* Annual Plan */}
-        <div className="bg-stone-900 rounded-[3rem] p-8 md:p-12 flex flex-col relative transform md:scale-105 shadow-2xl h-full z-10 border-4 border-stone-900 overflow-hidden text-white">
-          <div className="absolute top-0 right-0 bg-yellow-400 text-yellow-900 text-[10px] font-black px-6 py-2.5 rounded-bl-2xl rounded-tr-[2rem] uppercase tracking-widest shadow-md">
+        {/* Annual Plan (featured) */}
+        <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2.5rem] p-7 sm:p-10 flex flex-col relative md:scale-[1.04] shadow-2xl shadow-green-900/20 z-10 overflow-hidden text-white">
+          <div className="absolute top-0 right-0 bg-brand-red text-white text-[10px] font-black px-5 py-2.5 rounded-bl-2xl rounded-tr-[2.5rem] uppercase tracking-widest shadow-md">
             Best Value
           </div>
-          
-          <h3 className="text-2xl font-black text-white uppercase tracking-tighter mb-4 font-display">Annual</h3>
-          <div className="flex items-baseline mb-2">
-            <span className="text-6xl font-black text-white tracking-tighter font-display">$150</span>
-            <span className="text-stone-500 font-bold ml-2 text-sm">/ month</span>
+
+          <h3 className="text-xl font-black text-white uppercase tracking-tighter mb-1 font-display">Annual</h3>
+          <p className="text-brand-limeLight text-xs font-black uppercase tracking-widest mb-5">Billed $1,500 / school year</p>
+          <div className="flex items-baseline mb-8">
+            <span className="text-5xl sm:text-6xl font-black text-white tracking-tighter font-display">$150</span>
+            <span className="text-white/60 font-bold ml-2 text-sm">/ month</span>
           </div>
-          <p className="text-orange-400 text-xs font-black uppercase tracking-widest mb-8">Billed $1,500 / School Year</p>
-          
-          <ul className="space-y-5 mb-12 flex-1">
+
+          <ul className="space-y-4 mb-10 flex-1">
             {[
-              'Covers August - May',
-              'Save $250/year',
-              'Free Birthday Treat',
-              'Dedicated Account Manager'
+              'Covers August – May',
+              'Save $250 / year',
+              'Free birthday treat 🎂',
+              'Dedicated account manager'
             ].map((feature, i) => (
-              <li key={i} className="flex items-center gap-4">
-                 <div className="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
+              <li key={i} className="flex items-center gap-3">
+                 <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                  <svg className="w-3.5 h-3.5 text-brand-limeLight" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <span className="font-bold text-stone-300 text-sm">{feature}</span>
+                <span className="font-bold text-white/90 text-sm">{feature}</span>
               </li>
             ))}
           </ul>
 
-          <button 
+          <button
             onClick={() => handleSubscribe('annual')}
             disabled={isProcessing}
-            className="w-full py-5 rounded-2xl bg-orange-500 text-white font-black uppercase tracking-widest text-xs hover:bg-orange-600 transition-all shadow-lg shadow-orange-500/30 hover:scale-[1.02] active:scale-95 disabled:opacity-50"
+            className="w-full py-4 rounded-2xl bg-white text-brand-greenDark font-black uppercase tracking-widest text-xs hover:bg-brand-cream transition-all shadow-lg hover:scale-[1.02] active:scale-95 disabled:opacity-50"
           >
             Select Annual
           </button>
         </div>
       </div>
 
+      {/* Secure note */}
+      <p className="text-[10px] text-stone-400 font-bold text-center mt-8 flex items-center justify-center gap-1.5">
+        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+        Secure recurring billing powered by Stripe — cancel anytime
+      </p>
+
       <button
         onClick={handleManageSubscription}
         disabled={isProcessing}
-        className="mt-16 text-orange-500 font-black text-xs uppercase tracking-widest hover:text-orange-600 transition-colors border-b-2 border-transparent hover:border-orange-300 pb-1 disabled:opacity-50"
+        className="mt-10 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors border-b-2 border-transparent hover:border-brand-lime pb-1 disabled:opacity-50"
       >
         Already a member? Manage or cancel your subscription
       </button>
 
-      <button onClick={onCancel} className="mt-6 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors border-b-2 border-transparent hover:border-stone-300 pb-1">
+      <button onClick={onCancel} className="mt-5 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors border-b-2 border-transparent hover:border-stone-300 pb-1">
         No thanks, I'll pay per meal
       </button>
     </div>
