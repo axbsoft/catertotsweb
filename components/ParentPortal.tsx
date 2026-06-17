@@ -375,6 +375,50 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const selectedDayWindow = selectedDay ? getDayWindow(formatDateKey(selectedDay)) : 'normal';
   const emergencyEntrees = menuItems.filter(i => i.isEmergency && i.category === 'entree');
 
+  // A served meal can be rated once its service day is over (after 3pm).
+  const isMealOver = (dateStr: string): boolean => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      if (!y) return false;
+      return new Date() > new Date(y, m - 1, d, 15, 0, 0, 0); // 3:00 PM on the service day
+  };
+
+  // Save a thumbs rating against the meal's entrée (so the admin "most liked food"
+  // report aggregates by dish).
+  const rateMeal = (order: OrderDetail, rating: MealRating) => {
+      if (!order.entreeId) return;
+      const next = { ...(order.itemRatings || {}) };
+      // Tapping the current rating again clears it.
+      if (next[order.entreeId] === rating) delete next[order.entreeId];
+      else next[order.entreeId] = rating;
+      onRateOrder(order.id, next);
+  };
+
+  const RATING_OPTIONS: { v: MealRating; emoji: string; label: string }[] = [
+      { v: 'liked', emoji: '😋', label: 'Loved it' },
+      { v: 'neutral', emoji: '😐', label: 'It was okay' },
+      { v: 'disliked', emoji: '🤢', label: 'Not a fan' },
+  ];
+
+  // Compact "How was it?" control shown on served meals (in the list view & history).
+  const renderMealRating = (order: OrderDetail, compact = false) => {
+      const current = order.entreeId ? order.itemRatings?.[order.entreeId] : undefined;
+      return (
+          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              {!compact && <span className="text-[9px] font-black uppercase tracking-wider text-stone-400 mr-0.5">How was it?</span>}
+              {RATING_OPTIONS.map(o => (
+                  <button
+                      key={o.v}
+                      onClick={() => rateMeal(order, o.v)}
+                      title={o.label}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition-all ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-stone-200 grayscale opacity-60 hover:opacity-100 hover:grayscale-0'}`}
+                  >
+                      {o.emoji}
+                  </button>
+              ))}
+          </div>
+      );
+  };
+
   // Confirmation copy for cancelling/removing a meal, reflecting the credit policy.
   const cancelConfirmMessage = (order: OrderDetail): string => {
       if (order.status !== 'confirmed') return 'Remove this lunch from your bag?';
@@ -2136,6 +2180,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                   <span>•</span>
                                                                   <span className={isCancelled ? 'text-rose-400' : 'text-emerald-500'}>{o.status}</span>
                                                               </div>
+                                                              {!isCancelled && o.status !== 'pending' && isMealOver(o.date) && (
+                                                                  <div className="mt-2">{renderMealRating(o)}</div>
+                                                              )}
                                                           </div>
                                                       </div>
                                                       <div className="flex flex-col items-end">
@@ -3128,7 +3175,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                                         <div className="shrink-0 flex items-center gap-1.5">
                                             {order ? (
-                                                isEditable ? (
+                                                isMealOver(dateStr) && order.status !== 'cancelled' ? (
+                                                    renderMealRating(order, true)
+                                                ) : isEditable ? (
                                                     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                                                         <button
                                                             onClick={() => setSelectedDay(day)}
