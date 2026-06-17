@@ -1257,18 +1257,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const year = currentMonth.getFullYear();
       const month = currentMonth.getMonth();
       const date = new Date(year, month, 1);
-      const today = new Date();
-      today.setHours(0,0,0,0);
-      // Past months are shown in full (for reviewing/rating); the current month still
-      // hides already-passed days so it stays focused on what's orderable.
-      const isPastMonth = year < today.getFullYear() || (year === today.getFullYear() && month < today.getMonth());
-
+      // Show every weekday of the month (past days included, for reviewing/rating).
       while(date.getMonth() === month) {
           if (date.getDay() !== 0 && date.getDay() !== 6) {
-              const d = new Date(date);
-              if (isPastMonth || d >= today) {
-                  days.push(d);
-              }
+              days.push(new Date(date));
           }
           date.setDate(date.getDate() + 1);
       }
@@ -2549,15 +2541,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     cardBg = "bg-rose-50/60 dark:bg-rose-950/10 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20 hover:-translate-y-1";
                                     shadow = "shadow-lg shadow-red-100 dark:shadow-none";
                                 } else if (isToday) {
-                                    cardBg = "bg-white dark:bg-stone-850 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20";
+                                    cardBg = "bg-white dark:bg-stone-850 border-sky-400 ring-4 ring-sky-100 dark:ring-sky-900/20";
                                 }
+                                // Today always gets a distinct sky outline, even when it has an order.
+                                const todayOutline = isToday ? ' !border-sky-400 !ring-sky-200 ring-4' : '';
 
                                 return (
                                     <div
                                         key={idx}
                                         id={`desktop-month-day-card-${dateStr}`}
                                         onClick={() => !isClosed && setSelectedDay(day)}
-                                        className={`aspect-[4/3] rounded-[2rem] p-5 flex flex-col transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow} ${isClosed && !order ? '' : 'cursor-pointer'}`}
+                                        className={`min-h-[210px] rounded-[2rem] p-5 flex flex-col transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow}${todayOutline} ${isClosed && !order ? '' : 'cursor-pointer'}`}
                                     >
                                         {/* Top: date + status */}
                                         <div className="flex justify-between items-start">
