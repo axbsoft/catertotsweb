@@ -465,14 +465,18 @@ export const StripePaymentModal: React.FC<StripePaymentModalProps> = ({
         ) : (
           /* Wrap in Stripe Elements if stripePromise is available (key is present) */
           isMock ? (
-            <CheckoutForm
-              amount={amount}
-              orderIds={orderIds}
-              onSuccess={onSuccess}
-              onClose={onClose}
-              isMock={true}
-              clientSecret={clientSecret}
-            />
+            // Wrap the mock form in Elements too, otherwise useStripe()/useElements()
+            // inside CheckoutForm throw (react-stripe-js v6 requires an Elements context).
+            <Elements stripe={stripePromise}>
+              <CheckoutForm
+                amount={amount}
+                orderIds={orderIds}
+                onSuccess={onSuccess}
+                onClose={onClose}
+                isMock={true}
+                clientSecret={clientSecret}
+              />
+            </Elements>
           ) : (
             <Elements stripe={stripePromise} options={{ clientSecret }}>
               <CheckoutForm
