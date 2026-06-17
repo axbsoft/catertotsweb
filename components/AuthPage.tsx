@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { auth, db } from '../lib/firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
 import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { Role } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
@@ -31,6 +31,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [schoolName, setSchoolName] = useState(''); // School Only
 
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Address Autocomplete Refs
@@ -84,9 +85,24 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     };
   }, [view]);
 
+  const handleForgotPassword = async () => {
+    if (!email) {
+      setError("Enter your email above first, then tap Forgot.");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setError('');
+      setNotice(`Password reset link sent to ${email}. Check your inbox (and spam).`);
+    } catch (err: any) {
+      setError(err?.message || "Could not send reset email. Check the address and try again.");
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     setLoading(true);
 
     try {
@@ -204,6 +220,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 </div>
             )}
 
+            {notice && (
+                <div className="bg-emerald-50 text-emerald-700 p-3.5 rounded-2xl text-sm font-bold text-center mb-4 border border-emerald-200">
+                    {notice}
+                </div>
+            )}
+
             {view === 'SIGNUP' && (
                 <div className="flex bg-stone-100 p-1 rounded-2xl mb-6">
                     <button
@@ -267,7 +289,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                         <div>
                             <div className="flex justify-between mb-1.5 ml-1">
                                 <label className="text-[10px] font-black uppercase tracking-widest text-stone-400 block">Password</label>
-                                <a href="#" className="text-[10px] font-bold text-brand-green hover:text-brand-greenDark">Forgot?</a>
+                                <button type="button" onClick={handleForgotPassword} className="text-[10px] font-bold text-brand-green hover:text-brand-greenDark">Forgot?</button>
                             </div>
                             <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className={inputClass} />
                         </div>
