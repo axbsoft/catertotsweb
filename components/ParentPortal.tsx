@@ -295,7 +295,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // Effective ordering window: a day with no scheduled menu is always closed (day off);
   // otherwise fall back to the time-based window (normal / emergency / closed).
-  const getDayWindow = (dateStr: string) => hasMenuScheduled(dateStr) ? getDayWindow(dateStr) : 'closed';
+  const getDayWindow = (dateStr: string) => hasMenuScheduled(dateStr) ? getOrderWindow(dateStr) : 'closed';
 
   // Ordering window for the currently-open day (drives emergency-lunch mode).
   const selectedDayWindow = selectedDay ? getDayWindow(formatDateKey(selectedDay)) : 'normal';
