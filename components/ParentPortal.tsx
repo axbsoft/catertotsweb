@@ -235,9 +235,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // NEW: Detail View State
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
-  // Customizer: dietary filter chips + "order the same for all my kids" toggle.
+  // Customizer: dietary filter chips + which same-school siblings to also order for.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
-  const [applyToAllStudents, setApplyToAllStudents] = useState(false);
+  const [coOrderIds, setCoOrderIds] = useState<string[]>([]);
+  const [coDropdownOpen, setCoDropdownOpen] = useState(false);
   const [mealSelection, setMealSelection] = useState<{
       entreeId: string | null;
       sideIds: string[];
@@ -484,7 +485,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         }
         setCategoryFilter('ALL');
         setDietaryFilter([]);
-        setApplyToAllStudents(false);
+        setCoOrderIds([]);
+        setCoDropdownOpen(false);
     }
   }, [selectedDay, activeStudent, orders]);
 
@@ -923,7 +925,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return ids.includes(entreeId);
       };
 
-      const allTargets = (applyToAllStudents && students.length > 1) ? students : [activeStudent];
+      const allTargets = [activeStudent, ...students.filter(s => coOrderIds.includes(s.id))];
       const targets = allTargets.filter(s => s.id === activeStudent.id || entreeAvailableForSchool(s.schoolId));
       const skipped = allTargets.filter(s => s.id !== activeStudent.id && !entreeAvailableForSchool(s.schoolId));
 
@@ -944,7 +946,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           alert(`Added for ${targets.length} ${targets.length === 1 ? 'kid' : 'kids'}. ${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so ${skipped.length === 1 ? 'they were' : 'they were'} skipped — order for them from their own menu.`);
       }
 
-      setApplyToAllStudents(false);
+      setCoOrderIds([]);
+      setCoDropdownOpen(false);
       setSelectedDay(null);
   };
 
@@ -2799,6 +2802,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         ? allDayEntrees
                         : allDayEntrees.filter(e => dietaryFilter.every(f => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
                     const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
+                    // Siblings at the SAME school can share this exact meal (same menu).
+                    const sameSchoolSiblings = students.filter(s => s.id !== activeStudent?.id && s.schoolId === activeStudent?.schoolId);
+                    const allCoSelected = sameSchoolSiblings.length > 0 && coOrderIds.length === sameSchoolSiblings.length;
                     const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
                     const mealTotal = (() => {
@@ -2832,6 +2838,48 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </h2>
                                 </div>
                                 <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                                    {/* Order for other (same-school) kids */}
+                                    {sameSchoolSiblings.length > 0 && (
+                                        <div className="relative">
+                                            <button
+                                                onClick={() => setCoDropdownOpen(o => !o)}
+                                                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wide border transition-all ${coOrderIds.length > 0 ? 'bg-orange-500 text-white border-orange-500' : 'bg-stone-100 text-stone-500 border-transparent hover:text-stone-700'}`}
+                                                title="Also order for other kids"
+                                            >
+                                                <span>👨‍👩‍👧‍👦</span>
+                                                <span>{coOrderIds.length > 0 ? `+${coOrderIds.length}` : 'Kids'}</span>
+                                            </button>
+                                            {coDropdownOpen && (
+                                                <>
+                                                    <div className="fixed inset-0 z-30" onClick={() => setCoDropdownOpen(false)} />
+                                                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-stone-100 p-2 z-40 animate-in fade-in zoom-in-95 origin-top-right">
+                                                        <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 px-2 py-1.5">Also order this for</p>
+                                                        <button
+                                                            onClick={() => setCoOrderIds(allCoSelected ? [] : sameSchoolSiblings.map(s => s.id))}
+                                                            className="w-full flex items-center justify-between px-2 py-2 rounded-xl hover:bg-stone-50 text-left"
+                                                        >
+                                                            <span className="text-xs font-black text-stone-700">Select all</span>
+                                                            <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] ${allCoSelected ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{allCoSelected ? '✓' : ''}</span>
+                                                        </button>
+                                                        <div className="h-px bg-stone-100 my-1" />
+                                                        {sameSchoolSiblings.map(s => {
+                                                            const on = coOrderIds.includes(s.id);
+                                                            return (
+                                                                <button
+                                                                    key={s.id}
+                                                                    onClick={() => setCoOrderIds(prev => on ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                                                                    className="w-full flex items-center justify-between px-2 py-2 rounded-xl hover:bg-stone-50 text-left"
+                                                                >
+                                                                    <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
+                                                                    <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${on ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
                                     {/* Portion toggle */}
                                     <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Portion size">
                                         {(['Junior', 'Regular'] as PortionSize[]).map(p => (
@@ -3048,26 +3096,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         className="w-full bg-white border border-stone-200 rounded-2xl p-4 text-sm font-medium focus:ring-2 focus:ring-orange-200 outline-none resize-none h-28 shadow-sm"
                                      />
                                 </section>
-
-                                {/* Order the same for all my kids */}
-                                {students.length > 1 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setApplyToAllStudents(v => !v)}
-                                        className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border-2 transition-all text-left ${applyToAllStudents ? 'border-orange-500 bg-orange-50' : 'border-stone-200 bg-white hover:border-orange-200'}`}
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="text-xl">👨‍👩‍👧‍👦</div>
-                                            <div>
-                                                <p className="font-black text-stone-800 text-sm">Order the same for all my kids</p>
-                                                <p className="text-[11px] text-stone-500 font-medium">Adds this meal for all {students.length} students on this day (each at their own portion).</p>
-                                            </div>
-                                        </div>
-                                        <div className={`w-11 h-6 rounded-full p-1 transition-colors shrink-0 ${applyToAllStudents ? 'bg-orange-500' : 'bg-stone-200'}`}>
-                                            <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${applyToAllStudents ? 'translate-x-5' : ''}`}></div>
-                                        </div>
-                                    </button>
-                                )}
                             </div>
 
                             {/* Sticky footer */}
@@ -3077,7 +3105,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         onClick={handleSaveOrder}
                                         className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
                                     >
-                                        <span>{applyToAllStudents ? `Add for all ${students.length} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
+                                        <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
                                         <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>
                                     </button>
                                 </div>
