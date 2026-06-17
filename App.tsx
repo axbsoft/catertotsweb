@@ -313,15 +313,35 @@ const App: React.FC = () => {
 
   const handleCancelOrder = async (id: string) => {
       const orderToCancel = orders.find(o => o.id === id);
-      
+
       if (orderToCancel && user) {
+          // A day should only ever hold one active meal per student, but accidental duplicates
+          // (e.g. a double-tapped save) can leave a second document behind that reappears on
+          // reload. Cancel EVERY active order for this student+date so the day truly clears.
+          const duplicates = orders.filter(o =>
+              o.id !== id &&
+              o.studentId === orderToCancel.studentId &&
+              o.date === orderToCancel.date &&
+              o.status !== 'cancelled'
+          );
+          const affectedIds = [id, ...duplicates.map(o => o.id)];
+
           // Optimistic UI update
-          setOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'cancelled' } : o));
+          setOrders(prev => prev.map(o => affectedIds.includes(o.id) ? { ...o, status: 'cancelled' } : o));
 
           try {
               // Call secure service which handles status update AND refund. Pass the order the
               // user was shown so the credit issued matches the credit previewed in the dialog.
               const refundAmount = await orderService.cancelOrder(id, user, orderToCancel);
+
+              // Silently clear any duplicate documents for the same day (no extra credit).
+              for (const dup of duplicates) {
+                  try {
+                      await updateDoc(doc(db, 'orders', dup.id), { status: 'cancelled', refundAmount: 0 });
+                  } catch (e) {
+                      console.warn("Could not clear duplicate order", dup.id, e);
+                  }
+              }
 
               if (orderToCancel.status !== 'confirmed') {
                   // Unpaid (in-bag) item — just removed, no credit involved.
@@ -337,7 +357,7 @@ const App: React.FC = () => {
           } catch (error: any) {
               console.error("Error cancelling order:", error);
               // Revert optimistic update
-              setOrders(prev => prev.map(o => o.id === id ? orderToCancel : o));
+              setOrders(prev => prev.map(o => affectedIds.includes(o.id) ? (orders.find(x => x.id === o.id) || o) : o));
               alert("Failed to cancel order: " + (error instanceof Error ? error.message : String(error)));
           }
       }

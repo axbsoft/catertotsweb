@@ -811,7 +811,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const subscribed = activeStudent.subscription?.status === 'active' && !isEmergency;
 
       const orderData: OrderDetail = {
-          id: existing ? existing.id : (subscribed ? `sub_${activeStudent.id}_${dateStr}` : Math.random().toString(36).substr(2, 9)),
+          // Deterministic id per student+date so re-saving a day overwrites the same document
+          // instead of creating a duplicate (which could otherwise survive a cancel + reload).
+          id: existing ? existing.id : (subscribed ? `sub_${activeStudent.id}_${dateStr}` : `ord_${activeStudent.id}_${dateStr}`),
           studentId: activeStudent.id,
           schoolId: activeStudent.schoolId,
           date: dateStr,
