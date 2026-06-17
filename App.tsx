@@ -38,7 +38,10 @@ const App: React.FC = () => {
         const docSnap = await getDoc(docRef);
         
         if (docSnap.exists()) {
-           setUser({ id: firebaseUser.uid, ...docSnap.data() } as User);
+           // IMPORTANT: spread the stored data FIRST, then force `id` to the real
+           // Firebase Auth UID. This guarantees user.id always matches request.auth.uid,
+           // which the Firestore security rules check on every order read/write.
+           setUser({ ...docSnap.data(), id: firebaseUser.uid } as User);
         } else {
            const newUser: User = {
                id: firebaseUser.uid,
