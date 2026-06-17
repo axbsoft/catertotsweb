@@ -84,6 +84,11 @@ service cloud.firestore {
                                   && request.resource.data.subscription == true)
                               || (request.resource.data.status == 'cancelled'
                                   && resource.data.totalPrice == 0)
+                              // Re-order a day that was previously cancelled: revive the
+                              // (deterministic-id) order back to pending. Safe — a pending
+                              // order is unpaid until the server confirms a real payment.
+                              || (resource.data.status == 'cancelled'
+                                  && request.resource.data.status == 'pending')
                               // Like-for-like swap on an already-paid meal: contents may
                               // change but the price must stay the same (financially neutral).
                               || (resource.data.status == 'confirmed'
