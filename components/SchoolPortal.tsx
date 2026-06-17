@@ -445,7 +445,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
         // Break each bulk order into one line item per menu item (name x qty).
         // A "Boxed service" line absorbs any surcharge so the lines sum to totalPrice.
-        const lineItems: { name: string; amount: number; image?: string }[] = [];
+        const lineItems: { name: string; amount: number; image?: string; description?: string }[] = [];
         const metadata: Record<string, string> = {
             order_count: String(pendingOrders.length),
             type: 'bulk',
@@ -462,7 +462,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                 const lineAmt = unit * it.quantity;
                 itemsSum += lineAmt;
                 lineItems.push({
-                    name: `${school} · ${fmtDate(o.date)} · ${item?.name || 'Item'}${it.portionSize === 'Junior' ? ' (Jr)' : ''} ×${it.quantity}`,
+                    name: `${item?.name || 'Item'}${it.portionSize === 'Junior' ? ' (Jr)' : ''} ×${it.quantity}`,
+                    description: `${school} · ${fmtDate(o.date)}`,
                     amount: lineAmt,
                     image: item?.image,
                 });

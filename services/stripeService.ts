@@ -49,7 +49,7 @@ export const stripeService = {
    * page and receipt; metadata carries structured per-order info for automations.
    */
   createCheckoutSession: async (params: {
-    lineItems: { name: string; amount: number; image?: string }[];
+    lineItems: { name: string; amount: number; image?: string; description?: string }[];
     donationAmount?: number;
     creditAmount?: number;
     orderIds: string[];

@@ -584,7 +584,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         const lineItems = pendingOrders.map(o => {
             const stu = students.find(s => s.id === o.studentId);
             return {
-                name: `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)} · ${mealNameFor(o)}`,
+                name: mealNameFor(o),  // meal title
+                description: `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)}`,
                 amount: o.totalPrice,
                 image: findItem(o.entreeId)?.image,
             };

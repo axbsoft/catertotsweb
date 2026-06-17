@@ -56,10 +56,15 @@ export default async function handler(req: any, res: any) {
     }
 
     // One Stripe line item per order — these appear on the pay page and receipt.
-    const line_items = lineItems.map((li: { name: string; amount: number; image?: string }) => {
-      const product_data: { name: string; images?: string[] } = {
+    // name = meal title, description = student/school/date so Stripe renders a
+    // compact row (thumbnail · title · subtitle · price) instead of a big hero image.
+    const line_items = lineItems.map((li: { name: string; amount: number; image?: string; description?: string }) => {
+      const product_data: { name: string; images?: string[]; description?: string } = {
         name: String(li.name || "Lunch order").slice(0, 250),
       };
+      if (li.description) {
+        product_data.description = String(li.description).slice(0, 500);
+      }
       // Stripe only accepts public http(s) image URLs; ignore anything else.
       if (li.image && /^https?:\/\//.test(li.image)) {
         product_data.images = [li.image];
