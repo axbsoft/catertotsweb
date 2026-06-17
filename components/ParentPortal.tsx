@@ -285,8 +285,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   const activeStudent = students.find(s => s.id === selectedStudentId) || students[0];
 
+  // A service day is "open" only when a menu has actually been scheduled for it.
+  // No scheduled menu => it's a day off (closed), regardless of the weekday or time.
+  const hasMenuScheduled = (dateStr: string): boolean => {
+      if (!activeStudent) return false;
+      const schoolKey = `${dateStr}::${activeStudent.schoolId}`;
+      return (menuSchedule[schoolKey]?.length || 0) > 0 || (menuSchedule[dateStr]?.length || 0) > 0;
+  };
+
+  // Effective ordering window: a day with no scheduled menu is always closed (day off);
+  // otherwise fall back to the time-based window (normal / emergency / closed).
+  const getDayWindow = (dateStr: string) => hasMenuScheduled(dateStr) ? getDayWindow(dateStr) : 'closed';
+
   // Ordering window for the currently-open day (drives emergency-lunch mode).
-  const selectedDayWindow = selectedDay ? getOrderWindow(formatDateKey(selectedDay)) : 'normal';
+  const selectedDayWindow = selectedDay ? getDayWindow(formatDateKey(selectedDay)) : 'normal';
   const emergencyEntrees = menuItems.filter(i => i.isEmergency && i.category === 'entree');
 
   // Confirmation copy for cancelling/removing a meal, reflecting the credit policy.
@@ -735,7 +747,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       if (!activeStudent || !selectedDay) return;
       
       const dateStr = formatDateKey(selectedDay);
-      const orderWindow = getOrderWindow(dateStr);
+      const orderWindow = getDayWindow(dateStr);
 
       if (orderWindow === 'closed') {
           alert("Sorry, ordering for this date is closed.");
@@ -1735,7 +1747,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const isPast = day < new Date(new Date().setHours(0,0,0,0));
                                 const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                 const isEditable = isOrderEditable(dateStr);
-                                const dayWindow = getOrderWindow(dateStr);
+                                const dayWindow = getDayWindow(dateStr);
+                                const isDayOff = !hasMenuScheduled(dateStr);
                                 const isEmergencyDay = dayWindow === 'emergency';
                                 const isClosed = !order && dayWindow === 'closed';
 
@@ -1841,7 +1854,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         
                                         {isClosed && !order && (
                                             <div className="mt-auto">
-                                                <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">Closed</p>
+                                                <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</p>
                                             </div>
                                         )}
                                     </div>
@@ -1876,7 +1889,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             
                                             const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                             const isEditable = isOrderEditable(dateStr);
-                                            const isClosed = !order && getOrderWindow(dateStr) === 'closed';
+                                            const isClosed = !order && getDayWindow(dateStr) === 'closed';
 
                                             const weekdayStr = day.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
                                             const dayNumStr = day.getDate();
@@ -1924,7 +1937,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                         const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
-                                        const isClosed = !order && getOrderWindow(dateStr) === 'closed';
+                                        const isClosed = !order && getDayWindow(dateStr) === 'closed';
+                                        const isDayOff = !hasMenuScheduled(dateStr);
                                         const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
                                         
                                         const fullDateString = mobileFocusedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -2025,23 +2039,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : !isClosed ? (
                                                     <div className="text-center py-6">
-                                                        <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl mx-auto mb-3 animate-pulse ${getOrderWindow(dateStr) === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 dark:bg-orange-950/30 text-orange-500'}`}>
-                                                            {getOrderWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
+                                                        <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl mx-auto mb-3 animate-pulse ${getDayWindow(dateStr) === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 dark:bg-orange-950/30 text-orange-500'}`}>
+                                                            {getDayWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
                                                         </div>
-                                                        <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getOrderWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
-                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getOrderWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
+                                                        <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getDayWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
+                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
                                                         <button
                                                             id="mobile-add-meal-btn-month"
                                                             onClick={() => setSelectedDay(mobileFocusedDay)}
-                                                            className={`w-full text-white text-xs font-black uppercase tracking-widest py-3.5 px-6 rounded-xl shadow-md transition-all ${getOrderWindow(dateStr) === 'emergency' ? 'bg-brand-red hover:bg-red-600' : 'bg-orange-500 hover:bg-orange-600'}`}
+                                                            className={`w-full text-white text-xs font-black uppercase tracking-widest py-3.5 px-6 rounded-xl shadow-md transition-all ${getDayWindow(dateStr) === 'emergency' ? 'bg-brand-red hover:bg-red-600' : 'bg-orange-500 hover:bg-orange-600'}`}
                                                         >
-                                                            {getOrderWindow(dateStr) === 'emergency' ? '🚨 Order Emergency Lunch' : '+ Order Lunch'}
+                                                            {getDayWindow(dateStr) === 'emergency' ? '🚨 Order Emergency Lunch' : '+ Order Lunch'}
                                                         </button>
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
-                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">School Closed</p>
-                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">Ordering is no longer available for this date.</p>
+                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? 'Day Off' : 'Ordering Closed'}</p>
+                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? 'No lunch is scheduled for this day.' : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
                                                 )}
                                             </div>
@@ -2079,8 +2093,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                         const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
-                                        const isClosed = !order && getOrderWindow(dateStr) === 'closed'; 
-                                        
+                                        const isClosed = !order && getDayWindow(dateStr) === 'closed';
+                                        const isDayOff = !hasMenuScheduled(dateStr);
+
                                         // Visual State
                                         let cardBg = "bg-white dark:bg-stone-850 border-transparent hover:border-orange-200 dark:hover:border-stone-750 hover:-translate-y-1";
                                         let shadow = "shadow-sm hover:shadow-lg hover:shadow-orange-100 dark:hover:shadow-none";
@@ -2149,13 +2164,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             )}
                                                         </>
                                                     ) : !isClosed ? (
-                                                        getOrderWindow(dateStr) === 'emergency' ? (
+                                                        getDayWindow(dateStr) === 'emergency' ? (
                                                             <span className="mt-4 px-4 py-1.5 bg-brand-red text-white text-[10px] font-black uppercase tracking-widest rounded-full">🚨 Emergency ${EMERGENCY_PRICE.toFixed(2)}</span>
                                                         ) : (
                                                             <span className="mt-4 px-4 py-1.5 bg-stone-100 dark:bg-stone-800 text-stone-500 hover:bg-orange-100 hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
                                                         )
                                                     ) : (
-                                                        <p className="text-stone-300 dark:text-stone-600 font-bold text-xs uppercase tracking-widest">Closed</p>
+                                                        <p className="text-stone-300 dark:text-stone-600 font-bold text-xs uppercase tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</p>
                                                     )}
                                                 </div>
                                             </div>
@@ -2173,7 +2188,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             
                                             const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                             const isEditable = isOrderEditable(dateStr);
-                                            const isClosed = !order && getOrderWindow(dateStr) === 'closed';
+                                            const isClosed = !order && getDayWindow(dateStr) === 'closed';
 
                                             const weekdayStr = day.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
                                             const dayNumStr = day.getDate();
@@ -2225,7 +2240,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                         const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
-                                        const isClosed = !order && getOrderWindow(dateStr) === 'closed';
+                                        const isClosed = !order && getDayWindow(dateStr) === 'closed';
+                                        const isDayOff = !hasMenuScheduled(dateStr);
                                         const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
                                         
                                         const fullDateString = mobileFocusedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -2326,23 +2342,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : !isClosed ? (
                                                     <div className="text-center py-6">
-                                                        <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl mx-auto mb-3 animate-pulse ${getOrderWindow(dateStr) === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 dark:bg-orange-950/30 text-orange-500'}`}>
-                                                            {getOrderWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
+                                                        <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl mx-auto mb-3 animate-pulse ${getDayWindow(dateStr) === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 dark:bg-orange-950/30 text-orange-500'}`}>
+                                                            {getDayWindow(dateStr) === 'emergency' ? '🚨' : '🍔'}
                                                         </div>
-                                                        <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getOrderWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
-                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getOrderWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
+                                                        <p className="font-bold text-stone-700 dark:text-stone-300 text-sm">{getDayWindow(dateStr) === 'emergency' ? 'Emergency lunch available' : 'No lunch ordered yet'}</p>
+                                                        <p className="text-xs text-stone-400 dark:text-stone-500 mt-1 mb-5">{getDayWindow(dateStr) === 'emergency' ? `Past the regular cut-off — order a $${EMERGENCY_PRICE.toFixed(2)} emergency lunch (entrée + apples, carrots & water).` : 'Order from our fresh organic items designed specifically for students.'}</p>
                                                         <button
                                                             id="mobile-add-meal-btn"
                                                             onClick={() => setSelectedDay(mobileFocusedDay)}
-                                                            className={`w-full text-white text-xs font-black uppercase tracking-widest py-3.5 px-6 rounded-xl shadow-md transition-all ${getOrderWindow(dateStr) === 'emergency' ? 'bg-brand-red hover:bg-red-600' : 'bg-orange-500 hover:bg-orange-600'}`}
+                                                            className={`w-full text-white text-xs font-black uppercase tracking-widest py-3.5 px-6 rounded-xl shadow-md transition-all ${getDayWindow(dateStr) === 'emergency' ? 'bg-brand-red hover:bg-red-600' : 'bg-orange-500 hover:bg-orange-600'}`}
                                                         >
-                                                            {getOrderWindow(dateStr) === 'emergency' ? '🚨 Order Emergency Lunch' : '+ Order Lunch'}
+                                                            {getDayWindow(dateStr) === 'emergency' ? '🚨 Order Emergency Lunch' : '+ Order Lunch'}
                                                         </button>
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
-                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">School Closed</p>
-                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">Ordering is no longer available for this date.</p>
+                                                        <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? 'Day Off' : 'Ordering Closed'}</p>
+                                                        <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? 'No lunch is scheduled for this day.' : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
                                                 )}
                                             </div>
@@ -2364,11 +2380,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 // FIX: Ignore cancelled orders
                                 const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                 const isEditable = isOrderEditable(dateStr);
-                                const isClosed = !order && getOrderWindow(dateStr) === 'closed';
+                                const isClosed = !order && getDayWindow(dateStr) === 'closed';
+                                const isDayOff = !hasMenuScheduled(dateStr);
                                 const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
 
                                 return (
-                                    <div 
+                                    <div
                                         key={idx}
                                         onClick={() => !isClosed && setSelectedDay(day)}
                                         className={`p-6 flex items-center gap-6 group transition-colors ${isClosed && !order ? 'bg-stone-50/50 cursor-default' : 'hover:bg-orange-50 cursor-pointer'}`}
@@ -2407,7 +2424,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     +
                                                 </div>
                                             ) : (
-                                                <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Closed</span>
+                                                <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isDayOff ? 'Day Off' : 'Closed'}</span>
                                             )}
                                         </div>
                                     </div>
