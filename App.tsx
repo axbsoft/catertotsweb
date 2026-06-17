@@ -176,10 +176,18 @@ const App: React.FC = () => {
       if (redirectStatus === 'succeeded') {
           const pending = orders.filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending');
           if (pending.length > 0) {
+              const sessionId = params.get('session_id');
               const confirmAll = async () => {
                   try {
-                      const pendingIds = pending.map(o => o.id);
-                      await orderService.confirmOrders(pendingIds, user);
+                      // Prefer the secure server confirm (verifies real payment). Fall back to
+                      // the client-side confirm if the server isn't configured yet.
+                      let handled = false;
+                      if (sessionId) {
+                          handled = await orderService.confirmPaidSession(sessionId);
+                      }
+                      if (!handled) {
+                          await orderService.confirmOrders(pending.map(o => o.id), user);
+                      }
                       // Safely clear the Stripe session parameters from URL
                       window.history.replaceState({}, document.title, window.location.pathname);
                       setCurrentView('history');
@@ -373,13 +381,16 @@ const App: React.FC = () => {
       if (pendingIds.length === 0) return;
 
       try {
-          await orderService.confirmOrders(pendingIds, user, creditUsed);
-          
-          if (creditUsed && creditUsed > 0) {
-              const newBalance = Math.max(0, (user.creditBalance || 0) - creditUsed);
-              handleUpdateUser({ creditBalance: newBalance });
+          // Prefer the secure server credit-confirm (it deducts the wallet server-side).
+          // Fall back to the direct client path if the server isn't configured yet.
+          const handled = await orderService.confirmWithCredit(pendingIds);
+          if (!handled) {
+              await orderService.confirmOrders(pendingIds, user, creditUsed);
+              if (creditUsed && creditUsed > 0) {
+                  const newBalance = Math.max(0, (user.creditBalance || 0) - creditUsed);
+                  handleUpdateUser({ creditBalance: newBalance });
+              }
           }
-          
           setCurrentView('history');
       } catch (e: any) {
           console.error("Confirm failed", e);

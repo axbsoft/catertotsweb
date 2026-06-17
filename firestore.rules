@@ -1,11 +1,18 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  HARDENED RULES — deploy these only AFTER completing the server setup in
+    //  SECURITY.md (Firebase service account + /api/orders endpoints). They make
+    //  wallet credit and paid-order confirmation SERVER-ONLY so the browser can't
+    //  mint credit or confirm unpaid orders. Until then keep the previous rules.
+    // ─────────────────────────────────────────────────────────────────────────
+
     function isSignedIn() {
       return request.auth != null;
     }
-    
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
@@ -13,76 +20,99 @@ service cloud.firestore {
     function getUserRole() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
     }
-    
+
+    function isStaff() {
+      return isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF'];
+    }
+
     function hasRole(role) {
       return isSignedIn() && getUserRole() == role;
     }
 
     // --- USERS ---
     match /users/{userId} {
-      // 1. Read: Owner first (short-circuit to prevent recursion), then Admin/Staff, then general lookup for school admin.
       allow read: if isOwner(userId)
-                  || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF'])
+                  || isStaff()
                   || (resource != null && resource.data.role == 'SCHOOL_ADMIN');
-      
-      // 2. Create: Owner first (short-circuit), then Admin.
-      allow create: if (isOwner(userId) 
+
+      allow create: if (isOwner(userId)
                         && request.resource.data.role == 'PARENT'
                         && request.resource.data.creditBalance == 0)
-                    || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF']);
+                    || isStaff();
 
-      // 3. Update: Owner profile first (short-circuit), then Admin/Staff.
+      // Owners may edit their profile but NOT their role or creditBalance.
+      // Wallet credit is changed only by the server (Admin SDK) on confirm/refund.
       allow update: if (isOwner(userId)
-                        && request.resource.data.role == resource.data.role)
-                    || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF']);
+                        && request.resource.data.role == resource.data.role
+                        && request.resource.data.creditBalance == resource.data.creditBalance)
+                    || isStaff();
 
-      // 4. Delete: Only Admin/Staff can delete.
-      allow delete: if isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF'];
+      allow delete: if isStaff();
     }
 
     // --- ORDERS ---
     match /orders/{orderId} {
-      // 1. Create: Owners can create PENDING orders only. Admins can create any order.
-      allow create: if (isOwner(request.resource.data.userId) && request.resource.data.status == 'pending')
-                    || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-      
-      // 2. Read: Owner first, then Admins and School Admins.
+      // Create: a parent may create their OWN pending order, or a free
+      // subscription-covered meal ($0). Paid confirmation happens server-side.
+      allow create: if isStaff()
+                    || (isOwner(request.resource.data.userId)
+                        && request.resource.data.status == 'pending')
+                    || (isOwner(request.resource.data.userId)
+                        && request.resource.data.status == 'confirmed'
+                        && request.resource.data.totalPrice == 0
+                        && request.resource.data.subscription == true);
+
       allow read: if (resource != null && isOwner(resource.data.userId))
-                  || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF') || hasRole('SCHOOL_ADMIN');
-      
-      // 3. Update: Owner first, then Admins. 
-      allow update: if (resource != null && isOwner(resource.data.userId))
-                    || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF')
-                    || !('userId' in resource.data) 
-                    || resource.data.userId == null;
-                  
-      allow delete: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+                  || isStaff()
+                  || hasRole('SCHOOL_ADMIN');
+
+      // Update: staff (server) can do anything. An owner may only:
+      //   • edit a still-pending order, or remove it (pending → cancelled)
+      //   • write a free subscription meal (autopilot, $0 + subscription)
+      //   • cancel a free meal (only $0 orders) — paid refunds go via the server
+      // They can NEVER flip a paid order to confirmed or touch a paid confirmed order.
+      allow update: if isStaff()
+                    || (
+                         resource != null
+                         && isOwner(resource.data.userId)
+                         && request.resource.data.userId == resource.data.userId
+                         && (
+                              (resource.data.status == 'pending'
+                                && request.resource.data.status in ['pending', 'cancelled'])
+                              || (request.resource.data.status == 'confirmed'
+                                  && request.resource.data.totalPrice == 0
+                                  && request.resource.data.subscription == true)
+                              || (request.resource.data.status == 'cancelled'
+                                  && resource.data.totalPrice == 0)
+                            )
+                       );
+
+      allow delete: if isStaff();
     }
 
     // --- BULK ORDERS ---
     match /bulk_orders/{orderId} {
         allow create: if hasRole('SCHOOL_ADMIN') && request.resource.data.status == 'pending' && request.resource.data.schoolId == request.auth.uid;
-        // Allow update/delete for School Admins for prototype
         allow update, delete: if hasRole('SCHOOL_ADMIN') && resource.data.schoolId == request.auth.uid;
-        allow read: if (resource != null && resource.data.schoolId == request.auth.uid) || hasRole('SCHOOL_ADMIN') || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+        allow read: if (resource != null && resource.data.schoolId == request.auth.uid) || hasRole('SCHOOL_ADMIN') || isStaff();
+        allow write: if isStaff();
     }
 
     // --- MENU ---
     match /menu_items/{itemId} {
       allow read: if true;
-      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+      allow write: if isStaff();
     }
 
     match /daily_menus/{menuId} {
       allow read: if true;
-      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+      allow write: if isStaff();
     }
-    
+
     // --- TRANSACTIONS ---
     match /transactions/{txnId} {
-      allow read: if (resource != null && isOwner(resource.data.userId)) || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+      allow read: if (resource != null && isOwner(resource.data.userId)) || isStaff();
+      allow write: if isStaff();
     }
 
     // --- CONFIG & TEMPLATES ---
@@ -91,8 +121,8 @@ service cloud.firestore {
       allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN');
     }
     match /menu_templates/{templateId} {
-        allow read: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+        allow read: if isStaff();
+        allow write: if isStaff();
     }
   }
 }

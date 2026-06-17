@@ -565,7 +565,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         // ?redirect_status=succeeded, which App.tsx uses to confirm the orders.
         setIsProcessingPayment(true);
         const pendingIds = pendingOrders.map(o => o.id);
-        const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
+        // session_id lets the server verify the payment and confirm the orders authoritatively.
+        const successUrl = `${window.location.origin}/?redirect_status=succeeded&session_id={CHECKOUT_SESSION_ID}`;
         const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
 
         const findItem = (id?: string) => id ? menuItems.find(i => i.id === id) : undefined;
@@ -589,7 +590,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             };
         });
 
-        const metadata: Record<string, string> = { order_count: String(pendingOrders.length) };
+        const metadata: Record<string, string> = {
+            order_count: String(pendingOrders.length),
+            uid: user.id,                       // who is paying (server confirms against this)
+            creditUsed: String(creditToUse),    // wallet credit applied (server deducts this)
+            donation: String(donationAmount),
+        };
         pendingOrders.forEach((o, idx) => {
             const stu = students.find(s => s.id === o.studentId);
             metadata[`order_${idx + 1}`] = `${stu?.name || 'Student'} | ${schoolNameFor(o)} | ${o.date} | ${mealNameFor(o)} | ${stu?.allergies?.length ? 'Allergies: ' + stu.allergies.join('/') : 'No allergies'}`;

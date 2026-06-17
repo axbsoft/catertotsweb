@@ -174,7 +174,30 @@ const cancelOrder = async (orderId: string, user: User | null, clientOrder?: Ord
         const res = await fn({ orderId });
         return (res.data as any).refundAmount || 0;
     } else {
-        // Direct DB (Prototype)
+        // Secure path: a PAID (confirmed) cancellation issues wallet credit, which must
+        // not be forged in the browser. Route it through the server endpoint, which
+        // verifies the caller and computes the refund with the Admin SDK. If the server
+        // isn't configured yet it replies { configured: false } and we fall back below.
+        if ((clientOrder?.status || '') === 'confirmed') {
+            try {
+                const token = await auth.currentUser?.getIdToken();
+                if (token) {
+                    const resp = await fetch('/api/orders/cancel', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                        body: JSON.stringify({ orderId }),
+                    });
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        if (data.configured !== false) return data.refundAmount || 0;
+                    }
+                }
+            } catch (e) {
+                console.warn('Secure cancel unavailable, using direct path:', e);
+            }
+        }
+
+        // Direct DB (Prototype) — used during testing before the server is configured.
         const orderRef = doc(db, 'orders', orderId);
         const orderSnap = await getDoc(orderRef);
         if(!orderSnap.exists()) return 0;
@@ -257,10 +280,55 @@ const createSubscriptionOrders = async (ordersList: OrderDetail[], user: User | 
     return ordersList;
 };
 
+// --- SECURE CONFIRM (after Stripe redirect) ---
+// Asks the server to verify the Stripe session is paid and confirm the orders
+// with the Admin SDK. Returns true if the server handled it; false if the server
+// isn't configured (caller then falls back to the client-side confirm).
+const confirmPaidSession = async (sessionId: string): Promise<boolean> => {
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) return false;
+        const resp = await fetch('/api/orders/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ sessionId }),
+        });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        return data.configured !== false && !!data.ok;
+    } catch (e) {
+        console.warn('Secure confirm unavailable, using direct path:', e);
+        return false;
+    }
+};
+
+// --- SECURE CREDIT-ONLY CONFIRM (wallet covers the whole total, no Stripe) ---
+// Server recomputes the total from the orders and checks the wallet covers it,
+// then confirms and deducts — all with the Admin SDK. Returns true if handled.
+const confirmWithCredit = async (orderIds: string[]): Promise<boolean> => {
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) return false;
+        const resp = await fetch('/api/orders/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ orderIds }),
+        });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        return data.configured !== false && !!data.ok;
+    } catch (e) {
+        console.warn('Secure credit-confirm unavailable, using direct path:', e);
+        return false;
+    }
+};
+
 export const orderService = {
     submitOrder,
     submitMultipleOrders,
     confirmOrders,
+    confirmPaidSession,
+    confirmWithCredit,
     cancelOrder,
     submitBulkOrder,
     confirmBulkOrders,

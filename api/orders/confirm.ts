@@ -1,0 +1,111 @@
+// Authoritative order-confirmation endpoint.
+//
+// The browser is NOT trusted to mark orders "confirmed" — instead, after the
+// Stripe redirect, the client calls this with the Checkout session id and the
+// caller's Firebase ID token. The server then:
+//   1. verifies the ID token (who is calling),
+//   2. retrieves the Stripe session and checks it is actually paid,
+//   3. confirms ONLY the orders from that session that belong to the caller,
+//   4. deducts any wallet credit that was applied — all via the Admin SDK.
+//
+// Returns { configured: false } when the server isn't set up yet, so the client
+// can fall back to the legacy client-side path during testing.
+import Stripe from "stripe";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
+
+let stripeInstance: Stripe | null = null;
+function getStripe(): Stripe | null {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey || secretKey.includes("placeholder")) return null;
+  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
+  return stripeInstance;
+}
+
+export default async function handler(req: any, res: any) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "Method not allowed" });
+    return;
+  }
+
+  const adminSdk = getAdmin();
+  const stripe = getStripe();
+  if (!adminSdk || !stripe) {
+    // Not configured yet — tell the client to use its fallback path.
+    res.status(200).json({ configured: false });
+    return;
+  }
+
+  try {
+    const uid = await verifyCaller(req);
+    if (!uid) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    const sessionId = body.sessionId;
+    const db = adminSdk.firestore();
+
+    let orderIds: string[] = [];
+    let creditUsed = 0;
+    let creditOnly = false;
+
+    if (sessionId) {
+      // Stripe-paid checkout: verify the session was actually paid.
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      if (session.payment_status !== "paid") {
+        res.status(402).json({ error: "Payment not completed." });
+        return;
+      }
+      const meta = session.metadata || {};
+      orderIds = String(meta.orderIds || "").split(",").map(s => s.trim()).filter(Boolean);
+      creditUsed = Math.max(0, Number(meta.creditUsed || 0));
+    } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
+      // Credit-only checkout: the wallet covers the whole total, so no Stripe charge.
+      // The server recomputes the total from the orders and checks the balance covers it.
+      orderIds = body.orderIds.map((s: any) => String(s));
+      creditOnly = true;
+    } else {
+      res.status(400).json({ error: "Missing sessionId or orderIds" });
+      return;
+    }
+
+    let confirmed = 0;
+
+    await db.runTransaction(async (tx) => {
+      const refs = orderIds.map(id => db.collection("orders").doc(id));
+      const userRef = db.collection("users").doc(uid);
+
+      // --- All reads first (Firestore requires reads before writes) ---
+      const snaps = refs.length ? await tx.getAll(...refs) : [];
+      const userSnap = await tx.get(userRef);
+      const mine = snaps.filter(s => s.exists && (s.data() as any).userId === uid);
+
+      if (creditOnly) {
+        // Sum the still-pending orders and ensure the caller's credit covers them.
+        const owed = mine
+          .filter(s => (s.data() as any).status === "pending")
+          .reduce((sum, s) => sum + Number((s.data() as any).totalPrice || 0), 0);
+        const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
+        if (bal + 1e-6 < owed) throw new Error("Insufficient wallet credit.");
+        creditUsed = owed;
+      }
+
+      // --- Writes ---
+      for (const snap of mine) {
+        if ((snap.data() as any).status === "confirmed") continue;
+        tx.update(snap.ref, { status: "confirmed", paidAt: new Date().toISOString() });
+        confirmed++;
+      }
+      if (creditUsed > 0 && userSnap.exists) {
+        const bal = Number((userSnap.data() as any).creditBalance || 0);
+        tx.update(userRef, { creditBalance: Math.max(0, bal - creditUsed) });
+      }
+    });
+
+    res.status(200).json({ ok: true, confirmed });
+  } catch (err: any) {
+    console.error("confirm error:", err);
+    res.status(500).json({ error: err.message || "Failed to confirm orders." });
+  }
+}
