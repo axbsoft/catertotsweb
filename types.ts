@@ -58,6 +58,9 @@ export interface Student {
     status: string;
     plan: string;
     renewsAt: string;
+    // When false, meals are NOT auto-filled — the parent picks each day themselves
+    // (still covered by the membership). Undefined/true = autopilot on (default).
+    autopilot?: boolean;
   };
 }
 

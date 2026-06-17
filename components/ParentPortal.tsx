@@ -464,6 +464,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   useEffect(() => {
       const student = activeStudent;
       if (!student || student.subscription?.status !== 'active') return;
+      // Autopilot off → the parent picks each day themselves (still covered).
+      if (student.subscription?.autopilot === false) return;
       if (Object.keys(menuSchedule).length === 0) return; // wait for menus to load
       if (autoFilledRef.current.has(student.id)) return;
       autoFilledRef.current.add(student.id);
@@ -511,6 +513,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           onAutoFillSubscription(newOrders);
       }
   }, [activeStudent, menuSchedule, menuItems, orders, onAutoFillSubscription, user.id]);
+
+  // Toggle a subscribed student's autopilot (auto-fill) on/off. Turning it off lets
+  // the parent pick each day themselves while the membership still covers the meals.
+  const setAutopilot = (studentId: string, on: boolean) => {
+      const updated = (user.students || []).map(s =>
+          s.id === studentId && s.subscription
+              ? { ...s, subscription: { ...s.subscription, autopilot: on } }
+              : s
+      );
+      onUpdateUser({ students: updated });
+      if (on) autoFilledRef.current.delete(studentId); // allow it to re-fill upcoming days
+  };
 
   useEffect(() => {
       const fetchSchoolName = async () => {
@@ -2345,6 +2359,34 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         {/* ... (The implementation of viewMode === 'planner' is same as original) ... */}
         {viewMode === 'planner' && (
             <div className="mt-2">
+                 {/* Tots Club autopilot toggle — only for an active subscriber */}
+                 {activeStudent?.subscription?.status === 'active' && (() => {
+                     const autopilotOn = activeStudent.subscription?.autopilot !== false;
+                     return (
+                         <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-indigo-50 to-violet-50 rounded-3xl border border-indigo-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
+                             <div className="flex items-center gap-3.5">
+                                 <div className="w-12 h-12 rounded-2xl bg-indigo-100 flex items-center justify-center text-2xl shrink-0">{autopilotOn ? '🤖' : '✋'}</div>
+                                 <div>
+                                     <p className="font-black text-stone-800 text-sm tracking-tight">Tots Club Autopilot {autopilotOn ? 'is ON' : 'is OFF'}</p>
+                                     <p className="text-xs text-stone-500 font-bold">
+                                         {autopilotOn
+                                             ? `${activeStudent.name?.split(' ')[0] || 'Your kid'}'s meals are auto-filled each day — edit or cancel any you like.`
+                                             : `Pick each day yourself — your membership still covers every meal.`}
+                                     </p>
+                                 </div>
+                             </div>
+                             <label className="flex items-center cursor-pointer gap-2.5 shrink-0">
+                                 <span className="font-black text-indigo-700 text-[11px] uppercase tracking-widest">{autopilotOn ? 'Auto' : 'Manual'}</span>
+                                 <div className="relative">
+                                     <input type="checkbox" className="sr-only" checked={autopilotOn} onChange={e => setAutopilot(activeStudent.id, e.target.checked)} />
+                                     <div className={`block w-11 h-6 rounded-full transition-colors ${autopilotOn ? 'bg-indigo-500' : 'bg-stone-300'}`}></div>
+                                     <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${autopilotOn ? 'translate-x-5' : ''}`}></div>
+                                 </div>
+                             </label>
+                         </div>
+                     );
+                 })()}
+
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
