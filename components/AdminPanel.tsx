@@ -1224,7 +1224,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
                         {/* RIGHT PANEL: Wizard Form */}
-                        <div className="w-full md:w-7/12 bg-white p-6 md:p-12 flex flex-col h-full overflow-hidden">
+                        <div className="w-full md:w-7/12 bg-white p-6 md:p-12 flex flex-col min-h-0 overflow-hidden">
                             <div className="flex justify-between items-center mb-8 shrink-0">
                                 <div>
                                     <h2 className="text-3xl font-black text-stone-800 font-display mb-1">{wizardStep === 1 && "The Dish"}{wizardStep === 2 && "The Business"}</h2>
@@ -1233,7 +1233,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <div className="flex gap-2">{[1, 2].map(step => <div key={step} className={`w-3 h-3 rounded-full transition-all duration-300 ${wizardStep === step ? 'bg-stone-800 scale-125' : wizardStep > step ? 'bg-stone-800' : 'bg-stone-200'}`}></div>)}</div>
                             </div>
                             <form onSubmit={saveItem} className="flex-1 flex flex-col min-h-0">
-                                <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+                                <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-2">
                                     {wizardStep === 1 && (
                                         <div className="space-y-6 animate-in slide-in-from-right-4">
                                             {/* Basic Details Section */}
