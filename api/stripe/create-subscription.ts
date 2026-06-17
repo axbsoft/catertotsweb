@@ -53,6 +53,19 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    // Reuse ONE Stripe customer per parent so all their kids' subscriptions live
+    // under a single customer — that way the Customer Portal shows (and can cancel)
+    // every child's plan, not just one.
+    let customerId: string | undefined;
+    if (email) {
+      const existing = await stripe.customers.list({ email, limit: 1 });
+      customerId = existing.data[0]?.id;
+      if (!customerId) {
+        const created = await stripe.customers.create({ email, metadata: { userId: userId || "" } });
+        customerId = created.id;
+      }
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       payment_method_types: ["card"],
@@ -67,7 +80,7 @@ export default async function handler(req: any, res: any) {
           quantity: 1,
         },
       ],
-      customer_email: email || undefined,
+      ...(customerId ? { customer: customerId } : { customer_email: email || undefined }),
       success_url: successUrl,
       cancel_url: cancelUrl,
       metadata: { type: "subscription", planId, studentId, userId: userId || "" },

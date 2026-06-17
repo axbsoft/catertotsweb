@@ -173,9 +173,11 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         >
           Manage billing or cancel (Stripe)
         </button>
-        <button onClick={() => setShowPlans(true)} className="mt-4 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors">
-          + Add another child to Tots Club
-        </button>
+        {students.some(s => s.subscription?.status !== 'active') && (
+          <p className="mt-4 text-center text-[11px] text-stone-400 font-bold">
+            Each child has their own plan — switch to another child in the planner to manage theirs.
+          </p>
+        )}
         <button onClick={onCancel} className="mt-3 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors">
           Back to ordering
         </button>
