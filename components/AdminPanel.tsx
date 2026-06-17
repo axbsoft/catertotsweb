@@ -687,16 +687,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const happinessScore = totalRatingsCount > 0 ? Math.round((totalPositiveRatings / totalRatingsCount) * 100) : 0;
       const itemPerformance = Object.entries(itemRatings).map(([id, stats]) => {
           const item = menuItems.find(i => i.id === id);
+          // Net score: % liked minus % disliked, so a divisive dish ranks below a calmly-liked one.
+          const score = stats.total > 0 ? (stats.liked / stats.total) * 100 : 0;
+          const net = stats.total > 0 ? ((stats.liked - stats.disliked) / stats.total) * 100 : 0;
           return {
               id,
               name: item?.name || 'Unknown Item',
               image: item?.image,
+              category: item?.category || 'other',
               stats,
-              score: stats.total > 0 ? (stats.liked / stats.total) * 100 : 0
+              score,
+              net,
           };
-      }).sort((a, b) => b.score - a.score);
+      }).sort((a, b) => b.net - a.net || b.stats.total - a.stats.total);
       const recentFeedback = ratedOrders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 20);
-      return { happinessScore, itemPerformance, recentFeedback, totalRated };
+      const mostLoved = itemPerformance[0];
+      const needsWork = [...itemPerformance].reverse().find(i => i.stats.disliked > 0);
+      return { happinessScore, itemPerformance, recentFeedback, totalRated, totalRatingsCount, mostLoved, needsWork };
   }, [orders, menuItems]);
 
   const creditLog = useMemo(() => {
@@ -1698,33 +1705,80 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
 
                 {reportView === 'feedback' && (
-                    <div className="space-y-8">
-                        <div className="bg-emerald-500 rounded-[2.5rem] p-8 text-white shadow-xl shadow-emerald-500/20 text-center">
-                            <p className="text-emerald-100 font-bold uppercase tracking-widest text-xs mb-2">Happiness Score</p>
-                            <h2 className="text-6xl font-black font-display mb-2">{feedbackData.happinessScore}%</h2>
-                            <p className="text-emerald-100 font-medium text-sm">Based on {feedbackData.totalRated} ratings</p>
+                    <div className="space-y-6">
+                        {/* Summary stat cards */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-[2rem] p-6 text-white shadow-xl shadow-emerald-500/20">
+                                <p className="text-emerald-100 font-black uppercase tracking-widest text-[10px] mb-1">Happiness Score</p>
+                                <h2 className="text-5xl font-black font-display leading-none">{feedbackData.happinessScore}%</h2>
+                                <p className="text-emerald-100 font-medium text-xs mt-2">% of ratings that were 😋</p>
+                            </div>
+                            <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
+                                <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Ratings Collected</p>
+                                <h2 className="text-5xl font-black font-display leading-none text-stone-800">{feedbackData.totalRatingsCount}</h2>
+                                <p className="text-stone-400 font-medium text-xs mt-2">across {feedbackData.itemPerformance.length} dishes</p>
+                            </div>
+                            <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
+                                <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Top &amp; Bottom Dish</p>
+                                {feedbackData.mostLoved ? (
+                                    <div className="space-y-1.5 mt-1">
+                                        <p className="text-sm font-black text-emerald-600 truncate">😋 {feedbackData.mostLoved.name}</p>
+                                        {feedbackData.needsWork
+                                            ? <p className="text-sm font-black text-rose-500 truncate">🤢 {feedbackData.needsWork.name}</p>
+                                            : <p className="text-xs font-medium text-stone-400">No disliked dishes yet 🎉</p>}
+                                    </div>
+                                ) : <p className="text-xs font-medium text-stone-400 mt-2">—</p>}
+                            </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            {feedbackData.itemPerformance.map(item => (
-                                <div key={item.id} className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm flex items-center gap-6">
-                                    <img src={item.image} className="w-16 h-16 rounded-xl object-cover bg-stone-100" referrerPolicy="no-referrer" />
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start mb-1">
-                                            <h4 className="font-bold text-stone-800">{item.name}</h4>
-                                            <span className={`text-xs font-black px-2 py-0.5 rounded ${item.score > 80 ? 'bg-emerald-100 text-emerald-700' : item.score > 50 ? 'bg-yellow-100 text-yellow-700' : 'bg-rose-100 text-rose-700'}`}>
-                                                {item.score.toFixed(0)}%
-                                            </span>
-                                        </div>
-                                        <div className="flex gap-2 text-xs">
-                                            <span className="text-emerald-600 font-bold">😋 {item.stats.liked}</span>
-                                            <span className="text-yellow-500 font-bold">😐 {item.stats.neutral}</span>
-                                            <span className="text-rose-500 font-bold">🤢 {item.stats.disliked}</span>
-                                        </div>
-                                    </div>
+                        {/* Empty state */}
+                        {feedbackData.itemPerformance.length === 0 ? (
+                            <div className="bg-white rounded-[2rem] p-12 text-center shadow-sm border border-stone-100">
+                                <div className="text-5xl mb-3">⭐</div>
+                                <p className="font-black text-stone-600 font-display text-lg">No ratings yet</p>
+                                <p className="text-sm text-stone-400 font-medium mt-1 max-w-md mx-auto">Parents can rate a meal once its service day is over (after 3 PM). As ratings come in, every dish will show its like / okay / dislike breakdown here.</p>
+                            </div>
+                        ) : (
+                            <div>
+                                <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3 mt-2">Every dish, ranked</h3>
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    {feedbackData.itemPerformance.map((item, idx) => {
+                                        const t = item.stats.total || 1;
+                                        const pct = (n: number) => `${(n / t) * 100}%`;
+                                        return (
+                                            <div key={item.id} className="bg-white p-5 rounded-[1.75rem] border border-stone-100 shadow-sm">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="relative shrink-0">
+                                                        <img src={item.image} className="w-14 h-14 rounded-xl object-cover bg-stone-100" referrerPolicy="no-referrer" />
+                                                        {idx === 0 && <span className="absolute -top-2 -left-2 text-base">🏆</span>}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex justify-between items-center gap-2">
+                                                            <h4 className="font-black text-stone-800 truncate">{item.name}</h4>
+                                                            <span className={`text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 ${item.net >= 50 ? 'bg-emerald-100 text-emerald-700' : item.net >= 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-rose-100 text-rose-700'}`}>
+                                                                {item.net >= 0 ? '+' : ''}{item.net.toFixed(0)}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{item.category} · {item.stats.total} {item.stats.total === 1 ? 'rating' : 'ratings'}</p>
+                                                    </div>
+                                                </div>
+                                                {/* Distribution bar */}
+                                                <div className="flex h-2.5 rounded-full overflow-hidden mt-4 bg-stone-100">
+                                                    {item.stats.liked > 0 && <div className="bg-emerald-500" style={{ width: pct(item.stats.liked) }} />}
+                                                    {item.stats.neutral > 0 && <div className="bg-yellow-400" style={{ width: pct(item.stats.neutral) }} />}
+                                                    {item.stats.disliked > 0 && <div className="bg-rose-500" style={{ width: pct(item.stats.disliked) }} />}
+                                                </div>
+                                                <div className="flex gap-4 text-xs mt-2.5 font-bold">
+                                                    <span className="text-emerald-600">😋 {item.stats.liked}</span>
+                                                    <span className="text-yellow-600">😐 {item.stats.neutral}</span>
+                                                    <span className="text-rose-500">🤢 {item.stats.disliked}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
-                            ))}
-                        </div>
+                            </div>
+                        )}
                     </div>
                 )}
 
