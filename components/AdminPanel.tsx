@@ -1200,10 +1200,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                  )}
                  {/* ... (Full Page Item Modal) ... */}
                  {showItemModal && (
-                    <div className="flex-1 bg-white rounded-[3rem] shadow-xl border border-stone-100 flex flex-col md:flex-row overflow-hidden relative animate-in zoom-in-95">
+                  <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-stretch md:items-center justify-center md:p-6 animate-in fade-in">
+                    <div className="bg-white w-full h-full md:h-auto md:max-w-5xl md:max-h-[90vh] md:rounded-[3rem] shadow-2xl border border-stone-100 flex flex-col md:flex-row overflow-hidden relative animate-in zoom-in-95">
                         <button onClick={() => setShowItemModal(false)} className="absolute top-6 right-6 z-50 w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition-colors">✕</button>
-                        {/* LEFT PANEL: Preview */}
-                        <div className="w-full md:w-5/12 bg-stone-50 p-8 md:p-12 flex flex-col border-r border-stone-100 overflow-y-auto custom-scrollbar">
+                        {/* LEFT PANEL: Preview (hidden on mobile so the form stays front & center) */}
+                        <div className="hidden md:flex w-full md:w-5/12 bg-stone-50 p-8 md:p-12 flex-col border-r border-stone-100 overflow-y-auto custom-scrollbar">
                             <h3 className="text-stone-400 font-black uppercase tracking-widest text-xs mb-6">Live Preview</h3>
                             <div className="bg-white rounded-[2.5rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 mb-8 relative group">
                                 <div className="aspect-square rounded-[2rem] bg-stone-100 mb-6 overflow-hidden relative">
@@ -1223,7 +1224,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
                         {/* RIGHT PANEL: Wizard Form */}
-                        <div className="w-full md:w-7/12 bg-white p-8 md:p-12 flex flex-col h-full overflow-hidden">
+                        <div className="w-full md:w-7/12 bg-white p-6 md:p-12 flex flex-col h-full overflow-hidden">
                             <div className="flex justify-between items-center mb-8 shrink-0">
                                 <div>
                                     <h2 className="text-3xl font-black text-stone-800 font-display mb-1">{wizardStep === 1 && "The Dish"}{wizardStep === 2 && "The Business"}</h2>
@@ -1406,6 +1407,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </form>
                         </div>
                     </div>
+                  </div>
                  )}
              </div>
         )}
