@@ -598,13 +598,14 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // --- Render ---
 
-  // 1. Menu View
+  // 1. Menu View — always the current month, like the parent portal.
   if (viewMode === 'menu-view') {
-      const year = menuViewMonth.getFullYear();
-      const month = menuViewMonth.getMonth();
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
       const days = [];
       const date = new Date(year, month, 1);
-      
+
       while(date.getMonth() === month) {
           if (date.getDay() !== 0 && date.getDay() !== 6) {
               days.push(new Date(date));
@@ -613,32 +614,16 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       }
 
       return (
-          <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 space-y-8 relative">
-              
-              {/* Header */}
-              <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-                  <div>
-                      <h2 className="text-4xl font-black text-stone-800 uppercase tracking-tighter font-display mb-1">Monthly Menu</h2>
-                      <p className="text-stone-500 font-bold text-sm">Detailed overview for {assignedSchool.name}</p>
-                  </div>
+          <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 space-y-8 relative pb-20">
 
-                  <div className="flex items-center gap-6 bg-white p-2 rounded-full shadow-sm border border-stone-100">
-                      <button 
-                          onClick={() => setMenuViewMonth(new Date(menuViewMonth.getFullYear(), menuViewMonth.getMonth() - 1, 1))} 
-                          className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100"
-                      >
-                          ←
-                      </button>
-                      <div className="text-center min-w-[160px]">
-                          <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-0.5">{menuViewMonth.getFullYear()}</p>
-                          <h3 className="text-2xl font-black text-stone-800 font-display tracking-tight">{menuViewMonth.toLocaleDateString('en-US', { month: 'long' })}</h3>
-                      </div>
-                      <button 
-                          onClick={() => setMenuViewMonth(new Date(menuViewMonth.getFullYear(), menuViewMonth.getMonth() + 1, 1))} 
-                          className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100"
-                      >
-                          →
-                      </button>
+              {/* Header — current month only */}
+              <div className="flex items-center gap-3">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <div>
+                      <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">{now.toLocaleDateString('en-US', { month: 'long' })} Menu</h2>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">{assignedSchool.name} · {year}</p>
                   </div>
               </div>
 
@@ -1415,13 +1400,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Banner — month/year, school name & view switcher (matches the parent portal) */}
         <div className="relative">
             <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-green-50 rounded-full -translate-y-1/2 translate-x-1/2"></div>
+                <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2"></div>
                 <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2"></div>
             </div>
             <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row justify-between items-center gap-6">
                 {/* Month nav + school name */}
                 <div className="flex items-center gap-6">
-                    <button onClick={handlePrevDate} className="w-12 h-12 rounded-full bg-brand-green text-white flex items-center justify-center hover:bg-brand-greenDark shadow-md shadow-brand-green/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
+                    <button onClick={handlePrevDate} className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                     <div className="text-center min-w-[140px]">
@@ -1430,12 +1415,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <div className="flex items-center justify-center gap-1.5 mt-2 opacity-70 hover:opacity-100 transition-opacity">
                             <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                             <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500 truncate max-w-[180px]">{assignedSchool.name}</span>
-                            <button onClick={() => setShowSchoolModal(true)} title="Edit school info" className="text-stone-300 hover:text-brand-green transition-colors">
+                            <button onClick={() => setShowSchoolModal(true)} title="Edit school info" className="text-stone-300 hover:text-brand-red transition-colors">
                                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2 2 0 112.828 2.828L11.828 13.828 8 15l1.172-3.828z" /></svg>
                             </button>
                         </div>
                     </div>
-                    <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-brand-green text-white flex items-center justify-center hover:bg-brand-greenDark shadow-md shadow-brand-green/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
+                    <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                     </button>
                 </div>
@@ -1451,7 +1436,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             key={item.id}
                             onClick={() => setCalendarView(item.id as any)}
                             title={item.label}
-                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-green text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-red text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
                         >
                             {item.icon}
                         </button>
@@ -1460,7 +1445,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     <button
                         onClick={() => setViewMode('quick-fill')}
                         title="Quick Fill"
-                        className="p-2 rounded-lg transition-all text-brand-green hover:bg-green-50 hover:text-brand-greenDark"
+                        className="p-2 rounded-lg transition-all text-brand-red hover:bg-red-50 hover:text-red-600"
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                     </button>
