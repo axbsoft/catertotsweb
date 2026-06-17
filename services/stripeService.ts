@@ -5,6 +5,11 @@ import { loadStripe, Stripe as StripeJS } from '@stripe/stripe-js';
 // If not found or contains a placeholder, it starts in demo mode.
 let stripePromise: Promise<StripeJS | null> | null = null;
 
+// Stripe publishable keys are designed to be public (they live in the browser),
+// so it is safe to ship this as a fallback. Environment config still takes
+// precedence, so changing keys later just means updating VITE_STRIPE_PUBLISHABLE_KEY.
+const FALLBACK_PUBLISHABLE_KEY = "pk_live_RTeu2afP21XCfSJ6tIKhuI2R";
+
 export const getStripePromise = async (): Promise<StripeJS | null> => {
   if (!stripePromise) {
     let key = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
@@ -20,6 +25,11 @@ export const getStripePromise = async (): Promise<StripeJS | null> => {
       } catch (e) {
         console.warn("Failed to fetch Stripe config from server:", e);
       }
+    }
+
+    // Final fallback to the hardcoded publishable key.
+    if (!key || key.includes("placeholder")) {
+      key = FALLBACK_PUBLISHABLE_KEY;
     }
 
     if (!key || key.includes("placeholder")) {
