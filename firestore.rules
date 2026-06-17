@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    
+    function hasRole(role) {
+      return isSignedIn() && getUserRole() == role;
+    }
+
+    // --- USERS ---
+    match /users/{userId} {
+      // 1. Read: Owner first (short-circuit to prevent recursion), then Admin/Staff, then general lookup for school admin.
+      allow read: if isOwner(userId)
+                  || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF'])
+                  || (resource != null && resource.data.role == 'SCHOOL_ADMIN');
+      
+      // 2. Create: Owner first (short-circuit), then Admin.
+      allow create: if (isOwner(userId) 
+                        && request.resource.data.role == 'PARENT'
+                        && request.resource.data.creditBalance == 0)
+                    || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF']);
+
+      // 3. Update: Owner profile first (short-circuit), then Admin/Staff.
+      allow update: if (isOwner(userId)
+                        && request.resource.data.role == resource.data.role)
+                    || (isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF']);
+
+      // 4. Delete: Only Admin/Staff can delete.
+      allow delete: if isSignedIn() && getUserRole() in ['ADMIN', 'SUPER_ADMIN', 'STAFF'];
+    }
+
+    // --- ORDERS ---
+    match /orders/{orderId} {
+      // 1. Create: Owners can create PENDING orders only. Admins can create any order.
+      allow create: if (isOwner(request.resource.data.userId) && request.resource.data.status == 'pending')
+                    || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+      
+      // 2. Read: Owner first, then Admins and School Admins.
+      allow read: if (resource != null && isOwner(resource.data.userId))
+                  || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF') || hasRole('SCHOOL_ADMIN');
+      
+      // 3. Update: Owner first, then Admins. 
+      allow update: if (resource != null && isOwner(resource.data.userId))
+                    || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF')
+                    || !('userId' in resource.data) 
+                    || resource.data.userId == null;
+                  
+      allow delete: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+
+    // --- BULK ORDERS ---
+    match /bulk_orders/{orderId} {
+        allow create: if hasRole('SCHOOL_ADMIN') && request.resource.data.status == 'pending' && request.resource.data.schoolId == request.auth.uid;
+        // Allow update/delete for School Admins for prototype
+        allow update, delete: if hasRole('SCHOOL_ADMIN') && resource.data.schoolId == request.auth.uid;
+        allow read: if (resource != null && resource.data.schoolId == request.auth.uid) || hasRole('SCHOOL_ADMIN') || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+
+    // --- MENU & INVENTORY ---
+    match /menu_items/{itemId} {
+      allow read: if true;
+      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+    
+    match /inventory/{itemId} {
+      allow read, write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+    
+    match /recipes/{recipeId} {
+      allow read, write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+    
+    match /daily_menus/{menuId} {
+      allow read: if true;
+      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+    
+    // --- TRANSACTIONS ---
+    match /transactions/{txnId} {
+      allow read: if (resource != null && isOwner(resource.data.userId)) || hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+
+    // --- CONFIG & TEMPLATES ---
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN');
+    }
+    match /menu_templates/{templateId} {
+        allow read: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+    match /invitations/{inviteId} {
+        allow read: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
+    }
+  }
+}

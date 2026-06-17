@@ -1,0 +1,357 @@
+
+import { School, MenuItem, Student, InventoryItem, Recipe, User, Role, OrderDetail } from './types';
+
+export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
+
+export const SCHOOLS: School[] = [
+    // Dynamic data will be fetched from Firestore 'users' collection where role == 'SCHOOL_ADMIN'
+];
+
+// Date Formatter Helper
+export const formatDateKey = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+// Check if an order can be edited/cancelled based on cutoff rules
+// Rule: Cutoff is 9:01 AM the day prior.
+// Exception: For Monday orders, cutoff is 9:01 AM Friday.
+export const isOrderEditable = (dateStr: string): boolean => {
+    const now = new Date();
+    
+    // Parse service date safely ensuring local time (00:00:00)
+    // We split and reconstruct to avoid timezone shifts from 'YYYY-MM-DD' parsing
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const serviceDate = new Date(y, m - 1, d); // Month is 0-indexed in JS Date
+    
+    // Safety check for invalid dates
+    if (isNaN(serviceDate.getTime())) return false;
+
+    // If service date is in the past (yesterday or before), it's definitely closed
+    // Set 'today' to midnight to compare purely dates first
+    const todayMidnight = new Date();
+    todayMidnight.setHours(0,0,0,0);
+    if (serviceDate < todayMidnight) return false;
+
+    const dayOfWeek = serviceDate.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+    
+    // Calculate Deadline Date
+    const deadlineDate = new Date(serviceDate);
+    
+    if (dayOfWeek === 1) { // Monday
+        // Deadline is Friday 9:01 AM
+        deadlineDate.setDate(serviceDate.getDate() - 3);
+    } else {
+        // Deadline is Day Prior 9:01 AM
+        deadlineDate.setDate(serviceDate.getDate() - 1);
+    }
+    
+    deadlineDate.setHours(9, 1, 0, 0); // 9:01:00 AM
+    
+    // If now is PAST the deadline, it is NOT editable.
+    return now < deadlineDate;
+};
+
+export const INITIAL_INVENTORY: InventoryItem[] = [
+    { 
+        id: 'inv1', name: 'Milk Cartons (1%)', quantity: 15, unit: 'cartons', threshold: 50, category: 'drink',
+        pricePerUnit: 0.45, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h1', date: new Date().toISOString(), change: 15, newQuantity: 15, reason: 'Initial Count', user: 'System' }] 
+    },
+    { 
+        id: 'inv2', name: 'Apple Juice Boxes', quantity: 20, unit: 'boxes', threshold: 40, category: 'drink',
+        pricePerUnit: 0.38, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h2', date: new Date().toISOString(), change: 20, newQuantity: 20, reason: 'Initial Count', user: 'System' }]
+    },
+    { 
+        id: 'inv3', name: 'Napkins', quantity: 100, unit: 'packs', threshold: 10, category: 'packaging',
+        pricePerUnit: 1.20, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h3', date: new Date().toISOString(), change: 100, newQuantity: 100, reason: 'Restock', user: 'System' }]
+    },
+    { 
+        id: 'inv4', name: 'Forks', quantity: 500, unit: 'pcs', threshold: 100, category: 'packaging',
+        pricePerUnit: 0.02, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h4', date: new Date().toISOString(), change: 500, newQuantity: 500, reason: 'Restock', user: 'System' }]
+    },
+    { 
+        id: 'inv5', name: 'Trays', quantity: 45, unit: 'pcs', threshold: 50, category: 'packaging',
+        pricePerUnit: 0.15, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h5', date: new Date().toISOString(), change: 45, newQuantity: 45, reason: 'Count Correction', user: 'System' }]
+    },
+    // Raw Ingredients for Recipes
+    { 
+        id: 'inv6', name: 'Whole Wheat Pasta (Dry)', quantity: 20, unit: 'lbs', threshold: 10, category: 'food',
+        pricePerUnit: 1.50, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h6', date: new Date().toISOString(), change: 20, newQuantity: 20, reason: 'Restock', user: 'System' }]
+    },
+    { 
+        id: 'inv7', name: 'Marinara Sauce (No 10 Can)', quantity: 12, unit: 'cans', threshold: 5, category: 'food',
+        pricePerUnit: 4.50, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h7', date: new Date().toISOString(), change: 12, newQuantity: 12, reason: 'Restock', user: 'System' }]
+    },
+    { 
+        id: 'inv8', name: 'Ground Beef (80/20)', quantity: 15, unit: 'lbs', threshold: 10, category: 'food',
+        pricePerUnit: 4.25, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h8', date: new Date().toISOString(), change: 15, newQuantity: 15, reason: 'Restock', user: 'System' }]
+    },
+    { 
+        id: 'inv9', name: 'Cheddar Cheese (Shredded)', quantity: 10, unit: 'lbs', threshold: 5, category: 'food',
+        pricePerUnit: 3.50, lastUpdated: new Date().toISOString(), 
+        history: [{ id: 'h9', date: new Date().toISOString(), change: 10, newQuantity: 10, reason: 'Restock', user: 'System' }]
+    },
+];
+
+export const INITIAL_RECIPES: Recipe[] = [
+    {
+        id: 'rcp1',
+        menuItemId: 'j1', // Pasta w/ Marinara
+        instructions: [
+            'Boil salted water in large tilt skillet.',
+            'Cook pasta for 9 minutes (al dente).',
+            'Heat marinara sauce to 165°F.',
+            'Toss pasta with sauce immediately before serving.',
+            'Garnish with parsley flakes (optional).'
+        ],
+        ingredients: [
+            { inventoryItemId: 'inv6', quantity: 0.15, unit: 'lbs' }, // ~2.4oz dry pasta
+            { inventoryItemId: 'inv7', quantity: 0.1, unit: 'cans' }, // 1/10th of a can
+            { inventoryItemId: 'inv5', quantity: 1, unit: 'pcs' } // 1 Tray
+        ],
+        prepTimeMinutes: 20,
+        yield: 1
+    },
+    {
+        id: 'rcp2',
+        menuItemId: 'j5', // Beef Burger
+        instructions: [
+            'Season patties with salt and pepper.',
+            'Grill at 400°F for 3-4 mins per side.',
+            'Toast buns lightly.',
+            'Assemble burger and wrap in foil.'
+        ],
+        ingredients: [
+            { inventoryItemId: 'inv8', quantity: 0.25, unit: 'lbs' }, // Quarter pounder
+            { inventoryItemId: 'inv5', quantity: 1, unit: 'pcs' }
+        ],
+        prepTimeMinutes: 15,
+        yield: 1
+    }
+];
+
+export const MOCK_STUDENTS: Student[] = [
+  { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },
+  { id: 'st2', name: 'Liam Johnson', schoolId: '1', grade: 'Kinder', allergies: [], strictMode: false, portionSize: 'Junior', birthday: '2020-05-15', subscription: undefined },
+];
+
+// Helper to assign realistic images based on keywords
+const getFoodImage = (name: string, category: string): string => {
+  const n = name.toLowerCase();
+  
+  // Drinks
+  if (category === 'drink') {
+    if (n.includes('chocolate') || n.includes('choc')) return 'https://images.unsplash.com/photo-1550953831-e3a95d732890?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('milk')) return 'https://images.unsplash.com/photo-1563227812-0ea4c22e6cc8?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('orange') && n.includes('juice')) return 'https://images.unsplash.com/photo-1621506289937-a8e4df240d0b?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('apple') && n.includes('juice')) return 'https://images.unsplash.com/photo-1567306301408-9b74779a11af?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('juice') || n.includes('drink') || n.includes('wberry')) return 'https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('water')) return 'https://images.unsplash.com/photo-1564414277-25e60ae98835?auto=format&fit=crop&w=600&q=80';
+    return 'https://images.unsplash.com/photo-1543253687-c599f93c8f93?auto=format&fit=crop&w=600&q=80';
+  }
+
+  // Sides/Snacks
+  if (category === 'side' || category === 'snack') {
+    if (n.includes('cupcake') || n.includes('cake')) return 'https://images.unsplash.com/photo-1576618148400-f54bed99fcf8?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('cookie')) return 'https://images.unsplash.com/photo-1499636138143-bd630f5cf38b?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('apple')) return 'https://images.unsplash.com/photo-1570913149827-d2ac84ab3f9a?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('carrot')) return 'https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('pretzel')) return 'https://images.unsplash.com/photo-1517652781440-27663e020227?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('yogurt')) return 'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('hummus')) return 'https://images.unsplash.com/photo-1631248080839-869502b48e02?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('corn')) return 'https://images.unsplash.com/photo-1551754655-4d782bc5178d?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('mash')) return 'https://images.unsplash.com/photo-1618449845540-6432b9190c90?auto=format&fit=crop&w=600&q=80';
+    if (n.includes('roll') || n.includes('bread')) return 'https://images.unsplash.com/photo-1573140401552-3fab8b28d086?auto=format&fit=crop&w=600&q=80';
+    return 'https://images.unsplash.com/photo-1534939561126-855b8675edd7?auto=format&fit=crop&w=600&q=80';
+  }
+
+  // Entrees
+  if (n.includes('pasta') || n.includes('spaghetti') || n.includes('ziti') || n.includes('macaroni') || n.includes('tortellini') || n.includes('manicotti')) {
+    return 'https://images.unsplash.com/photo-1551892305-ec40b6819054?auto=format&fit=crop&w=600&q=80';
+  }
+  if (n.includes('salad')) return 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('taco') || n.includes('burrito') || n.includes('enchilada')) {
+    return 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=600&q=80';
+  }
+  if (n.includes('burger') || n.includes('slider') || n.includes('sandwich') || n.includes('sub') || n.includes('hot dog') || n.includes('sloppy joe')) {
+    return 'https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&fit=crop&w=600&q=80';
+  }
+  if (n.includes('pizza')) return 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('chicken') || n.includes('nugget')) {
+    return 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=600&q=80';
+  }
+  if (n.includes('rice') || n.includes('chow mein') || n.includes('teriyaki')) {
+    return 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80';
+  }
+  if (n.includes('bagel')) return 'https://images.unsplash.com/photo-1585473812701-d89006b5391d?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('potato')) return 'https://images.unsplash.com/photo-1631525287515-d4177eb07519?auto=format&fit=crop&w=600&q=80';
+
+  // Fallback
+  return 'https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=600&q=80';
+};
+
+// Helper to create items quickly with defaults
+const mkItem = (id: string, name: string, desc: string, price: number, tags: string[], imgKey: string, allergens: string[] = [], unit = 'count', portionReg = 1, portionJr = 1): MenuItem => ({
+  id, name, description: desc, category: 'entree', price, 
+  juniorPrice: Math.max(2, price - 1.50), // Auto-generate a junior price
+  tags,
+  image: getFoodImage(name, 'entree'),
+  nutrition: { calories: 300 + Math.floor(Math.random() * 200), protein: '15g', carbs: '30g', fat: '10g', allergens },
+  portionUnit: unit as any,
+  portionRegular: portionReg,
+  portionJunior: portionJr
+});
+
+const SIDES_DRINKS: MenuItem[] = [
+  // SIDES
+  { id: 's1', name: 'Fresh Apple Slices', description: 'Crisp, locally sourced apple slices.', category: 'side', price: 1.50, juniorPrice: 1.50, tags: ['Fruit'], image: getFoodImage('Apple', 'side'), nutrition: { calories: 60, protein: '0g', carbs: '15g', fat: '0g', allergens: [] }, portionUnit: 'bag', portionRegular: 1, portionJunior: 1 },
+  { id: 's2', name: 'Carrot Sticks w/ Ranch', description: 'Crunchy baby carrots with a small side of light ranch.', category: 'side', price: 1.50, juniorPrice: 1.50, tags: ['Veggie'], image: getFoodImage('Carrots', 'side'), nutrition: { calories: 90, protein: '1g', carbs: '6g', fat: '7g', allergens: ['Dairy'] }, portionUnit: 'bag', portionRegular: 1, portionJunior: 1 },
+  { id: 's3', name: 'Mashed Potatoes', description: 'Creamy homemade mashed potatoes.', category: 'side', price: 2.00, juniorPrice: 2.00, tags: ['Side'], image: getFoodImage('Mashed Potatoes', 'side'), nutrition: { calories: 150, protein: '2g', carbs: '20g', fat: '6g', allergens: ['Dairy'] }, portionUnit: 'cup', portionRegular: 0.5, portionJunior: 0.25 },
+  { id: 's4', name: 'Corn Nibbles', description: 'Sweet buttery corn.', category: 'side', price: 1.50, juniorPrice: 1.50, tags: ['Veggie'], image: getFoodImage('Corn', 'side'), nutrition: { calories: 80, protein: '2g', carbs: '15g', fat: '2g', allergens: ['Dairy'] }, portionUnit: 'cup', portionRegular: 0.5, portionJunior: 0.25 },
+  { id: 's5', name: 'Dinner Roll', description: 'Soft whole wheat dinner roll.', category: 'side', price: 1.00, juniorPrice: 1.00, tags: ['Bread'], image: getFoodImage('Roll', 'side'), nutrition: { calories: 100, protein: '3g', carbs: '18g', fat: '1g', allergens: ['Gluten'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  
+  // DRINKS - All units count 1
+  { id: 'd_1pct', name: '1% Milk', description: 'Classic 1% low-fat milk.', category: 'drink', price: 1.75, juniorPrice: 1.75, tags: ['Dairy'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 100, protein: '8g', carbs: '12g', fat: '2.5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_1pct_ss', name: '1% Milk (SS)', description: '1% Milk (Single Serve).', category: 'drink', price: 1.75, juniorPrice: 1.75, tags: ['Dairy'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 100, protein: '8g', carbs: '12g', fat: '2.5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_2pct', name: '2% Milk', description: 'Reduced fat 2% milk.', category: 'drink', price: 1.85, juniorPrice: 1.85, tags: ['Dairy'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 120, protein: '8g', carbs: '12g', fat: '5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_apple', name: 'Apple Juice', description: '100% Apple Juice.', category: 'drink', price: 1.50, juniorPrice: 1.50, tags: ['Fruit'], image: getFoodImage('Apple Juice', 'drink'), nutrition: { calories: 110, protein: '0g', carbs: '28g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_choc_nf', name: 'Choc Milk (NF)', description: 'Non-fat chocolate milk.', category: 'drink', price: 1.75, juniorPrice: 1.75, tags: ['Dairy'], image: getFoodImage('Chocolate Milk', 'drink'), nutrition: { calories: 130, protein: '8g', carbs: '24g', fat: '0g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_choc_ss', name: 'Choc Milk (SS)', description: 'Chocolate Milk (Single Serve).', category: 'drink', price: 1.75, juniorPrice: 1.75, tags: ['Dairy'], image: getFoodImage('Chocolate Milk', 'drink'), nutrition: { calories: 140, protein: '8g', carbs: '26g', fat: '2.5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_drink', name: 'Fruit Drink', description: 'Refreshing fruit punch drink.', category: 'drink', price: 1.50, juniorPrice: 1.50, tags: [], image: getFoodImage('Juice', 'drink'), nutrition: { calories: 90, protein: '0g', carbs: '25g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_gal_1pct', name: 'Gallon - 1% Milk', description: 'Bulk gallon of 1% milk.', category: 'drink', price: 6.50, juniorPrice: 6.50, tags: ['Dairy', 'Bulk'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 1600, protein: '128g', carbs: '192g', fat: '40g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_orange', name: 'Orange Juice', description: '100% Orange Juice.', category: 'drink', price: 1.50, juniorPrice: 1.50, tags: ['Fruit'], image: getFoodImage('Orange Juice', 'drink'), nutrition: { calories: 110, protein: '2g', carbs: '26g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_org_apple', name: 'Org Apple Juice', description: 'Organic Apple Juice.', category: 'drink', price: 2.50, juniorPrice: 2.50, tags: ['Fruit', 'Organic'], image: getFoodImage('Apple Juice', 'drink'), nutrition: { calories: 110, protein: '0g', carbs: '28g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_org_choc', name: 'Org Choc Milk', description: 'Organic Chocolate Milk.', category: 'drink', price: 3.00, juniorPrice: 3.00, tags: ['Dairy', 'Organic'], image: getFoodImage('Chocolate Milk', 'drink'), nutrition: { calories: 150, protein: '8g', carbs: '24g', fat: '2.5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_org_lf', name: 'Org LF Milk', description: 'Organic Low Fat Milk.', category: 'drink', price: 3.00, juniorPrice: 3.00, tags: ['Dairy', 'Organic'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 110, protein: '8g', carbs: '12g', fat: '2.5g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_qt_soy', name: 'Quart - Soy Milk', description: 'Bulk quart of Soy Milk.', category: 'drink', price: 4.50, juniorPrice: 4.50, tags: ['Dairy Free', 'Bulk', 'Soy'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 400, protein: '28g', carbs: '16g', fat: '16g', allergens: ['Soy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_qt_whole', name: 'Quart - Whole Milk (SS)', description: 'Bulk quart of Whole Milk.', category: 'drink', price: 4.00, juniorPrice: 4.00, tags: ['Dairy', 'Bulk'], image: getFoodImage('Milk', 'drink'), nutrition: { calories: 600, protein: '32g', carbs: '48g', fat: '32g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_w16', name: 'Water, 16oz', description: 'Bottled Water (16oz).', category: 'drink', price: 1.50, juniorPrice: 1.50, tags: [], image: getFoodImage('Water', 'drink'), nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_w8', name: 'Water, 8oz', description: 'Small Bottled Water (8oz).', category: 'drink', price: 1.00, juniorPrice: 1.00, tags: [], image: getFoodImage('Water', 'drink'), nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'd_wberry', name: 'WBerry Juice', description: 'Wild Berry Juice Blend.', category: 'drink', price: 1.50, juniorPrice: 1.50, tags: ['Fruit'], image: getFoodImage('Juice', 'drink'), nutrition: { calories: 100, protein: '0g', carbs: '25g', fat: '0g', allergens: [] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+
+  // SNACKS
+  { id: 'sn1', name: 'Baked Pretzels', description: 'Whole grain mini pretzels.', category: 'snack', price: 1.25, juniorPrice: 1.25, tags: ['Whole Grain'], image: getFoodImage('Pretzels', 'snack'), nutrition: { calories: 120, protein: '2g', carbs: '26g', fat: '1g', allergens: ['Gluten'] }, portionUnit: 'bag', portionRegular: 1, portionJunior: 1 },
+  { id: 'sn_bday', name: 'Birthday Cupcake', description: 'Vanilla confetti cupcake with frosting.', category: 'snack', price: 2.50, juniorPrice: 2.50, tags: ['Treat', 'Vegetarian'], image: getFoodImage('Cupcake', 'snack'), nutrition: { calories: 200, protein: '2g', carbs: '30g', fat: '8g', allergens: ['Gluten', 'Dairy', 'Egg'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'sn_cookie', name: 'Giant Cookie', description: 'Soft baked chocolate chip cookie.', category: 'snack', price: 2.00, juniorPrice: 2.00, tags: ['Treat', 'Vegetarian'], image: getFoodImage('Cookie', 'snack'), nutrition: { calories: 220, protein: '2g', carbs: '32g', fat: '10g', allergens: ['Gluten', 'Dairy', 'Egg'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  
+  // FAMILY TRAYS (Feeds 4-6)
+  { id: 'ft_pasta', name: 'Lasagna Family Tray', description: 'Classic layered beef lasagna servered with a side of garlic bread. Catering style, feeds 4-6 people.', category: 'family_tray', price: 34.99, juniorPrice: 34.99, tags: ['Catering', 'Family Style'], image: 'https://images.unsplash.com/photo-1574894709920-11b28e7367e3?auto=format&fit=crop&w=600&q=80', nutrition: { calories: 1800, protein: '90g', carbs: '180g', fat: '65g', allergens: ['Gluten', 'Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'ft_tenders', name: 'Crispy Tenders Tray', description: '24 baked golden chicken tenders with smokey barbecue and honey mustard dipping sauces. Catering style, feeds 4-6 people.', category: 'family_tray', price: 38.00, juniorPrice: 38.00, tags: ['Catering', 'Crowd Pleaser'], image: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=600&q=80', nutrition: { calories: 2200, protein: '140g', carbs: '120g', fat: '80g', allergens: ['Gluten'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 },
+  { id: 'ft_tacos', name: 'Taco Fiesta Tray', description: 'A DIY taco kit with bulk seasoned taco beef, shredded cheddar, corn shells, crisp shredded lettuce, and fresh pico de gallo. Catering style, feeds 4-6 people.', category: 'family_tray', price: 36.50, juniorPrice: 36.50, tags: ['Catering', 'Mexican'], image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=600&q=80', nutrition: { calories: 1600, protein: '85g', carbs: '110g', fat: '55g', allergens: ['Dairy'] }, portionUnit: 'count', portionRegular: 1, portionJunior: 1 }
+];
+
+// January 2026 Menu Items
+const JAN_ENTREES: MenuItem[] = [
+    // Week 1
+    mkItem('j1', 'Pasta w/Marinara', 'Classic marinara sauce over whole wheat pasta.', 6.50, ['Vegetarian'], 'pasta', ['Gluten'], 'cup', 1.5, 1.0),
+    mkItem('j2', 'Chicken Tenders', 'Baked crispy chicken tenders with dipping sauce.', 7.00, ['Protein'], 'chicken', ['Gluten'], 'count', 3, 2),
+    mkItem('j3', 'Turkey & Cheese Sub', 'Turkey breast and cheddar on a whole wheat roll.', 6.75, ['Protein'], 'sandwich', ['Gluten', 'Dairy'], 'count', 1, 0.5),
+    mkItem('j4', 'Bean & Cheese Burrito', 'Refried beans and cheese in a soft tortilla.', 6.00, ['Vegetarian'], 'burrito', ['Gluten', 'Dairy'], 'count', 1, 1),
+    mkItem('j5', 'Beef Burger', 'Grilled beef patty on a bun.', 7.50, ['Protein'], 'burger', ['Gluten', 'Dairy'], 'count', 1, 1),
+    
+    // Week 2
+    mkItem('j6', 'Mac & Cheese', 'Creamy cheddar cheese sauce with macaroni.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy'], 'cup', 1.0, 0.5),
+    mkItem('j7', 'Grilled Chicken Salad', 'Sliced chicken breast over fresh greens.', 7.50, ['Protein', 'Gluten Free'], 'salad', [], 'oz', 8, 5),
+    mkItem('j8', 'Beef Tacos', 'Seasoned beef in soft corn shells.', 7.00, ['Protein', 'Gluten Free'], 'taco', ['Dairy'], 'count', 2, 1),
+    mkItem('j9', 'Cheese Pizza', 'Classic cheese pizza slice.', 5.50, ['Vegetarian'], 'pizza', ['Gluten', 'Dairy'], 'slice', 1, 1),
+    mkItem('j10', 'Ham Sandwich', 'Sliced ham on whole wheat bread.', 6.25, ['Protein'], 'sandwich', ['Gluten'], 'count', 1, 0.5),
+
+    // Week 3
+    mkItem('j11', 'Teriyaki Chicken Bowl', 'Chicken with teriyaki sauce over rice.', 7.50, ['Protein'], 'rice', ['Soy'], 'oz', 10, 6),
+    mkItem('j12', 'Cheese Quesadilla', 'Melted cheese in a flour tortilla.', 6.00, ['Vegetarian'], 'taco', ['Gluten', 'Dairy'], 'count', 1, 1),
+    mkItem('j13', 'Spaghetti & Meatballs', 'Spaghetti with beef meatballs in marinara.', 7.00, ['Protein'], 'pasta', ['Gluten'], 'cup', 1.5, 1.0),
+    mkItem('j14', 'Veggie Wrap', 'Hummus and veggies in a spinach wrap.', 6.50, ['Vegetarian'], 'sandwich', ['Gluten'], 'count', 1, 0.5),
+    mkItem('j15', 'Hot Dog', 'All-beef hot dog on a bun.', 5.50, ['Protein'], 'hot dog', ['Gluten'], 'count', 1, 1),
+
+    // Week 4
+    mkItem('j16', 'Pancakes for Lunch', 'Whole grain pancakes with syrup.', 6.00, ['Vegetarian'], 'pancakes', ['Gluten', 'Egg'], 'count', 3, 2),
+    mkItem('j17', 'Chicken Nuggets', 'Classic breaded chicken nuggets.', 6.50, ['Protein'], 'chicken', ['Gluten'], 'count', 5, 3),
+    mkItem('j18', 'Meatball Sub', 'Meatballs with marinara on a roll.', 7.00, ['Protein'], 'sandwich', ['Gluten', 'Dairy'], 'count', 1, 0.5),
+    mkItem('j19', 'Cheese Ravioli', 'Cheese filled ravioli with sauce.', 6.75, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Egg'], 'count', 6, 4),
+    mkItem('j20', 'BBQ Chicken Slider', 'Shredded BBQ chicken on a slider bun.', 6.75, ['Protein'], 'burger', ['Gluten'], 'count', 2, 1),
+
+    // Week 5 (Partial)
+    mkItem('j21', 'Fish Sticks', 'Baked breaded fish sticks.', 7.00, ['Protein'], 'fish', ['Gluten', 'Fish'], 'count', 4, 2),
+    mkItem('j22', 'Pesto Pasta', 'Pasta tossed in basil pesto.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Tree Nuts'], 'cup', 1.5, 1.0),
+    mkItem('j23', 'Turkey Burger', 'Grilled turkey patty on a bun.', 7.00, ['Protein'], 'burger', ['Gluten'], 'count', 1, 1),
+];
+
+export const MENU_ITEMS: MenuItem[] = [...JAN_ENTREES, ...SIDES_DRINKS];
+
+// Map of YYYY-MM-DD to Array of Entree IDs
+export const MENU_SCHEDULE: Record<string, string[]> = {
+    // Week 1 (Jan 5-9, 2026)
+    '2026-01-05': ['j1', 'j2', 'j3', 'j4', 'j5'], 
+    '2026-01-06': ['j1', 'j2', 'j3', 'j4', 'j5'], 
+    '2026-01-07': ['j1', 'j2', 'j3', 'j4', 'j5'], 
+    '2026-01-08': ['j1', 'j2', 'j3', 'j4', 'j5'], 
+    '2026-01-09': ['j1', 'j2', 'j3', 'j4', 'j5'], 
+
+    // Week 2 (Jan 12-16)
+    '2026-01-12': ['j6', 'j7', 'j8', 'j9', 'j10'],
+    '2026-01-13': ['j6', 'j7', 'j8', 'j9', 'j10'],
+    '2026-01-14': ['j6', 'j7', 'j8', 'j9', 'j10'],
+    '2026-01-15': ['j6', 'j7', 'j8', 'j9', 'j10'],
+    '2026-01-16': ['j6', 'j7', 'j8', 'j9', 'j10'],
+
+    // Week 3 (Jan 19-23)
+    '2026-01-19': ['j11', 'j12', 'j13', 'j14', 'j15'],
+    '2026-01-20': ['j11', 'j12', 'j13', 'j14', 'j15'],
+    '2026-01-21': ['j11', 'j12', 'j13', 'j14', 'j15'],
+    '2026-01-22': ['j11', 'j12', 'j13', 'j14', 'j15'],
+    '2026-01-23': ['j11', 'j12', 'j13', 'j14', 'j15'],
+
+    // Week 4 (Jan 26-30)
+    '2026-01-26': ['j16', 'j17', 'j18', 'j19', 'j20'],
+    '2026-01-27': ['j16', 'j17', 'j18', 'j19', 'j20'],
+    '2026-01-28': ['j16', 'j17', 'j18', 'j19', 'j20'],
+    '2026-01-29': ['j16', 'j17', 'j18', 'j19', 'j20'],
+    '2026-01-30': ['j16', 'j17', 'j18', 'j19', 'j20'],
+};
+
+// --- DATA SEEDING ---
+export const MOCK_USERS_SEED: User[] = [
+    {
+        id: 'seed-parent-1',
+        email: 'parent1@seed.com',
+        name: 'Sarah Jenkins',
+        role: Role.PARENT,
+        creditBalance: 15.50,
+        schoolName: 'Sunny Hills Elementary',
+        schoolCode: 'SUNNY30',
+        students: [
+            { id: 'st_1', name: 'Leo Jenkins', schoolId: '1', grade: '3rd', allergies: [], strictMode: false, portionSize: 'Regular', birthday: '2016-05-15' },
+            { id: 'st_2', name: 'Mia Jenkins', schoolId: '1', grade: '1st', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2019-02-20' }
+        ]
+    },
+    {
+        id: 'seed-parent-2',
+        email: 'parent2@seed.com',
+        name: 'David Choi',
+        role: Role.PARENT,
+        creditBalance: 0,
+        schoolName: 'Newport Coast Academy',
+        schoolCode: 'NCA2024',
+        students: [
+            { id: 'st_3', name: 'Ethan Choi', schoolId: '2', grade: '5th', allergies: [], strictMode: false, portionSize: 'Regular', birthday: '2014-11-10' }
+        ]
+    }
+];
+
+export const MOCK_ORDERS_SEED: OrderDetail[] = [
+    { id: 'ord_1', studentId: 'st_1', schoolId: '1', date: new Date().toISOString().split('T')[0], entreeId: 'j1', sideIds: ['s1'], drinkId: 'd_1pct', status: 'confirmed', totalPrice: 8.75, portionSize: 'Regular', userId: 'seed-parent-1' },
+    { id: 'ord_2', studentId: 'st_2', schoolId: '1', date: new Date().toISOString().split('T')[0], entreeId: 'j1', sideIds: ['s2'], drinkId: 'd_apple', status: 'confirmed', totalPrice: 7.50, portionSize: 'Junior', userId: 'seed-parent-1' },
+    { id: 'ord_3', studentId: 'st_3', schoolId: '2', date: new Date().toISOString().split('T')[0], entreeId: 'j2', sideIds: ['s3', 's5'], drinkId: 'd_choc_nf', status: 'confirmed', totalPrice: 12.00, portionSize: 'Regular', userId: 'seed-parent-2' },
+    // Orders for tomorrow (prep sheet)
+    { id: 'ord_4', studentId: 'st_1', schoolId: '1', date: new Date(Date.now() + 86400000).toISOString().split('T')[0], entreeId: 'j6', sideIds: [], drinkId: 'd_2pct', status: 'confirmed', totalPrice: 8.35, portionSize: 'Regular', userId: 'seed-parent-1' }
+];

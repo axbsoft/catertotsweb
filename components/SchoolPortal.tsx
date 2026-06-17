@@ -1,0 +1,1550 @@
+
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User } from '../types';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
+import { stripeService } from '../services/stripeService';
+import { StripePaymentModal } from './StripePaymentModal';
+
+interface SchoolPortalProps {
+  user: User;
+  bulkOrders: BulkOrder[];
+  onAddBulkOrder: (order: BulkOrder) => void;
+  onRemoveBulkOrder: (orderId: string) => void;
+  onConfirmBulkOrders: (creditUsed?: number) => void;
+  viewMode: ViewMode;
+  setViewMode: (mode: ViewMode) => void;
+  menuItems: MenuItem[];
+  menuSchedule: Record<string, string[]>;
+  onUpdateUser: (updates: Partial<User>) => void;
+}
+
+const BOXED_FEE_PER_ITEM = 0.10;
+
+const SchoolPortal: React.FC<SchoolPortalProps> = ({
+  user,
+  bulkOrders,
+  onAddBulkOrder,
+  onRemoveBulkOrder,
+  onConfirmBulkOrders,
+  viewMode,
+  setViewMode,
+  menuItems,
+  menuSchedule,
+  onUpdateUser
+}) => {
+  const ITEMS = menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS;
+  
+  // Calendar State
+  const [currentMonth, setCurrentMonth] = useState(new Date(2026, 0, 1));
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('month');
+
+  // Menu View State
+  const [menuViewMonth, setMenuViewMonth] = useState(new Date());
+  const [viewItemDetails, setViewItemDetails] = useState<MenuItem | null>(null);
+
+  // History View State
+  const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
+
+  // School Profile Edit State
+  const [showSchoolModal, setShowSchoolModal] = useState(false);
+  const [editSchoolName, setEditSchoolName] = useState('');
+  const [editSchoolAddress, setEditSchoolAddress] = useState('');
+  const [editSchoolPhone, setEditSchoolPhone] = useState('');
+  const [editSchoolCode, setEditSchoolCode] = useState('');
+
+  // Day Detail State
+  const [dayCart, setDayCart] = useState<Record<string, { regular: number, junior: number }>>({});
+  const [dayNotes, setDayNotes] = useState('');
+  const [serviceStyle, setServiceStyle] = useState<'boxed' | 'family'>('boxed');
+
+  // Quick Fill State
+  const [quickFillCounts, setQuickFillCounts] = useState<Record<string, { regular: number, junior: number }>>({});
+  const [globalQuickFill, setGlobalQuickFill] = useState({ regular: '', junior: '' });
+  const [globalServiceStyle, setGlobalServiceStyle] = useState<'boxed' | 'family'>('boxed');
+  
+  // Row Refs for Quick Fill Scrolling (Matching Parent Portal structure)
+  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
+
+  // Checkout State
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [useCredits, setUseCredits] = useState(true);
+
+  // Stripe Elements custom states
+  const [isStripeModalOpen, setIsStripeModalOpen] = useState(false);
+  const [stripeChargeAmount, setStripeChargeAmount] = useState(0);
+
+  // Filtered Item Lists
+  const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
+  const allDrinks = useMemo(() => ITEMS.filter(i => i.category === 'drink'), [ITEMS]);
+
+  // Determine the active school details
+  const assignedSchool = useMemo(() => {
+     const match = SCHOOLS.find(s => s.name === user.schoolName);
+     
+     const defaultName = user.schoolName || 'My School';
+     const defaultCode = user.schoolCode || (match ? match.code : defaultName.split(' ')[0].toUpperCase() + '2024');
+     const defaultAddress = user.schoolAddress || (match ? match.address : 'Registered School Address');
+     const defaultPhone = user.schoolPhone || (match ? match.phone : '') || '(555) 123-4567';
+
+     return { 
+         id: user.id, 
+         name: defaultName, 
+         code: defaultCode, 
+         address: defaultAddress, 
+         phone: defaultPhone,
+         minOrderRequirement: match ? match.minOrderRequirement : 0 
+    };
+  }, [user]);
+
+  const activeSchoolId = assignedSchool.id;
+
+  // Sync edit state with assigned school
+  useEffect(() => {
+      if (showSchoolModal) {
+          setEditSchoolName(assignedSchool.name);
+          setEditSchoolAddress(assignedSchool.address);
+          setEditSchoolPhone(assignedSchool.phone || '');
+          setEditSchoolCode(assignedSchool.code);
+      }
+  }, [showSchoolModal, assignedSchool]);
+
+  // Sync Day Cart when selecting a day
+  useEffect(() => {
+    if (selectedDay) {
+        const dateStr = formatDateKey(selectedDay);
+        const existing = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
+        
+        if (existing) {
+            const newCart: Record<string, { regular: number, junior: number }> = {};
+            existing.items.forEach(item => {
+                if (!newCart[item.itemId]) newCart[item.itemId] = { regular: 0, junior: 0 };
+                if (item.portionSize === 'Junior') newCart[item.itemId].junior = item.quantity;
+                else newCart[item.itemId].regular = item.quantity;
+            });
+            setDayCart(newCart);
+            setDayNotes(existing.notes || '');
+            setServiceStyle(existing.serviceStyle || 'boxed');
+        } else {
+            setDayCart({});
+            setDayNotes('');
+            setServiceStyle('boxed');
+        }
+    }
+  }, [selectedDay, bulkOrders]);
+
+  // Reset Quick Fill when entering view
+  useEffect(() => {
+      if (viewMode === 'quick-fill') {
+          setQuickFillCounts({});
+          setGlobalQuickFill({ regular: '', junior: '' });
+          // We can keep default service style as boxed, or reset it.
+          setGlobalServiceStyle('boxed');
+          
+          // Pre-populate with existing orders if any
+          const initialCounts: Record<string, { regular: number, junior: number }> = {};
+          daysInMonth.forEach(day => {
+              const dateStr = formatDateKey(day);
+              const existing = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
+              if (existing) {
+                  let reg = 0;
+                  let jr = 0;
+                  existing.items.forEach(i => {
+                      if (i.portionSize === 'Junior') jr += i.quantity;
+                      else reg += i.quantity;
+                  });
+                  if (reg > 0 || jr > 0) {
+                      initialCounts[dateStr] = { regular: reg, junior: jr };
+                  }
+              }
+          });
+          setQuickFillCounts(initialCounts);
+      }
+  }, [viewMode]);
+
+  // Expand most recent month in history by default
+  useEffect(() => {
+      if (viewMode === 'history' && bulkOrders.length > 0) {
+          const sorted = [...bulkOrders].sort((a,b) => b.date.localeCompare(a.date));
+          if (sorted.length > 0) {
+              const d = new Date(sorted[0].date);
+              const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+              setExpandedMonths(new Set([key]));
+          }
+      }
+  }, [viewMode, bulkOrders]);
+
+  const toggleMonthExpansion = (monthKey: string) => {
+      const newSet = new Set(expandedMonths);
+      if (newSet.has(monthKey)) newSet.delete(monthKey);
+      else newSet.add(monthKey);
+      setExpandedMonths(newSet);
+  };
+
+  const handleSaveSchoolProfile = (e: React.FormEvent) => {
+      e.preventDefault();
+      onUpdateUser({
+          schoolName: editSchoolName,
+          schoolAddress: editSchoolAddress,
+          schoolPhone: editSchoolPhone,
+          schoolCode: editSchoolCode.toUpperCase()
+      });
+      setShowSchoolModal(false);
+  };
+
+  const copyToClipboard = () => {
+      navigator.clipboard.writeText(assignedSchool.code);
+      alert(`Copied ${assignedSchool.code} to clipboard!`);
+  };
+
+  const getDailyMenuIds = (dateStr: string) => {
+      const globalKey = dateStr;
+      const schoolKey = `${dateStr}::${activeSchoolId}`;
+      const globalItems = (menuSchedule[globalKey] || []) as string[];
+      const specificItems = (menuSchedule[schoolKey] || []) as string[];
+      return specificItems.length > 0 ? specificItems : globalItems;
+  };
+
+  // --- Calendar Helpers ---
+  const handlePrevDate = () => {
+      const newDate = new Date(currentMonth);
+      if (calendarView === 'week') newDate.setDate(newDate.getDate() - 7);
+      else newDate.setMonth(newDate.getMonth() - 1);
+      setCurrentMonth(newDate);
+  };
+
+  const handleNextDate = () => {
+      const newDate = new Date(currentMonth);
+      if (calendarView === 'week') newDate.setDate(newDate.getDate() + 7);
+      else newDate.setMonth(newDate.getMonth() + 1);
+      setCurrentMonth(newDate);
+  };
+
+  const daysInMonth = useMemo(() => {
+      const days = [];
+      const year = currentMonth.getFullYear();
+      const month = currentMonth.getMonth();
+      const date = new Date(year, month, 1);
+      while(date.getMonth() === month) {
+          if (date.getDay() !== 0 && date.getDay() !== 6) days.push(new Date(date));
+          date.setDate(date.getDate() + 1);
+      }
+      return days;
+  }, [currentMonth]);
+
+  const daysInWeek = useMemo(() => {
+      const days = [];
+      const current = new Date(currentMonth);
+      const day = current.getDay();
+      const diff = current.getDate() - day; 
+      const sunday = new Date(current.setDate(diff));
+      for(let i=0; i<7; i++) {
+          const d = new Date(sunday);
+          d.setDate(sunday.getDate() + i);
+          if (d.getDay() !== 0 && d.getDay() !== 6) days.push(d);
+      }
+      return days;
+  }, [currentMonth]);
+
+  const viewTitle = useMemo(() => {
+      if (calendarView === 'week') {
+          if (daysInWeek.length > 0) {
+              const start = daysInWeek[0];
+              const end = daysInWeek[daysInWeek.length - 1];
+              return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+          }
+          return 'Current Week';
+      }
+      return currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }, [calendarView, currentMonth, daysInWeek]);
+
+  // --- Detail View Logic ---
+  const handleUpdateQty = (itemId: string, type: 'regular' | 'junior', value: string) => {
+      const qty = parseInt(value) || 0;
+      setDayCart(prev => {
+          const existing = prev[itemId] || { regular: 0, junior: 0 };
+          return {
+            ...prev,
+            [itemId]: {
+                ...existing,
+                [type]: qty
+            }
+          };
+      });
+  };
+
+  const handleSaveDayOrder = () => {
+      if (!selectedDay) return;
+      const dateStr = formatDateKey(selectedDay);
+      
+      const items: BulkOrderItem[] = [];
+      Object.entries(dayCart).forEach(([itemId, counts]) => {
+          const c = counts as { regular: number, junior: number };
+          if (c.regular > 0) items.push({ itemId, quantity: c.regular, portionSize: 'Regular' });
+          if (c.junior > 0) items.push({ itemId, quantity: c.junior, portionSize: 'Junior' });
+      });
+
+      if (items.length === 0) {
+           const existing = bulkOrders.find(o => o.date === dateStr);
+           if (existing) onRemoveBulkOrder(existing.id);
+           setSelectedDay(null);
+           return;
+      }
+
+      const itemTotal = items.reduce((sum, item) => {
+          const menuItem = ITEMS.find(i => i.id === item.itemId);
+          if (!menuItem) return sum;
+          const price = item.portionSize === 'Junior' && menuItem.juniorPrice ? menuItem.juniorPrice : menuItem.price;
+          return sum + (price * item.quantity);
+      }, 0);
+      
+      const totalQuantity = items.reduce((acc, i) => acc + i.quantity, 0);
+      const surcharge = serviceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
+      const totalPrice = itemTotal + surcharge;
+
+      const existing = bulkOrders.find(o => o.date === dateStr);
+
+      const newOrder: BulkOrder = {
+          id: existing ? existing.id : Math.random().toString(36).substr(2, 9),
+          schoolId: activeSchoolId,
+          date: dateStr,
+          createdAt: existing ? existing.createdAt : new Date().toISOString(), // Track transaction time
+          items,
+          status: 'pending',
+          totalPrice,
+          notes: dayNotes,
+          serviceStyle
+      };
+
+      onAddBulkOrder(newOrder);
+      setSelectedDay(null);
+  };
+
+  const currentStats = useMemo(() => {
+      const cartValues = Object.values(dayCart) as { regular: number; junior: number }[];
+      const totalQty = cartValues.reduce((acc, c) => {
+           return acc + c.regular + c.junior;
+      }, 0);
+
+      const cartEntries = Object.entries(dayCart) as [string, { regular: number; junior: number }][];
+      const itemTotal = cartEntries.reduce((sum, [itemId, c]) => {
+          const item = ITEMS.find(i => i.id === itemId);
+          if (!item) return sum;
+          
+          const regCost = c.regular * item.price;
+          const jrPrice = item.juniorPrice ?? item.price;
+          const jrCost = c.junior * jrPrice;
+          return sum + regCost + jrCost;
+      }, 0);
+
+      const surcharge = serviceStyle === 'boxed' ? (totalQty * BOXED_FEE_PER_ITEM) : 0;
+
+      return { totalQty, itemTotal, surcharge, grandTotal: itemTotal + surcharge };
+  }, [dayCart, ITEMS, serviceStyle]);
+
+
+  // --- Quick Fill Logic ---
+  const handleQuickFillCountChange = (dateStr: string, type: 'regular' | 'junior', val: string) => {
+      const num = parseInt(val) || 0;
+      setQuickFillCounts(prev => ({
+          ...prev,
+          [dateStr]: {
+              ...prev[dateStr],
+              [type]: num
+          }
+      }));
+  };
+
+  const applyGlobalQuickFill = () => {
+      const reg = parseInt(globalQuickFill.regular) || 0;
+      const jr = parseInt(globalQuickFill.junior) || 0;
+      
+      const newCounts: Record<string, { regular: number, junior: number }> = {};
+      
+      daysInMonth.forEach(day => {
+          const dateStr = formatDateKey(day);
+          const menuIds = getDailyMenuIds(dateStr);
+          const hasEntree = menuIds.some(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+          
+          if (hasEntree) {
+              newCounts[dateStr] = { regular: reg, junior: jr };
+          }
+      });
+      
+      setQuickFillCounts(newCounts);
+  };
+
+  const saveQuickFill = () => {
+      // Generate Bulk Orders for all days with counts
+      Object.entries(quickFillCounts).forEach(([dateStr, data]) => {
+          // Explicitly cast data to correct type to avoid 'unknown' error
+          const counts = data as { regular: number, junior: number };
+
+          if (counts.regular === 0 && counts.junior === 0) return;
+
+          const menuIds = getDailyMenuIds(dateStr);
+          const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+          
+          if (!entreeId) return; // No menu to order against
+
+          const items: BulkOrderItem[] = [];
+          if (counts.regular > 0) items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' });
+          if (counts.junior > 0) items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' });
+
+          const itemTotal = items.reduce((sum, item) => {
+              const menuItem = ITEMS.find(i => i.id === item.itemId);
+              if (!menuItem) return sum;
+              const price = item.portionSize === 'Junior' && menuItem.juniorPrice ? menuItem.juniorPrice : menuItem.price;
+              return sum + (price * item.quantity);
+          }, 0);
+
+          const totalQuantity = counts.regular + counts.junior;
+          const surcharge = globalServiceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
+          
+          const existing = bulkOrders.find(o => o.date === dateStr);
+          
+          const order: BulkOrder = {
+              id: existing ? existing.id : Math.random().toString(36).substr(2, 9),
+              schoolId: activeSchoolId,
+              date: dateStr,
+              createdAt: existing ? existing.createdAt : new Date().toISOString(), // Track transaction time
+              items,
+              status: existing ? existing.status : 'pending',
+              totalPrice: itemTotal + surcharge,
+              serviceStyle: globalServiceStyle
+          };
+          
+          onAddBulkOrder(order);
+      });
+      
+      setViewMode('checkout');
+  };
+
+  // --- Payment / Checkout Logic ---
+  const handleStripeSuccess = () => {
+    const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
+    const totalAmount = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
+    
+    const userCredit = user.creditBalance || 0;
+    const effectiveCredit = useCredits ? userCredit : 0;
+    const creditToUse = Math.min(totalAmount, effectiveCredit);
+
+    onConfirmBulkOrders(creditToUse);
+    setIsStripeModalOpen(false);
+  };
+
+  const handlePaymentProcessing = async () => {
+    setPaymentError('');
+
+    const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
+    const totalAmount = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
+
+    // Calculate how much needs to be paid via Stripe
+    const userCredit = user.creditBalance || 0;
+    
+    // Check if user wants to use credits
+    const effectiveCredit = useCredits ? userCredit : 0;
+    const creditToUse = Math.min(totalAmount, effectiveCredit);
+    const amountToCharge = Math.max(0, totalAmount - creditToUse);
+
+    if (amountToCharge > 0) {
+        setStripeChargeAmount(amountToCharge);
+        setIsStripeModalOpen(true);
+    } else {
+        setIsProcessingPayment(true);
+        // Fully covered by credit
+        await new Promise(r => setTimeout(r, 800));
+        onConfirmBulkOrders(creditToUse); 
+        setIsProcessingPayment(false);
+    }
+  };
+
+
+  const renderItemRow = (item: MenuItem) => (
+      <div key={item.id} className="bg-white p-6 rounded-[2.5rem] border border-stone-100 shadow-sm flex flex-col sm:flex-row gap-6 items-center">
+        <img src={item.image} className="w-24 h-24 rounded-2xl object-cover bg-stone-100 shadow-sm" />
+        <div className="flex-1 text-center sm:text-left">
+            <h3 className="text-xl font-black text-stone-800 font-display mb-1">{item.name}</h3>
+            <p className="text-stone-500 text-sm font-medium line-clamp-2">{item.description}</p>
+            <div className="flex flex-wrap gap-2 mt-2 justify-center sm:justify-start">
+                {item.tags.map(t => <span key={t} className="px-2 py-1 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-md border border-stone-100">{t}</span>)}
+            </div>
+        </div>
+        <div className="flex gap-4 bg-stone-50 p-3 rounded-2xl">
+            <div className="flex flex-col items-center">
+                <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Regular</span>
+                <input 
+                    type="number" min="0" placeholder="0"
+                    value={dayCart[item.id]?.regular || ''}
+                    onChange={e => handleUpdateQty(item.id, 'regular', e.target.value)}
+                    className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
+                />
+                <span className="text-[9px] font-bold text-stone-400 mt-1">${item.price.toFixed(2)}</span>
+            </div>
+            
+            <div className="flex flex-col items-center border-l border-stone-200 pl-4">
+                <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Junior</span>
+                <input 
+                    type="number" min="0" placeholder="0"
+                    value={dayCart[item.id]?.junior || ''}
+                    onChange={e => handleUpdateQty(item.id, 'junior', e.target.value)}
+                    className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
+                />
+                <span className="text-[9px] font-bold text-stone-400 mt-1">
+                    ${(item.juniorPrice || item.price).toFixed(2)}
+                </span>
+            </div>
+        </div>
+    </div>
+  );
+
+  // Helper for rendering small boxes in Bulk Fill
+  const MenuItemBox: React.FC<{ item?: MenuItem, subtext?: string, isEmpty?: boolean }> = ({ item, subtext, isEmpty = false }) => (
+      <div className={`flex items-center gap-3 p-2 rounded-xl border min-w-[180px] h-full ${isEmpty ? 'border-dashed border-stone-200 bg-stone-50/50' : 'bg-white border-stone-200 shadow-sm'}`}>
+          {isEmpty ? (
+              <div className="w-10 h-10 rounded-lg bg-stone-100 flex items-center justify-center text-lg">🍽️</div>
+          ) : (
+              <img src={item?.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
+          )}
+          <div className="flex-1 min-w-0">
+              <div className={`font-bold text-xs truncate ${isEmpty ? 'text-stone-400' : 'text-stone-800'}`}>{item?.name || 'Standard Sides'}</div>
+              <div className={`text-[10px] font-bold truncate ${isEmpty ? 'text-stone-300' : 'text-stone-500'}`}>{subtext || (isEmpty ? 'Fruit & Veggie' : item?.category)}</div>
+          </div>
+      </div>
+  );
+
+  // --- Render ---
+
+  // 1. Menu View
+  if (viewMode === 'menu-view') {
+      const year = menuViewMonth.getFullYear();
+      const month = menuViewMonth.getMonth();
+      const days = [];
+      const date = new Date(year, month, 1);
+      
+      while(date.getMonth() === month) {
+          if (date.getDay() !== 0 && date.getDay() !== 6) {
+              days.push(new Date(date));
+          }
+          date.setDate(date.getDate() + 1);
+      }
+
+      return (
+          <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 space-y-8 relative">
+              
+              {/* Header */}
+              <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+                  <div>
+                      <h2 className="text-4xl font-black text-stone-800 uppercase tracking-tighter font-display mb-1">Monthly Menu</h2>
+                      <p className="text-stone-500 font-bold text-sm">Detailed overview for {assignedSchool.name}</p>
+                  </div>
+
+                  <div className="flex items-center gap-6 bg-white p-2 rounded-full shadow-sm border border-stone-100">
+                      <button 
+                          onClick={() => setMenuViewMonth(new Date(menuViewMonth.getFullYear(), menuViewMonth.getMonth() - 1, 1))} 
+                          className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100"
+                      >
+                          ←
+                      </button>
+                      <div className="text-center min-w-[160px]">
+                          <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-0.5">{menuViewMonth.getFullYear()}</p>
+                          <h3 className="text-2xl font-black text-stone-800 font-display tracking-tight">{menuViewMonth.toLocaleDateString('en-US', { month: 'long' })}</h3>
+                      </div>
+                      <button 
+                          onClick={() => setMenuViewMonth(new Date(menuViewMonth.getFullYear(), menuViewMonth.getMonth() + 1, 1))} 
+                          className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100"
+                      >
+                          →
+                      </button>
+                  </div>
+              </div>
+
+              {/* Calendar Grid */}
+              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
+                  <div className="grid grid-cols-5 gap-4 mb-4 text-center">
+                      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => <div key={d} className="text-xs font-black uppercase tracking-widest text-stone-300">{d}</div>)}
+                  </div>
+                  <div className="grid grid-cols-5 gap-4">
+                      {days.map((day, index) => {
+                          const dateStr = formatDateKey(day);
+                          const menuIds = getDailyMenuIds(dateStr);
+                          
+                          // Separate items
+                          const dailyItems = menuIds.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+                          const entree = dailyItems.find(i => i.category === 'entree');
+                          const extras = dailyItems.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
+
+                          return (
+                              <div 
+                                  key={dateStr}
+                                  onClick={() => entree && setViewItemDetails(entree)}
+                                  style={index === 0 ? { gridColumnStart: day.getDay() } : {}}
+                                  className={`min-h-[180px] bg-stone-50 rounded-3xl p-4 border border-stone-100 flex flex-col items-center text-center relative group transition-all ${entree ? 'hover:border-orange-200 hover:shadow-md cursor-pointer' : ''}`}
+                              >
+                                  <span className="absolute top-3 left-4 text-sm font-black text-stone-400">{day.getDate()}</span>
+                                  {entree ? (
+                                      <>
+                                          <div className="mt-6 mb-2 relative">
+                                               <img src={entree.image} className="w-20 h-20 rounded-full object-cover shadow-sm bg-white border-2 border-white" />
+                                          </div>
+                                          <p className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 px-1 mb-2">{entree?.name || 'Unknown'}</p>
+                                          
+                                          {/* Extras List */}
+                                          <div className="flex flex-wrap justify-center gap-1 w-full px-1">
+                                              {extras.slice(0, 3).map(extra => (
+                                                  <span key={extra.id} className="text-[8px] font-bold text-stone-500 bg-white border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full shadow-sm">
+                                                      {extra?.name || 'Unknown'}
+                                                  </span>
+                                              ))}
+                                              {extras.length > 3 && (
+                                                  <span className="text-[8px] font-bold text-stone-400 px-1 py-0.5">+ {extras.length - 3}</span>
+                                              )}
+                                          </div>
+                                      </>
+                                  ) : (
+                                      <div className="flex-1 flex items-center justify-center">
+                                          <p className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">No Menu</p>
+                                      </div>
+                                  )}
+                              </div>
+                          );
+                      })}
+                  </div>
+              </div>
+
+              {/* MEAL DETAIL MODAL */}
+              {viewItemDetails && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-md animate-in fade-in duration-200">
+                    <div className="bg-white w-full max-w-lg rounded-[2.5rem] p-0 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 relative flex flex-col max-h-[90vh]">
+                    
+                    <button 
+                            onClick={() => setViewItemDetails(null)}
+                            className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-black/20 hover:bg-black/40 text-white backdrop-blur-sm flex items-center justify-center transition-colors"
+                    >
+                        ✕
+                    </button>
+                    
+                    {/* Header Image */}
+                    <div className="h-64 w-full relative shrink-0">
+                        <img src={viewItemDetails.image} className="w-full h-full object-cover" />
+                        <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-black/80 to-transparent"></div>
+                        <div className="absolute bottom-6 left-6 right-6 text-white">
+                                <span className="px-2 py-1 bg-white/20 backdrop-blur-md rounded-lg text-[10px] font-black uppercase tracking-widest border border-white/30 mb-2 inline-block">
+                                    {viewItemDetails.category}
+                                </span>
+                                <h2 className="text-3xl font-black font-display leading-none">{viewItemDetails.name}</h2>
+                        </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="p-8 overflow-y-auto custom-scrollbar">
+                        <p className="text-stone-600 font-medium mb-8 leading-relaxed">
+                            {viewItemDetails.description}
+                        </p>
+
+                        <h4 className="text-xs font-black uppercase tracking-widest text-stone-400 mb-4">Nutrition Facts</h4>
+                        <div className="grid grid-cols-2 gap-4 mb-8">
+                            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 flex flex-col items-center">
+                                <span className="text-2xl font-black text-stone-800">{viewItemDetails.nutrition?.calories || '-'}</span>
+                                <span className="text-[10px] font-bold uppercase text-stone-400">Calories</span>
+                            </div>
+                            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 flex flex-col items-center">
+                                <span className="text-2xl font-black text-stone-800">{viewItemDetails.nutrition?.protein || '-'}</span>
+                                <span className="text-[10px] font-bold uppercase text-stone-400">Protein</span>
+                            </div>
+                            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 flex flex-col items-center">
+                                <span className="text-2xl font-black text-stone-800">{viewItemDetails.nutrition?.carbs || '-'}</span>
+                                <span className="text-[10px] font-bold uppercase text-stone-400">Carbs</span>
+                            </div>
+                            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 flex flex-col items-center">
+                                <span className="text-2xl font-black text-stone-800">{viewItemDetails.nutrition?.fat || '-'}</span>
+                                <span className="text-[10px] font-bold uppercase text-stone-400">Fat</span>
+                            </div>
+                        </div>
+
+                        {viewItemDetails.nutrition?.allergens && viewItemDetails.nutrition.allergens.length > 0 && (
+                            <div className="mb-6">
+                                <h4 className="text-xs font-black uppercase tracking-widest text-stone-400 mb-3">Allergens</h4>
+                                <div className="flex flex-wrap gap-2">
+                                    {viewItemDetails.nutrition.allergens.map(a => (
+                                        <span key={a} className="px-3 py-1 bg-rose-50 text-rose-600 rounded-lg text-xs font-bold border border-rose-100 uppercase tracking-wide">
+                                            ⚠️ {a}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        
+                        {viewItemDetails.tags && viewItemDetails.tags.length > 0 && (
+                            <div>
+                                <h4 className="text-xs font-black uppercase tracking-widest text-stone-400 mb-3">Tags</h4>
+                                <div className="flex flex-wrap gap-2">
+                                    {viewItemDetails.tags.map(t => (
+                                        <span key={t} className="px-3 py-1 bg-stone-100 text-stone-500 rounded-lg text-xs font-bold border border-stone-200 uppercase tracking-wide">
+                                            {t}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                    </div>
+                </div>
+              )}
+          </div>
+      );
+  }
+
+  // 2. History View
+  if (viewMode === 'history') {
+      const sortedOrders = [...bulkOrders].sort((a,b) => b.date.localeCompare(a.date));
+      
+      // Group orders by Month-Year
+      const groupedOrders = sortedOrders.reduce((acc, order) => {
+          const date = new Date(order.date);
+          const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+          if (!acc[key]) acc[key] = [];
+          acc[key].push(order);
+          return acc;
+      }, {} as Record<string, BulkOrder[]>);
+
+      const sortedMonthKeys = Object.keys(groupedOrders).sort().reverse();
+
+      return (
+          <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-6">
+              <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter mb-8 font-display">Order History</h2>
+              
+              {sortedMonthKeys.length === 0 ? (
+                  <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+                      <p className="text-stone-400 font-bold uppercase tracking-widest text-xs">No orders found.</p>
+                      <button onClick={() => setViewMode('planner')} className="mt-4 text-orange-500 font-bold text-sm hover:underline">Start Ordering</button>
+                  </div>
+              ) : (
+                  <div className="space-y-6">
+                      {sortedMonthKeys.map(monthKey => {
+                          const monthOrders = groupedOrders[monthKey];
+                          const [year, month] = monthKey.split('-');
+                          const monthName = new Date(parseInt(year), parseInt(month) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                          const isExpanded = expandedMonths.has(monthKey);
+                          
+                          // Calculate summary
+                          const totalSpend = monthOrders.reduce((acc, o) => acc + (o.status !== 'cancelled' ? o.totalPrice : 0), 0);
+                          const totalMeals = monthOrders.reduce((acc, o) => acc + (o.status !== 'cancelled' ? o.items.reduce((s, i) => s + i.quantity, 0) : 0), 0);
+
+                          return (
+                              <div key={monthKey} className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden">
+                                  {/* Month Header */}
+                                  <div 
+                                      onClick={() => toggleMonthExpansion(monthKey)}
+                                      className="p-6 flex items-center justify-between cursor-pointer hover:bg-stone-50 transition-colors select-none"
+                                  >
+                                      <div>
+                                          <h3 className="text-xl font-black text-stone-800 font-display">{monthName}</h3>
+                                          <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest mt-1">
+                                              {monthOrders.length} Deliveries • {totalMeals} Meals • ${totalSpend.toFixed(2)}
+                                          </p>
+                                      </div>
+                                      <div className={`w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}>
+                                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                                      </div>
+                                  </div>
+
+                                  {/* Accordion Body */}
+                                  {isExpanded && (
+                                      <div className="border-t border-stone-100 bg-stone-50/50 p-6 space-y-4 animate-in slide-in-from-top-2">
+                                          {monthOrders.map(o => (
+                                              <div key={o.id} className="p-5 border border-stone-200 rounded-3xl flex flex-col sm:flex-row justify-between items-center gap-4 bg-white hover:border-orange-200 transition-colors shadow-sm">
+                                                  <div className="flex items-center gap-4 w-full sm:w-auto">
+                                                      <div className="w-14 h-14 rounded-2xl bg-stone-100 flex flex-col items-center justify-center font-bold text-stone-600 border border-stone-200 shrink-0">
+                                                          <span className="text-[9px] uppercase">{new Date(o.date).toLocaleDateString('en-US', { month: 'short' })}</span>
+                                                          <span className="text-xl font-black">{new Date(o.date).getDate()}</span>
+                                                      </div>
+                                                      <div>
+                                                          <div className="font-bold text-stone-800 text-sm mb-1">{new Date(o.date).toLocaleDateString(undefined, {weekday: 'long'})}</div>
+                                                          <div className="flex gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">
+                                                              <span>{o.items.reduce((acc, i) => acc + i.quantity, 0)} Meals</span>
+                                                              <span>•</span>
+                                                              <span>{o.serviceStyle}</span>
+                                                              <span>•</span>
+                                                              <span className={o.status === 'confirmed' ? 'text-emerald-500' : o.status === 'cancelled' ? 'text-rose-500' : 'text-orange-500'}>{o.status}</span>
+                                                          </div>
+                                                      </div>
+                                                  </div>
+                                                  <span className={`font-black text-lg ${o.status === 'cancelled' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
+                                              </div>
+                                          ))}
+                                      </div>
+                                  )}
+                              </div>
+                          );
+                      })}
+                  </div>
+              )}
+          </div>
+      );
+  }
+
+  // 3. Checkout View (Bag)
+  if (viewMode === 'checkout') {
+      return (
+          <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+                  <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter font-display">Your Bag</h2>
+                  
+                  {/* Wallet Widget */}
+                  <div className="bg-white px-5 py-3 rounded-2xl border border-stone-100 shadow-sm flex items-center gap-6">
+                      <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">💎</div>
+                          <div>
+                              <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">School Wallet</p>
+                              <p className="text-xl font-black text-emerald-800">${(user.creditBalance || 0).toFixed(2)}</p>
+                          </div>
+                      </div>
+                      {user.creditBalance > 0 && (
+                          <>
+                            <div className="h-8 w-px bg-stone-100"></div>
+                            <label className="flex items-center cursor-pointer">
+                                <div className="relative">
+                                    <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
+                                    <div className={`block w-8 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
+                                    <div className={`dot absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'transform translate-x-3' : ''}`}></div>
+                                </div>
+                                <div className="ml-2 font-bold text-stone-500 text-xs">Apply</div>
+                            </label>
+                          </>
+                      )}
+                  </div>
+              </div>
+
+              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
+                  {bulkOrders.filter(o => o.status === 'pending').length === 0 && (user.creditBalance || 0) <= 0 ? (
+                      <div className="text-center py-20">
+                          <div className="w-20 h-20 bg-stone-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
+                          <p className="text-stone-400 font-bold mb-4">Your bag is empty.</p>
+                          <br/>
+                          <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-stone-900 text-white rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-black transition-colors">Start Ordering</button>
+                      </div>
+                  ) : (
+                      <div className="space-y-6">
+                          {bulkOrders.filter(o => o.status === 'pending').map(order => {
+                              const totalItems = order.items.reduce((a, b) => a + b.quantity, 0);
+                              const dateObj = new Date(order.date);
+                              
+                              // Find Main Entree Item Name
+                              // We look for an item in the order that is an entree in the global menu
+                              const mainItem = order.items
+                                  .map(i => ITEMS.find(m => m.id === i.itemId))
+                                  .find(m => m?.category === 'entree') 
+                                  || ITEMS.find(m => m.id === order.items[0]?.itemId); // Fallback to first item
+
+                              return (
+                                  <div key={order.id} className="flex items-center justify-between p-6 bg-stone-50 rounded-3xl border border-stone-100 group hover:border-orange-200 transition-colors">
+                                      <div className="flex items-center gap-6">
+                                          {/* Calendar Icon Style (Matching Parent) */}
+                                          <div className="w-16 h-16 bg-white rounded-2xl flex flex-col items-center justify-center font-bold text-stone-800 shadow-sm border border-stone-100 shrink-0">
+                                              <span className="text-xs text-stone-400 uppercase">{dateObj.toLocaleDateString('en-US', { month: 'short' })}</span>
+                                              <span className="text-2xl font-black">{dateObj.getDate()}</span>
+                                          </div>
+                                          
+                                          {/* Added Image */}
+                                          <img 
+                                            src={mainItem?.image} 
+                                            className="w-16 h-16 rounded-2xl object-cover bg-stone-100 border border-stone-200 shadow-sm shrink-0 hidden sm:block" 
+                                            alt={mainItem?.name}
+                                          />
+
+                                          <div>
+                                              {/* Meal Name as Main Title */}
+                                              <p className="font-bold text-stone-800 text-lg">{mainItem?.name || 'Meal Order'}</p>
+                                              
+                                              {/* Metadata Tags */}
+                                              <div className="flex gap-2 text-xs text-stone-500 font-medium items-center mt-1">
+                                                  <span className="bg-white px-2 py-0.5 rounded border border-stone-200 font-bold text-stone-600">{totalItems} Meals</span>
+                                                  <span className={`bg-white px-2 py-0.5 rounded border border-stone-200 uppercase text-[10px] font-black tracking-wide ${order.serviceStyle === 'family' ? 'text-purple-600 border-purple-100 bg-purple-50' : 'text-orange-600 border-orange-100 bg-orange-50'}`}>
+                                                      {order.serviceStyle}
+                                                  </span>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div className="flex items-center gap-8">
+                                          <span className="font-black text-stone-800 text-lg">${order.totalPrice.toFixed(2)}</span>
+                                          <button onClick={() => onRemoveBulkOrder(order.id)} className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-stone-400 hover:text-rose-500 hover:border-rose-200 transition-colors">✕</button>
+                                      </div>
+                                  </div>
+                              )
+                          })}
+                          
+                          {/* Payment Summary Section */}
+                          <div className="pt-8 border-t border-stone-100 mt-8">
+                              <div className="flex justify-between items-center mb-6">
+                                  <div>
+                                      <p className="text-xs text-stone-400 font-black uppercase tracking-widest mb-1">Total Due</p>
+                                      <p className="text-4xl font-black text-stone-800 font-display">
+                                        ${Math.max(0, bulkOrders.filter(o => o.status === 'pending').reduce((a, b) => a + b.totalPrice, 0) - (useCredits ? (user.creditBalance || 0) : 0)).toFixed(2)}
+                                      </p>
+                                  </div>
+                                  <button 
+                                    onClick={handlePaymentProcessing}
+                                    disabled={isProcessingPayment || bulkOrders.filter(o => o.status === 'pending').length === 0}
+                                    className="px-10 py-5 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-black shadow-xl shadow-stone-900/20 hover:-translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                                  >
+                                      {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                                      {isProcessingPayment ? 'Processing...' : 'Pay & Confirm'}
+                                  </button>
+                              </div>
+                              {paymentError && (
+                                  <div className="bg-rose-50 text-rose-600 p-4 rounded-xl text-center font-bold text-sm border border-rose-200 animate-in fade-in">
+                                      {paymentError}
+                                  </div>
+                              )}
+                          </div>
+                      </div>
+                  )}
+              </div>
+          </div>
+      );
+  }
+
+  // 4. Quick Fill View
+  if (viewMode === 'quick-fill') {
+      return (
+          <div className="max-w-7xl mx-auto pb-96 animate-in fade-in slide-in-from-bottom-4 mt-2">
+              <style>{`
+                input[type=number]::-webkit-inner-spin-button, 
+                input[type=number]::-webkit-outer-spin-button { 
+                  -webkit-appearance: none; 
+                  margin: 0; 
+                }
+                input[type=number] {
+                  -moz-appearance: textfield;
+                }
+              `}</style>
+              
+              {/* Header / Global Controls */}
+              <div className="relative group rounded-[2.5rem] mb-8">
+                  <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
+                      <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
+                      <div className="absolute bottom-0 left-0 w-32 h-32 bg-sky-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
+                  </div>
+
+                  <div className="relative z-10 p-6 md:p-8 flex flex-col xl:flex-row items-start xl:items-center gap-6">
+                      <div className="flex items-center gap-4 shrink-0">
+                        <button 
+                            onClick={() => setViewMode('planner')} 
+                            className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100 shadow-sm shrink-0"
+                        >
+                            ←
+                        </button>
+                        
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-500 font-bold text-xl shadow-sm border border-emerald-200">🚀</div>
+                            <div>
+                                <p className="font-black text-stone-800 text-lg leading-none font-display">Bulk Fill</p>
+                                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">
+                                    {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                                </p>
+                            </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col md:flex-row items-center gap-3 w-full bg-stone-50/80 backdrop-blur-sm p-3 rounded-2xl border border-stone-100">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+                              <div className="relative w-full">
+                                   <input 
+                                       type="number" min="0" placeholder="Standard Regular Qty"
+                                       value={globalQuickFill.regular}
+                                       onChange={(e) => setGlobalQuickFill(prev => ({ ...prev, regular: e.target.value }))}
+                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                   />
+                                   <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">REG</span>
+                              </div>
+                              <div className="relative w-full">
+                                   <input 
+                                       type="number" min="0" placeholder="Standard Junior Qty"
+                                       value={globalQuickFill.junior}
+                                       onChange={(e) => setGlobalQuickFill(prev => ({ ...prev, junior: e.target.value }))}
+                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                   />
+                                   <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
+                              </div>
+                          </div>
+                          
+                          {/* Service Style Toggle */}
+                          <div className="flex bg-white border border-stone-200 p-1 rounded-xl shrink-0 h-[42px] mt-4 md:mt-0 w-full md:w-auto">
+                              <button 
+                                onClick={() => setGlobalServiceStyle('boxed')}
+                                className={`px-4 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all h-full ${globalServiceStyle === 'boxed' ? 'bg-orange-50 text-orange-600 shadow-sm border border-orange-100' : 'text-stone-400 hover:text-stone-600'}`}
+                              >
+                                Boxed
+                              </button>
+                              <button 
+                                onClick={() => setGlobalServiceStyle('family')}
+                                className={`px-4 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all h-full ${globalServiceStyle === 'family' ? 'bg-purple-50 text-purple-600 shadow-sm border border-purple-100' : 'text-stone-400 hover:text-stone-600'}`}
+                              >
+                                Family
+                              </button>
+                          </div>
+
+                          <button 
+                              onClick={applyGlobalQuickFill}
+                              className="h-[42px] px-6 bg-stone-900 hover:bg-black text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-stone-900/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center mt-4 md:mt-0"
+                          >
+                              Apply to All
+                          </button>
+                      </div>
+                  </div>
+              </div>
+
+              {/* Grid */}
+              <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-visible">
+                  <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse min-w-[800px]">
+                          <thead className="bg-emerald-50/50 border-b border-stone-100">
+                              <tr>
+                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-32 sticky left-0 bg-emerald-50/50 z-10">Date</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Scheduled Entree</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Sides & Drinks</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Regular Qty</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Junior Qty</th>
+                              </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100">
+                              {daysInMonth.map(day => {
+                                  const dateStr = formatDateKey(day);
+                                  const menuIds = getDailyMenuIds(dateStr);
+                                  const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+                                  const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
+                                  
+                                  if (!entree) return null; // Skip days with no menu
+
+                                  // Fetch scheduled sides/drinks
+                                  const scheduledSideIds = menuIds.filter(id => {
+                                      const i = ITEMS.find(x => x.id === id);
+                                      return i && (i.category === 'side' || i.category === 'snack' || i.category === 'drink');
+                                  });
+
+                                  // If no specific sides scheduled, fallback to defaults (Apple, Carrots, Milk)
+                                  const defaultSideIds = ['s1', 's2', 'd_1pct']; 
+                                  const idsToShow = scheduledSideIds.length > 0 ? scheduledSideIds : defaultSideIds;
+                                  const itemsToShow = idsToShow.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+
+                                  const counts = quickFillCounts[dateStr] || { regular: 0, junior: 0 };
+                                  const isActive = counts.regular > 0 || counts.junior > 0;
+
+                                  return (
+                                      <tr 
+                                        key={dateStr} 
+                                        ref={el => rowRefs.current[dateStr] = el}
+                                        className={`group transition-colors ${isActive ? 'bg-emerald-50/20' : 'hover:bg-stone-50'}`}
+                                      >
+                                          <td className="p-4 pl-6 sticky left-0 bg-white group-hover:bg-stone-50 transition-colors z-10 border-r border-stone-100/50">
+                                              <div className="flex flex-col">
+                                                  <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                  <span className="text-xl font-black text-stone-800 font-display">{day.getDate()}</span>
+                                              </div>
+                                          </td>
+                                          <td className="p-4">
+                                              <MenuItemBox item={entree} />
+                                          </td>
+                                          <td className="p-4">
+                                              <div className="flex flex-col gap-2">
+                                                  {itemsToShow.length > 0 ? (
+                                                      itemsToShow.map(item => item && <MenuItemBox key={item.id} item={item} />)
+                                                  ) : (
+                                                      <MenuItemBox isEmpty={true} />
+                                                  )}
+                                              </div>
+                                          </td>
+                                          <td className="p-4">
+                                              <div className="relative">
+                                                  <input 
+                                                      type="number" min="0" placeholder="0"
+                                                      value={counts.regular || ''}
+                                                      onChange={(e) => handleQuickFillCountChange(dateStr, 'regular', e.target.value)}
+                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                                  />
+                                                  <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">REG</span>
+                                              </div>
+                                          </td>
+                                          <td className="p-4">
+                                              <div className="relative">
+                                                  <input 
+                                                      type="number" min="0" placeholder="0"
+                                                      value={counts.junior || ''}
+                                                      onChange={(e) => handleQuickFillCountChange(dateStr, 'junior', e.target.value)}
+                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                                  />
+                                                  <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
+                                              </div>
+                                          </td>
+                                      </tr>
+                                  );
+                              })}
+                          </tbody>
+                      </table>
+                  </div>
+              </div>
+
+              {/* Footer */}
+              <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-stone-200 p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
+                  <div className="max-w-7xl mx-auto flex items-center justify-between">
+                      <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">
+                          {Object.keys(quickFillCounts).filter(k => quickFillCounts[k].regular > 0 || quickFillCounts[k].junior > 0).length} Days Selected
+                      </p>
+                      <button 
+                          onClick={saveQuickFill}
+                          className="px-8 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-black shadow-xl active:scale-95 transition-transform"
+                      >
+                          Confirm Orders
+                      </button>
+                  </div>
+              </div>
+          </div>
+      );
+  }
+
+  // 5. Day Detail View
+  if (selectedDay) {
+      const dateStr = formatDateKey(selectedDay);
+      const menuIds = getDailyMenuIds(dateStr);
+      const entrees = menuIds.map(id => ITEMS.find(i => i.id === id)).filter(i => i && i.category === 'entree') as MenuItem[];
+      
+      return (
+        <div className="animate-in fade-in zoom-in-95 duration-200 pb-20">
+            <style>{`
+                input[type=number]::-webkit-inner-spin-button, 
+                input[type=number]::-webkit-outer-spin-button { 
+                  -webkit-appearance: none; 
+                  margin: 0; 
+                }
+                input[type=number] {
+                  -moz-appearance: textfield;
+                }
+            `}</style>
+            
+            {/* Header */}
+            <div className="mb-6 flex items-center justify-between">
+                <button onClick={() => setSelectedDay(null)} className="group flex items-center gap-2 bg-white px-4 py-2 rounded-full shadow-sm text-stone-500 hover:text-orange-500 font-bold text-xs uppercase tracking-widest transition-all hover:shadow-md">
+                    <span className="group-hover:-translate-x-1 transition-transform">←</span> Back to Calendar
+                </button>
+                <div className="text-right">
+                     <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Ordering for</p>
+                     <p className="text-lg font-black text-stone-800 font-display">{selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric'})}</p>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                {/* Main Content */}
+                <div className="lg:col-span-2 space-y-12">
+                    {/* ENTREES */}
+                    <section className="space-y-4">
+                        <div className="flex items-center gap-3 mb-2">
+                             <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 font-bold text-sm">1</div>
+                             <h3 className="text-lg font-black text-stone-800 uppercase tracking-tight font-display">Daily Entrees</h3>
+                        </div>
+                        {entrees.length === 0 ? (
+                            <div className="p-8 bg-stone-50 rounded-[2rem] text-center border-2 border-dashed border-stone-200">
+                                <p className="text-stone-400 font-bold uppercase tracking-widest text-xs">No menu scheduled.</p>
+                            </div>
+                        ) : (
+                            entrees.map(item => renderItemRow(item))
+                        )}
+                    </section>
+
+                    {/* SIDES */}
+                    <section className="space-y-4">
+                         <div className="flex items-center gap-3 mb-2">
+                             <div className="w-8 h-8 rounded-full bg-lime-100 flex items-center justify-center text-lime-600 font-bold text-sm">2</div>
+                             <h3 className="text-lg font-black text-stone-800 uppercase tracking-tight font-display">Sides & Snacks</h3>
+                        </div>
+                        {allSides.map(item => renderItemRow(item))}
+                    </section>
+
+                    {/* DRINKS */}
+                    <section className="space-y-4">
+                         <div className="flex items-center gap-3 mb-2">
+                             <div className="w-8 h-8 rounded-full bg-sky-100 flex items-center justify-center text-sky-600 font-bold text-sm">3</div>
+                             <h3 className="text-lg font-black text-stone-800 uppercase tracking-tight font-display">Drinks</h3>
+                        </div>
+                        {allDrinks.map(item => renderItemRow(item))}
+                    </section>
+                </div>
+
+                {/* Sidebar Summary */}
+                <div className="lg:col-span-1">
+                    <div className="bg-white p-8 rounded-[2.5rem] sticky top-28 border border-stone-100 shadow-xl shadow-stone-200/50">
+                        <h3 className="text-xl font-black text-stone-800 uppercase tracking-tight mb-6 font-display text-center">Day Summary</h3>
+                        
+                        <div className="space-y-6 mb-8">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">Service Style</label>
+                                <div className="flex bg-stone-100 p-1.5 rounded-2xl">
+                                    <button onClick={() => setServiceStyle('boxed')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase transition-all shadow-sm ${serviceStyle === 'boxed' ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>Boxed (+10¢)</button>
+                                    <button onClick={() => setServiceStyle('family')} className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase transition-all shadow-sm ${serviceStyle === 'family' ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>Family</button>
+                                </div>
+                                {serviceStyle === 'boxed' && <p className="text-[10px] text-orange-500 font-bold mt-2 ml-1 text-center">Includes individual packaging fee</p>}
+                            </div>
+
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">Notes</label>
+                                <textarea 
+                                    value={dayNotes}
+                                    onChange={e => setDayNotes(e.target.value)}
+                                    placeholder="Delivery instructions..."
+                                    className="w-full bg-stone-50 border-none rounded-2xl p-4 text-sm text-stone-700 font-medium resize-none h-24 placeholder:text-stone-400 focus:ring-2 focus:ring-orange-200"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="border-t-2 border-dashed border-stone-100 pt-6 space-y-2">
+                             <div className="flex justify-between items-center text-xs font-bold text-stone-500">
+                                <span>Total Items</span>
+                                <span>{currentStats.totalQty}</span>
+                             </div>
+                             <div className="flex justify-between items-center text-xs font-bold text-stone-500">
+                                <span>Item Cost</span>
+                                <span>${currentStats.itemTotal.toFixed(2)}</span>
+                             </div>
+                             {currentStats.surcharge > 0 && (
+                                 <div className="flex justify-between items-center text-xs font-bold text-orange-500">
+                                    <span>Boxed Fee</span>
+                                    <span>${currentStats.surcharge.toFixed(2)}</span>
+                                 </div>
+                             )}
+
+                            <div className="flex justify-between items-end pt-4">
+                                <span className="text-sm font-bold text-stone-400 uppercase tracking-widest">Est. Total</span>
+                                <span className="text-4xl font-black text-stone-800 font-display">${currentStats.grandTotal.toFixed(2)}</span>
+                            </div>
+                            <button 
+                                onClick={handleSaveDayOrder}
+                                className="w-full py-4 bg-stone-900 text-white font-black text-sm uppercase tracking-widest rounded-2xl hover:bg-black transition-all shadow-lg hover:-translate-y-1 active:scale-95"
+                            >
+                                {bulkOrders.find(o => o.date === dateStr) ? 'Update Order' : 'Add to Calendar'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+      );
+  }
+
+  // 6. Main Calendar View
+  return (
+    <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-20 mt-4">
+        
+        {/* School Profile Section */}
+        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-48 h-48 bg-orange-50 rounded-full translate-x-12 -translate-y-12 opacity-50"></div>
+            
+            <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div className="flex items-center gap-6">
+                    <div className="w-20 h-20 bg-gradient-to-br from-stone-800 to-stone-600 rounded-2xl flex items-center justify-center text-3xl shadow-lg text-white font-display">
+                        {assignedSchool.name.charAt(0)}
+                    </div>
+                    <div>
+                        <div className="flex items-center gap-3 mb-1">
+                            <h1 className="text-3xl font-black text-stone-800 tracking-tight font-display">{assignedSchool.name}</h1>
+                            <button onClick={() => setShowSchoolModal(true)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:text-orange-500 hover:bg-orange-50 transition-all" title="Edit School Info">
+                                ✎
+                            </button>
+                        </div>
+                        <div className="flex flex-col gap-1 text-sm font-medium text-stone-500">
+                            <span className="flex items-center gap-2">
+                                <svg className="w-4 h-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                                {assignedSchool.address}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div onClick={copyToClipboard} className="bg-orange-50 hover:bg-orange-100 border-2 border-orange-100 cursor-pointer transition-all py-3 px-6 rounded-2xl flex flex-col items-center min-w-[160px] group">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-orange-400 mb-1 group-hover:text-orange-600">Access Code</span>
+                    <div className="flex items-center gap-2">
+                        <span className="font-black text-2xl tracking-tight text-stone-800 font-display">{assignedSchool.code}</span>
+                        <svg className="w-4 h-4 text-orange-300 group-hover:text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {/* Edit School Modal */}
+        {showSchoolModal && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-sm animate-in fade-in">
+                <div className="bg-white w-full max-w-md rounded-[2rem] p-8 shadow-2xl animate-in zoom-in-95">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-black text-stone-800 font-display">Edit School Profile</h2>
+                        <button onClick={() => setShowSchoolModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
+                    </div>
+                    <form onSubmit={handleSaveSchoolProfile} className="space-y-4">
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Name</label>
+                            <input required value={editSchoolName} onChange={(e) => setEditSchoolName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Address</label>
+                            <input required value={editSchoolAddress} onChange={(e) => setEditSchoolAddress(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Phone</label>
+                            <input value={editSchoolPhone} onChange={(e) => setEditSchoolPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Parent Access Code</label>
+                            <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 focus:ring-orange-200" />
+                        </div>
+                        <button type="submit" className="w-full py-4 mt-2 rounded-2xl bg-stone-900 text-white font-black text-sm uppercase tracking-widest hover:bg-black shadow-lg">Save Changes</button>
+                    </form>
+                </div>
+            </div>
+        )}
+
+        {/* Calendar Navigation */}
+        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+            <div className="flex items-center gap-6">
+                <button onClick={handlePrevDate} className="w-12 h-12 rounded-full bg-white flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-200 shadow-sm">←</button>
+                <div className="text-center min-w-[160px]">
+                    <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
+                    <h2 className="text-4xl font-black text-stone-800 font-display tracking-tighter leading-none">{viewTitle}</h2>
+                </div>
+                <button onClick={handleNextDate} className="w-12 h-12 rounded-full bg-white flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-200 shadow-sm">→</button>
+            </div>
+            
+            <div className="flex items-center gap-4">
+                <button 
+                    onClick={() => setViewMode('quick-fill')}
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 font-bold text-[10px] uppercase tracking-widest transition-all"
+                >
+                    <span className="text-lg">🚀</span> Quick Fill
+                </button>
+                <div className="flex p-1 bg-stone-100 rounded-xl">
+                    <button onClick={() => setCalendarView('month')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'month' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Month</button>
+                    <button onClick={() => setCalendarView('week')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'week' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Week</button>
+                    <button onClick={() => setCalendarView('list')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${calendarView === 'list' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>List</button>
+                </div>
+            </div>
+        </div>
+
+        {/* List View */}
+        {calendarView === 'list' && (
+            <div className="bg-white rounded-[3rem] border border-stone-100 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-2">
+                <div className="divide-y divide-stone-100">
+                    {daysInMonth.map((day, idx) => {
+                        const dateStr = formatDateKey(day);
+                        const isPast = day < new Date(new Date().setHours(0,0,0,0));
+                        const existingOrder = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
+                        const isClosed = isPast || (day.getDay() === 0 || day.getDay() === 6);
+                        const menuIds = getDailyMenuIds(dateStr);
+                        const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+                        const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
+
+                        return (
+                            <div 
+                                key={idx}
+                                onClick={() => !isClosed && setSelectedDay(day)}
+                                className={`p-6 flex items-center gap-6 group transition-colors ${isClosed ? 'bg-stone-50/50' : 'hover:bg-orange-50 cursor-pointer'}`}
+                            >
+                                <div className="w-16 text-center shrink-0">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</p>
+                                    <p className={`text-2xl font-black font-display ${isClosed ? 'text-stone-300' : 'text-stone-800'}`}>{day.getDate()}</p>
+                                </div>
+                                
+                                <div className="flex-1">
+                                    {entree ? (
+                                        <div className="flex items-center gap-4">
+                                            <img src={entree.image} className={`w-12 h-12 rounded-xl object-cover shadow-sm ${isClosed ? 'grayscale opacity-50' : ''}`} />
+                                            <div>
+                                                <p className={`font-bold text-sm ${isClosed ? 'text-stone-400' : 'text-stone-800'}`}>{entree.name}</p>
+                                                <p className="text-xs text-stone-400 line-clamp-1">{entree.description}</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">No Menu</p>
+                                    )}
+                                </div>
+
+                                <div className="shrink-0">
+                                    {existingOrder ? (
+                                        <div className="flex items-center gap-4 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+                                            <div>
+                                                <span className="text-[10px] font-bold uppercase tracking-wide block leading-none mb-1">Ordered</span>
+                                                <span className="text-lg font-black leading-none">{existingOrder.items.reduce((acc, i) => acc + i.quantity, 0)}</span>
+                                            </div>
+                                        </div>
+                                    ) : !isClosed ? (
+                                        <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
+                                            +
+                                        </div>
+                                    ) : (
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Closed</span>
+                                    )}
+                                </div>
+                            </div>
+                        )
+                    })}
+                </div>
+            </div>
+        )}
+
+        {/* Grid View (Month/Week) */}
+        {calendarView !== 'list' && (
+            <div className={`grid gap-6 ${calendarView === 'month' ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'grid-cols-1 sm:grid-cols-5'}`}>
+                {(calendarView === 'month' ? daysInMonth : daysInWeek).map((day, idx) => {
+                    const dateStr = formatDateKey(day);
+                    const isToday = new Date().toISOString().split('T')[0] === dateStr;
+                    const isPast = day < new Date(new Date().setHours(0,0,0,0));
+                    const existingOrder = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
+                    const isClosed = day.getDay() === 0 || day.getDay() === 6; // Weekends
+                    const dailyMenuIds = getDailyMenuIds(dateStr);
+                    const hasMenu = dailyMenuIds.length > 0;
+                    
+                    // Get the main entree to show image in weekly view
+                    const entreeId = dailyMenuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+                    const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
+
+                    // Visual State
+                    let cardBg = "bg-white border-transparent hover:border-orange-200 hover:-translate-y-1";
+                    let shadow = "shadow-sm hover:shadow-lg hover:shadow-orange-100";
+                    let dateColor = "text-stone-800";
+                    
+                    if (isClosed) {
+                        cardBg = "bg-stone-50 border-transparent opacity-80";
+                        shadow = "shadow-none";
+                        dateColor = "text-stone-400";
+                    } else if (existingOrder) {
+                        cardBg = "bg-white border-emerald-400 ring-4 ring-emerald-50";
+                        shadow = "shadow-lg shadow-emerald-100";
+                    } else if (isToday) {
+                        cardBg = "bg-white border-orange-400 ring-4 ring-orange-50";
+                    }
+
+                    // Calculate total meals
+                    const totalMeals = existingOrder ? existingOrder.items.reduce((acc, i) => acc + i.quantity, 0) : 0;
+                    
+                    // WEEKLY VIEW SPECIFIC RENDER
+                    if (calendarView === 'week') {
+                        return (
+                            <div 
+                                key={idx}
+                                onClick={() => !isClosed && setSelectedDay(day)}
+                                className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all cursor-pointer group relative overflow-hidden border-2 ${cardBg} ${shadow}`}
+                            >
+                                <div className="text-center mb-6 mt-2">
+                                    <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{day.toLocaleDateString('en-US', { weekday: 'long' })}</p>
+                                    <p className={`text-5xl font-black font-display ${isClosed ? 'text-stone-300' : dateColor}`}>{day.getDate()}</p>
+                                </div>
+
+                                {/* Meal Preview */}
+                                <div className="flex-1 flex flex-col items-center justify-center text-center">
+                                    {entree ? (
+                                        <>
+                                            <img src={entree.image} className="w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100" />
+                                            <p className="font-bold text-stone-800 text-sm leading-tight px-2">{entree.name}</p>
+                                            {existingOrder ? (
+                                                <div className="mt-4">
+                                                    <p className="text-3xl font-black text-emerald-600 leading-none">{totalMeals}</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Ordered</p>
+                                                </div>
+                                            ) : (
+                                                <span className="mt-4 px-4 py-1.5 bg-stone-100 text-stone-500 group-hover:bg-orange-100 group-hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
+                                            )}
+                                        </>
+                                    ) : (
+                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">No Menu</p>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    }
+
+                    // MONTHLY VIEW SPECIFIC RENDER
+                    // Separate sides and drinks
+                    const extras = dailyMenuIds
+                        .map(id => ITEMS.find(i => i.id === id))
+                        .filter(i => i && (i.category === 'side' || i.category === 'snack' || i.category === 'drink')) as MenuItem[];
+
+                    return (
+                        <div 
+                            key={idx}
+                            onClick={() => !isClosed && setSelectedDay(day)}
+                            className={`min-h-[180px] rounded-[2rem] p-6 flex flex-col justify-between transition-all cursor-pointer group relative overflow-hidden border-2 ${cardBg} ${shadow}`}
+                        >
+                            <div className="flex justify-between items-start">
+                                <div className="flex flex-col">
+                                    <span className={`text-xs font-black uppercase tracking-widest mb-1 ${isClosed ? 'text-stone-300' : 'text-stone-400'}`}>
+                                        {day.toLocaleDateString('en-US', { weekday: 'short' })}
+                                    </span>
+                                    <span className={`text-4xl font-black tracking-tighter font-display ${dateColor}`}>
+                                        {day.getDate()}
+                                    </span>
+                                </div>
+                                {existingOrder && (
+                                    <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-lg shadow-sm">
+                                        ✓
+                                    </div>
+                                )}
+                            </div>
+                            
+                            {!isClosed && !existingOrder && (
+                                <div className="mt-auto self-start w-full">
+                                    {hasMenu ? (
+                                        <div className="flex flex-col items-center">
+                                            {/* Entree Image & Name */}
+                                            {entree && (
+                                                <>
+                                                    <img src={entree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
+                                                    <p className="text-[10px] font-bold text-stone-800 leading-tight text-center line-clamp-2 px-1 mb-2 w-full">{entree.name}</p>
+                                                </>
+                                            )}
+                                            
+                                            {/* Sides List */}
+                                            {extras.length > 0 && (
+                                                <div className="flex flex-wrap justify-center gap-1 w-full px-1">
+                                                    {extras.slice(0, 3).map(extra => (
+                                                        <span key={extra.id} className="text-[8px] font-bold text-stone-500 bg-white border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full shadow-sm">
+                                                            {extra?.name || 'Unknown'}
+                                                        </span>
+                                                    ))}
+                                                    {extras.length > 3 && (
+                                                        <span className="text-[8px] font-bold text-stone-400 px-1 py-0.5">+ {extras.length - 3}</span>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {!entree && (
+                                                <span className="w-8 h-8 rounded-full bg-stone-100 group-hover:bg-orange-100 flex items-center justify-center text-stone-400 group-hover:text-orange-500 transition-colors mt-2">
+                                                    +
+                                                </span>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">No Menu</span>
+                                    )}
+                                </div>
+                            )}
+                            
+                            {existingOrder && (
+                                <div className="mt-auto">
+                                    <p className="text-xl font-black text-stone-800 leading-none">{totalMeals}</p>
+                                    <p className="text-[10px] font-bold text-stone-400 uppercase">Meals Ordered</p>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        )}
+        
+        <StripePaymentModal
+          amount={stripeChargeAmount}
+          orderIds={bulkOrders.filter(o => o.status === 'pending').map(o => o.id)}
+          isOpen={isStripeModalOpen}
+          onClose={() => setIsStripeModalOpen(false)}
+          onSuccess={handleStripeSuccess}
+        />
+    </div>
+  );
+};
+
+export default SchoolPortal;

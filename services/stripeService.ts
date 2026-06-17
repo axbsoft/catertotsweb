@@ -1,0 +1,119 @@
+import { loadStripe, Stripe as StripeJS } from '@stripe/stripe-js';
+
+// Lazily load the Stripe client-side SDK.
+// It will look for the VITE_STRIPE_PUBLISHABLE_KEY.
+// If not found or contains a placeholder, it starts in demo mode.
+let stripePromise: Promise<StripeJS | null> | null = null;
+
+export const getStripePromise = async (): Promise<StripeJS | null> => {
+  if (!stripePromise) {
+    let key = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
+    if (!key || key.includes("placeholder")) {
+      try {
+        const res = await fetch("/api/stripe/config");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.publishableKey && !data.publishableKey.includes("placeholder")) {
+            key = data.publishableKey;
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to fetch Stripe config from server:", e);
+      }
+    }
+
+    if (!key || key.includes("placeholder")) {
+      console.warn("VITE_STRIPE_PUBLISHABLE_KEY is missing or contains placeholder values. Stripe Elements loading bypassed for demo mode.");
+      stripePromise = Promise.resolve(null);
+    } else {
+      stripePromise = loadStripe(key);
+    }
+  }
+  return stripePromise;
+};
+
+export interface PaymentIntentResponse {
+  clientSecret: string;
+  mockMode?: boolean;
+  message?: string;
+  error?: string;
+}
+
+export const stripeService = {
+  /**
+   * Request a new PaymentIntent from our secure Express backend.
+   */
+  createPaymentIntent: async (amount: number, orderIds: string[]): Promise<PaymentIntentResponse> => {
+    try {
+      const response = await fetch("/api/stripe/create-payment-intent", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ amount, orderIds }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to create payment on backend");
+      }
+
+      return await response.json();
+    } catch (e: any) {
+      console.error("stripeService.createPaymentIntent error:", e);
+      return { clientSecret: "", error: e.message || "Network error." };
+    }
+  },
+
+  /**
+   * Create subscription transaction backend-side.
+   */
+  createSubscription: async (planId: 'monthly' | 'annual', studentId: string): Promise<{ success: boolean; mockMode?: boolean; clientSecret?: string; error?: string }> => {
+    try {
+      const response = await fetch("/api/stripe/create-subscription", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ planId, studentId }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to create subscription on backend");
+      }
+
+      const resJson = await response.json();
+      return {
+        success: true,
+        mockMode: !!resJson.mockMode,
+        clientSecret: resJson.clientSecret,
+      };
+    } catch (e: any) {
+      console.error("stripeService.createSubscription error:", e);
+      return { success: false, error: e.message || "Network error during subscription creation." };
+    }
+  },
+
+  /**
+   * Unused legacy wrapper preserved for compatibility signatures
+   */
+  processOrderPayment: async (amount: number, orderIds: string[]): Promise<{ success: boolean; error?: string }> => {
+    // This is handled visually by our StripePaymentModal now, but we keep this as backup
+    try {
+      const res = await stripeService.createPaymentIntent(amount, orderIds);
+      if (res.error) return { success: false, error: res.error };
+      return { success: true };
+    } catch (e: any) {
+      return { success: false, error: e.message };
+    }
+  },
+
+  /**
+   * Refund handler
+   */
+  processRefund: async (amount: number, orderId: string): Promise<{ success: boolean; error?: string }> => {
+    console.log(`Processing backend refund of $${amount.toFixed(2)} for ${orderId}`);
+    return { success: true };
+  }
+};

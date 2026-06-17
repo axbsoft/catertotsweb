@@ -1,0 +1,2210 @@
+
+import React, { useState, useMemo, useEffect } from 'react';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, Invitation, BulkOrder } from '../types';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
+import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+
+interface AdminPanelProps {
+  currentUser?: User;
+  orders: OrderDetail[];
+  bulkOrders: BulkOrder[];
+  menuItems: MenuItem[];
+  menuSchedule: Record<string, string[]>;
+  onUpdateMenuItem: (item: MenuItem) => void;
+  onAddMenuItem: (item: MenuItem) => void;
+  onDeleteMenuItem: (id: string) => void;
+  onUpdateSchedule: (date: string, items: string[]) => void;
+  activeTab: AdminTab;
+  onIssueCredit: (studentId: string, amount: number, reason: string) => void;
+  onImpersonate: (userId: string) => void;
+  onSetActiveTab?: (tab: AdminTab) => void;
+}
+
+const ITEMS_PER_PAGE = 13;
+
+const DIETARY_TAGS = ['VEGETARIAN', 'VEGAN', 'GLUTEN FREE', 'DAIRY FREE', 'NUT FREE', 'HALAL', 'KOSHER'];
+
+interface Transaction {
+    id: string;
+    date: string;
+    type: 'CREDIT' | 'REFUND' | 'ADJUSTMENT';
+    amount: number;
+    userId: string;
+    userRole?: string;
+    userName?: string;
+    description: string;
+    performedBy?: string;
+}
+
+export const AdminPanel: React.FC<AdminPanelProps> = ({
+  currentUser,
+  orders,
+  bulkOrders,
+  menuItems,
+  menuSchedule,
+  onUpdateMenuItem,
+  onAddMenuItem,
+  onDeleteMenuItem,
+  onUpdateSchedule,
+  activeTab,
+  onIssueCredit,
+  onImpersonate,
+  onSetActiveTab
+}) => {
+  const [menuViewMode, setMenuViewMode] = useState<'planner' | 'database'>('planner');
+
+  const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
+  const [libraryViewMode, setLibraryViewMode] = useState<'grid' | 'list'>('grid');
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  
+  const [currentPlannerMonth, setCurrentPlannerMonth] = useState(new Date());
+  const [menuContext, setMenuContext] = useState('GLOBAL');
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isPublished, setIsPublished] = useState(false); // New State for published checkmark
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [plannerSearch, setPlannerSearch] = useState('');
+  const [libraryCategory, setLibraryCategory] = useState<'entree' | 'side' | 'drink' | 'family_tray'>('entree');
+  const [libraryPage, setLibraryPage] = useState(0);
+
+  // New State for Edit/Import/Delete
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [wizardStep, setWizardStep] = useState(1); // 1 = Details, 2 = Pricing
+  const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null); // Track item to delete
+  const [templateName, setTemplateName] = useState('');
+  const [templates, setTemplates] = useState<MenuTemplate[]>([]);
+  
+  // Database Search & Filter State
+  const [databaseSearch, setDatabaseSearch] = useState('');
+  const [databaseCategory, setDatabaseCategory] = useState<'ALL' | 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray'>('ALL');
+  
+  // Customers/Team Tab State
+  const [users, setUsers] = useState<User[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [filterRole, setFilterRole] = useState<'ALL' | Role>('ALL');
+  
+  // Credit Modal State
+  const [showCreditModal, setShowCreditModal] = useState(false);
+  const [selectedUserForCredit, setSelectedUserForCredit] = useState<User | null>(null);
+  const [creditAdjustmentAmount, setCreditAdjustmentAmount] = useState('');
+
+  // Team Invite State
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<Role>(Role.STAFF);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+
+  // Reports State
+  const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
+  const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback'>('overview');
+  const [activityFilter, setActivityFilter] = useState<'orders' | 'credit' | 'menu'>('orders');
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  // We initialize nutrition structure to avoid undefined errors
+  const [editingItem, setEditingItem] = useState<Partial<MenuItem>>({
+      nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] },
+      portionUnit: 'count', portionRegular: 1, portionJunior: 1
+  });
+  
+  const [csvText, setCsvText] = useState('');
+  const [importWizardStep, setImportWizardStep] = useState<number>(1);
+  const [rawHeaders, setRawHeaders] = useState<string[]>([]);
+  const [rawRows, setRawRows] = useState<string[][]>([]);
+  const [columnMappings, setColumnMappings] = useState<Record<string, string>>({
+      name: '',
+      category: '',
+      price: '',
+      description: '',
+      tags: '',
+      image: '',
+      juniorPrice: '',
+      nutritionCalories: '',
+  });
+  const [dragActive, setDragActive] = useState(false);
+  const [isRawPasteOpen, setIsRawPasteOpen] = useState(false);
+
+  const splitCsvLine = (line: string): string[] => {
+      const result: string[] = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+          if (char === '"') {
+              inQuotes = !inQuotes;
+          } else if (char === ',' && !inQuotes) {
+              result.push(current.trim().replace(/^"|"$/g, ''));
+              current = '';
+          } else {
+              current += char;
+          }
+      }
+      result.push(current.trim().replace(/^"|"$/g, ''));
+      return result;
+  };
+
+  const parseAndAdvance = (textToParse: string) => {
+      const lines = textToParse.split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length < 1) {
+          alert("The uploaded/pasted file seems to be empty. Please check the content.");
+          return;
+      }
+      const headers = splitCsvLine(lines[0]);
+      setRawHeaders(headers);
+      
+      const parsedRows = lines.slice(1).map(line => splitCsvLine(line));
+      setRawRows(parsedRows);
+
+      // Auto-detect mappings based on header name match
+      const initialMappings: Record<string, string> = {
+          name: '',
+          category: '',
+          price: '',
+          description: '',
+          tags: '',
+          image: '',
+          juniorPrice: '',
+          nutritionCalories: ''
+      };
+      headers.forEach(h => {
+          const lowerH = h.toLowerCase().trim();
+          if (lowerH === 'name' || lowerH === 'title' || lowerH === 'item' || lowerH.includes('item name') || lowerH.includes('product name')) {
+              if (!initialMappings.name) initialMappings.name = h;
+          } else if (lowerH === 'category' || lowerH === 'type' || lowerH.includes('menu category')) {
+              if (!initialMappings.category) initialMappings.category = h;
+          } else if (lowerH === 'price' || lowerH === 'cost' || lowerH.includes('price regular') || lowerH === 'rate') {
+              if (!initialMappings.price) initialMappings.price = h;
+          } else if (lowerH.includes('desc') || lowerH === 'about' || lowerH === 'info') {
+              if (!initialMappings.description) initialMappings.description = h;
+          } else if (lowerH.includes('tag') || lowerH === 'labels' || lowerH === 'keywords') {
+              if (!initialMappings.tags) initialMappings.tags = h;
+          } else if (lowerH.includes('image') || lowerH.includes('picture') || lowerH.includes('photo') || lowerH.includes('img') || lowerH.includes('url')) {
+              if (!initialMappings.image) initialMappings.image = h;
+          } else if (lowerH.includes('junior') || lowerH.includes('kid') || lowerH.includes('child')) {
+              if (!initialMappings.juniorPrice) initialMappings.juniorPrice = h;
+          } else if (lowerH.includes('cal') || lowerH.includes('energy') || lowerH.includes('calories')) {
+              if (!initialMappings.nutritionCalories) initialMappings.nutritionCalories = h;
+          }
+      });
+      setColumnMappings(initialMappings);
+      setImportWizardStep(2);
+  };
+
+  const getMappedItems = () => {
+      return rawRows.map((cols) => {
+          const getVal = (fieldKey: string) => {
+              const header = columnMappings[fieldKey];
+              if (!header) return '';
+              const headerIndex = rawHeaders.indexOf(header);
+              if (headerIndex === -1) return '';
+              return cols[headerIndex] || '';
+          };
+
+          const nameVal = getVal('name').trim();
+          const categoryVal = getVal('category').trim().toLowerCase();
+          const priceVal = parseFloat(getVal('price')) || 0;
+          const descriptionVal = getVal('description').trim();
+          const tagsVal = getVal('tags').trim() ? getVal('tags').split(/[|,]/).map(t => t.trim()).filter(Boolean) : [];
+          const imageVal = getVal('image').trim() || '';
+          const juniorPriceVal = getVal('juniorPrice').trim() ? (parseFloat(getVal('juniorPrice')) || undefined) : undefined;
+          const caloriesVal = getVal('nutritionCalories').trim() ? (parseInt(getVal('nutritionCalories')) || 0) : 0;
+
+          const warnings: string[] = [];
+          const errors: string[] = [];
+
+          if (!nameVal) {
+              errors.push("Missing item name");
+          }
+
+          let categoryMatched: 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray' = 'entree';
+          const validCategories = ['entree', 'side', 'drink', 'snack', 'condiment', 'family_tray'];
+          if (!categoryVal) {
+              warnings.push("Category is empty. Defaulted to 'entree'");
+          } else if (!validCategories.includes(categoryVal)) {
+              const normalized = categoryVal.replace('_', '').replace(' ', '');
+              const matched = validCategories.find(c => c.replace('_', '').replace(' ', '') === normalized || c.includes(normalized) || normalized.includes(c));
+              if (matched) {
+                  categoryMatched = matched as any;
+                  warnings.push(`Mapped category "${categoryVal}" to standard key "${matched}"`);
+              } else {
+                  categoryMatched = 'entree';
+                  warnings.push(`Unsupported Category "${categoryVal}". Defaulted to "entree"`);
+              }
+          } else {
+              categoryMatched = categoryVal as any;
+          }
+
+          if (priceVal <= 0) {
+              warnings.push("Price is missing or <= $0. Defaulted to $0.10");
+          }
+
+          return {
+              id: Math.random().toString(36).substr(2, 9),
+              name: nameVal || "Unnamed Item",
+              category: categoryMatched,
+              price: priceVal || 0.1,
+              description: descriptionVal,
+              tags: tagsVal,
+              image: imageVal || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+              juniorPrice: juniorPriceVal,
+              portionUnit: 'count' as const,
+              portionRegular: 1,
+              portionJunior: 1,
+              nutrition: { calories: caloriesVal, protein: '0g', carbs: '0g', fat: '0g', allergens: [] },
+              warnings,
+              errors,
+              isValid: errors.length === 0
+          };
+      });
+  };
+
+  const handleDrag = (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === "dragenter" || e.type === "dragover") {
+          setDragActive(true);
+      } else if (e.type === "dragleave") {
+          setDragActive(false);
+      }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragActive(false);
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          const file = e.dataTransfer.files[0];
+          readAndParseCsvFile(file);
+      }
+  };
+
+  const readAndParseCsvFile = (file: File) => {
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+          if (evt.target?.result) {
+              const textResult = evt.target.result as string;
+              setCsvText(textResult);
+              parseAndAdvance(textResult);
+          }
+      };
+      reader.readAsText(file);
+  };
+
+  const [schools, setSchools] = useState<School[]>([...SCHOOLS]);
+
+  // Load Schools
+  useEffect(() => {
+    const fetchSchools = async () => {
+        try {
+            const q = query(collection(db, 'users'), where('role', '==', 'SCHOOL_ADMIN'));
+            const snap = await getDocs(q);
+            const loadedSchools: School[] = [];
+            snap.forEach(doc => {
+                const data = doc.data();
+                if (data.schoolName) { 
+                    loadedSchools.push({
+                        id: doc.id,
+                        name: data.schoolName,
+                        code: data.schoolCode || 'UNK',
+                        address: data.schoolAddress || '',
+                        phone: data.schoolPhone,
+                        minOrderRequirement: 0
+                    });
+                }
+            });
+            
+            setSchools(prev => {
+                const existingIds = new Set(prev.map(s => s.id));
+                const newSchools = loadedSchools.filter(s => !existingIds.has(s.id));
+                return [...prev, ...newSchools];
+            });
+        } catch (e) {
+            console.error("Error loading schools in admin", e);
+        }
+    };
+    fetchSchools();
+  }, []);
+
+  // ... (Subscriptions for templates, users, transactions, etc. preserved) ...
+  useEffect(() => {
+      const q = query(collection(db, 'menu_templates'));
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+          const loaded: MenuTemplate[] = [];
+          snapshot.forEach(doc => {
+              loaded.push({ id: doc.id, ...doc.data() } as MenuTemplate);
+          });
+          // Sort by newest
+          setTemplates(loaded.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || '')));
+      });
+      return () => unsubscribe();
+  }, []);
+
+  // ... (Rest of subscriptions preserved) ...
+  useEffect(() => {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'team') {
+          const q = query(collection(db, 'users'));
+          const unsubscribe = onSnapshot(q, (snapshot) => {
+              const loadedUsers: User[] = [];
+              snapshot.forEach(doc => {
+                  loadedUsers.push({ id: doc.id, ...doc.data() } as User);
+              });
+              setUsers(loadedUsers);
+          });
+          return () => unsubscribe();
+      }
+  }, [activeTab]);
+
+  useEffect(() => {
+      if (activeTab === 'reports') {
+          const q = query(collection(db, 'transactions'));
+          const unsubscribe = onSnapshot(q, (snapshot) => {
+              const loaded: Transaction[] = [];
+              snapshot.forEach(doc => {
+                  loaded.push({ id: doc.id, ...doc.data() } as Transaction);
+              });
+              setTransactions(loaded);
+          });
+          return () => unsubscribe();
+      }
+  }, [activeTab]);
+
+  useEffect(() => {
+      if (activeTab === 'team') {
+          const q = query(collection(db, 'invitations'));
+          const unsubscribe = onSnapshot(q, (snapshot) => {
+              const loaded: Invitation[] = [];
+              snapshot.forEach(doc => {
+                  loaded.push({ id: doc.id, ...doc.data() } as Invitation);
+              });
+              setInvitations(loaded);
+          });
+          return () => unsubscribe();
+      }
+  }, [activeTab]);
+
+  const dashboardStats = useMemo(() => {
+      // Stats Logic
+      const now = new Date();
+      const todayStr = now.toISOString().split('T')[0];
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowStr = tomorrow.toISOString().split('T')[0];
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+      const validOrders = orders.filter(o => o.status !== 'cancelled');
+      const validBulkOrders = bulkOrders.filter(o => o.status !== 'cancelled');
+
+      // 1. Time-based Filters
+      const monthOrders = validOrders.filter(o => new Date(o.date) >= startOfMonth);
+      const todayOrders = validOrders.filter(o => o.date === todayStr);
+      const tomorrowOrders = validOrders.filter(o => o.date === tomorrowStr);
+      
+      const monthBulkOrders = validBulkOrders.filter(o => new Date(o.date) >= startOfMonth);
+      const todayBulkOrders = validBulkOrders.filter(o => o.date === todayStr);
+      const tomorrowBulkOrders = validBulkOrders.filter(o => o.date === tomorrowStr);
+
+      // 2. Prep Snapshot (Tomorrow)
+      const individualPrep = tomorrowOrders.length;
+      const bulkPrep = tomorrowBulkOrders.reduce((acc, b) => acc + b.items.reduce((sum, i) => sum + i.quantity, 0), 0);
+      const totalPrep = individualPrep + bulkPrep;
+
+      // 3. Revenue Metrics
+      const indRevMonth = monthOrders.reduce((acc, o) => acc + o.totalPrice, 0);
+      const bulkRevMonth = monthBulkOrders.reduce((acc, o) => acc + o.totalPrice, 0);
+      const totalRevenueMonth = indRevMonth + bulkRevMonth;
+
+      const indOrderCountToday = todayOrders.length;
+      const bulkOrderCountToday = todayBulkOrders.length; 
+      const totalOrdersToday = indOrderCountToday + bulkOrderCountToday;
+
+      // 5. Chart Data (Last 7 Days)
+      const chartData = [];
+      for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const dStr = d.toISOString().split('T')[0];
+          
+          const dayIndOrders = validOrders.filter(o => o.date === dStr);
+          const dayBulkOrders = validBulkOrders.filter(o => o.date === dStr);
+          
+          const dailyRevenue = dayIndOrders.reduce((a, o) => a + o.totalPrice, 0) + dayBulkOrders.reduce((a, o) => a + o.totalPrice, 0);
+          
+          chartData.push({
+              name: d.toLocaleDateString('en-US', { weekday: 'short' }),
+              revenue: dailyRevenue,
+              count: dayIndOrders.length + dayBulkOrders.length
+          });
+      }
+
+      // 6. Recent Activity (Mix of latest orders)
+      const recentActivity = [...validOrders].sort((a,b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5);
+
+      return {
+          totalRevenueMonth,
+          totalOrdersToday,
+          totalPrep,
+          chartData,
+          recentActivity,
+          activeSchoolCount: new Set([...monthOrders.map(o => o.schoolId), ...monthBulkOrders.map(o => o.schoolId)]).size
+      };
+  }, [orders, bulkOrders]);
+
+  const plannerDays = useMemo(() => {
+    const days = [];
+    const year = currentPlannerMonth.getFullYear();
+    const month = currentPlannerMonth.getMonth();
+    const date = new Date(year, month, 1);
+    while (date.getMonth() === month) {
+        if (date.getDay() !== 0 && date.getDay() !== 6) {
+            days.push(new Date(date));
+        }
+        date.setDate(date.getDate() + 1);
+    }
+    return days;
+  }, [currentPlannerMonth]);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, setContent: (val: string) => void) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+          if (evt.target?.result) setContent(evt.target.result as string);
+      };
+      reader.readAsText(file);
+  };
+
+  const downloadTemplate = (type: 'menu') => {
+      let headers = '';
+      let example = '';
+      headers = 'Name,Category,Price,Description,Tags';
+      example = '\nCheese Pizza,entree,5.50,Classic cheese slice,Vegetarian';
+      const blob = new Blob([headers + example], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${type}_template.csv`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+  };
+
+  const reportData = useMemo(() => {
+      const start = new Date(reportStartDate);
+      const end = new Date(reportEndDate);
+      end.setHours(23, 59, 59, 999);
+
+      const filteredOrders = orders.filter(o => {
+          const d = new Date(o.date);
+          return d >= start && d <= end && o.status !== 'cancelled';
+      });
+
+      const totalRevenue = filteredOrders.reduce((acc, o) => acc + o.totalPrice, 0);
+      const totalOrders = filteredOrders.length;
+      
+      const dailyMap: Record<string, number> = {};
+      filteredOrders.forEach(o => {
+          dailyMap[o.date] = (dailyMap[o.date] || 0) + o.totalPrice;
+      });
+      
+      const chartData = Object.entries(dailyMap)
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([date, amount]) => ({
+              date: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              amount
+          }));
+
+      const itemCounts: Record<string, number> = {};
+      filteredOrders.forEach(o => {
+          if (o.entreeId) itemCounts[o.entreeId] = (itemCounts[o.entreeId] || 0) + 1;
+      });
+      
+      const topItems = Object.entries(itemCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([id, count]) => {
+              const item = menuItems.find(i => i.id === id);
+              return { name: item?.name || 'Unknown', count, category: item?.category };
+          });
+
+      return { totalRevenue, totalOrders, chartData, topItems, avgOrderValue: totalOrders > 0 ? totalRevenue / totalOrders : 0 };
+  }, [orders, reportStartDate, reportEndDate, menuItems]);
+
+  const feedbackData = useMemo(() => {
+      // ... (Feedback Logic Unchanged) ...
+      const ratedOrders = orders.filter(o => o.rating || (o.itemRatings && Object.keys(o.itemRatings).length > 0));
+      const totalRated = ratedOrders.length;
+      let totalPositiveRatings = 0;
+      let totalRatingsCount = 0;
+      const itemRatings: Record<string, { liked: number, neutral: number, disliked: number, total: number }> = {};
+      
+      ratedOrders.forEach(o => {
+          if (o.itemRatings) {
+              Object.entries(o.itemRatings).forEach(([itemId, rating]) => {
+                  if (!itemRatings[itemId]) itemRatings[itemId] = { liked: 0, neutral: 0, disliked: 0, total: 0 };
+                  itemRatings[itemId].total++;
+                  totalRatingsCount++;
+                  if (rating === 'liked') { itemRatings[itemId].liked++; totalPositiveRatings++; }
+                  else if (rating === 'neutral') itemRatings[itemId].neutral++;
+                  else if (rating === 'disliked') itemRatings[itemId].disliked++;
+              });
+          } else if (o.rating) {
+              const itemId = o.entreeId;
+              if (itemId) {
+                  if (!itemRatings[itemId]) itemRatings[itemId] = { liked: 0, neutral: 0, disliked: 0, total: 0 };
+                  itemRatings[itemId].total++;
+                  totalRatingsCount++;
+                  if (o.rating === 'liked') { itemRatings[itemId].liked++; totalPositiveRatings++; }
+                  else if (o.rating === 'neutral') itemRatings[itemId].neutral++;
+                  else if (o.rating === 'disliked') itemRatings[itemId].disliked++;
+              }
+          }
+      });
+
+      const happinessScore = totalRatingsCount > 0 ? Math.round((totalPositiveRatings / totalRatingsCount) * 100) : 0;
+      const itemPerformance = Object.entries(itemRatings).map(([id, stats]) => {
+          const item = menuItems.find(i => i.id === id);
+          return {
+              id,
+              name: item?.name || 'Unknown Item',
+              image: item?.image,
+              stats,
+              score: stats.total > 0 ? (stats.liked / stats.total) * 100 : 0
+          };
+      }).sort((a, b) => b.score - a.score);
+      const recentFeedback = ratedOrders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 20);
+      return { happinessScore, itemPerformance, recentFeedback, totalRated };
+  }, [orders, menuItems]);
+
+  const creditLog = useMemo(() => {
+      const logs = transactions.map(t => ({
+          id: t.id,
+          date: new Date(t.date),
+          type: t.type,
+          description: t.description || 'Balance Adjustment',
+          user: t.userName || 'User',
+          amount: `${t.amount > 0 ? '+' : ''}$${t.amount.toFixed(2)}`
+      }));
+      return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
+  }, [transactions]);
+
+  const activityLog = useMemo(() => {
+      const logs: { id: string, type: 'ORDER'|'CREDIT', date: Date, description: string, user: string, amount?: string }[] = [];
+
+      orders.forEach(o => {
+          const parentUser = users.find(u => u.students?.some(s => s.id === o.studentId));
+          const student = parentUser?.students?.find(s => s.id === o.studentId) || MOCK_STUDENTS.find(s => s.id === o.studentId);
+          const d = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
+          if (!o.createdAt) d.setHours(12, 0, 0, 0); 
+          
+          logs.push({
+              id: o.id,
+              type: 'ORDER',
+              date: d,
+              description: `Order: ${student?.name || 'Unknown'} (${o.portionSize})`,
+              user: parentUser?.name || 'Parent', 
+              amount: `$${o.totalPrice.toFixed(2)}`
+          });
+      });
+
+      transactions.forEach(t => {
+          logs.push({
+              id: t.id,
+              type: 'CREDIT',
+              date: new Date(t.date),
+              description: t.description || 'Balance Adjustment',
+              user: t.userName || 'User',
+              amount: `${t.amount > 0 ? '+' : ''}$${t.amount.toFixed(2)}`
+          });
+      });
+
+      return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
+  }, [orders, users, transactions]);
+
+  const orderLog = useMemo(() => {
+      const logs = orders.map(o => {
+          const parentUser = users.find(u => u.students?.some(s => s.id === o.studentId));
+          const student = parentUser?.students?.find(s => s.id === o.studentId) || MOCK_STUDENTS.find(s => s.id === o.studentId);
+          // If createdAt is available use it, otherwise use service date at noon as fallback
+          const d = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
+          if (!o.createdAt) d.setHours(12, 0, 0, 0); 
+          
+          return {
+              id: o.id,
+              date: d,
+              type: 'ORDER',
+              description: `Order: ${student?.name || 'Unknown'} (${o.portionSize})`,
+              user: parentUser?.name || 'Parent',
+              amount: `$${o.totalPrice.toFixed(2)}`
+          };
+      });
+      return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
+  }, [orders, users]);
+
+
+
+
+  const filteredDatabaseItems = useMemo(() => {
+      return menuItems.filter(item => {
+          const searchLower = databaseSearch.toLowerCase();
+          const matchesSearch = (item?.name || '').toLowerCase().includes(searchLower) || 
+                                (item?.description || '').toLowerCase().includes(searchLower);
+          const matchesCategory = databaseCategory === 'ALL' || item.category === databaseCategory;
+          return matchesSearch && matchesCategory;
+      });
+  }, [menuItems, databaseSearch, databaseCategory]);
+
+  const handleSyncMenu = async () => {
+      setIsSyncing(true);
+      setIsPublished(false);
+      await new Promise(r => setTimeout(r, 800));
+      setIsSyncing(false);
+      setIsPublished(true);
+      
+      // Reset published state after 3 seconds
+      setTimeout(() => {
+          setIsPublished(false);
+      }, 3000);
+  };
+
+  const handleDeleteConfirm = () => {
+      if (itemToDelete) {
+          onDeleteMenuItem(itemToDelete.id);
+          setItemToDelete(null);
+      }
+  };
+
+  const handleSaveTemplateAction = async () => {
+      const templateDays = plannerDays.map(day => {
+          const dateStr = formatDateKey(day);
+          const globalItems = (menuSchedule[dateStr] || []) as string[];
+          if (menuContext === 'GLOBAL') return { itemIds: globalItems };
+          const schoolKey = `${dateStr}::${menuContext}`;
+          const specificItems = (menuSchedule[schoolKey] || []) as string[];
+          return { itemIds: specificItems.length > 0 ? specificItems : globalItems };
+      });
+      const itemCount = templateDays.reduce((acc, day) => acc + day.itemIds.length, 0);
+      const templateData = {
+          name: templateName,
+          days: templateDays,
+          itemCount: itemCount,
+          sourceSchoolName: menuContext === 'GLOBAL' ? 'Global' : schools.find(s => s.id === menuContext)?.name,
+          savedAt: new Date().toISOString()
+      };
+      try {
+          await addDoc(collection(db, 'menu_templates'), templateData);
+          setShowSaveTemplate(false);
+          setTemplateName('');
+          setShowTemplateLibrary(true);
+      } catch (e) {
+          console.error("Error saving template", e);
+          alert("Failed to save template. Please check permissions.");
+      }
+  };
+
+  const deleteTemplate = async (id: string) => {
+      if(!window.confirm("Are you sure you want to delete this template?")) return;
+      try {
+          await deleteDoc(doc(db, 'menu_templates', id));
+      } catch (e) {
+          console.error("Error deleting template", e);
+          alert("Failed to delete template.");
+      }
+  };
+
+  const initiateRename = (t: MenuTemplate) => {
+      setTemplateName(t.name);
+      setEditingTemplateId(t.id);
+      setShowRenameModal(true);
+  };
+
+  const handleRenameAction = async () => {
+      if (!editingTemplateId || !templateName.trim()) return;
+      try {
+          await updateDoc(doc(db, 'menu_templates', editingTemplateId), { name: templateName });
+          setShowRenameModal(false);
+          setEditingTemplateId(null);
+          setTemplateName('');
+      } catch (e) {
+          console.error("Error renaming", e);
+          alert("Failed to rename template");
+      }
+  };
+
+  const applyTemplate = (template: MenuTemplate) => {
+      plannerDays.forEach((day, index) => {
+          if (index >= template.days.length) return; 
+          const itemsToApply = template.days[index].itemIds;
+          const dateStr = formatDateKey(day);
+          const key = menuContext === 'GLOBAL' ? dateStr : `${dateStr}::${menuContext}`;
+          if (itemsToApply.length > 0) {
+             onUpdateSchedule(key, itemsToApply);
+          }
+      });
+      setShowTemplateLibrary(false);
+  };
+
+  const togglePlannerItem = (itemId: string) => {
+      if (!selectedDay) return;
+      const dateStr = formatDateKey(selectedDay);
+      const key = menuContext === 'GLOBAL' ? dateStr : `${dateStr}::${menuContext}`;
+      let currentItems = menuSchedule[key] || [];
+      if (menuContext !== 'GLOBAL' && menuContext !== 'FAMILY_TRAY' && !menuSchedule[key]) {
+          const globalItems = menuSchedule[dateStr] || [];
+          if (currentItems.length === 0 && globalItems.length > 0) {
+              currentItems = [...globalItems];
+          }
+      }
+      if (currentItems.includes(itemId)) {
+          currentItems = currentItems.filter(id => id !== itemId);
+      } else {
+          currentItems = [...currentItems, itemId];
+      }
+      onUpdateSchedule(key, currentItems);
+  };
+  
+  const openCreditModal = (user: User) => {
+      setSelectedUserForCredit(user);
+      setCreditAdjustmentAmount('');
+      setShowCreditModal(true);
+  };
+
+  const handleSaveCreditAdjustment = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedUserForCredit || !creditAdjustmentAmount) return;
+      const amount = parseFloat(creditAdjustmentAmount);
+      if (isNaN(amount)) return;
+      try {
+          const newBalance = (selectedUserForCredit.creditBalance || 0) + amount;
+          await updateDoc(doc(db, 'users', selectedUserForCredit.id), { creditBalance: newBalance });
+          await addDoc(collection(db, 'transactions'), {
+              date: new Date().toISOString(), type: 'CREDIT', amount: amount, userId: selectedUserForCredit.id,
+              userRole: selectedUserForCredit.role, userName: selectedUserForCredit.name,
+              description: amount > 0 ? 'Credit Added by Admin' : 'Credit Deducted by Admin', performedBy: 'Admin'
+          });
+          setShowCreditModal(false);
+          setSelectedUserForCredit(null);
+          setCreditAdjustmentAmount('');
+      } catch (err) {
+          console.error("Failed to update credit", err);
+          alert("Error updating credit balance.");
+      }
+  };
+
+  const handleChangeUserRole = async (userId: string, newRole: Role) => {
+      try { await updateDoc(doc(db, 'users', userId), { role: newRole }); } catch (err) { console.error("Failed to update role", err); alert("Failed to update user role."); }
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!inviteEmail) return;
+      const existingUser = users.find(u => (u?.email || '').toLowerCase() === inviteEmail.toLowerCase());
+      if (existingUser) {
+          if (window.confirm(`User ${existingUser.name} already exists. Promote them to ${inviteRole}?`)) {
+              await handleChangeUserRole(existingUser.id, inviteRole);
+              alert(`${existingUser.name} has been promoted to ${inviteRole}.`);
+              setInviteEmail('');
+          }
+      } else {
+          try {
+              await addDoc(collection(db, 'invitations'), { email: inviteEmail, role: inviteRole, status: 'pending', createdAt: new Date().toISOString() });
+              alert(`Invitation sent to ${inviteEmail} as ${inviteRole}.`);
+              setInviteEmail('');
+          } catch (error) { console.error("Error creating invitation", error); alert("Failed to create invitation."); }
+      }
+  };
+
+  const openCreateModal = () => {
+      const newId = Math.random().toString(36).substr(2, 9);
+      setEditingItem({
+          id: newId, name: '', description: '', category: 'entree', price: 0, juniorPrice: 0, tags: [],
+          image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c', portionUnit: 'count', portionRegular: 1, portionJunior: 1, nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
+      });
+      setWizardStep(1);
+      setShowItemModal(true);
+  };
+
+  const openEditModal = (item: MenuItem) => {
+      setEditingItem({
+          id: item.id, name: item.name, description: item.description || '', category: item.category,
+          price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, tags: Array.isArray(item.tags) ? [...item.tags] : [],
+          image: item.image || '', portionUnit: item.portionUnit || 'count', portionRegular: Number(item.portionRegular) || 1,
+          portionJunior: Number(item.portionJunior) || 1, nutrition: item.nutrition ? {
+              calories: Number(item.nutrition.calories) || 0, protein: item.nutrition.protein || '0g', carbs: item.nutrition.carbs || '0g',
+              fat: item.nutrition.fat || '0g', allergens: Array.isArray(item.nutrition.allergens) ? [...item.nutrition.allergens] : []
+          } : { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
+      });
+      setWizardStep(1);
+      setShowItemModal(true);
+  };
+
+  const saveItem = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (wizardStep < 2) {
+          setWizardStep(prev => prev + 1);
+          return;
+      }
+      if (!editingItem.name || !editingItem.id) return;
+      const finalItem = {
+          ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
+          nutrition: editingItem.nutrition || { calories: 0, protein: '0g', carbs: '10g', fat: '0g', allergens: [] }
+      } as MenuItem;
+      const exists = menuItems.find(i => i.id === finalItem.id);
+      if (exists) { onUpdateMenuItem(finalItem); } else { onAddMenuItem(finalItem); }
+      setShowItemModal(false);
+  };
+
+  const toggleTag = (tag: string) => {
+      const normalizedTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+      setEditingItem(prev => {
+          const currentTags = prev.tags || [];
+          if (currentTags.includes(normalizedTag)) { return { ...prev, tags: currentTags.filter(t => t !== normalizedTag) }; } else { return { ...prev, tags: [...currentTags, normalizedTag] }; }
+      });
+  };
+
+  const getItemColor = (category: string) => {
+      switch(category) {
+          case 'entree': return 'bg-orange-100 text-orange-600';
+          case 'side': return 'bg-lime-100 text-lime-600';
+          case 'drink': return 'bg-sky-100 text-sky-600';
+          case 'snack': return 'bg-purple-100 text-purple-600';
+          case 'condiment': return 'bg-amber-100 text-amber-600';
+          case 'family_tray': return 'bg-rose-100 text-rose-600';
+          default: return 'bg-stone-100 text-stone-600';
+      }
+  };
+
+  const processCsv = () => {
+      const lines = csvText.split('\n');
+      let count = 0;
+      lines.forEach((line, index) => {
+          if (!line.trim() || index === 0 && line.toLowerCase().includes('name')) return;
+          const cols = line.split(',');
+          if (cols.length >= 3) {
+              const newItem: MenuItem = {
+                  id: Math.random().toString(36).substr(2, 9),
+                  name: cols[0].trim(),
+                  category: (cols[1].trim() as any) || 'entree',
+                  price: parseFloat(cols[2]) || 0,
+                  description: cols[3]?.trim() || '',
+                  tags: cols[4] ? cols[4].split('|').map(t => t.trim()) : [],
+                  image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+                  portionUnit: 'count',
+                  portionRegular: 1,
+                  portionJunior: 1,
+                  nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
+              };
+              onAddMenuItem(newItem);
+              count++;
+          }
+      });
+      alert(`Imported ${count} menu items successfully.`);
+      setShowImportModal(false);
+      setCsvText('');
+  };
+
+  const renderTemplateLibrary = () => (
+      <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col p-8 relative">
+          <button 
+              onClick={() => setShowTemplateLibrary(false)}
+              className="absolute top-8 left-8 w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition-colors"
+          >
+              ←
+          </button>
+          <div className="flex justify-between items-center mb-8 pl-14">
+              <h2 className="text-3xl font-black text-stone-800 font-display">Template Library</h2>
+              <div className="flex gap-2 p-1 bg-stone-100 rounded-xl">
+                  <button onClick={() => setLibraryViewMode('grid')} className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${libraryViewMode === 'grid' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Grid</button>
+                  <button onClick={() => setLibraryViewMode('list')} className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${libraryViewMode === 'list' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>List</button>
+              </div>
+          </div>
+          
+          <div className="overflow-y-auto pr-2 flex-1 custom-scrollbar">
+            <div className={`grid gap-6 ${libraryViewMode === 'grid' ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'}`}>
+                {templates.map(template => (
+                    <div key={template.id} className="border border-stone-200 rounded-[2rem] p-6 hover:border-orange-200 hover:shadow-md transition-all group relative bg-stone-50/30">
+                        <div className="flex justify-between items-start mb-4">
+                            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-2xl shadow-sm border border-stone-100">
+                                📋
+                            </div>
+                            <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-2">
+                                <button onClick={() => initiateRename(template)} className="p-2 bg-white rounded-lg text-stone-400 hover:text-stone-800 border border-stone-100 shadow-sm transition-colors">✎</button>
+                                <button onClick={() => deleteTemplate(template.id)} className="p-2 bg-white rounded-lg text-stone-400 hover:text-rose-500 border border-stone-100 shadow-sm transition-colors">✕</button>
+                            </div>
+                        </div>
+                        <h3 className="font-bold text-stone-800 text-lg mb-1 truncate">{template.name}</h3>
+                        {template.sourceSchoolName && <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest mb-3">{template.sourceSchoolName}</p>}
+                        <div className="flex gap-4 text-xs font-medium text-stone-500 mb-6">
+                            <span>{template.days.length} Days</span>
+                            <span>•</span>
+                            <span>{template.itemCount} Items</span>
+                        </div>
+                        <button 
+                            onClick={() => applyTemplate(template)}
+                            className="w-full py-3 bg-stone-900 text-white font-bold rounded-xl text-xs uppercase tracking-widest hover:bg-black transition-colors shadow-lg shadow-stone-900/10"
+                        >
+                            Apply to Calendar
+                        </button>
+                    </div>
+                ))}
+                {templates.length === 0 && (
+                    <div className="col-span-full text-center py-20 text-stone-400 font-bold">
+                        No templates saved yet.
+                    </div>
+                )}
+            </div>
+          </div>
+      </div>
+  );
+  
+  return (
+    <div className="h-full">
+        {/* ... (Dashboard, Menu Tabs preserved) ... */}
+        {activeTab === 'dashboard' && (
+            <div className="animate-in fade-in slide-in-from-bottom-4 space-y-8 pb-20">
+                {/* Header */}
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+                    <div>
+                        <h1 className="text-4xl font-black text-stone-800 font-display">Good morning, {currentUser?.name?.split(' ')[0] || 'Admin'}</h1>
+                        <p className="text-stone-500 font-medium">Here is what's happening with your school lunch programs today.</p>
+                    </div>
+                    <div className="flex gap-2">
+                        <span className="bg-white px-4 py-2 rounded-xl text-xs font-bold text-stone-400 border border-stone-100 shadow-sm uppercase tracking-widest">
+                            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                        </span>
+                    </div>
+                </div>
+
+                {/* KPI Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {/* Revenue */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-orange-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Revenue (Month)</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">${dashboardStats.totalRevenueMonth.toFixed(2)}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">Month to Date</span>
+                        </div>
+                    </div>
+
+                    {/* Orders Today */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-sky-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-sky-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Orders Today</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.totalOrdersToday}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className="text-[10px] font-bold text-sky-500 bg-sky-50 px-2 py-1 rounded-lg">Needing Fulfillment</span>
+                        </div>
+                    </div>
+
+                    {/* Prep Count */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-emerald-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Prep (Tomorrow)</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.totalPrep}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">Meals to Prep</span>
+                        </div>
+                    </div>
+
+                    {/* Active Schools */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-purple-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-purple-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Active Schools</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.activeSchoolCount}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className="text-[10px] font-bold text-purple-500 bg-purple-50 px-2 py-1 rounded-lg">Ordering this month</span>
+                        </div>
+                    </div>
+                </div>
+                             {/* Charts and Lists Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[500px]">
+                    {/* Chart */}
+                    <div className="lg:col-span-3 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-xl font-black text-stone-800 font-display">Revenue Overview</h3>
+                            <div className="flex gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">Last 7 Days</span>
+                            </div>
+                        </div>
+                        <div className="flex-1 w-full min-h-0">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={dashboardStats.chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
+                                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#a8a29e'}} dy={10} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#a8a29e'}} />
+                                    <Tooltip 
+                                        cursor={{fill: '#f5f5f4', radius: 8}}
+                                        contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'}}
+                                    />
+                                    <Bar dataKey="revenue" name="Revenue" fill="#f97316" radius={[6, 6, 0, 0]} barSize={40} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Recent Activity Table */}
+                <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
+                    <h3 className="text-xl font-black text-stone-800 font-display mb-6">Recent Activity</h3>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left">
+                            <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100">
+                                <tr>
+                                    <th className="pb-4 pl-4">Order ID</th>
+                                    <th className="pb-4">Date</th>
+                                    <th className="pb-4">Type</th>
+                                    <th className="pb-4 text-right">Amount</th>
+                                    <th className="pb-4 text-right pr-4">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-stone-100">
+                                {dashboardStats.recentActivity.map(order => (
+                                    <tr key={order.id} className="group hover:bg-stone-50 transition-colors">
+                                        <td className="py-4 pl-4 font-mono text-xs font-bold text-stone-500">#{order.id.substring(0, 6)}...</td>
+                                        <td className="py-4 text-sm font-bold text-stone-800">{new Date(order.date).toLocaleDateString()}</td>
+                                        <td className="py-4">
+                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${order.schoolId ? 'bg-indigo-50 text-indigo-600' : 'bg-orange-50 text-orange-600'}`}>
+                                                {order.schoolId ? 'School Order' : 'Parent Order'}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 text-right font-black text-stone-800">${order.totalPrice.toFixed(2)}</td>
+                                        <td className="py-4 text-right pr-4">
+                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${order.status === 'confirmed' ? 'bg-emerald-50 text-emerald-600' : order.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'}`}>
+                                                {order.status}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {dashboardStats.recentActivity.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} className="py-8 text-center text-stone-400 font-bold text-sm italic">No recent activity found.</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* ... (Menu Tab Preserved) ... */}
+        {activeTab === 'menu' && (
+             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                 {/* ... (Standard Menu Rendering Logic) ... */}
+                 {!showItemModal && (
+                     <>
+                        <div className="flex justify-between items-center mb-8">
+                            <div className="flex gap-2 p-1 bg-stone-100 rounded-2xl">
+                                <button onClick={() => setMenuViewMode('planner')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'planner' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Planner</button>
+                                <button onClick={() => setMenuViewMode('database')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'database' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Database</button>
+                            </div>
+                            <div className="flex gap-2">
+                                {menuViewMode === 'database' && (
+                                    <button onClick={() => setShowImportModal(true)} className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-stone-200 transition-colors">Import CSV</button>
+                                )}
+                                {menuViewMode === 'database' && (
+                                    <button onClick={openCreateModal} className="bg-orange-500 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-orange-600 shadow-lg shadow-orange-500/20 transition-colors flex items-center gap-2">
+                                        Add Item
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        {menuViewMode === 'planner' ? (
+                            showTemplateLibrary ? renderTemplateLibrary() : (
+                                <div className="flex-1 flex gap-8 min-h-0">
+                                {/* ... (Planner UI) ... */}
+                                {/* Item Library Sidebar */}
+                                <div className="w-80 flex flex-col border-r border-stone-100 pr-8 h-full relative">
+                                    <div className="mb-4">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <h3 className="font-black text-stone-800 text-lg uppercase tracking-tight font-display">Item Library</h3>
+                                            <div className="flex gap-2">
+                                                <button 
+                                                    onClick={() => setShowTemplateLibrary(true)} 
+                                                    className="w-10 h-10 rounded-xl bg-stone-50 text-stone-400 hover:bg-stone-100 hover:text-stone-600 flex items-center justify-center transition-colors"
+                                                    title="Template Library"
+                                                >
+                                                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                                                    </svg>
+                                                </button>
+                                                <button 
+                                                    onClick={() => setShowSaveTemplate(true)} 
+                                                    className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 flex items-center justify-center transition-colors"
+                                                    title="Save Current Menu as Template"
+                                                >
+                                                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <input placeholder="Search..." value={plannerSearch} onChange={(e) => setPlannerSearch(e.target.value)} className="w-full bg-stone-100 border-none rounded-xl py-2 px-4 font-bold text-xs" />
+                                    </div>
+                                    <div className="flex gap-1 mb-4 p-1 bg-stone-100 rounded-xl overflow-x-auto">
+                                        {['entree', 'side', 'drink', 'family_tray']
+                                            .filter(c => menuContext === 'FAMILY_TRAY' ? c === 'family_tray' : c !== 'family_tray')
+                                            .map(c => (
+                                                <button key={c} onClick={() => setLibraryCategory(c as any)} className={`flex-1 py-1.5 px-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${libraryCategory === c ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{c.replace('_', ' ')}</button>
+                                            ))}
+                                    </div>
+                                    {/* List of draggable items */}
+                                    {(() => {
+                                        const filteredItems = menuItems.filter(i => i.category === libraryCategory && (i?.name || '').toLowerCase().includes(plannerSearch.toLowerCase()));
+                                        const totalPages = Math.ceil(filteredItems.length / ITEMS_PER_PAGE);
+                                        const currentItems = filteredItems.slice(libraryPage * ITEMS_PER_PAGE, (libraryPage + 1) * ITEMS_PER_PAGE);
+                                        return (
+                                            <>
+                                                <div className="flex-1 overflow-hidden space-y-2 pr-2">
+                                                    {currentItems.map(item => (
+                                                        <div key={item.id} onClick={() => togglePlannerItem(item.id)} className={`p-2 rounded-xl border flex items-center gap-3 cursor-pointer transition-all hover:scale-[1.02] bg-white border-stone-100 hover:border-stone-300`}>
+                                                            <img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
+                                                            <div className="min-w-0"><p className="font-bold text-xs truncate text-stone-800">{item.name}</p></div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                {totalPages > 1 && (<div className="mt-4 pt-4 border-t border-stone-100 flex justify-between items-center"><button onClick={() => setLibraryPage(p => Math.max(0, p - 1))} disabled={libraryPage === 0} className="w-8 h-8 rounded-full bg-stone-50 flex items-center justify-center text-stone-400 hover:text-stone-800 disabled:opacity-50">←</button><span className="text-[10px] font-bold text-stone-400">Page {libraryPage + 1}</span><button onClick={() => setLibraryPage(p => (p + 1) * ITEMS_PER_PAGE < filteredItems.length ? p + 1 : p)} disabled={(libraryPage + 1) * ITEMS_PER_PAGE >= filteredItems.length} className="w-8 h-8 rounded-full bg-stone-50 flex items-center justify-center text-stone-400 hover:text-stone-800 disabled:opacity-50">→</button></div>)}
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+                                {/* Main Calendar Area */}
+                                {/* ... (Same as before) ... */}
+                                <div className="flex-1 flex flex-col min-h-0 bg-white rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50 overflow-hidden relative">
+                                    {/* ... Calendar Header & Grid ... */}
+                                    <div className="p-6 flex items-center justify-between border-b border-stone-100 bg-stone-50/50">
+                                        <div className="flex items-center gap-4">
+                                            <h3 className="font-black text-stone-800 text-lg uppercase tracking-tight font-display">{currentPlannerMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h3>
+                                            <div className="flex gap-2">
+                                                <button onClick={() => setCurrentPlannerMonth(new Date(currentPlannerMonth.getFullYear(), currentPlannerMonth.getMonth() - 1, 1))} className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-stone-500 hover:text-stone-800">←</button>
+                                                <button onClick={() => setCurrentPlannerMonth(new Date(currentPlannerMonth.getFullYear(), currentPlannerMonth.getMonth() + 1, 1))} className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-stone-500 hover:text-stone-800">→</button>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <select value={menuContext} onChange={(e) => { const val = e.target.value; setMenuContext(val); if (val === 'FAMILY_TRAY') { setLibraryCategory('family_tray'); } else if (libraryCategory === 'family_tray') { setLibraryCategory('entree'); } }} className="bg-white border border-stone-200 text-stone-700 text-xs font-bold rounded-xl py-2 px-4 shadow-sm">
+                                                <option value="GLOBAL">Global Menu (Default)</option>
+                                                <option value="FAMILY_TRAY" style={{ color: '#e11d48', fontWeight: '900', backgroundColor: '#fff1f2' }}>👨‍👩‍👧‍👦 Family Tray Planner</option>
+                                                {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                            </select>
+                                            <button onClick={handleSyncMenu} disabled={isSyncing || isPublished} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-lg flex items-center gap-2 ${isPublished ? 'bg-emerald-100 text-emerald-700 shadow-none' : 'bg-stone-900 text-white hover:bg-black shadow-stone-900/20'}`}>{isSyncing ? 'Publishing...' : isPublished ? <>Published <span className="text-lg">✓</span></> : 'Publish Changes'}</button>
+                                        </div>
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
+                                        <div className="grid grid-cols-5 gap-4">
+                                            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => <div key={d} className="text-center text-xs font-black text-stone-300 uppercase tracking-widest mb-2">{d}</div>)}
+                                            {plannerDays.map(day => {
+                                                const dateStr = formatDateKey(day);
+                                                const globalItems = (menuSchedule[dateStr] || []) as string[];
+                                                const schoolKey = `${dateStr}::${menuContext}`;
+                                                const specificItems = (menuSchedule[schoolKey] || []) as string[];
+                                                const displayItems = menuContext === 'GLOBAL' ? globalItems : menuContext === 'FAMILY_TRAY' ? specificItems : (specificItems.length > 0 ? specificItems : globalItems);
+                                                const isSelected = selectedDay && selectedDay.getTime() === day.getTime();
+                                                return (
+                                                    <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                                                        <div className="flex justify-between items-start"><span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span></div>
+                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.category === 'family_tray' ? 'bg-rose-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.name}</div> })}</div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            )
+                        ) : (
+                            /* DATABASE VIEW */
+                            <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col">
+                                <div className="p-6 border-b border-stone-100 flex items-center gap-4">
+                                    <input value={databaseSearch} onChange={e => setDatabaseSearch(e.target.value)} placeholder="Search items..." className="flex-1 bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800" />
+                                    <div className="flex bg-stone-100 p-1 rounded-xl overflow-x-auto">
+                                        {['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray'].map(cat => (
+                                            <button key={cat} onClick={() => setDatabaseCategory(cat as any)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${databaseCategory === cat ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{cat.replace('_', ' ')}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="flex-1 overflow-y-auto">
+                                    <table className="w-full text-left">
+                                        <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10">
+                                            <tr><th className="px-6 py-4">Item Name</th><th className="px-6 py-4">Category</th><th className="px-6 py-4">Price / Jr</th><th className="px-6 py-4">Tags</th><th className="px-6 py-4 text-right">Actions</th></tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-stone-50">
+                                            {filteredDatabaseItems.map(item => (
+                                                <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
+                                                    <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
+                                                    <td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category}</span></td>
+                                                    <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice && <span className="text-stone-400 text-xs ml-1">/ ${item.juniorPrice.toFixed(2)}</span>}</td>
+                                                    <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
+                                                    <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+                     </>
+                 )}
+                 {/* ... (Full Page Item Modal) ... */}
+                 {showItemModal && (
+                    <div className="flex-1 bg-white rounded-[3rem] shadow-xl border border-stone-100 flex flex-col md:flex-row overflow-hidden relative animate-in zoom-in-95">
+                        <button onClick={() => setShowItemModal(false)} className="absolute top-6 right-6 z-50 w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition-colors">✕</button>
+                        {/* LEFT PANEL: Preview */}
+                        <div className="w-full md:w-5/12 bg-stone-50 p-8 md:p-12 flex flex-col border-r border-stone-100 overflow-y-auto custom-scrollbar">
+                            <h3 className="text-stone-400 font-black uppercase tracking-widest text-xs mb-6">Live Preview</h3>
+                            <div className="bg-white rounded-[2.5rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 mb-8 relative group">
+                                <div className="aspect-square rounded-[2rem] bg-stone-100 mb-6 overflow-hidden relative">
+                                    <img src={editingItem.image || 'https://via.placeholder.com/150'} className="w-full h-full object-cover" />
+                                    <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm border border-white">
+                                        {editingItem.category || 'Category'}
+                                    </div>
+                                </div>
+                                <div>
+                                    <h2 className="text-2xl font-black text-stone-800 leading-tight mb-1">{editingItem.name || 'New Item'}</h2>
+                                    <p className="text-stone-400 text-xs font-bold line-clamp-2 mb-4">{editingItem.description || 'Description text will appear here...'}</p>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex gap-2">{(editingItem.tags || []).map(t => <span key={t} className="px-2 py-1 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-lg border border-stone-100">{t}</span>)}</div>
+                                        <span className="text-xl font-black text-stone-800">${(Number(editingItem.price) || 0).toFixed(2)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {/* RIGHT PANEL: Wizard Form */}
+                        <div className="w-full md:w-7/12 bg-white p-8 md:p-12 flex flex-col h-full overflow-hidden">
+                            <div className="flex justify-between items-center mb-8 shrink-0">
+                                <div>
+                                    <h2 className="text-3xl font-black text-stone-800 font-display mb-1">{wizardStep === 1 && "The Dish"}{wizardStep === 2 && "The Business"}</h2>
+                                    <p className="text-stone-400 text-sm font-medium">{wizardStep === 1 && "Describe the item for the menu."}{wizardStep === 2 && "Set price and dietary rules."}</p>
+                                </div>
+                                <div className="flex gap-2">{[1, 2].map(step => <div key={step} className={`w-3 h-3 rounded-full transition-all duration-300 ${wizardStep === step ? 'bg-stone-800 scale-125' : wizardStep > step ? 'bg-stone-800' : 'bg-stone-200'}`}></div>)}</div>
+                            </div>
+                            <form onSubmit={saveItem} className="flex-1 flex flex-col min-h-0">
+                                <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+                                    {wizardStep === 1 && (
+                                        <div className="space-y-6 animate-in slide-in-from-right-4">
+                                            {/* Basic Details Section */}
+                                            <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
+                                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-4 block">Basic Details</label>
+                                                <div className="grid grid-cols-2 gap-4 mb-4">
+                                                    <div className="col-span-2">
+                                                        <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Item Name</label>
+                                                        <input required placeholder="e.g. Cheese Pizza" value={editingItem.name} onChange={e => setEditingItem({...editingItem, name: e.target.value})} className="w-full bg-white border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 text-lg focus:ring-2 focus:ring-stone-200" />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Category</label>
+                                                        <select value={editingItem.category} onChange={e => setEditingItem({...editingItem, category: e.target.value as any})} className="w-full bg-white border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-stone-200">
+                                                            <option value="entree">Entree</option>
+                                                            <option value="side">Side</option>
+                                                            <option value="drink">Drink</option>
+                                                            <option value="snack">Snack</option>
+                                                            <option value="condiment">Condiment</option>
+                                                            <option value="family_tray">Family Tray</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Image URL</label>
+                                                        <input placeholder="https://..." value={editingItem.image} onChange={e => setEditingItem({...editingItem, image: e.target.value})} className="w-full bg-white border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-stone-200" />
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Description</label>
+                                                    <textarea placeholder="Describe the meal..." value={editingItem.description} onChange={e => setEditingItem({...editingItem, description: e.target.value})} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200" />
+                                                </div>
+                                            </div>
+                                            
+                                            {/* Portion Sizing - NEW */}
+                                            <div className="bg-indigo-50 p-5 rounded-[2rem] border border-indigo-100">
+                                                <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-4 block">Portion Sizing</label>
+                                                <div className="grid grid-cols-3 gap-4">
+                                                    <div>
+                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Unit</label>
+                                                        <select
+                                                            value={editingItem.portionUnit}
+                                                            onChange={e => setEditingItem({...editingItem, portionUnit: e.target.value as any})}
+                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
+                                                        >
+                                                            <option value="count">Count (ea)</option>
+                                                            <option value="oz">Ounces (oz)</option>
+                                                            <option value="cup">Cup (c)</option>
+                                                            <option value="slice">Slice</option>
+                                                            <option value="bag">Bag</option>
+                                                            <option value="tbsp">Tbsp</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Regular Qty</label>
+                                                        <input
+                                                            type="number" step="0.25"
+                                                            value={editingItem.portionRegular}
+                                                            onChange={e => setEditingItem({...editingItem, portionRegular: parseFloat(e.target.value)})}
+                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Junior Qty</label>
+                                                        <input
+                                                            type="number" step="0.25"
+                                                            value={editingItem.portionJunior}
+                                                            onChange={e => setEditingItem({...editingItem, portionJunior: parseFloat(e.target.value)})}
+                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <p className="text-[9px] text-indigo-400 font-bold mt-3 ml-1 bg-white/50 p-2 rounded-lg inline-block">
+                                                    Example: "0.75 cup" for Pasta. (0.25 = 1/4c, 0.5 = 1/2c, 0.75 = 3/4c)
+                                                </p>
+                                            </div>
+
+                                            {/* Nutrition */}
+                                            <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
+                                                <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-4 block">Nutrition Facts</label>
+                                                <div className="grid grid-cols-4 gap-2 mb-4">
+                                                    <div className="text-center">
+                                                        <input placeholder="0" type="number" value={editingItem.nutrition?.calories} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, calories: parseInt(e.target.value)}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Cal</span>
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <input placeholder="0g" value={editingItem.nutrition?.protein} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, protein: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Prot</span>
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <input placeholder="0g" value={editingItem.nutrition?.carbs} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, carbs: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Carb</span>
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <input placeholder="0g" value={editingItem.nutrition?.fat} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, fat: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Fat</span>
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg'].map(a => (
+                                                        <button 
+                                                            key={a}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const current = editingItem.nutrition?.allergens || [];
+                                                                const next = current.includes(a) ? current.filter(x => x !== a) : [...current, a];
+                                                                setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, allergens: next}});
+                                                            }}
+                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all border ${editingItem.nutrition?.allergens?.includes(a) ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-emerald-100 text-emerald-600/60 hover:text-emerald-600'}`}
+                                                        >
+                                                            {a}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            
+                                            {/* Tags */}
+                                            <div className="bg-orange-50 p-5 rounded-[2rem] border border-orange-100">
+                                                <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-4 block">Dietary Tags</label>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {DIETARY_TAGS.map(tag => (
+                                                        <button 
+                                                            key={tag} 
+                                                            type="button"
+                                                            onClick={() => toggleTag(tag)}
+                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${editingItem.tags?.includes(tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')) ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/30' : 'bg-white text-orange-300 border-orange-100 hover:border-orange-200 hover:text-orange-500'}`}
+                                                        >
+                                                            {tag}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {wizardStep === 2 && (
+                                        <div className="space-y-8 animate-in slide-in-from-right-4">
+                                            <div className="grid grid-cols-2 gap-6">
+                                                <div>
+                                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Regular Price</label>
+                                                    <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.price} onChange={e => setEditingItem({...editingItem, price: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-8 pr-4 font-black text-stone-800 text-2xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                </div>
+                                                <div>
+                                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Junior Price</label>
+                                                    <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.juniorPrice} onChange={e => setEditingItem({...editingItem, juniorPrice: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-8 pr-4 font-black text-stone-800 text-2xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                </div>
+                                            </div>
+                                            <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100 flex items-start gap-3"><div className="text-xl">💡</div><div><p className="text-orange-800 font-bold text-sm">Pricing Tip</p><p className="text-orange-700 text-xs mt-1">Review the junior vs. regular portions before pricing your items.</p></div></div>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="pt-6 mt-4 border-t border-stone-100 flex justify-between gap-4 shrink-0">
+                                    {wizardStep > 1 ? <button type="button" onClick={() => setWizardStep(prev => prev - 1)} className="px-8 py-4 bg-stone-100 text-stone-600 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Back</button> : <button type="button" onClick={() => setShowItemModal(false)} className="px-8 py-4 bg-stone-100 text-stone-500 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Cancel</button>}
+                                    {wizardStep < 2 ? <button type="button" onClick={() => setWizardStep(prev => prev + 1)} className="flex-1 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black shadow-xl transition-all">Next Step</button> : <button type="submit" className="flex-1 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-200 transition-all">Finish & Save</button>}
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                 )}
+             </div>
+        )}
+
+
+
+        {activeTab === 'customers' && (
+            <div className="h-full bg-white rounded-[3rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex justify-between items-center mb-8">
+                    <div><h2 className="text-2xl font-black text-stone-800 font-display">Customer Management</h2><p className="text-stone-500 font-medium text-sm">{users.filter(u => u.role === Role.PARENT).length} Parents • {users.filter(u => u.role === Role.SCHOOL_ADMIN).length} Schools</p></div>
+                    <div className="flex gap-4"><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All Roles</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option><option value={Role.ADMIN}>Admins</option></select></div>
+                </div>
+                <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800">{u.name || 'Unknown'}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit">{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all"><button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                </div>
+            </div>
+        )}
+
+        {activeTab === 'reports' && (
+            <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex justify-between items-center mb-8">
+                    <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
+                    <div className="flex p-1 bg-stone-100 rounded-2xl">
+                        {['overview', 'activity', 'feedback'].map(view => (
+                            <button 
+                                key={view}
+                                onClick={() => setReportView(view as any)}
+                                className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
+                            >
+                                {view}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {reportView === 'overview' && (
+                    <div className="space-y-8">
+                        {/* Summary Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Total Revenue</p>
+                                <p className="text-4xl font-black text-stone-800 font-display mt-2">${reportData.totalRevenue.toFixed(2)}</p>
+                            </div>
+                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Total Orders</p>
+                                <p className="text-4xl font-black text-stone-800 font-display mt-2">{reportData.totalOrders}</p>
+                            </div>
+                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Avg Order Value</p>
+                                <p className="text-4xl font-black text-stone-800 font-display mt-2">${reportData.avgOrderValue.toFixed(2)}</p>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            {/* Revenue Chart */}
+                            <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50">
+                                <h3 className="text-lg font-black text-stone-800 font-display mb-6">Revenue Trend</h3>
+                                <div className="h-64 w-full">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={reportData.chartData}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7e5e4" />
+                                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#a8a29e'}} dy={10} />
+                                            <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#a8a29e'}} tickFormatter={(value) => `$${value}`} />
+                                            <Tooltip 
+                                                cursor={{fill: '#f5f5f4', radius: 8}}
+                                                contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'}}
+                                            />
+                                            <Bar dataKey="amount" fill="#f97316" radius={[4, 4, 0, 0]} barSize={40} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+
+                            {/* Top Items */}
+                            <div className="bg-white p-8 rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50">
+                                <h3 className="text-lg font-black text-stone-800 font-display mb-6">Top Performers</h3>
+                                <div className="space-y-4">
+                                    {reportData.topItems.map((item, idx) => (
+                                        <div key={idx} className="flex items-center justify-between">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center font-black text-stone-500 text-xs">{idx + 1}</div>
+                                                <div>
+                                                    <p className="font-bold text-sm text-stone-800">{item.name}</p>
+                                                    <p className="text-[10px] font-bold text-stone-400 uppercase">{item.category}</p>
+                                                </div>
+                                            </div>
+                                            <span className="font-black text-stone-800">{item.count}</span>
+                                        </div>
+                                    ))}
+                                    {reportData.topItems.length === 0 && <p className="text-stone-400 text-xs italic">No data yet.</p>}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {reportView === 'activity' && (
+                    <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden flex-1">
+                        <table className="w-full text-left">
+                            <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0">
+                                <tr>
+                                    <th className="px-6 py-4">Time</th>
+                                    <th className="px-6 py-4">Action</th>
+                                    <th className="px-6 py-4">User</th>
+                                    <th className="px-6 py-4 text-right">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-stone-50">
+                                {activityLog.map((log, idx) => (
+                                    <tr key={log.id + idx} className="hover:bg-stone-50 transition-colors">
+                                        <td className="px-6 py-4 text-xs font-bold text-stone-500">
+                                            {log.date.toLocaleDateString()} <span className="text-stone-300 ml-1">{log.date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase mr-2 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                                                {log.type}
+                                            </span>
+                                            <span className="text-sm font-bold text-stone-800">{log.description}</span>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm font-medium text-stone-600">{log.user}</td>
+                                        <td className="px-6 py-4 text-right font-black text-stone-805">
+                                            {log.amount}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
+                {reportView === 'feedback' && (
+                    <div className="space-y-8">
+                        <div className="bg-emerald-500 rounded-[2.5rem] p-8 text-white shadow-xl shadow-emerald-500/20 text-center">
+                            <p className="text-emerald-100 font-bold uppercase tracking-widest text-xs mb-2">Happiness Score</p>
+                            <h2 className="text-6xl font-black font-display mb-2">{feedbackData.happinessScore}%</h2>
+                            <p className="text-emerald-100 font-medium text-sm">Based on {feedbackData.totalRated} ratings</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {feedbackData.itemPerformance.map(item => (
+                                <div key={item.id} className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm flex items-center gap-6">
+                                    <img src={item.image} className="w-16 h-16 rounded-xl object-cover bg-stone-100" referrerPolicy="no-referrer" />
+                                    <div className="flex-1">
+                                        <div className="flex justify-between items-start mb-1">
+                                            <h4 className="font-bold text-stone-800">{item.name}</h4>
+                                            <span className={`text-xs font-black px-2 py-0.5 rounded ${item.score > 80 ? 'bg-emerald-100 text-emerald-700' : item.score > 50 ? 'bg-yellow-100 text-yellow-700' : 'bg-rose-100 text-rose-700'}`}>
+                                                {item.score.toFixed(0)}%
+                                            </span>
+                                        </div>
+                                        <div className="flex gap-2 text-xs">
+                                            <span className="text-emerald-600 font-bold">😋 {item.stats.liked}</span>
+                                            <span className="text-yellow-500 font-bold">😐 {item.stats.neutral}</span>
+                                            <span className="text-rose-500 font-bold">🤢 {item.stats.disliked}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        )}
+
+        {/* --- TEAM TAB --- */}
+        {activeTab === 'team' && (
+            <div className="animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex justify-between items-center mb-6">
+                    <h1 className="text-3xl font-black text-stone-800 font-display">Team</h1>
+                    <div className="flex gap-2">
+                        <input 
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            placeholder="colleague@catertots.com"
+                            className="bg-white border border-stone-200 rounded-xl px-4 py-2 font-bold text-sm"
+                        />
+                        <select 
+                            value={inviteRole}
+                            onChange={(e) => setInviteRole(e.target.value as Role)}
+                            className="bg-white border border-stone-200 rounded-xl px-4 py-2 font-bold text-sm"
+                        >
+                            <option value="STAFF">Staff</option>
+                            <option value="ADMIN">Admin</option>
+                        </select>
+                        <button onClick={handleSendInvite} className="bg-indigo-500 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-indigo-600 transition-colors shadow-lg shadow-indigo-500/20">
+                            Invite
+                        </button>
+                    </div>
+                </div>
+                
+                <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                    <table className="w-full text-left">
+                        <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest">
+                            <tr>
+                                <th className="px-6 py-4">Name</th>
+                                <th className="px-6 py-4">Email</th>
+                                <th className="px-6 py-4">Role</th>
+                                <th className="px-6 py-4 text-right">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-50">
+                            {users.filter(u => ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(u.role)).map(u => (
+                                <tr key={u.id}>
+                                    <td className="px-6 py-4 font-bold text-stone-800">{u.name}</td>
+                                    <td className="px-6 py-4 text-stone-500 font-medium text-sm">{u.email}</td>
+                                    <td className="px-6 py-4"><span className="bg-stone-100 px-2 py-1 rounded text-[10px] font-black uppercase text-stone-500">{u.role}</span></td>
+                                    <td className="px-6 py-4 text-right"><span className="text-emerald-500 font-bold text-xs uppercase">Active</span></td>
+                                </tr>
+                            ))}
+                            {invitations.map(i => (
+                                <tr key={i.id} className="bg-stone-50/50">
+                                    <td className="px-6 py-4 font-bold text-stone-400 italic">Pending...</td>
+                                    <td className="px-6 py-4 text-stone-400 font-medium text-sm">{i.email}</td>
+                                    <td className="px-6 py-4"><span className="bg-stone-100 px-2 py-1 rounded text-[10px] font-black uppercase text-stone-400">{i.role}</span></td>
+                                    <td className="px-6 py-4 text-right"><span className="text-orange-400 font-bold text-xs uppercase">Invited</span></td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        )}
+
+        {/* Beautiful Modern Pop-Up Overlay for Save Weekly Menu Template */}
+        {showSaveTemplate && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2.5rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col p-8">
+                    <div className="flex justify-between items-start mb-6">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">Save Template</span>
+                            <h3 className="text-2xl font-black text-stone-800 font-display mt-2">Save Weekly Menu</h3>
+                        </div>
+                        <button onClick={() => { setShowSaveTemplate(false); setTemplateName(''); }} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    
+                    <div className="space-y-6">
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Source Context</label>
+                            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-100">
+                                <p className="font-bold text-stone-800 text-sm">
+                                    {menuContext === 'GLOBAL' ? '🌍 Global Menu (Default)' : menuContext === 'FAMILY_TRAY' ? '👨‍👩‍👧‍👦 Family Tray Planner' : `🏫 ${schools.find(s => s.id === menuContext)?.name || 'School Menu'}`}
+                                </p>
+                                <p className="text-xs text-stone-400 mt-1">Creating a custom weekly schedule from this view.</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Template Name</label>
+                            <input 
+                                required 
+                                type="text"
+                                placeholder="e.g. Standard Fall Week 1" 
+                                value={templateName} 
+                                onChange={e => setTemplateName(e.target.value)} 
+                                className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-stone-200 focus:bg-white outline-none transition-all" 
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex gap-3 mt-8">
+                        <button 
+                            type="button" 
+                            onClick={() => { setShowSaveTemplate(false); setTemplateName(''); }} 
+                            className="flex-1 py-3.5 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-2xl uppercase text-xs transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button 
+                            type="button"
+                            disabled={!templateName.trim()}
+                            onClick={handleSaveTemplateAction} 
+                            className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-emerald-600/20"
+                        >
+                            Save Template
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Beautiful Modern Pop-Up Overlay for Rename Weekly Menu Template */}
+        {showRenameModal && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2.5rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col p-8">
+                    <div className="flex justify-between items-start mb-6">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-orange-600 bg-orange-50 px-2.5 py-1 rounded-full">Rename Template</span>
+                            <h3 className="text-2xl font-black text-stone-800 font-display mt-2">Rename Template</h3>
+                        </div>
+                        <button onClick={() => { setShowRenameModal(false); setTemplateName(''); setEditingTemplateId(null); }} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    
+                    <div className="space-y-6">
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">New Template Name</label>
+                            <input 
+                                required 
+                                type="text"
+                                placeholder="e.g. Updated Fall Week" 
+                                value={templateName} 
+                                onChange={e => setTemplateName(e.target.value)} 
+                                className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-stone-200 focus:bg-white outline-none transition-all" 
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex gap-3 mt-8">
+                        <button 
+                            type="button" 
+                            onClick={() => { setShowRenameModal(false); setTemplateName(''); setEditingTemplateId(null); }} 
+                            className="flex-1 py-3.5 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-2xl uppercase text-xs transition-colors"
+                        >
+                            Cancel
+                        </button>
+                        <button 
+                            type="button"
+                            disabled={!templateName.trim()}
+                            onClick={handleRenameAction} 
+                            className="flex-1 py-3.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-orange-500/20"
+                        >
+                            Rename
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Robust Directed CSV Importer Modal (Wizard overlay) */}
+        {showImportModal && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2.5rem] shadow-2xl border border-stone-100 max-w-4xl w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                    {/* Header */}
+                    <div className="flex justify-between items-center px-10 pt-8 pb-4 border-b border-stone-100">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">Guided Importer</span>
+                            <h3 className="text-3xl font-black text-stone-800 font-display mt-2">Robust CSV Menu Uploader</h3>
+                        </div>
+                        <button 
+                            onClick={() => { 
+                                setShowImportModal(false); 
+                                setImportWizardStep(1); 
+                                setRawHeaders([]); 
+                                setRawRows([]); 
+                                setCsvText(''); 
+                            }} 
+                            className="w-10 h-10 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors"
+                        >
+                            ✕
+                        </button>
+                    </div>
+
+                    {/* Progress Indicator */}
+                    <div className="px-10 py-4 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
+                        <div className="flex items-center gap-8 w-full max-w-2xl mx-auto">
+                            <div className="flex-1 flex items-center gap-3">
+                                <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${importWizardStep >= 1 ? 'bg-emerald-600 text-white font-mono shadow-md shadow-emerald-600/15' : 'bg-stone-200 text-stone-500'}`}>1</span>
+                                <span className={`text-xs font-black uppercase tracking-wider ${importWizardStep === 1 ? 'text-stone-800' : 'text-stone-400'}`}>Upload & Format</span>
+                            </div>
+                            <div className="h-0.5 bg-stone-200 flex-1"></div>
+                            <div className="flex-1 flex items-center gap-3">
+                                <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${importWizardStep >= 2 ? 'bg-emerald-600 text-white font-mono shadow-md shadow-emerald-600/15' : 'bg-stone-200 text-stone-500'}`}>2</span>
+                                <span className={`text-xs font-black uppercase tracking-wider ${importWizardStep === 2 ? 'text-stone-800' : 'text-stone-400'}`}>Map Columns</span>
+                            </div>
+                            <div className="h-0.5 bg-stone-200 flex-1"></div>
+                            <div className="flex-1 flex items-center gap-3">
+                                <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${importWizardStep >= 3 ? 'bg-emerald-600 text-white font-mono shadow-md shadow-emerald-600/15' : 'bg-stone-200 text-stone-500'}`}>3</span>
+                                <span className={`text-xs font-black uppercase tracking-wider ${importWizardStep === 3 ? 'text-stone-800' : 'text-stone-400'}`}>Validate & Preview</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Step Content */}
+                    <div className="flex-1 overflow-y-auto custom-scrollbar p-10 min-h-0">
+                        {importWizardStep === 1 && (
+                            <div className="space-y-8 max-w-3xl mx-auto">
+                                <div className="bg-stone-50 border border-stone-200/60 rounded-2xl p-6">
+                                    <h4 className="font-bold text-stone-800 text-sm mb-3">💡 How to format your files</h4>
+                                    <p className="text-xs text-stone-500 leading-relaxed mb-4">
+                                        Our intelligent column mapping system accepts **any shape or format of columns**! When you upload a file, we auto-detect titles like "Name", "Cost" or "Category" and let you manually align any mismatched headers so your data loads successfully.
+                                    </p>
+                                    <div className="flex flex-wrap gap-2 items-center text-xs">
+                                        <span className="font-bold text-stone-400 mr-2 uppercase tracking-wider text-[10px]">Recommended Column Keys:</span>
+                                        {['Name', 'Category', 'Price', 'Description', 'Tags', 'Junior Price', 'Calories', 'Image URL'].map(col => (
+                                            <span key={col} className="bg-white border border-stone-200 text-stone-600 px-2.5 py-1 rounded-lg font-bold shadow-sm">{col}</span>
+                                        ))}
+                                    </div>
+                                    <div className="mt-4 pt-4 border-t border-stone-200/50 flex justify-between items-center">
+                                        <div className="text-xs text-stone-400">
+                                            Supported values for <strong className="text-stone-600">Category</strong>: entree, side, drink, snack, condiment, family_tray.
+                                        </div>
+                                        <button 
+                                            type="button" 
+                                            onClick={() => downloadTemplate('menu')} 
+                                            className="text-xs font-black text-emerald-600 hover:text-emerald-700 bg-white border border-emerald-200/60 px-4 py-2 rounded-xl transition-all shadow-sm flex items-center gap-2"
+                                        >
+                                            📥 Download Sample CSV Template
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* Drag and Drop Box */}
+                                <div 
+                                    onDragEnter={handleDrag}
+                                    onDragOver={handleDrag}
+                                    onDragLeave={handleDrag}
+                                    onDrop={handleDrop}
+                                    className={`border-2 border-dashed rounded-[2rem] p-12 text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
+                                        dragActive 
+                                            ? 'border-emerald-500 bg-emerald-50/50' 
+                                            : 'border-stone-200 bg-stone-50/30 hover:border-emerald-400 hover:bg-stone-50'
+                                    }`}
+                                >
+                                    <div className="w-16 h-16 bg-white border border-stone-100 rounded-2xl flex items-center justify-center shadow-lg shadow-stone-100 mb-4 text-3xl">
+                                        📄
+                                    </div>
+                                    <h5 className="font-black text-stone-800 text-lg mb-1">Drag and drop your CSV file here</h5>
+                                    <p className="text-xs text-stone-400 font-bold mb-4">or click below to browse items on your computer</p>
+                                    <label htmlFor="csv-upload-field" className="px-6 py-3 bg-stone-900 hover:bg-black text-white rounded-xl font-black text-xs uppercase tracking-widest transition-all cursor-pointer shadow-lg shadow-stone-900/15">
+                                        Choose Local CSV File
+                                    </label>
+                                    <input 
+                                        type="file" 
+                                        id="csv-upload-field" 
+                                        className="hidden" 
+                                        accept=".csv" 
+                                        onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                                readAndParseCsvFile(e.target.files[0]);
+                                            }
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="text-center">
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setIsRawPasteOpen(!isRawPasteOpen)} 
+                                        className="text-stone-400 hover:text-stone-800 font-bold text-xs underline underline-offset-4"
+                                    >
+                                        {isRawPasteOpen ? 'Hide Manual Text Area' : 'Or paste manual raw CSV text instead'}
+                                    </button>
+                                </div>
+
+                                {isRawPasteOpen && (
+                                    <div className="space-y-3 animate-in slide-in-from-top-6 duration-200">
+                                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1">Paste CSV content (with comma delimiters)</label>
+                                        <textarea 
+                                            rows={6}
+                                            placeholder="Name,Category,Price,Description,Tags&#10;Cheese Pizza,entree,5.50,Classic slice,Vegetarian|Popular&#10;Fresh Apple,side,1.50,Glala apple,Gluten-free|Organic" 
+                                            value={csvText}
+                                            onChange={e => setCsvText(e.target.value)}
+                                            className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-mono text-xs focus:ring-2 focus:ring-stone-200 text-stone-800 outline-none"
+                                        />
+                                        <div className="flex justify-end">
+                                            <button 
+                                                type="button" 
+                                                onClick={() => parseAndAdvance(csvText)}
+                                                disabled={!csvText.trim()}
+                                                className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-emerald-600/15"
+                                            >
+                                                Parse Paste String
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {importWizardStep === 2 && (
+                            <div className="space-y-8 max-w-2xl mx-auto">
+                                <div className="bg-orange-50 border border-orange-100 rounded-2xl p-6 flex gap-4">
+                                    <div className="text-2xl mt-0.5">🗺️</div>
+                                    <div>
+                                        <h4 className="font-black text-orange-800 text-sm mb-1">Interactive Column Alignments</h4>
+                                        <p className="text-xs text-orange-700 leading-relaxed font-semibold">
+                                            We analyzed the headers in your uploaded CSV. Please align our database fields with your CSV columns below. If you don't have a column, skip it.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div className="grid grid-cols-12 gap-4 pb-2 border-b border-stone-100 text-[10px] font-black uppercase tracking-wider text-stone-400">
+                                        <div className="col-span-5 pl-2">System Field</div>
+                                        <div className="col-span-7">Associated CSV Column Header</div>
+                                    </div>
+
+                                    {[
+                                        { key: 'name', label: 'Item Name', desc: 'The public title of the food item', required: true },
+                                        { key: 'category', label: 'Category', desc: 'Choice of entree, side, drink, snack, condiment, etc.', required: true },
+                                        { key: 'price', label: 'Price (Regular)', desc: 'Numeric pricing in dollars', required: true },
+                                        { key: 'description', label: 'Description', desc: 'Product info text', required: false },
+                                        { key: 'tags', label: 'Tags / Labels', desc: 'Dietary info (eg Vegetarian) split by pipe', required: false },
+                                        { key: 'image', label: 'Image URL', desc: 'Https web address link to product image', required: false },
+                                        { key: 'juniorPrice', label: 'Junior Price', desc: 'Price for junior portion sizing', required: false },
+                                        { key: 'nutritionCalories', label: 'Calories', desc: 'Calculated calories (numeric count)', required: false },
+                                    ].map(field => (
+                                        <div key={field.key} className="grid grid-cols-12 gap-4 items-center bg-stone-50/50 p-4 rounded-2xl border border-stone-100 hover:bg-stone-50 transition-colors">
+                                            <div className="col-span-5">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-stone-800 text-sm">{field.label}</span>
+                                                    {field.required ? (
+                                                        <span className="text-[9px] font-black tracking-widest text-orange-500 uppercase">Required</span>
+                                                    ) : (
+                                                        <span className="text-[9px] font-bold text-stone-400 uppercase">Optional</span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[10px] text-stone-400 font-medium mt-0.5">{field.desc}</p>
+                                            </div>
+                                            <div className="col-span-7">
+                                                <select 
+                                                    value={columnMappings[field.key]} 
+                                                    onChange={(e) => setColumnMappings(prev => ({ ...prev, [field.key]: e.target.value }))}
+                                                    className="w-full bg-white border border-stone-200 rounded-xl py-2 px-3 text-xs font-bold text-stone-700 shadow-sm focus:ring-2 focus:ring-stone-200"
+                                                >
+                                                    <option value="">-- {field.required ? 'Select Column Header' : 'Skip / Ignore Column'} --</option>
+                                                    {rawHeaders.map(h => (
+                                                        <option key={h} value={h}>{h}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="flex gap-4 pt-6">
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setImportWizardStep(1)} 
+                                        className="py-3.5 px-6 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-2xl uppercase text-xs transition-colors"
+                                    >
+                                        Back to Upload
+                                    </button>
+                                    <button 
+                                        type="button" 
+                                        disabled={!columnMappings.name || !columnMappings.category || !columnMappings.price}
+                                        onClick={() => setImportWizardStep(3)} 
+                                        className="flex-1 py-3.5 bg-stone-900 hover:bg-black disabled:opacity-50 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-stone-900/10"
+                                    >
+                                        Next: Validate & Preview
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {importWizardStep === 3 && (
+                            <div className="space-y-8">
+                                <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 flex justify-between items-center gap-6">
+                                    <div>
+                                        <h4 className="font-black text-emerald-800 text-base mb-1">Validation Completed successfully!</h4>
+                                        <p className="text-xs text-emerald-700 leading-relaxed font-semibold">
+                                            Below is a full preview of the items we compiled from your settings. Green markers indicate perfect loads, yellow markers show default accommodations, and red rows will be skipped automatically to safeguard the format.
+                                        </p>
+                                    </div>
+                                    <div className="shrink-0 flex gap-4 text-center">
+                                        <div className="bg-white px-5 py-3 rounded-xl border border-emerald-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Total Rows</p>
+                                            <p className="text-2xl font-black text-stone-800 mt-0.5">{rawRows.length}</p>
+                                        </div>
+                                        <div className="bg-white px-5 py-3 rounded-xl border border-emerald-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Valid Rows</p>
+                                            <p className="text-2xl font-black text-emerald-700 mt-0.5">
+                                                {getMappedItems().filter(i => i.isValid).length}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="border border-stone-200/60 rounded-[2rem] overflow-hidden bg-white">
+                                    <div className="px-6 py-4 bg-stone-50 border-b border-stone-100 grid grid-cols-12 gap-4 text-[10px] font-black uppercase tracking-wider text-stone-400">
+                                        <div className="col-span-1 text-center">Status</div>
+                                        <div className="col-span-3">Item Name & Details</div>
+                                        <div className="col-span-2">Category</div>
+                                        <div className="col-span-2 text-right">Price (Reg / Jun)</div>
+                                        <div className="col-span-4 pl-4">Accommodations & Adjustments</div>
+                                    </div>
+
+                                    <div className="divide-y divide-stone-100 max-h-[350px] overflow-y-auto custom-scrollbar">
+                                        {getMappedItems().map((item, idx) => (
+                                            <div key={idx} className={`px-6 py-4 grid grid-cols-12 gap-4 items-center transition-colors hover:bg-stone-50/50 ${!item.isValid ? 'bg-rose-50/20' : ''}`}>
+                                                <div className="col-span-1 flex justify-center">
+                                                    {item.errors.length > 0 ? (
+                                                        <span className="w-5 h-5 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-[10px] font-bold" title="Skipped: missing name">✕</span>
+                                                    ) : item.warnings.length > 0 ? (
+                                                        <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-[10px] font-bold" title="Import with accommodate default">⚠</span>
+                                                    ) : (
+                                                        <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px] font-bold" title="Valid">✓</span>
+                                                    )}
+                                                </div>
+                                                <div className="col-span-3">
+                                                    <div className="flex items-center gap-3">
+                                                        <img src={item.image} className="w-8 h-8 rounded-lg object-cover bg-stone-100 shrink-0" onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c'; }} />
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-xs truncate text-stone-800">{item.name}</p>
+                                                            <p className="text-[10px] text-stone-400 truncate font-medium">{item.description || 'No description'}</p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="col-span-2">
+                                                    <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>
+                                                        {item.category}
+                                                    </span>
+                                                </div>
+                                                <div className="col-span-2 text-right">
+                                                    <p className="font-bold text-xs text-stone-800">${item.price.toFixed(2)}</p>
+                                                    {item.juniorPrice !== undefined && (
+                                                        <p className="text-[10px] text-stone-400 font-bold">Jun: ${item.juniorPrice.toFixed(2)}</p>
+                                                    )}
+                                                </div>
+                                                <div className="col-span-4 pl-4 space-y-1">
+                                                    {item.errors.map((err, eIdx) => (
+                                                        <p key={eIdx} className="text-[10px] text-rose-500 font-bold flex items-center gap-1">❌ {err}</p>
+                                                    ))}
+                                                    {item.warnings.map((warn, wIdx) => (
+                                                        <p key={wIdx} className="text-[10px] text-amber-600 font-semibold flex items-center gap-1">⚡ {warn}</p>
+                                                    ))}
+                                                    {item.errors.length === 0 && item.warnings.length === 0 && (
+                                                        <p className="text-[9px] text-emerald-600 font-bold uppercase tracking-widest flex items-center gap-1">✓ Perfect Format</p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-4 pt-4">
+                                    <button 
+                                        type="button" 
+                                        onClick={() => setImportWizardStep(2)} 
+                                        className="py-3.5 px-6 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-2xl uppercase text-xs transition-colors"
+                                    >
+                                        Back to Mapping
+                                    </button>
+                                    <button 
+                                        type="button" 
+                                        disabled={getMappedItems().filter(i => i.isValid).length === 0}
+                                        onClick={() => {
+                                            const items = getMappedItems();
+                                            const validItems = items.filter(i => i.isValid);
+                                            validItems.forEach(item => {
+                                                onAddMenuItem({
+                                                    id: item.id,
+                                                    name: item.name,
+                                                    category: item.category,
+                                                    price: item.price,
+                                                    description: item.description,
+                                                    tags: item.tags,
+                                                    image: item.image,
+                                                    juniorPrice: item.juniorPrice,
+                                                    portionUnit: item.portionUnit,
+                                                    portionRegular: item.portionRegular,
+                                                    portionJunior: item.portionJunior,
+                                                    nutrition: item.nutrition
+                                                });
+                                            });
+                                            alert(`Successfully imported ${validItems.length} menu items!`);
+                                            setShowImportModal(false);
+                                            setImportWizardStep(1);
+                                            setRawHeaders([]);
+                                            setRawRows([]);
+                                            setCsvText('');
+                                        }} 
+                                        className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
+                                    >
+                                        🚀 Complete Import of {getMappedItems().filter(i => i.isValid).length} Items
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* Beautiful Modern Pop-Up Overlay for Adjusting Credit Balance */}
+        {showCreditModal && selectedUserForCredit && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2.5rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col p-8">
+                    <div className="flex justify-between items-start mb-6">
+                        <div>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">Adjust Credit</span>
+                            <h3 className="text-2xl font-black text-stone-800 font-display mt-2">Adjust User Credit</h3>
+                        </div>
+                        <button onClick={() => { setShowCreditModal(false); setSelectedUserForCredit(null); setCreditAdjustmentAmount(''); }} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+
+                    <form onSubmit={handleSaveCreditAdjustment} className="space-y-6">
+                        <div className="bg-stone-50 rounded-2xl p-4 border border-stone-100 space-y-2">
+                            <div className="flex justify-between text-xs">
+                                <span className="font-bold text-stone-400 uppercase">User Name</span>
+                                <span className="font-extrabold text-stone-800">{selectedUserForCredit.name || 'Unknown'}</span>
+                            </div>
+                            <div className="flex justify-between text-xs">
+                                <span className="font-bold text-stone-400 uppercase">Email</span>
+                                <span className="font-bold text-stone-600 truncate max-w-[200px]">{selectedUserForCredit.email}</span>
+                            </div>
+                            <div className="flex justify-between text-xs border-t border-stone-200/60 pt-2">
+                                <span className="font-bold text-stone-400 uppercase">Current Balance</span>
+                                <span className="font-black text-stone-850 font-mono">${(selectedUserForCredit.creditBalance || 0).toFixed(2)}</span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Adjustment Amount ($)</label>
+                            <input 
+                                required 
+                                type="number"
+                                step="0.01"
+                                placeholder="e.g. 50.00 or -20.00" 
+                                value={creditAdjustmentAmount} 
+                                onChange={e => setCreditAdjustmentAmount(e.target.value)} 
+                                className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-mono font-bold text-stone-800 text-sm focus:ring-2 focus:ring-stone-200 focus:bg-white outline-none transition-all" 
+                            />
+                            <p className="text-[10px] text-stone-400 font-bold mt-1.5 ml-1">
+                                Enter positive value to add, or negative value to deduct.
+                            </p>
+                        </div>
+
+                        {/* Quick Presets row */}
+                        <div className="flex flex-wrap gap-2">
+                            {[10, 20, 50, 100].map(val => (
+                                <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => setCreditAdjustmentAmount(val.toString())}
+                                    className="px-3 py-1.5 bg-stone-50 hover:bg-stone-100 border border-stone-200/60 rounded-xl text-xs font-bold text-stone-600 transition-all hover:scale-105"
+                                >
+                                    +${val}
+                                </button>
+                            ))}
+                            {[-10, -20, -50].map(val => (
+                                <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() => setCreditAdjustmentAmount(val.toString())}
+                                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-100 rounded-xl text-xs font-bold text-rose-600 transition-all hover:scale-105"
+                                >
+                                    -${Math.abs(val)}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="flex gap-3 pt-4">
+                            <button 
+                                type="button" 
+                                onClick={() => { setShowCreditModal(false); setSelectedUserForCredit(null); setCreditAdjustmentAmount(''); }} 
+                                className="flex-1 py-3.5 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-2xl uppercase text-xs transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button 
+                                type="submit"
+                                disabled={!creditAdjustmentAmount.trim() || isNaN(parseFloat(creditAdjustmentAmount))}
+                                className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-emerald-600/20"
+                            >
+                                Confirm
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        )}
+    </div>
+  );
+};
+

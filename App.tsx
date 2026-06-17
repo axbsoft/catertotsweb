@@ -1,0 +1,500 @@
+
+import React, { useState, useEffect } from 'react';
+import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating } from './types';
+import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
+import Layout from './components/Layout';
+import AuthPage from './components/AuthPage';
+import { AdminPanel } from './components/AdminPanel';
+import ParentPortal from './components/ParentPortal';
+import SchoolPortal from './components/SchoolPortal';
+import { auth, db } from './lib/firebase';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where } from 'firebase/firestore';
+import { orderService } from './services/orderService';
+
+const App: React.FC = () => {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [impersonatingAdmin, setImpersonatingAdmin] = useState<User | null>(null);
+
+  // App Data State
+  const [orders, setOrders] = useState<OrderDetail[]>([]);
+  const [bulkOrders, setBulkOrders] = useState<BulkOrder[]>([]);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [menuSchedule, setMenuSchedule] = useState<Record<string, string[]>>({});
+  
+  // UI State
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [currentView, setCurrentView] = useState<ViewMode>('planner');
+  const [adminView, setAdminView] = useState<AdminTab>('dashboard');
+
+  // --- 1. AUTHENTICATION ---
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        if (impersonatingAdmin) return;
+
+        const docRef = doc(db, 'users', firebaseUser.uid);
+        const docSnap = await getDoc(docRef);
+        
+        if (docSnap.exists()) {
+           setUser({ id: firebaseUser.uid, ...docSnap.data() } as User);
+        } else {
+           const newUser: User = {
+               id: firebaseUser.uid,
+               email: firebaseUser.email || '',
+               name: firebaseUser.displayName || 'New User',
+               role: Role.PARENT,
+               students: [],
+               creditBalance: 0
+           };
+           try {
+               await setDoc(doc(db, 'users', firebaseUser.uid), {
+                   id: firebaseUser.uid,
+                   email: firebaseUser.email || '',
+                   name: firebaseUser.displayName || 'New User',
+                   role: 'PARENT',
+                   students: [],
+                   creditBalance: 0,
+                   createdAt: new Date().toISOString()
+               });
+           } catch (e) {
+               console.error("Proactive user creation in Firestore failed:", e);
+           }
+           setUser(newUser);
+        }
+      } else {
+        setUser(null);
+        setImpersonatingAdmin(null);
+      }
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, [impersonatingAdmin]);
+
+  // --- 2. DATA SUBSCRIPTIONS ---
+  useEffect(() => {
+      if (!user) return;
+      const unsubscribe = onSnapshot(collection(db, "menu_items"), async (snapshot) => {
+          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
+              const batch = writeBatch(db);
+              MENU_ITEMS.forEach(item => batch.set(doc(db, "menu_items", item.id), item));
+              await batch.commit();
+          } else {
+              setMenuItems(snapshot.docs.map(d => d.data() as MenuItem));
+          }
+      });
+      return () => unsubscribe();
+  }, [user]);
+
+  useEffect(() => {
+      if (!user) return;
+      let q;
+      if (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF) {
+          q = collection(db, "orders");
+      } else if (user.role === Role.SCHOOL_ADMIN) {
+          q = collection(db, "orders"); // Assuming school admins can read all orders, or we should use where("schoolId", "==", user.id) if the rule enforced it. The rule says `hasRole('SCHOOL_ADMIN')` so they can read all.
+      } else {
+          q = query(collection(db, "orders"), where("userId", "==", user.id));
+      }
+
+      const unsubscribe = onSnapshot(q, async (snapshot) => {
+          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
+              const batch = writeBatch(db);
+              MOCK_ORDERS_SEED.forEach(o => batch.set(doc(db, "orders", o.id), o));
+              await batch.commit();
+          } else {
+              setOrders(snapshot.docs.map(d => d.data() as OrderDetail));
+          }
+      });
+      return () => unsubscribe();
+  }, [user]);
+
+  useEffect(() => {
+      if (!user) return;
+      if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF) return;
+      const seedUsersIfNeeded = async () => {
+          const snapshot = await getDocs(collection(db, "users"));
+          if (snapshot.size <= 1) { 
+              const batch = writeBatch(db);
+              MOCK_USERS_SEED.forEach(u => batch.set(doc(db, "users", u.id), u));
+              await batch.commit();
+          }
+      };
+      seedUsersIfNeeded();
+  }, [user]);
+
+  useEffect(() => {
+      if (!user) return;
+      if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF && user.role !== Role.SCHOOL_ADMIN) return;
+      
+      let q;
+      if (user.role === Role.SCHOOL_ADMIN) {
+          q = query(collection(db, "bulk_orders"), where("schoolId", "==", user.id));
+      } else {
+          q = collection(db, "bulk_orders");
+      }
+
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+          setBulkOrders(snapshot.docs.map(d => d.data() as BulkOrder));
+      });
+      return () => unsubscribe();
+  }, [user]);
+
+
+
+  useEffect(() => {
+      if (!user) return;
+      const unsubscribe = onSnapshot(collection(db, "daily_menus"), async (snapshot) => {
+          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
+              const batch = writeBatch(db);
+              Object.entries(MENU_SCHEDULE).forEach(([date, items]) => {
+                  batch.set(doc(db, "daily_menus", date), { items });
+              });
+              await batch.commit();
+          } else {
+              const newSchedule: Record<string, string[]> = {};
+              snapshot.forEach(doc => {
+                  newSchedule[doc.id] = doc.data().items;
+              });
+              setMenuSchedule(newSchedule);
+          }
+      });
+      return () => unsubscribe();
+  }, [user]);
+
+  // --- 3. STRIPE SUCCESS REDIRECT PROCESSING ---
+  useEffect(() => {
+      if (!user || user.role !== Role.PARENT || orders.length === 0) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const redirectStatus = params.get('redirect_status');
+
+      if (redirectStatus === 'succeeded') {
+          const pending = orders.filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending');
+          if (pending.length > 0) {
+              const confirmAll = async () => {
+                  try {
+                      const pendingIds = pending.map(o => o.id);
+                      await orderService.confirmOrders(pendingIds, user);
+                      // Safely clear the Stripe session parameters from URL
+                      window.history.replaceState({}, document.title, window.location.pathname);
+                      setCurrentView('history');
+                      alert("Payment successful! Your lunch orders have been confirmed and are being scheduled.");
+                  } catch (e) {
+                      console.error("Failed to auto-confirm pending orders after redirect:", e);
+                  }
+              };
+              confirmAll();
+          } else {
+              window.history.replaceState({}, document.title, window.location.pathname);
+          }
+      }
+  }, [user, orders]);
+
+
+  // --- HANDLERS ---
+
+  const handleLogout = () => {
+      signOut(auth);
+  };
+
+  const handleUpdateUser = (updates: Partial<User>) => {
+      if (user) {
+          const updated = { ...user, ...updates };
+          setUser(updated);
+          setDoc(doc(db, 'users', user.id), updates, { merge: true });
+      }
+  };
+
+  const handleAddOrder = async (order: OrderDetail) => {
+      const orderWithUser = { ...order, userId: user?.id || order.userId };
+      const originalOrders = [...orders];
+
+      // Optimistic UI Update
+      setOrders(prev => {
+          const existingIndex = prev.findIndex(o => o.id === order.id);
+          if (existingIndex > -1) {
+              const newOrders = [...prev];
+              newOrders[existingIndex] = orderWithUser;
+              return newOrders;
+          }
+          return [...prev, orderWithUser];
+      });
+
+      try {
+          await orderService.submitOrder(orderWithUser, user);
+      } catch (error: any) {
+          console.error("Failed to submit order:", error);
+          setOrders(originalOrders);
+          alert("Error saving order: " + (error instanceof Error ? error.message : String(error)));
+      }
+  };
+
+  const handleAddMultipleOrders = async (newOrders: OrderDetail[]) => {
+      const ordersWithUser = newOrders.map(o => ({ ...o, userId: user?.id || o.userId }));
+      const originalOrders = [...orders];
+
+      // Optimistic UI write
+      setOrders(prev => {
+          const next = [...prev];
+          ordersWithUser.forEach(item => {
+              const idx = next.findIndex(o => o.id === item.id);
+              if (idx > -1) next[idx] = item;
+              else next.push(item);
+          });
+          return next;
+      });
+
+      try {
+          await orderService.submitMultipleOrders(ordersWithUser, user);
+      } catch (error: any) {
+          console.error("Failed to submit multiple orders:", error);
+          setOrders(originalOrders);
+          alert("Error saving orders: " + (error instanceof Error ? error.message : String(error)));
+      }
+  };
+
+  const handleCancelOrder = async (id: string) => {
+      const orderToCancel = orders.find(o => o.id === id);
+      
+      if (orderToCancel && user) {
+          // Optimistic UI update
+          setOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'cancelled' } : o));
+
+          try {
+              // Call secure service which handles status update AND refund
+              const refundAmount = await orderService.cancelOrder(id, user);
+              
+              if (refundAmount > 0) {
+                  // If refund happened, update local user state optimistically 
+                  // (Firestore listener will confirm it shortly)
+                  handleUpdateUser({ creditBalance: (user.creditBalance || 0) + refundAmount });
+                  alert(`Order cancelled. $${refundAmount.toFixed(2)} (50% refund) has been refunded to your wallet.`);
+              } else {
+                  alert("Order cancelled.");
+              }
+
+          } catch (error: any) {
+              console.error("Error cancelling order:", error);
+              // Revert optimistic update
+              setOrders(prev => prev.map(o => o.id === id ? orderToCancel : o));
+              alert("Failed to cancel order: " + (error instanceof Error ? error.message : String(error)));
+          }
+      }
+  };
+
+  const handleConfirmOrders = async (creditUsed?: number) => {
+      if (!user) return;
+      
+      const pendingIds = orders
+        .filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending')
+        .map(o => o.id);
+
+      if (pendingIds.length === 0) return;
+
+      try {
+          await orderService.confirmOrders(pendingIds, user, creditUsed);
+          
+          if (creditUsed && creditUsed > 0) {
+              const newBalance = Math.max(0, (user.creditBalance || 0) - creditUsed);
+              handleUpdateUser({ creditBalance: newBalance });
+          }
+          
+          setCurrentView('history');
+      } catch (e: any) {
+          console.error("Confirm failed", e);
+          alert("Failed to confirm orders: " + (e instanceof Error ? e.message : String(e)));
+      }
+  };
+
+  const handleRateOrder = async (id: string, ratings: Record<string, MealRating>) => {
+      // Save the granular ratings
+      await updateDoc(doc(db, 'orders', id), { itemRatings: ratings });
+  };
+
+  const handleAddBulkOrder = async (order: BulkOrder) => {
+      try {
+          setBulkOrders(prev => {
+              const existingIndex = prev.findIndex(o => o.id === order.id);
+              if (existingIndex > -1) {
+                  const newOrders = [...prev];
+                  newOrders[existingIndex] = order;
+                  return newOrders;
+              }
+              return [...prev, order];
+          });
+          await orderService.submitBulkOrder(order, user);
+      } catch (error) {
+          console.error("Failed to submit bulk order", error);
+      }
+  };
+
+  const handleRemoveBulkOrder = async (id: string) => {
+      setBulkOrders(prev => prev.filter(o => o.id !== id));
+      try {
+          await deleteDoc(doc(db, 'bulk_orders', id));
+      } catch (e) { console.error(e); }
+  };
+  
+  const handleConfirmBulkOrders = async (creditUsed?: number) => {
+      if (!user) return;
+      const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
+      
+      try {
+          await orderService.confirmBulkOrders(pendingIds, user);
+          setCurrentView('history');
+      } catch (e) {
+          alert("Failed to confirm bulk orders.");
+      }
+  };
+
+  const handleUpdateMenuItem = async (item: MenuItem) => {
+      await setDoc(doc(db, 'menu_items', item.id), item, { merge: true });
+  };
+
+  const handleAddMenuItem = async (item: MenuItem) => {
+      await setDoc(doc(db, 'menu_items', item.id), item);
+  };
+
+  const handleDeleteMenuItem = async (id: string) => {
+      await deleteDoc(doc(db, 'menu_items', id));
+  };
+
+  const handleUpdateSchedule = async (date: string, items: string[]) => {
+      await setDoc(doc(db, 'daily_menus', date), { items });
+  };
+
+  const handleIssueCredit = (studentId: string, amount: number) => {
+      console.log(`Issued $${amount} to student ${studentId}`);
+  };
+
+
+
+  const handleImpersonate = async (userId: string) => {
+      try {
+          const docRef = doc(db, 'users', userId);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+              const impersonatedUser = { id: userId, ...docSnap.data() } as User;
+              if (!impersonatingAdmin && user) setImpersonatingAdmin(user);
+              setUser(impersonatedUser);
+              if (impersonatedUser.role === Role.PARENT || impersonatedUser.role === Role.SCHOOL_ADMIN) {
+                  setCurrentView('planner');
+              } else {
+                  setAdminView('dashboard');
+              }
+          } else {
+              alert("User not found.");
+          }
+      } catch (error) {
+          console.error("Impersonation failed:", error);
+          alert("Failed to impersonate user.");
+      }
+  };
+
+  const handleStopImpersonating = () => {
+      if (impersonatingAdmin) {
+          setUser(impersonatingAdmin);
+          setImpersonatingAdmin(null);
+          setAdminView('customers');
+      }
+  };
+
+  if (loading) return <div className="h-screen flex items-center justify-center bg-stone-50 text-stone-400">Loading...</div>;
+  if (!user) return <AuthPage onLogin={() => {}} />;
+
+  const cartCount = user.role === Role.SCHOOL_ADMIN 
+    ? bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').length
+    : orders.filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending').length;
+
+  return (
+      <>
+        {impersonatingAdmin && (
+            <div className="bg-indigo-600 text-white px-6 py-3 flex justify-between items-center relative z-[100] shadow-xl animate-in slide-in-from-top-full duration-300">
+                <div className="flex items-center gap-3">
+                    <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse shadow-[0_0_10px_rgba(255,255,255,0.8)]"></div>
+                    <p className="text-sm font-medium">Viewing as <span className="font-bold text-white ml-1">{user?.name || 'User'}</span> <span className="text-indigo-200 text-xs uppercase tracking-wider ml-2">({user?.role})</span></p>
+                </div>
+                <button 
+                    onClick={handleStopImpersonating}
+                    className="bg-white text-indigo-700 px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-50 transition-all shadow-lg active:scale-95 flex items-center gap-2"
+                >
+                    <span>Exit View</span>
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+        )}
+        <Layout
+            userRole={user.role}
+            setUserRole={(role) => handleUpdateUser({ role })}
+            user={user}
+            onUpdateUser={handleUpdateUser}
+            cartCount={cartCount}
+            onOpenPlanner={() => setCurrentView('planner')}
+            onOpenMenu={() => setCurrentView('menu-view')}
+            onOpenHistory={() => setCurrentView('history')}
+            onOpenCart={() => setCurrentView('checkout')}
+            onOpenMembership={() => setCurrentView('membership')}
+            currentView={currentView}
+            currentAdminView={adminView}
+            onSetAdminView={setAdminView}
+            isDarkMode={isDarkMode}
+            onToggleTheme={() => setIsDarkMode(!isDarkMode)}
+            onLogout={handleLogout}
+        >
+            {user.role === Role.PARENT && (
+                <ParentPortal 
+                    user={user}
+                    orders={orders}
+                    onAddOrder={handleAddOrder}
+                    onAddMultipleOrders={handleAddMultipleOrders}
+                    onCancelOrder={handleCancelOrder}
+                    onConfirmOrders={handleConfirmOrders}
+                    onRateOrder={handleRateOrder}
+                    viewMode={currentView}
+                    setViewMode={setCurrentView}
+                    menuItems={menuItems}
+                    menuSchedule={menuSchedule}
+                    onUpdateUser={handleUpdateUser}
+                />
+            )}
+
+            {user.role === Role.SCHOOL_ADMIN && (
+                <SchoolPortal 
+                    user={user}
+                    bulkOrders={bulkOrders}
+                    onAddBulkOrder={handleAddBulkOrder}
+                    onRemoveBulkOrder={handleRemoveBulkOrder}
+                    onConfirmBulkOrders={handleConfirmBulkOrders}
+                    viewMode={currentView}
+                    setViewMode={setCurrentView}
+                    menuItems={menuItems}
+                    menuSchedule={menuSchedule}
+                    onUpdateUser={handleUpdateUser}
+                />
+            )}
+
+            {(user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF) && (
+                <AdminPanel 
+                    currentUser={user}
+                    orders={orders}
+                    bulkOrders={bulkOrders}
+                    menuItems={menuItems}
+                    menuSchedule={menuSchedule}
+                    onUpdateMenuItem={handleUpdateMenuItem}
+                    onAddMenuItem={handleAddMenuItem}
+                    onDeleteMenuItem={handleDeleteMenuItem}
+                    onUpdateSchedule={handleUpdateSchedule}
+                    activeTab={adminView}
+                    onIssueCredit={handleIssueCredit}
+                    onImpersonate={handleImpersonate}
+                    onSetActiveTab={setAdminView}
+                />
+            )}
+        </Layout>
+      </>
+  );
+};
+
+export default App;

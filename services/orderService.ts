@@ -1,0 +1,216 @@
+
+import { db, auth } from '../lib/firebase';
+import { setDoc, updateDoc, doc, getDoc, collection, writeBatch } from 'firebase/firestore';
+import { OrderDetail, User, MenuItem, BulkOrder } from '../types';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+
+const USE_CLOUD_FUNCTIONS = false; // Toggle this when ready to deploy
+
+// Recursive deep clean helper to strip out any undefined fields for Firebase compatibility
+const cleanObject = (obj: any): any => {
+    if (obj === null || obj === undefined) return undefined;
+    if (Array.isArray(obj)) {
+        return obj.map(cleanObject).filter(x => x !== undefined);
+    }
+    if (typeof obj === 'object') {
+        const cleaned: any = {};
+        for (const [key, value] of Object.entries(obj)) {
+            const val = cleanObject(value);
+            if (val !== undefined && val !== null) {
+                cleaned[key] = val;
+            }
+        }
+        return cleaned;
+    }
+    return obj;
+};
+
+// Helper: Fetch Item Price
+const getRealItemPrice = async (itemId: string, portionSize: 'Regular' | 'Junior'): Promise<number> => {
+    try {
+        const snap = await getDoc(doc(db, 'menu_items', itemId));
+        if (snap.exists()) {
+            const data = snap.data() as MenuItem;
+            if (portionSize === 'Junior' && data.juniorPrice) return data.juniorPrice;
+            return data.price;
+        }
+    } catch (e) { console.error(e); }
+    return 0;
+};
+
+// --- SUBMIT SINGLE ORDER (Cart Add) ---
+const submitOrder = async (order: OrderDetail, user: User | null) => {
+    if (USE_CLOUD_FUNCTIONS) {
+        const functions = getFunctions();
+        const fn = httpsCallable(functions, 'createOrder');
+        const res = await fn({ 
+            studentId: order.studentId, date: order.date, entreeId: order.entreeId,
+            sideIds: order.sideIds, drinkId: order.drinkId, notes: order.notes,
+            initialStatus: 'pending' // Important: Add to cart, don't charge yet
+        });
+        return { ...order, id: (res.data as any).orderId, status: 'pending' };
+    } else {
+        // Direct DB (Prototype)
+        const currentUid = auth.currentUser?.uid;
+        const resolvedUserId = order.userId || currentUid || user?.id;
+        
+        if (!resolvedUserId) {
+            throw new Error("User must be securely authenticated to submit orders.");
+        }
+
+        let total = 0;
+        const sideIds = order.sideIds || [];
+        const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
+        for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+        
+        const rawOrder = { 
+            ...order, 
+            userId: resolvedUserId,
+            sideIds, 
+            totalPrice: total, 
+            status: 'pending' as const 
+        };
+        
+        const safeOrder = cleanObject(rawOrder);
+        
+        await setDoc(doc(db, 'orders', safeOrder.id), safeOrder);
+        return safeOrder;
+    }
+};
+
+// --- SUBMIT MULTIPLE ORDERS (Batch Add for Quick Fill) ---
+const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null) => {
+    if (USE_CLOUD_FUNCTIONS) {
+        // Sequentially call cloud functions
+        const results = [];
+        for (const order of ordersList) {
+            const res = await submitOrder(order, user);
+            results.push(res);
+        }
+        return results;
+    } else {
+        // Direct DB (Prototype) using writeBatch for high performance and atomicity
+        const batch = writeBatch(db);
+        const currentUid = auth.currentUser?.uid;
+
+        for (const order of ordersList) {
+            const resolvedUserId = order.userId || currentUid || user?.id;
+            if (!resolvedUserId) {
+                throw new Error("User must be securely authenticated to submit orders.");
+            }
+
+            let total = 0;
+            const sideIds = order.sideIds || [];
+            const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
+            for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+
+            const rawOrder = { 
+                ...order, 
+                userId: resolvedUserId,
+                sideIds, 
+                totalPrice: total, 
+                status: 'pending' as const 
+            };
+
+            const safeOrder = cleanObject(rawOrder);
+            batch.set(doc(db, 'orders', safeOrder.id), safeOrder);
+        }
+
+        await batch.commit();
+        return ordersList;
+    }
+};
+
+// --- CONFIRM BATCH (Checkout) ---
+const confirmOrders = async (orderIds: string[], user: User | null, creditUsed?: number) => {
+    if (USE_CLOUD_FUNCTIONS) {
+        const functions = getFunctions();
+        const fn = httpsCallable(functions, 'confirmBatchOrders');
+        await fn({ orderIds, creditUsed });
+        return true;
+    } else {
+        // Direct DB (Prototype)
+        const batch = writeBatch(db);
+
+        for (const id of orderIds) {
+            const ref = doc(db, 'orders', id);
+            batch.update(ref, { status: 'confirmed' });
+        }
+
+        // We do not update user balance inside the orders writeBatch,
+        // because doing so might trigger Firestore security rule violations
+        // or transaction rollbacks for parents, blocking checkout.
+        // Balance updates are applied separately via client-side state hooks after success.
+
+        await batch.commit();
+        return true;
+    }
+};
+
+// --- CANCEL ORDER (Refunds) ---
+const cancelOrder = async (orderId: string, user: User | null) => {
+    if (USE_CLOUD_FUNCTIONS) {
+        const functions = getFunctions();
+        const fn = httpsCallable(functions, 'cancelOrder');
+        const res = await fn({ orderId });
+        return (res.data as any).refundAmount || 0;
+    } else {
+        // Direct DB (Prototype)
+        // NOTE: This WILL FAIL if rules are set to `allow update: false` for status.
+        // For prototype to work without functions, rules must be relaxed temporarily.
+        const orderRef = doc(db, 'orders', orderId);
+        const orderSnap = await getDoc(orderRef);
+        if(!orderSnap.exists()) return 0;
+        
+        const orderData = orderSnap.data() as OrderDetail;
+        await updateDoc(orderRef, { status: 'cancelled' });
+        
+        // Mock refund logic
+        if (orderData.status === 'confirmed') {
+             // Try to update balance (might fail due to rules)
+             try {
+                 const refund = orderData.totalPrice * 0.5;
+                 if (user) {
+                     await updateDoc(doc(db, 'users', user.id), {
+                         creditBalance: (user.creditBalance || 0) + refund
+                     });
+                 }
+                 return refund;
+             } catch(e) {
+                 console.warn("Manual refund blocked by rules");
+             }
+        }
+        return 0;
+    }
+};
+
+const submitBulkOrder = async (order: BulkOrder, user: User | null) => {
+    let total = 0;
+    for (const item of order.items) {
+        const price = await getRealItemPrice(item.itemId, item.portionSize);
+        total += price * item.quantity;
+    }
+    const surcharge = order.serviceStyle === 'boxed' ? (order.items.reduce((a,b)=>a+b.quantity,0) * 0.10) : 0;
+    
+    const safeOrder = { ...order, totalPrice: total + surcharge, status: 'pending' };
+    await setDoc(doc(db, 'bulk_orders', safeOrder.id), safeOrder);
+    return safeOrder;
+};
+
+const confirmBulkOrders = async (orderIds: string[], user: User | null) => {
+    const batch = writeBatch(db);
+    orderIds.forEach(id => {
+        batch.update(doc(db, 'bulk_orders', id), { status: 'confirmed' });
+    });
+    await batch.commit();
+    return true;
+};
+
+export const orderService = {
+    submitOrder,
+    submitMultipleOrders,
+    confirmOrders,
+    cancelOrder,
+    submitBulkOrder,
+    confirmBulkOrders
+};
