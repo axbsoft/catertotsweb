@@ -1,7 +1,6 @@
 
 import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
-import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface MembershipPageProps {
   activeStudentId?: string; // Links the subscription to a student
@@ -69,8 +68,6 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
       )}
 
       {/* Hero */}
-      <img src={logo} alt="Cater Tots" className="h-14 sm:h-16 w-auto mb-6" />
-
       <div className="bg-brand-red text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest mb-6 shadow-lg shadow-red-500/20 flex items-center gap-1.5">
         🍎 Tots Club Membership
       </div>
