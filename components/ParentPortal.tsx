@@ -1033,8 +1033,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // --- FULL MENU VIEW (the month's menu for the student's school) ---
   if (viewMode === 'menu-view') {
-      const year = menuViewMonth.getFullYear();
-      const month = menuViewMonth.getMonth();
+      // Always show the month we're currently in.
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
       const days: Date[] = [];
       const d = new Date(year, month, 1);
       while (d.getMonth() === month) {
@@ -1045,58 +1047,56 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return (
           <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-20">
               {/* Header */}
-              <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-8">
-                  <div className="flex items-center gap-3">
-                      <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back">
-                          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                      </button>
-                      <div>
-                          <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">Monthly Menu</h2>
-                          {activeSchoolName && <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">{activeSchoolName}</p>}
-                      </div>
-                  </div>
-                  {/* Month nav */}
-                  <div className="flex items-center gap-2 bg-white p-1.5 rounded-full shadow-sm border border-stone-100">
-                      <button onClick={() => setMenuViewMonth(new Date(year, month - 1, 1))} className="w-10 h-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-500 hover:text-brand-red hover:bg-red-50 transition-colors">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                      </button>
-                      <div className="text-center min-w-[110px]">
-                          <p className="text-[9px] font-black uppercase tracking-widest text-stone-400">{year}</p>
-                          <h3 className="text-lg font-black text-stone-800 font-display">{menuViewMonth.toLocaleDateString('en-US', { month: 'long' })}</h3>
-                      </div>
-                      <button onClick={() => setMenuViewMonth(new Date(year, month + 1, 1))} className="w-10 h-10 rounded-full bg-stone-50 flex items-center justify-center text-stone-500 hover:text-brand-red hover:bg-red-50 transition-colors">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-                      </button>
+              <div className="flex items-center gap-3 mb-8">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <div>
+                      <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">{now.toLocaleDateString('en-US', { month: 'long' })} Menu</h2>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">{activeSchoolName ? `${activeSchoolName} · ${year}` : year}</p>
                   </div>
               </div>
 
               {/* Menu grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
                   {days.map((day, idx) => {
                       const items = getDailyMenu(day);
-                      const entree = items.find(i => i.category === 'entree');
+                      const entrees = items.filter(i => i.category === 'entree');
                       const extras = items.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
                       const isToday = new Date().toISOString().split('T')[0] === formatDateKey(day);
+                      const hasMenu = entrees.length > 0;
                       return (
                           <div
                               key={idx}
-                              onClick={() => entree && setViewItemDetails(entree)}
-                              className={`min-h-[180px] rounded-[2rem] p-4 flex flex-col items-center text-center border-2 transition-all ${entree ? 'bg-white border-transparent hover:border-orange-200 hover:shadow-lg hover:shadow-orange-100 cursor-pointer hover:-translate-y-1' : 'bg-stone-50 border-transparent'} ${isToday ? 'ring-4 ring-red-50 !border-brand-red' : ''}`}
+                              className={`min-h-[180px] rounded-[2rem] p-4 flex flex-col border-2 transition-all ${hasMenu ? 'bg-white border-transparent hover:shadow-lg hover:shadow-orange-100' : 'bg-stone-50 border-transparent'} ${isToday ? 'ring-4 ring-red-50 !border-brand-red' : ''}`}
                           >
-                              <div className="w-full flex items-center justify-between mb-2">
+                              <div className="w-full flex items-center justify-between mb-3">
                                   <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                  <span className={`text-lg font-black font-display ${entree ? 'text-stone-800' : 'text-stone-300'}`}>{day.getDate()}</span>
+                                  <span className={`text-lg font-black font-display ${hasMenu ? 'text-stone-800' : 'text-stone-300'}`}>{day.getDate()}</span>
                               </div>
-                              {entree ? (
+                              {hasMenu ? (
                                   <>
-                                      <img src={entree.image} className="w-20 h-20 rounded-full object-cover shadow-sm bg-stone-100 border-4 border-white mb-2 mt-1" />
-                                      <p className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 mb-2">{entree.name}</p>
-                                      <div className="flex flex-wrap justify-center gap-1 mt-auto">
-                                          {extras.slice(0, 3).map(ex => (
-                                              <span key={ex.id} className="text-[8px] font-bold text-stone-500 bg-stone-50 border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full">{ex.name}</span>
+                                      {entrees.length > 1 && <p className="text-[9px] font-black uppercase tracking-widest text-orange-600 mb-2">Choose 1 of {entrees.length}</p>}
+                                      <div className="flex flex-col gap-2">
+                                          {entrees.map(en => (
+                                              <button
+                                                  key={en.id}
+                                                  onClick={() => setViewItemDetails(en)}
+                                                  className="flex items-center gap-2.5 text-left rounded-2xl p-1.5 hover:bg-orange-50 transition-colors group/entree"
+                                              >
+                                                  <img src={en.image} className="w-11 h-11 rounded-xl object-cover shadow-sm bg-stone-100 shrink-0" />
+                                                  <span className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 group-hover/entree:text-orange-700">{en.name}</span>
+                                              </button>
                                           ))}
-                                          {extras.length > 3 && <span className="text-[8px] font-bold text-stone-400 px-1">+{extras.length - 3}</span>}
                                       </div>
+                                      {extras.length > 0 && (
+                                          <div className="flex flex-wrap gap-1 mt-3 pt-3 border-t border-stone-100">
+                                              {extras.slice(0, 4).map(ex => (
+                                                  <span key={ex.id} className="text-[8px] font-bold text-stone-500 bg-stone-50 border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full">{ex.name}</span>
+                                              ))}
+                                              {extras.length > 4 && <span className="text-[8px] font-bold text-stone-400 px-1">+{extras.length - 4}</span>}
+                                          </div>
+                                      )}
                                   </>
                               ) : (
                                   <div className="flex-1 flex items-center justify-center">
