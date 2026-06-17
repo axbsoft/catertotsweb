@@ -319,8 +319,9 @@ const App: React.FC = () => {
           setOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'cancelled' } : o));
 
           try {
-              // Call secure service which handles status update AND refund
-              const refundAmount = await orderService.cancelOrder(id, user);
+              // Call secure service which handles status update AND refund. Pass the order the
+              // user was shown so the credit issued matches the credit previewed in the dialog.
+              const refundAmount = await orderService.cancelOrder(id, user, orderToCancel);
 
               if (orderToCancel.status !== 'confirmed') {
                   // Unpaid (in-bag) item — just removed, no credit involved.

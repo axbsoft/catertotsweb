@@ -164,7 +164,10 @@ const confirmOrders = async (orderIds: string[], user: User | null, creditUsed?:
 };
 
 // --- CANCEL ORDER (Refunds) ---
-const cancelOrder = async (orderId: string, user: User | null) => {
+// `clientOrder` is the order object the user was actually shown (from app state). We base the
+// refund on it so the credit issued always matches the credit promised in the confirm dialog,
+// rather than re-deriving from a possibly out-of-sync re-read of the document.
+const cancelOrder = async (orderId: string, user: User | null, clientOrder?: OrderDetail) => {
     if (USE_CLOUD_FUNCTIONS) {
         const functions = getFunctions();
         const fn = httpsCallable(functions, 'cancelOrder');
@@ -178,9 +181,15 @@ const cancelOrder = async (orderId: string, user: User | null) => {
 
         const orderData = orderSnap.data() as OrderDetail;
 
+        // If it's already cancelled, don't re-credit (idempotent / no double refund).
+        if (orderData.status === 'cancelled') return 0;
+
+        // Prefer the order the client was shown so the issued credit matches the preview.
+        const src = clientOrder || orderData;
+
         // Refund policy applies only to paid (confirmed) orders; tiered by days-to-meal.
-        const refund = orderData.status === 'confirmed'
-            ? orderData.totalPrice * getRefundRate(orderData.date)
+        const refund = src.status === 'confirmed'
+            ? (src.totalPrice || 0) * getRefundRate(src.date)
             : 0;
 
         await updateDoc(orderRef, { status: 'cancelled', refundAmount: refund });
