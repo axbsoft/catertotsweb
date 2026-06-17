@@ -168,7 +168,10 @@ const editPaidOrder = async (order: OrderDetail): Promise<{ ok?: boolean; refund
                 notes: order.notes,
             }),
         });
-        const data = await resp.json();
+        const text = await resp.text();
+        let data: any = {};
+        try { data = text ? JSON.parse(text) : {}; }
+        catch { return { error: "The server had a problem updating this meal. Please try again." }; }
         if (!resp.ok) return { error: data.error || "Failed to edit order." };
         return data;
     } catch (e: any) {

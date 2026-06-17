@@ -43,6 +43,9 @@ export default async function handler(req: any, res: any) {
 
     await db.runTransaction(async (tx) => {
       const orderRef = db.collection("orders").doc(orderId);
+      const userRef = db.collection("users").doc(uid);
+
+      // Firestore requires ALL reads before ANY writes.
       const snap = await tx.get(orderRef);
       if (!snap.exists) return;
 
@@ -55,15 +58,13 @@ export default async function handler(req: any, res: any) {
         ? Number(order.totalPrice || 0) * getRefundRate(order.date)
         : 0;
 
+      const userSnap = refund > 0 ? await tx.get(userRef) : null;
+
       tx.update(orderRef, { status: "cancelled", refundAmount: refund });
 
-      if (refund > 0) {
-        const userRef = db.collection("users").doc(uid);
-        const userSnap = await tx.get(userRef);
-        if (userSnap.exists) {
-          const bal = Number((userSnap.data() as any).creditBalance || 0);
-          tx.update(userRef, { creditBalance: bal + refund });
-        }
+      if (refund > 0 && userSnap && userSnap.exists) {
+        const bal = Number((userSnap.data() as any).creditBalance || 0);
+        tx.update(userRef, { creditBalance: bal + refund });
       }
     });
 

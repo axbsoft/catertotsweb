@@ -43,7 +43,11 @@ export default async function handler(req: any, res: any) {
 
     const newTotal = await computeOrderTotal({ entreeId, sideIds, drinkId, familyTrayId, portionSize });
 
+    const userRef = db.collection("users").doc(uid);
+
     const result = await db.runTransaction(async (tx) => {
+      // Firestore requires ALL reads before ANY writes — read the order (and the
+      // user, for the refund) up front.
       const snap = await tx.get(ref);
       if (!snap.exists) throw new Error("Order not found.");
       const order = snap.data() as any;
@@ -55,6 +59,9 @@ export default async function handler(req: any, res: any) {
       if (newTotal > oldTotal + 0.005) {
         return { requiresPayment: true, delta: Math.round((newTotal - oldTotal) * 100) / 100 };
       }
+
+      const refund = Math.round((oldTotal - newTotal) * 100) / 100;
+      const userSnap = refund > 0 ? await tx.get(userRef) : null;
 
       // Apply the swap; keep it confirmed (paid) at the recomputed price.
       tx.update(ref, {
@@ -69,10 +76,7 @@ export default async function handler(req: any, res: any) {
       });
 
       // Refund any savings to the wallet.
-      const refund = Math.round((oldTotal - newTotal) * 100) / 100;
-      if (refund > 0) {
-        const userRef = db.collection("users").doc(uid);
-        const userSnap = await tx.get(userRef);
+      if (refund > 0 && userSnap) {
         const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
         tx.update(userRef, { creditBalance: Math.round((bal + refund) * 100) / 100 });
       }
