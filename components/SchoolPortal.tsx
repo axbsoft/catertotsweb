@@ -441,17 +441,32 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
 
         const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-        const lineItems = pendingOrders.map(o => {
-            const qty = o.items.reduce((a, b) => a + b.quantity, 0);
-            return {
-                name: `${user.schoolName || 'School'} · ${fmtDate(o.date)} · ${qty} meals`,
-                amount: o.totalPrice,
-            };
-        });
+        const school = user.schoolName || 'School';
+
+        // Break each bulk order into one line item per menu item (name x qty).
+        // A "Boxed service" line absorbs any surcharge so the lines sum to totalPrice.
+        const lineItems: { name: string; amount: number }[] = [];
         const metadata: Record<string, string> = { order_count: String(pendingOrders.length), type: 'bulk' };
-        pendingOrders.forEach((o, idx) => {
-            const qty = o.items.reduce((a, b) => a + b.quantity, 0);
-            metadata[`order_${idx + 1}`] = `${user.schoolName || 'School'} | ${o.date} | ${qty} meals | ${o.serviceStyle || 'standard'}`;
+        let metaIdx = 0;
+
+        pendingOrders.forEach(o => {
+            let itemsSum = 0;
+            o.items.forEach(it => {
+                const item = ITEMS.find(m => m.id === it.itemId);
+                const unit = (it.portionSize === 'Junior' && item?.juniorPrice) ? item.juniorPrice : (item?.price || 0);
+                const lineAmt = unit * it.quantity;
+                itemsSum += lineAmt;
+                lineItems.push({
+                    name: `${school} · ${fmtDate(o.date)} · ${item?.name || 'Item'}${it.portionSize === 'Junior' ? ' (Jr)' : ''} ×${it.quantity}`,
+                    amount: lineAmt,
+                });
+                metaIdx += 1;
+                metadata[`item_${metaIdx}`] = `${school} | ${o.date} | ${item?.name || 'Item'} | ${it.portionSize} | qty ${it.quantity}`;
+            });
+            const surcharge = Math.max(0, Number((o.totalPrice - itemsSum).toFixed(2)));
+            if (surcharge > 0) {
+                lineItems.push({ name: `${school} · ${fmtDate(o.date)} · Boxed service`, amount: surcharge });
+            }
         });
 
         const res = await stripeService.createCheckoutSession({
