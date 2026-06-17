@@ -8,6 +8,9 @@ import MembershipPage from './MembershipPage';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
+// Dietary tags parents can filter entrees by (matched against item.tags, case-insensitive).
+const DIETARY_FILTERS = ['Vegetarian', 'Vegan', 'Gluten Free', 'Dairy Free', 'Nut Free', 'Halal'];
+
 // --- CUSTOM DROPDOWN COMPONENT ---
 interface CustomFoodSelectProps {
     value: string;
@@ -232,6 +235,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // NEW: Detail View State
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
+  // Customizer: dietary filter chips + "order the same for all my kids" toggle.
+  const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
+  const [applyToAllStudents, setApplyToAllStudents] = useState(false);
   const [mealSelection, setMealSelection] = useState<{
       entreeId: string | null;
       sideIds: string[];
@@ -477,6 +483,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: activeStudent.portionSize });
         }
         setCategoryFilter('ALL');
+        setDietaryFilter([]);
+        setApplyToAllStudents(false);
     }
   }, [selectedDay, activeStudent, orders]);
 
@@ -856,9 +864,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return;
       }
 
-      const portion = mealSelection.portionSize || activeStudent.portionSize;
       const findItem = (id: string) => menuItems.find(i => i.id === id);
-      const getPrice = (item: MenuItem) => portion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
 
       // Emergency lunch is a fixed bundle: chosen entree + apples + carrots + water,
       // but priced normally (sum of the actual item prices) — not a flat rate.
@@ -866,45 +872,60 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const finalDrinkId = isEmergency ? EMERGENCY_DRINK_ID : (drinkId || undefined);
       const finalFamilyTrayId = isEmergency ? undefined : (familyTrayId || undefined);
 
-      let total = 0;
-      if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
-      finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-      if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
-      if (finalFamilyTrayId) { const i = findItem(finalFamilyTrayId); if(i) total += i.price; }
+      // Build the identical meal for one student (used for the active kid, and — when
+      // "order the same for all my kids" is on — every other student too).
+      const buildOrderFor = (student: Student): OrderDetail => {
+          // The active student uses the portion toggle; siblings use their own default.
+          const portion: PortionSize = student.id === activeStudent.id
+              ? (mealSelection.portionSize || student.portionSize)
+              : student.portionSize;
+          const getPrice = (item: MenuItem) => portion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
 
-      // Find active existing order to update, or create new
-      const existing = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
+          let total = 0;
+          if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
+          finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
+          if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
+          if (finalFamilyTrayId) { const i = findItem(finalFamilyTrayId); if(i) total += i.price; }
 
-      // Club subscribers switch meals for free — except emergency lunches, which are always paid.
-      const subscribed = activeStudent.subscription?.status === 'active' && !isEmergency;
+          const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
+          const subscribed = student.subscription?.status === 'active' && !isEmergency;
 
-      const orderData: OrderDetail = {
-          // Deterministic id per student+date so re-saving a day overwrites the same document
-          // instead of creating a duplicate (which could otherwise survive a cancel + reload).
-          id: existing ? existing.id : (subscribed ? `sub_${activeStudent.id}_${dateStr}` : `ord_${activeStudent.id}_${dateStr}`),
-          studentId: activeStudent.id,
-          schoolId: activeStudent.schoolId,
-          date: dateStr,
-          createdAt: existing ? existing.createdAt : new Date().toISOString(),
-          entreeId: entreeId || '',
-          sideIds: finalSideIds,
-          drinkId: finalDrinkId,
-          familyTrayId: finalFamilyTrayId,
-          status: subscribed ? 'confirmed' : 'pending',
-          totalPrice: subscribed ? 0 : total,
-          portionSize: portion,
-          notes,
-          rating: existing ? existing.rating : undefined,
-          itemRatings: existing ? existing.itemRatings : undefined,
-          userId: user.id,
-          subscription: subscribed || undefined,
+          return {
+              // Deterministic id per student+date so re-saving overwrites instead of duplicating.
+              id: existing ? existing.id : (subscribed ? `sub_${student.id}_${dateStr}` : `ord_${student.id}_${dateStr}`),
+              studentId: student.id,
+              schoolId: student.schoolId,
+              date: dateStr,
+              createdAt: existing ? existing.createdAt : new Date().toISOString(),
+              entreeId: entreeId || '',
+              sideIds: finalSideIds,
+              drinkId: finalDrinkId,
+              familyTrayId: finalFamilyTrayId,
+              status: subscribed ? 'confirmed' : 'pending',
+              totalPrice: subscribed ? 0 : total,
+              portionSize: portion,
+              notes,
+              rating: existing ? existing.rating : undefined,
+              itemRatings: existing ? existing.itemRatings : undefined,
+              userId: user.id,
+              subscription: subscribed || undefined,
+          };
       };
 
-      if (subscribed && onAutoFillSubscription) {
-          onAutoFillSubscription([orderData]);
-      } else {
-          onAddOrder(orderData);
+      const targets = (applyToAllStudents && students.length > 1) ? students : [activeStudent];
+      const built = targets.map(buildOrderFor);
+      const subscriptionOrders = built.filter(o => o.subscription);
+      const paidOrders = built.filter(o => !o.subscription);
+
+      if (subscriptionOrders.length > 0 && onAutoFillSubscription) {
+          onAutoFillSubscription(subscriptionOrders);
       }
+      if (paidOrders.length > 0) {
+          if (paidOrders.length > 1 && onAddMultipleOrders) onAddMultipleOrders(paidOrders);
+          else paidOrders.forEach(onAddOrder);
+      }
+
+      setApplyToAllStudents(false);
       setSelectedDay(null);
   };
 
@@ -2691,7 +2712,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 {/* MEAL SELECTION OVERLAY */}
                 {selectedDay && (() => {
                     const isEmergencyOrder = selectedDayWindow === 'emergency';
-                    const dayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
+                    const allDayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
+                    // Dietary filter: only show chips for tags that actually appear on the day's entrees.
+                    const dietaryOptions = DIETARY_FILTERS.filter(f => allDayEntrees.some(e => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
+                    const dayEntrees = dietaryFilter.length === 0
+                        ? allDayEntrees
+                        : allDayEntrees.filter(e => dietaryFilter.every(f => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
                     const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
                     const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
@@ -2760,6 +2786,26 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <span className={`${isEmergencyOrder ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 text-orange-700'} w-6 h-6 rounded-full flex items-center justify-center text-[10px]`}>1</span>
                                         {isEmergencyOrder ? 'Choose Your Emergency Entrée' : 'Choose an Entrée'}
                                     </h3>
+                                    {/* Dietary filter chips */}
+                                    {dietaryOptions.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 mb-4">
+                                            {dietaryOptions.map(tag => {
+                                                const on = dietaryFilter.includes(tag);
+                                                return (
+                                                    <button
+                                                        key={tag}
+                                                        onClick={() => setDietaryFilter(prev => on ? prev.filter(t => t !== tag) : [...prev, tag])}
+                                                        className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wide transition-all border ${on ? 'bg-orange-500 text-white border-orange-500 shadow-sm' : 'bg-white text-stone-500 border-stone-200 hover:border-orange-300'}`}
+                                                    >
+                                                        {tag}
+                                                    </button>
+                                                );
+                                            })}
+                                            {dietaryFilter.length > 0 && (
+                                                <button onClick={() => setDietaryFilter([])} className="px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red">Clear</button>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
                                         {dayEntrees.map(item => {
                                             const isSelected = mealSelection.entreeId === item.id;
@@ -2787,7 +2833,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         })}
                                         {dayEntrees.length === 0 && (
                                             <div className="col-span-full py-10 text-center bg-white rounded-[1.75rem] border border-dashed border-stone-200">
-                                                <p className="text-stone-400 font-bold text-sm">{isEmergencyOrder ? 'No emergency meals are available right now.' : 'No entrées scheduled for this day.'}</p>
+                                                <p className="text-stone-400 font-bold text-sm">{dietaryFilter.length > 0 ? 'No entrées match those dietary filters.' : isEmergencyOrder ? 'No emergency meals are available right now.' : 'No entrées scheduled for this day.'}</p>
                                             </div>
                                         )}
                                     </div>
@@ -2918,6 +2964,26 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         className="w-full bg-white border border-stone-200 rounded-2xl p-4 text-sm font-medium focus:ring-2 focus:ring-orange-200 outline-none resize-none h-28 shadow-sm"
                                      />
                                 </section>
+
+                                {/* Order the same for all my kids */}
+                                {students.length > 1 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setApplyToAllStudents(v => !v)}
+                                        className={`w-full flex items-center justify-between gap-3 p-4 rounded-2xl border-2 transition-all text-left ${applyToAllStudents ? 'border-orange-500 bg-orange-50' : 'border-stone-200 bg-white hover:border-orange-200'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className="text-xl">👨‍👩‍👧‍👦</div>
+                                            <div>
+                                                <p className="font-black text-stone-800 text-sm">Order the same for all my kids</p>
+                                                <p className="text-[11px] text-stone-500 font-medium">Adds this meal for all {students.length} students on this day (each at their own portion).</p>
+                                            </div>
+                                        </div>
+                                        <div className={`w-11 h-6 rounded-full p-1 transition-colors shrink-0 ${applyToAllStudents ? 'bg-orange-500' : 'bg-stone-200'}`}>
+                                            <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${applyToAllStudents ? 'translate-x-5' : ''}`}></div>
+                                        </div>
+                                    </button>
+                                )}
                             </div>
 
                             {/* Sticky footer */}
@@ -2931,7 +2997,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         onClick={handleSaveOrder}
                                         className="flex-1 max-w-xs py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
                                     >
-                                        <span>{editingExisting ? 'Update Lunch' : 'Add to Bag'}</span>
+                                        <span>{applyToAllStudents ? `Add for all ${students.length} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
                                     </button>
                                 </div>
                             </div>

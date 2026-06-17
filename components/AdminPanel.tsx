@@ -96,7 +96,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback'>('overview');
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production'>('overview');
+  // Daily production sheet (kitchen counts) date — defaults to the next weekday.
+  const [prodDate, setProdDate] = useState<string>(() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+      return formatDateKey(d);
+  });
   const [activityFilter, setActivityFilter] = useState<'orders' | 'credit' | 'menu'>('orders');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
@@ -464,6 +471,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       a.download = `${type}_template.csv`;
       a.click();
       window.URL.revokeObjectURL(url);
+  };
+
+  // --- DAILY PRODUCTION SHEET (kitchen counts for a given service date) ---
+  // Aggregates every confirmed parent order + school bulk order for prodDate into
+  // per-item Regular/Junior counts, so the kitchen knows exactly what to make.
+  const productionData = useMemo(() => {
+      const counts: Record<string, { name: string; category: string; regular: number; junior: number }> = {};
+      const itemById = (id: string) => menuItems.find(i => i.id === id);
+      const bump = (id: string | undefined, portion: string, qty: number) => {
+          if (!id) return;
+          const item = itemById(id);
+          if (!item) return;
+          if (!counts[id]) counts[id] = { name: item.name, category: item.category, regular: 0, junior: 0 };
+          if (portion === 'Junior') counts[id].junior += qty; else counts[id].regular += qty;
+      };
+
+      orders
+          .filter(o => o.date === prodDate && o.status === 'confirmed')
+          .forEach(o => {
+              bump(o.entreeId, o.portionSize, 1);
+              (o.sideIds || []).forEach(sid => bump(sid, o.portionSize, 1));
+              bump(o.drinkId, o.portionSize, 1);
+              bump(o.familyTrayId, o.portionSize, 1);
+          });
+
+      bulkOrders
+          .filter(o => o.date === prodDate && o.status === 'confirmed')
+          .forEach(o => o.items.forEach(it => bump(it.itemId, it.portionSize, it.quantity)));
+
+      const rows = Object.values(counts)
+          .map(r => ({ ...r, total: r.regular + r.junior }))
+          .sort((a, b) => (a.category === b.category ? b.total - a.total : a.category.localeCompare(b.category)));
+
+      const totalMeals = orders.filter(o => o.date === prodDate && o.status === 'confirmed').length
+          + bulkOrders.filter(o => o.date === prodDate && o.status === 'confirmed').reduce((s, o) => s + o.items.reduce((a, b) => a + b.quantity, 0), 0);
+
+      return { rows, totalMeals };
+  }, [orders, bulkOrders, menuItems, prodDate]);
+
+  const downloadProductionCSV = () => {
+      const header = ['Item', 'Category', 'Regular', 'Junior', 'Total'];
+      const body = productionData.rows.map(r => [r.name, r.category, String(r.regular), String(r.junior), String(r.total)]);
+      const escape = (c: string) => `"${String(c).replace(/"/g, '""')}"`;
+      const csv = [header, ...body].map(row => row.map(escape).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `production-${prodDate}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
   };
 
   const reportData = useMemo(() => {
@@ -1441,7 +1499,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'activity', 'feedback'].map(view => (
+                        {['overview', 'activity', 'feedback', 'production'].map(view => (
                             <button 
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -1576,6 +1634,71 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             ))}
                         </div>
+                    </div>
+                )}
+
+                {reportView === 'production' && (
+                    <div className="space-y-6">
+                        {/* Controls */}
+                        <div className="bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service Date</label>
+                                    <input
+                                        type="date"
+                                        value={prodDate}
+                                        onChange={(e) => setProdDate(e.target.value)}
+                                        className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none"
+                                    />
+                                </div>
+                                <div className="pl-4 border-l border-stone-100">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Total Meals</p>
+                                    <p className="text-3xl font-black text-stone-800 font-display leading-none mt-1">{productionData.totalMeals}</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={downloadProductionCSV}
+                                disabled={productionData.rows.length === 0}
+                                className="px-6 py-3 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-40 flex items-center gap-2 justify-center"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 6h16M4 6a2 2 0 012-2h12a2 2 0 012 2M4 6v12a2 2 0 002 2h12a2 2 0 002-2V6" /></svg>
+                                Download CSV
+                            </button>
+                        </div>
+
+                        {/* Production table */}
+                        <div className="bg-white rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50 overflow-hidden">
+                            {productionData.rows.length === 0 ? (
+                                <div className="p-12 text-center">
+                                    <div className="text-4xl mb-3">🍽️</div>
+                                    <p className="text-stone-400 font-bold">No confirmed orders for this date yet.</p>
+                                </div>
+                            ) : (
+                                <table className="w-full text-left">
+                                    <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest">
+                                        <tr>
+                                            <th className="px-6 py-4">Item</th>
+                                            <th className="px-6 py-4">Category</th>
+                                            <th className="px-6 py-4 text-center">Regular</th>
+                                            <th className="px-6 py-4 text-center">Junior</th>
+                                            <th className="px-6 py-4 text-center">Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-stone-50">
+                                        {productionData.rows.map((r, i) => (
+                                            <tr key={i} className="hover:bg-stone-50 transition-colors">
+                                                <td className="px-6 py-3.5 font-bold text-stone-800 text-sm">{r.name}</td>
+                                                <td className="px-6 py-3.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(r.category)}`}>{r.category.replace('_', ' ')}</span></td>
+                                                <td className="px-6 py-3.5 text-center font-bold text-stone-600">{r.regular || '—'}</td>
+                                                <td className="px-6 py-3.5 text-center font-bold text-stone-600">{r.junior || '—'}</td>
+                                                <td className="px-6 py-3.5 text-center font-black text-stone-900 text-lg">{r.total}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
+                        <p className="text-[11px] text-stone-400 font-medium text-center">Counts reflect <b>confirmed (paid)</b> orders for the selected date — parent meals and school bulk deliveries combined.</p>
                     </div>
                 )}
             </div>
