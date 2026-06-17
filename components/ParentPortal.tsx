@@ -340,6 +340,35 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return `Cancel this order? You'll receive a ${Math.round(rate * 100)}% credit ($${(order.totalPrice * rate).toFixed(2)}) to your wallet.`;
   };
 
+  // Month / Week / List view switcher + Quick Fill. Rendered in the header on desktop and
+  // below the calendar on tablet/mobile (see wrapperClass to toggle visibility per breakpoint).
+  const renderViewSwitcher = (wrapperClass: string) => (
+      <div className={`p-1 bg-stone-100 rounded-xl items-center gap-1 ${wrapperClass}`}>
+          {[
+              { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
+              { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
+              { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> }
+          ].map(item => (
+              <button
+                  key={item.id}
+                  onClick={() => setCalendarView(item.id as any)}
+                  className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                  title={item.label}
+              >
+                  {item.icon}
+              </button>
+          ))}
+          <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
+          <button
+              onClick={() => setViewMode('quick-fill')}
+              className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
+              title="Quick Fill"
+          >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+          </button>
+      </div>
+  );
+
   // --- SUBSCRIPTION AUTOPILOT ---
   // For a student on an active Club plan, automatically fill every upcoming
   // published menu day with an allergy-safe default meal (covered, no charge).
@@ -1716,31 +1745,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                             {/* Controls: View Switcher & Student Switcher */}
                             <div className="flex flex-col sm:flex-row items-center gap-4 order-1 md:order-2">
-                                {/* Calendar View Switcher */}
-                                <div className="flex p-1 bg-stone-100 rounded-xl items-center gap-1">
-                                    {[
-                                        { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
-                                        { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
-                                        { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> }
-                                    ].map(item => (
-                                        <button
-                                            key={item.id}
-                                            onClick={() => setCalendarView(item.id as any)}
-                                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
-                                            title={item.label}
-                                        >
-                                            {item.icon}
-                                        </button>
-                                    ))}
-                                    <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
-                                    <button
-                                        onClick={() => setViewMode('quick-fill')}
-                                        className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
-                                        title="Quick Fill"
-                                    >
-                                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
-                                    </button>
-                                </div>
+                                {/* Calendar View Switcher (desktop — moves below the calendar on tablet/mobile) */}
+                                {renderViewSwitcher('hidden lg:flex')}
 
                                 {/* Student Controls */}
                                 <div className="flex gap-2">
@@ -1800,6 +1806,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </div>
                             </div>
                         </div>
+                    </div>
+
+                    {/* View switcher under the calendar on tablet & mobile */}
+                    <div className="flex lg:hidden justify-center">
+                        {renderViewSwitcher('flex')}
                     </div>
                  </div>
 
@@ -2563,7 +2574,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <button
                                                 key={p}
                                                 onClick={() => setMealSelection(prev => ({ ...prev, portionSize: p }))}
-                                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide transition-all ${mealSelection.portionSize === p ? 'bg-white text-stone-800 shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide transition-all ${mealSelection.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
                                             >
                                                 {p === 'Junior' ? 'Jr' : 'Reg'}
                                             </button>
