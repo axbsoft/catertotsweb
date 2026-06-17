@@ -925,7 +925,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               </div>
               
               <form onSubmit={handleSaveStudent} className="bg-white p-8 md:p-10 rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-400 to-yellow-400"></div>
+                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-400 to-lime-400"></div>
                 
                 {onboardingError && <div className="bg-rose-50 text-rose-600 p-4 rounded-xl text-center font-bold text-sm mb-6">{onboardingError}</div>}
                 
@@ -1540,7 +1540,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             <div className="mt-2">
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
-                     <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-amber-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
+                     <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
                          <div className="flex items-center gap-3.5">
                              <div className="w-12 h-12 rounded-2xl bg-orange-100 flex items-center justify-center text-orange-600 shadow-inner shrink-0">
                                  <svg className="w-6 h-6 animate-pulse" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
