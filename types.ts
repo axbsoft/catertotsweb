@@ -29,6 +29,7 @@ export interface MenuItem {
   price: number;
   juniorPrice?: number;
   tags: string[];
+  isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
   image: string;
   nutrition?: {
     calories: number;

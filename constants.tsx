@@ -72,6 +72,46 @@ export const getRefundRate = (dateStr: string): number => {
     return 0;
 };
 
+// --- EMERGENCY LUNCHES ---
+// A flat-priced last-minute lunch (one emergency entree + apples + carrots + water).
+export const EMERGENCY_PRICE = 9.00;
+export const EMERGENCY_SIDE_IDS = ['s1', 's2']; // Apple slices + Carrot sticks
+export const EMERGENCY_DRINK_ID = 'd_w16';      // Water, 16oz
+
+export type OrderWindow = 'normal' | 'emergency' | 'closed';
+
+// Determines how a service date can be ordered right now:
+//  - 'normal'    : before 9:01am the day prior (Fri 9:01am for Monday) — full menu
+//  - 'emergency' : 9:01am day-prior until 11:30pm day-prior (Fri 9:01am→Sun 11:30pm for Monday) — emergency menu only
+//  - 'closed'    : past the emergency cut-off, in the past, or a weekend
+export const getOrderWindow = (dateStr: string): OrderWindow => {
+    const now = new Date();
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const serviceDate = new Date(y, m - 1, d);
+    if (isNaN(serviceDate.getTime())) return 'closed';
+
+    const todayMidnight = new Date();
+    todayMidnight.setHours(0, 0, 0, 0);
+    if (serviceDate < todayMidnight) return 'closed';
+
+    const dayOfWeek = serviceDate.getDay(); // 0=Sun ... 6=Sat
+    if (dayOfWeek === 0 || dayOfWeek === 6) return 'closed'; // no weekend service
+
+    // Normal cut-off: 9:01am the day prior (Friday for Monday).
+    const normalDeadline = new Date(serviceDate);
+    normalDeadline.setDate(serviceDate.getDate() - (dayOfWeek === 1 ? 3 : 1));
+    normalDeadline.setHours(9, 1, 0, 0);
+    if (now < normalDeadline) return 'normal';
+
+    // Emergency window ends 11:30pm the day prior (Sunday 11:30pm for Monday).
+    const emergencyEnd = new Date(serviceDate);
+    emergencyEnd.setDate(serviceDate.getDate() - 1);
+    emergencyEnd.setHours(23, 30, 0, 0);
+    if (now < emergencyEnd) return 'emergency';
+
+    return 'closed';
+};
+
 export const MOCK_STUDENTS: Student[] = [
   { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },
   { id: 'st2', name: 'Liam Johnson', schoolId: '1', grade: 'Kinder', allergies: [], strictMode: false, portionSize: 'Junior', birthday: '2020-05-15', subscription: undefined },

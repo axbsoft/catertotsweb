@@ -1378,6 +1378,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
                                             <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100 flex items-start gap-3"><div className="text-xl">💡</div><div><p className="text-orange-800 font-bold text-sm">Pricing Tip</p><p className="text-orange-700 text-xs mt-1">Review the junior vs. regular portions before pricing your items.</p></div></div>
+
+                                            {/* Emergency Meal toggle */}
+                                            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-between gap-3">
+                                                <div className="flex items-start gap-3">
+                                                    <div className="text-xl">🚨</div>
+                                                    <div>
+                                                        <p className="text-rose-800 font-bold text-sm">Emergency Meal</p>
+                                                        <p className="text-rose-700 text-xs mt-1">Offered as a last-minute $9 lunch after the normal cut-off. Replaces the scheduled menu during the emergency window (served with apples, carrots & water).</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingItem({ ...editingItem, isEmergency: !editingItem.isEmergency })}
+                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isEmergency ? 'bg-rose-500' : 'bg-stone-200'}`}
+                                                >
+                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
+                                                </button>
+                                            </div>
                                         </div>
                                     )}
                                 </div>
