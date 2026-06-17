@@ -88,6 +88,7 @@ export const stripeService = {
   createSubscription: async (params: {
     planId: 'monthly' | 'annual';
     studentId: string;
+    userId?: string;
     email?: string;
     successUrl: string;
     cancelUrl: string;

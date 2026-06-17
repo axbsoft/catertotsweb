@@ -1461,6 +1461,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           <MembershipPage
              activeStudentId={selectedStudentId}
              email={user.email}
+             userId={user.id}
+             students={students}
+             onSetAutopilot={setAutopilot}
              onCancel={() => setViewMode('planner')}
           />
       );
@@ -2359,34 +2362,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         {/* ... (The implementation of viewMode === 'planner' is same as original) ... */}
         {viewMode === 'planner' && (
             <div className="mt-2">
-                 {/* Tots Club autopilot toggle — only for an active subscriber */}
-                 {activeStudent?.subscription?.status === 'active' && (() => {
-                     const autopilotOn = activeStudent.subscription?.autopilot !== false;
-                     return (
-                         <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-indigo-50 to-violet-50 rounded-3xl border border-indigo-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
-                             <div className="flex items-center gap-3.5">
-                                 <div className="w-12 h-12 rounded-2xl bg-indigo-100 flex items-center justify-center text-2xl shrink-0">{autopilotOn ? '🤖' : '✋'}</div>
-                                 <div>
-                                     <p className="font-black text-stone-800 text-sm tracking-tight">Tots Club Autopilot {autopilotOn ? 'is ON' : 'is OFF'}</p>
-                                     <p className="text-xs text-stone-500 font-bold">
-                                         {autopilotOn
-                                             ? `${activeStudent.name?.split(' ')[0] || 'Your kid'}'s meals are auto-filled each day — edit or cancel any you like.`
-                                             : `Pick each day yourself — your membership still covers every meal.`}
-                                     </p>
-                                 </div>
-                             </div>
-                             <label className="flex items-center cursor-pointer gap-2.5 shrink-0">
-                                 <span className="font-black text-indigo-700 text-[11px] uppercase tracking-widest">{autopilotOn ? 'Auto' : 'Manual'}</span>
-                                 <div className="relative">
-                                     <input type="checkbox" className="sr-only" checked={autopilotOn} onChange={e => setAutopilot(activeStudent.id, e.target.checked)} />
-                                     <div className={`block w-11 h-6 rounded-full transition-colors ${autopilotOn ? 'bg-indigo-500' : 'bg-stone-300'}`}></div>
-                                     <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${autopilotOn ? 'translate-x-5' : ''}`}></div>
-                                 </div>
-                             </label>
-                         </div>
-                     );
-                 })()}
-
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
@@ -2476,6 +2451,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <div className="flex items-center gap-2 overflow-hidden">
                                                 <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0"></span>
                                                 <span className="font-bold text-stone-800 text-sm truncate">{activeStudent?.name?.split(' ')[0] || 'Unknown'}</span>
+                                                {activeStudent?.subscription?.status === 'active' && <span title="Tots Club member" className="text-amber-500 text-sm shrink-0">★</span>}
                                             </div>
                                             <div className="w-6 h-6 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors shrink-0">
                                                 <svg className={`w-3 h-3 transition-transform ${isStudentDropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 9l-7 7-7-7" /></svg>
@@ -2498,6 +2474,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 {s?.name?.charAt(0) || '?'}
                                                             </div>
                                                             <span className="font-bold text-xs truncate">{s?.name || 'Unknown'}</span>
+                                                            {s.subscription?.status === 'active' && <span title="Tots Club member" className="text-amber-500 text-sm shrink-0">★</span>}
                                                             {selectedStudentId === s.id && <span className="ml-auto text-orange-500 text-sm">✓</span>}
                                                         </button>
                                                     ))}

@@ -1,0 +1,95 @@
+// Stripe webhook — keeps Tots Club subscription status in sync.
+//
+// When a parent cancels (or their card fails) in the Stripe Customer Portal,
+// Stripe sends an event here. We verify the signature, read the userId + studentId
+// we stored on the subscription, and update that student's subscription.status in
+// Firestore — so the app actually KNOWS they cancelled (autopilot stops, meals go
+// back to pay-per-meal).
+//
+// Setup (one time):
+//   1. Stripe Dashboard → Developers → Webhooks → Add endpoint
+//        URL:    https://app.catertots.com/api/stripe/webhook
+//        Events: customer.subscription.updated, customer.subscription.deleted
+//   2. Copy the endpoint's "Signing secret" (whsec_…) into Vercel as
+//        STRIPE_WEBHOOK_SECRET
+import Stripe from "stripe";
+import { getAdmin } from "../_lib/firebaseAdmin";
+
+// Stripe needs the raw request body to verify the signature.
+export const config = { api: { bodyParser: false } };
+
+let stripeInstance: Stripe | null = null;
+function getStripe(): Stripe | null {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey || secretKey.includes("placeholder")) return null;
+  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
+  return stripeInstance;
+}
+
+function readRawBody(req: any): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(typeof c === "string" ? Buffer.from(c) : c));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+async function setStudentSubStatus(userId: string, studentId: string, status: string, extra: Record<string, any> = {}) {
+  const adminSdk = getAdmin();
+  if (!adminSdk) return;
+  const db = adminSdk.firestore();
+  const ref = db.collection("users").doc(userId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const data = snap.data() as any;
+    const students = (data.students || []).map((s: any) =>
+      s.id === studentId
+        ? { ...s, subscription: { ...(s.subscription || {}), ...extra, status } }
+        : s
+    );
+    tx.update(ref, { students });
+  });
+}
+
+export default async function handler(req: any, res: any) {
+  if (req.method !== "POST") { res.status(405).end(); return; }
+
+  const stripe = getStripe();
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!stripe || !secret) { res.status(200).json({ configured: false }); return; }
+
+  let event: Stripe.Event;
+  try {
+    const raw = await readRawBody(req);
+    const sig = req.headers["stripe-signature"];
+    event = stripe.webhooks.constructEvent(raw, sig, secret);
+  } catch (err: any) {
+    console.error("Webhook signature verification failed:", err?.message);
+    res.status(400).send(`Webhook Error: ${err?.message}`);
+    return;
+  }
+
+  try {
+    if (event.type === "customer.subscription.deleted" || event.type === "customer.subscription.updated") {
+      const sub = event.data.object as Stripe.Subscription;
+      const meta = (sub.metadata || {}) as any;
+      const userId = meta.userId;
+      const studentId = meta.studentId;
+      if (userId && studentId) {
+        const cancelled =
+          event.type === "customer.subscription.deleted" ||
+          ["canceled", "unpaid", "incomplete_expired"].includes(sub.status);
+        const status = cancelled ? "cancelled" : (sub.status === "active" ? "active" : String(sub.status));
+        const periodEnd = (sub as any).current_period_end;
+        const extra = periodEnd ? { renewsAt: new Date(periodEnd * 1000).toISOString() } : {};
+        await setStudentSubStatus(userId, studentId, status, extra);
+      }
+    }
+    res.status(200).json({ received: true });
+  } catch (err: any) {
+    console.error("Webhook handler error:", err);
+    res.status(500).json({ error: err.message });
+  }
+}
