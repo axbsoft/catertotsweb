@@ -285,7 +285,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           }
           return 'Current Week';
       }
-      return currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      return currentMonth.toLocaleDateString('en-US', { month: 'long' });
   }, [calendarView, currentMonth, daysInWeek]);
 
   // --- Detail View Logic ---
@@ -1410,6 +1410,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                     <div className="text-center min-w-[140px]">
+                        <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
                         <h2 className="text-4xl md:text-5xl font-black text-stone-800 font-display tracking-tighter leading-none whitespace-nowrap">{viewTitle}</h2>
                         <div className="flex items-center justify-center gap-1.5 mt-2 opacity-70 hover:opacity-100 transition-opacity">
                             <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
