@@ -2486,28 +2486,51 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 )}
 
                 {/* MEAL SELECTION OVERLAY */}
-                {selectedDay && (
+                {selectedDay && (() => {
+                    const isEmergencyOrder = selectedDayWindow === 'emergency';
+                    const dayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
+                    const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
+                    const getPrice = (item: MenuItem) => activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                    const findItem = (id: string) => menuItems.find(i => i.id === id);
+                    const mealTotal = (() => {
+                        let total = 0;
+                        const sideIds = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+                        const drinkId = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
+                        if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if(i) total += getPrice(i); }
+                        sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
+                        if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i); }
+                        if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
+                        return total;
+                    })();
+
+                    return (
                     <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
-                        <div className="flex-1 flex flex-col h-full max-w-7xl mx-auto w-full relative">
-                            
-                            <div className="p-6 border-b border-stone-100 flex justify-between items-center bg-white shadow-sm z-20">
-                                <div>
-                                    <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Ordering for</p>
-                                    <h2 className="text-3xl font-black text-stone-800 font-display">
+                        <div className="flex-1 flex flex-col h-full max-w-5xl mx-auto w-full relative">
+
+                            {/* Header */}
+                            <div className="px-5 sm:px-6 py-4 border-b border-stone-100 flex justify-between items-center gap-3 bg-white shadow-sm z-20 shrink-0">
+                                <button
+                                    onClick={() => setSelectedDay(null)}
+                                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0"
+                                    title="Back"
+                                >
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                                </button>
+                                <div className="flex-1 min-w-0 text-center">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest leading-none">{isEmergencyOrder ? '🚨 Emergency Lunch' : 'Build a Lunch'}</p>
+                                    <h2 className="text-lg sm:text-2xl font-black text-stone-800 font-display leading-tight truncate">
                                         {selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                                     </h2>
                                 </div>
-                                <button 
-                                    onClick={() => setSelectedDay(null)} 
-                                    className="w-12 h-12 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 font-bold transition-colors text-lg"
-                                >
-                                    ✕
-                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    {activeStudent && <span className="hidden xs:inline-flex sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.name?.split(' ')[0]}</span>}
+                                    {activeStudent && <span className="bg-stone-100 text-stone-500 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.portionSize}</span>}
+                                </div>
                             </div>
 
-                            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-12">
+                            <div className="flex-1 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-10 pb-40">
                                 {/* Emergency lunch banner */}
-                                {selectedDayWindow === 'emergency' && (
+                                {isEmergencyOrder && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex items-start gap-4">
                                         <div className="text-2xl">🚨</div>
                                         <div>
@@ -2520,62 +2543,68 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 {/* Entrees */}
                                 <section>
                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                        <span className={`${selectedDayWindow === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 text-orange-600'} w-6 h-6 rounded-full flex items-center justify-center text-[10px]`}>1</span>
-                                        {selectedDayWindow === 'emergency' ? 'Choose Your Emergency Entrée' : 'Select Entree'}
+                                        <span className={`${isEmergencyOrder ? 'bg-rose-100 text-brand-red' : 'bg-orange-100 text-orange-700'} w-6 h-6 rounded-full flex items-center justify-center text-[10px]`}>1</span>
+                                        {isEmergencyOrder ? 'Choose Your Emergency Entrée' : 'Choose an Entrée'}
                                     </h3>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                                        {(selectedDayWindow === 'emergency' ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree')).map(item => (
+                                    <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+                                        {dayEntrees.map(item => {
+                                            const isSelected = mealSelection.entreeId === item.id;
+                                            return (
                                             <div
                                                 key={item.id}
                                                 onClick={() => handleSelectEntree(item.id)}
-                                                className={`p-6 rounded-[2rem] border-2 cursor-pointer transition-all flex flex-col items-center text-center gap-4 group ${mealSelection.entreeId === item.id ? (selectedDayWindow === 'emergency' ? 'border-brand-red bg-rose-50 shadow-md' : 'border-orange-500 bg-orange-50 shadow-md') : 'border-stone-100 bg-white hover:border-orange-200 hover:shadow-sm'}`}
+                                                className={`p-4 sm:p-6 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col items-center text-center gap-3 relative ${isSelected ? (isEmergencyOrder ? 'border-brand-red bg-rose-50 shadow-md' : 'border-orange-500 bg-orange-50 shadow-md') : 'border-stone-100 bg-white hover:border-orange-200 hover:shadow-sm'}`}
                                             >
-                                                <img src={item.image} className="w-32 h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white" />
+                                                {isSelected && <span className={`absolute top-3 right-3 ${isEmergencyOrder ? 'bg-brand-red' : 'bg-orange-500'} text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm`}>✓</span>}
+                                                <img src={item.image} className="w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white" />
                                                 <div>
-                                                    <p className="font-bold text-stone-800 text-lg leading-tight mb-1">{item.name}</p>
-                                                    <p className="text-xs font-bold text-stone-400">${(activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price).toFixed(2)}</p>
+                                                    <p className="font-black text-stone-800 text-sm sm:text-lg leading-tight mb-1">{item.name}</p>
+                                                    <p className="text-xs font-bold text-stone-400">${getPrice(item).toFixed(2)}</p>
                                                 </div>
                                             </div>
-                                        ))}
-                                        {(selectedDayWindow === 'emergency' ? emergencyEntrees.length === 0 : getDailyMenu(selectedDay).filter(i => i.category === 'entree').length === 0) && (
-                                            <p className="text-stone-400 italic text-sm pl-2">{selectedDayWindow === 'emergency' ? 'No emergency meals are available right now.' : 'No entrees scheduled for today.'}</p>
+                                            );
+                                        })}
+                                        {dayEntrees.length === 0 && (
+                                            <div className="col-span-full py-10 text-center bg-white rounded-[1.75rem] border border-dashed border-stone-200">
+                                                <p className="text-stone-400 font-bold text-sm">{isEmergencyOrder ? 'No emergency meals are available right now.' : 'No entrées scheduled for this day.'}</p>
+                                            </div>
                                         )}
                                     </div>
                                 </section>
 
                                 {/* Sides (Select up to 2) */}
-                                <section className={selectedDayWindow === 'emergency' ? 'hidden' : ''}>
+                                <section className={isEmergencyOrder ? 'hidden' : ''}>
                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                        <span className="bg-lime-100 text-lime-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">2</span>
-                                        Select Sides (Max 2)
+                                        <span className="bg-lime-100 text-lime-700 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">2</span>
+                                        Add Sides <span className="text-stone-300 normal-case tracking-normal font-bold">· up to 2</span>
                                     </h3>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                                         {menuItems.filter(i => i.category === 'side' || i.category === 'snack').map(item => {
                                             const count = mealSelection.sideIds.filter(id => id === item.id).length;
                                             const isSelected = count > 0;
                                             return (
-                                                <div 
+                                                <div
                                                     key={item.id}
-                                                    // Remove direct click handler to force use of buttons
-                                                    className={`p-4 rounded-[2rem] border-2 transition-all text-center flex flex-col items-center gap-3 relative ${isSelected ? 'border-lime-500 bg-lime-50 ring-1 ring-lime-200 shadow-md' : 'border-stone-100 bg-white'}`}
+                                                    className={`p-3 sm:p-4 rounded-[1.5rem] border-2 transition-all text-center flex flex-col items-center gap-2.5 relative ${isSelected ? 'border-lime-500 bg-lime-50 ring-1 ring-lime-200 shadow-md' : 'border-stone-100 bg-white'}`}
                                                 >
-                                                    <img src={item.image} className="w-20 h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
+                                                    {isSelected && <span className="absolute top-2.5 right-2.5 bg-lime-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm">{count}</span>}
+                                                    <img src={item.image} className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
                                                     <div>
-                                                        <p className="text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
+                                                        <p className="text-xs sm:text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
                                                         <p className="text-[10px] text-stone-400 mt-0.5">${item.price.toFixed(2)}</p>
                                                     </div>
-                                                    
+
                                                     {/* PLUS / MINUS CONTROLS */}
-                                                    <div className="flex items-center justify-center gap-3 mt-1 bg-stone-100 rounded-full p-1">
-                                                        <button 
+                                                    <div className="flex items-center justify-center gap-2 sm:gap-3 mt-0.5 bg-stone-100 rounded-full p-1">
+                                                        <button
                                                             onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, -1); }}
                                                             className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${count > 0 ? 'bg-white text-rose-500 shadow-sm hover:bg-rose-50' : 'bg-transparent text-stone-300 cursor-default'}`}
                                                             disabled={count === 0}
                                                         >
-                                                            -
+                                                            −
                                                         </button>
                                                         <span className={`w-4 text-center font-black text-sm ${count > 0 ? 'text-stone-800' : 'text-stone-300'}`}>{count}</span>
-                                                        <button 
+                                                        <button
                                                             onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, 1); }}
                                                             className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${mealSelection.sideIds.length >= 2 ? 'bg-transparent text-stone-300 cursor-default' : 'bg-white text-lime-600 shadow-sm hover:bg-lime-50'}`}
                                                             disabled={mealSelection.sideIds.length >= 2}
@@ -2590,48 +2619,51 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </section>
 
                                 {/* Drinks */}
-                                <section className={selectedDayWindow === 'emergency' ? 'hidden' : ''}>
+                                <section className={isEmergencyOrder ? 'hidden' : ''}>
                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                                        <span className="bg-sky-100 text-sky-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">3</span>
+                                        <span className="bg-sky-100 text-sky-700 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">3</span>
                                         Add a Drink
                                     </h3>
-                                    <div className="flex overflow-x-auto gap-4 pb-4 -mx-6 px-6 custom-scrollbar snap-x">
-                                        {/* Removed "None" Option */}
-                                        {menuItems.filter(i => i.category === 'drink').map(item => (
-                                            <div 
+                                    <div className="flex overflow-x-auto gap-3 sm:gap-4 pb-4 -mx-5 px-5 sm:-mx-6 sm:px-6 custom-scrollbar snap-x">
+                                        {menuItems.filter(i => i.category === 'drink').map(item => {
+                                            const isSelected = mealSelection.drinkId === item.id;
+                                            return (
+                                            <div
                                                 key={item.id}
                                                 onClick={() => handleSelectDrink(item.id)}
-                                                className={`min-w-[140px] p-4 rounded-[2rem] border-2 cursor-pointer transition-all text-center flex flex-col items-center gap-3 snap-start ${mealSelection.drinkId === item.id ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-200 shadow-md' : 'border-stone-100 bg-white hover:border-sky-200'}`}
+                                                className={`min-w-[130px] sm:min-w-[140px] p-4 rounded-[1.5rem] border-2 cursor-pointer transition-all text-center flex flex-col items-center gap-2.5 snap-start relative ${isSelected ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-200 shadow-md' : 'border-stone-100 bg-white hover:border-sky-200'}`}
                                             >
-                                                <img src={item.image} className="w-20 h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
+                                                {isSelected && <span className="absolute top-2.5 right-2.5 bg-sky-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm">✓</span>}
+                                                <img src={item.image} className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
                                                 <div>
-                                                    <p className="text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
+                                                    <p className="text-xs sm:text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
                                                     <p className="text-[10px] text-stone-400 mt-0.5">${item.price.toFixed(2)}</p>
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </section>
 
                                 {/* Family Tray Addition */}
-                                <section className={`mt-6 border-t border-stone-100 pt-6 ${selectedDayWindow === 'emergency' ? 'hidden' : ''}`}>
+                                <section className={`pt-2 ${isEmergencyOrder ? 'hidden' : ''}`}>
                                     <div className="flex items-center justify-between mb-2">
                                         <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest flex items-center gap-2">
                                             <span className="bg-rose-100 text-rose-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">4</span>
-                                            👨‍👩‍👧‍👦 Add a Family Tray
+                                            👨‍👩‍👧‍👦 Family Tray
                                         </h3>
                                         <span className="bg-rose-100 text-rose-700 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">For Parents</span>
                                     </div>
-                                    <p className="text-xs text-stone-500 font-semibold mb-4 leading-relaxed">Pick up this full catering-style meal (feeds 4-6) when you pick up your child! Convenient dinner solved.</p>
-                                    <div className="flex overflow-x-auto gap-4 pb-4 -mx-6 px-6 custom-scrollbar snap-x">
+                                    <p className="text-xs text-stone-500 font-semibold mb-4 leading-relaxed">Pick up a full catering-style meal (feeds 4-6) when you grab your child! Dinner, solved.</p>
+                                    <div className="flex overflow-x-auto gap-4 pb-4 -mx-5 px-5 sm:-mx-6 sm:px-6 custom-scrollbar snap-x">
                                         {getFamilyTraysForDay(selectedDay).map(item => (
-                                            <div 
+                                            <div
                                                 key={item.id}
                                                 onClick={() => handleSelectFamilyTray(item.id)}
-                                                className={`min-w-[220px] max-w-[260px] p-4 rounded-[2rem] border-2 cursor-pointer transition-all flex flex-col gap-3 snap-start relative ${mealSelection.familyTrayId === item.id ? 'border-rose-500 bg-rose-50/50 ring-2 ring-rose-200/50 shadow-md' : 'border-stone-100 bg-white hover:border-rose-200'}`}
+                                                className={`min-w-[220px] max-w-[260px] p-4 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col gap-3 snap-start relative ${mealSelection.familyTrayId === item.id ? 'border-rose-500 bg-rose-50/50 ring-2 ring-rose-200/50 shadow-md' : 'border-stone-100 bg-white hover:border-rose-200'}`}
                                             >
                                                 {mealSelection.familyTrayId === item.id && (
-                                                    <span className="absolute top-3 right-3 bg-rose-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold shadow-sm">✓</span>
+                                                    <span className="absolute top-3 right-3 bg-rose-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm">✓</span>
                                                 )}
                                                 <img src={item.image} className="w-full h-28 rounded-2xl object-cover bg-stone-100 shadow-sm" />
                                                 <div className="flex-1 flex flex-col justify-between">
@@ -2645,57 +2677,47 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         ))}
                                         {getFamilyTraysForDay(selectedDay).length === 0 && (
-                                            <div className="w-full py-6 text-center bg-stone-50 rounded-2xl border border-dashed border-stone-200">
+                                            <div className="w-full py-6 text-center bg-white rounded-2xl border border-dashed border-stone-200">
                                                 <p className="text-xs text-stone-400 font-bold italic">No Family Trays scheduled for today.</p>
                                             </div>
                                         )}
                                     </div>
                                 </section>
-                                
+
                                 {/* Notes */}
-                                <section className="pb-20">
-                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-2">Special Instructions</h3>
-                                     <textarea 
+                                <section>
+                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                        <span className="bg-stone-200 text-stone-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">✎</span>
+                                        Special Instructions
+                                     </h3>
+                                     <textarea
                                         value={mealSelection.notes}
                                         onChange={(e) => setMealSelection({...mealSelection, notes: e.target.value})}
-                                        placeholder="Allergies or preferences..."
-                                        className="w-full bg-white border border-stone-200 rounded-2xl p-4 text-sm font-medium focus:ring-2 focus:ring-orange-200 resize-none h-32 shadow-sm"
+                                        placeholder="Allergies, preferences, or a note for the kitchen…"
+                                        className="w-full bg-white border border-stone-200 rounded-2xl p-4 text-sm font-medium focus:ring-2 focus:ring-orange-200 outline-none resize-none h-28 shadow-sm"
                                      />
                                 </section>
                             </div>
 
-                            <div className="p-6 bg-white border-t border-stone-100 absolute bottom-0 left-0 right-0 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
-                                <div className="max-w-7xl mx-auto flex items-center justify-between gap-6">
-                                    <div className="hidden sm:block">
-                                        <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Total</p>
-                                        <p className="text-2xl font-black text-stone-800 font-display">
-                                            ${(() => {
-                                                let total = 0;
-                                                const findItem = (id: string) => menuItems.find(i => i.id === id);
-                                                const getPrice = (item: MenuItem) => activeStudent?.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
-                                                // On emergency days the sides/drink are auto-bundled (apples + carrots + water),
-                                                // so reflect that fixed bundle in the displayed total.
-                                                const sideIds = selectedDayWindow === 'emergency' ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
-                                                const drinkId = selectedDayWindow === 'emergency' ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
-                                                if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if(i) total += getPrice(i); }
-                                                sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-                                                if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i); }
-                                                if (selectedDayWindow !== 'emergency' && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
-                                                return total.toFixed(2);
-                                            })()}
-                                        </p>
+                            {/* Sticky footer */}
+                            <div className="p-4 sm:p-5 bg-white border-t border-stone-100 absolute bottom-0 left-0 right-0 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
+                                <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
+                                    <div>
+                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
+                                        <p className="text-2xl sm:text-3xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
                                     </div>
-                                    <button 
+                                    <button
                                         onClick={handleSaveOrder}
-                                        className="flex-1 py-4 bg-stone-900 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl hover:bg-black transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
+                                        className="flex-1 max-w-xs py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
                                     >
-                                        <span>Save Order</span>
+                                        <span>{editingExisting ? 'Update Lunch' : 'Add to Bag'}</span>
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                )}
+                    );
+                })()}
             </div>
         )}
     </div>
