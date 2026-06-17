@@ -117,7 +117,7 @@ const Layout: React.FC<LayoutProps> = ({
                 <img src={logo} alt="Cater Tots Too Logo" className="w-12 h-12 object-contain transform group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
                 <div className="flex flex-col">
                   <span className="text-xl font-black leading-none text-stone-800 dark:text-white tracking-tight font-display">Cater Tots Too</span>
-                  <span className="text-[10px] font-bold tracking-wider text-orange-500 uppercase">Pro Kitchen</span>
+                  <span className="text-[10px] font-bold tracking-wider text-orange-500 uppercase">Lunch Program</span>
                 </div>
               </div>
 

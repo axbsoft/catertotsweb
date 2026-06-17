@@ -68,20 +68,12 @@ service cloud.firestore {
         allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
     }
 
-    // --- MENU & INVENTORY ---
+    // --- MENU ---
     match /menu_items/{itemId} {
       allow read: if true;
       allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
     }
-    
-    match /inventory/{itemId} {
-      allow read, write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-    }
-    
-    match /recipes/{recipeId} {
-      allow read, write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-    }
-    
+
     match /daily_menus/{menuId} {
       allow read: if true;
       allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');

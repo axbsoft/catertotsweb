@@ -1,5 +1,5 @@
 
-import { School, MenuItem, Student, InventoryItem, Recipe, User, Role, OrderDetail } from './types';
+import { School, MenuItem, Student, User, Role, OrderDetail } from './types';
 
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 
@@ -53,92 +53,6 @@ export const isOrderEditable = (dateStr: string): boolean => {
     // If now is PAST the deadline, it is NOT editable.
     return now < deadlineDate;
 };
-
-export const INITIAL_INVENTORY: InventoryItem[] = [
-    { 
-        id: 'inv1', name: 'Milk Cartons (1%)', quantity: 15, unit: 'cartons', threshold: 50, category: 'drink',
-        pricePerUnit: 0.45, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h1', date: new Date().toISOString(), change: 15, newQuantity: 15, reason: 'Initial Count', user: 'System' }] 
-    },
-    { 
-        id: 'inv2', name: 'Apple Juice Boxes', quantity: 20, unit: 'boxes', threshold: 40, category: 'drink',
-        pricePerUnit: 0.38, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h2', date: new Date().toISOString(), change: 20, newQuantity: 20, reason: 'Initial Count', user: 'System' }]
-    },
-    { 
-        id: 'inv3', name: 'Napkins', quantity: 100, unit: 'packs', threshold: 10, category: 'packaging',
-        pricePerUnit: 1.20, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h3', date: new Date().toISOString(), change: 100, newQuantity: 100, reason: 'Restock', user: 'System' }]
-    },
-    { 
-        id: 'inv4', name: 'Forks', quantity: 500, unit: 'pcs', threshold: 100, category: 'packaging',
-        pricePerUnit: 0.02, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h4', date: new Date().toISOString(), change: 500, newQuantity: 500, reason: 'Restock', user: 'System' }]
-    },
-    { 
-        id: 'inv5', name: 'Trays', quantity: 45, unit: 'pcs', threshold: 50, category: 'packaging',
-        pricePerUnit: 0.15, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h5', date: new Date().toISOString(), change: 45, newQuantity: 45, reason: 'Count Correction', user: 'System' }]
-    },
-    // Raw Ingredients for Recipes
-    { 
-        id: 'inv6', name: 'Whole Wheat Pasta (Dry)', quantity: 20, unit: 'lbs', threshold: 10, category: 'food',
-        pricePerUnit: 1.50, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h6', date: new Date().toISOString(), change: 20, newQuantity: 20, reason: 'Restock', user: 'System' }]
-    },
-    { 
-        id: 'inv7', name: 'Marinara Sauce (No 10 Can)', quantity: 12, unit: 'cans', threshold: 5, category: 'food',
-        pricePerUnit: 4.50, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h7', date: new Date().toISOString(), change: 12, newQuantity: 12, reason: 'Restock', user: 'System' }]
-    },
-    { 
-        id: 'inv8', name: 'Ground Beef (80/20)', quantity: 15, unit: 'lbs', threshold: 10, category: 'food',
-        pricePerUnit: 4.25, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h8', date: new Date().toISOString(), change: 15, newQuantity: 15, reason: 'Restock', user: 'System' }]
-    },
-    { 
-        id: 'inv9', name: 'Cheddar Cheese (Shredded)', quantity: 10, unit: 'lbs', threshold: 5, category: 'food',
-        pricePerUnit: 3.50, lastUpdated: new Date().toISOString(), 
-        history: [{ id: 'h9', date: new Date().toISOString(), change: 10, newQuantity: 10, reason: 'Restock', user: 'System' }]
-    },
-];
-
-export const INITIAL_RECIPES: Recipe[] = [
-    {
-        id: 'rcp1',
-        menuItemId: 'j1', // Pasta w/ Marinara
-        instructions: [
-            'Boil salted water in large tilt skillet.',
-            'Cook pasta for 9 minutes (al dente).',
-            'Heat marinara sauce to 165°F.',
-            'Toss pasta with sauce immediately before serving.',
-            'Garnish with parsley flakes (optional).'
-        ],
-        ingredients: [
-            { inventoryItemId: 'inv6', quantity: 0.15, unit: 'lbs' }, // ~2.4oz dry pasta
-            { inventoryItemId: 'inv7', quantity: 0.1, unit: 'cans' }, // 1/10th of a can
-            { inventoryItemId: 'inv5', quantity: 1, unit: 'pcs' } // 1 Tray
-        ],
-        prepTimeMinutes: 20,
-        yield: 1
-    },
-    {
-        id: 'rcp2',
-        menuItemId: 'j5', // Beef Burger
-        instructions: [
-            'Season patties with salt and pepper.',
-            'Grill at 400°F for 3-4 mins per side.',
-            'Toast buns lightly.',
-            'Assemble burger and wrap in foil.'
-        ],
-        ingredients: [
-            { inventoryItemId: 'inv8', quantity: 0.25, unit: 'lbs' }, // Quarter pounder
-            { inventoryItemId: 'inv5', quantity: 1, unit: 'pcs' }
-        ],
-        prepTimeMinutes: 15,
-        yield: 1
-    }
-];
 
 export const MOCK_STUDENTS: Student[] = [
   { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },

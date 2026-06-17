@@ -8,7 +8,7 @@ export enum Role {
 }
 
 export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'route-view' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view' | 'report-card';
-export type AdminTab = 'dashboard' | 'production' | 'labels' | 'menu' | 'inventory' | 'customers' | 'reports' | 'team';
+export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'team';
 export type PortionSize = 'Regular' | 'Junior';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 
@@ -94,42 +94,6 @@ export interface OrderDetail {
   rating?: MealRating; // Deprecated, kept for backward compatibility
   itemRatings?: Record<string, MealRating>; // New: Key is Item ID, Value is Rating
   userId?: string;
-}
-
-export interface InventoryHistory {
-    id: string; 
-    date: string; 
-    change: number; 
-    newQuantity: number; 
-    reason: string; 
-    user: string;
-}
-
-export interface InventoryItem {
-  id: string;
-  name: string;
-  quantity: number;
-  unit: string;
-  threshold: number;
-  category: string;
-  pricePerUnit: number;
-  lastUpdated: string;
-  history: InventoryHistory[];
-}
-
-export interface RecipeIngredient {
-    inventoryItemId: string; 
-    quantity: number; 
-    unit: string; 
-}
-
-export interface Recipe {
-  id: string;
-  menuItemId: string;
-  instructions: string[];
-  ingredients: RecipeIngredient[];
-  prepTimeMinutes: number;
-  yield: number;
 }
 
 export interface BulkOrderItem {
