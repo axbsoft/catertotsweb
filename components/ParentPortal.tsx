@@ -1577,17 +1577,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row justify-between items-center gap-6">
                             {/* Month Nav */}
                             <div className="flex items-center gap-6 order-2 md:order-1">
-                                <button 
+                                <button
                                     id="prev-date-nav-btn"
-                                    onClick={handlePrevDate} 
+                                    onClick={handlePrevDate}
                                     disabled={isPrevDisabled}
-                                    className={`w-12 h-12 rounded-full flex items-center justify-center border transition-all ${
-                                        isPrevDisabled 
-                                        ? 'bg-stone-150 border-stone-100 text-stone-300 dark:bg-stone-850 dark:border-stone-800 dark:text-stone-600 cursor-not-allowed opacity-55 shadow-none' 
-                                        : 'bg-stone-50 border-stone-100 hover:bg-stone-100 text-stone-400 hover:text-stone-800 dark:bg-stone-800 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-700'
+                                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${
+                                        isPrevDisabled
+                                        ? 'bg-stone-100 text-stone-300 dark:bg-stone-850 dark:text-stone-600 cursor-not-allowed'
+                                        : 'bg-brand-red text-white hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0'
                                     }`}
                                 >
-                                    ←
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                                 </button>
                                 <div className="text-center min-w-[140px]">
                                     <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
@@ -1602,12 +1602,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         </div>
                                     )}
                                 </div>
-                                <button 
+                                <button
                                     id="next-date-nav-btn"
-                                    onClick={handleNextDate} 
-                                    className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100 dark:bg-stone-800 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-700"
+                                    onClick={handleNextDate}
+                                    className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all"
                                 >
-                                    →
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                                 </button>
                             </div>
 
@@ -1616,9 +1616,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 {/* Calendar View Switcher */}
                                 <div className="flex p-1 bg-stone-100 rounded-xl items-center gap-1">
                                     {[
-                                        { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
-                                        { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 01-2-2h-2a2 2 0 01-2 2" /></svg> },
-                                        { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg> }
+                                        { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
+                                        { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
+                                        { id: 'list', label: 'List', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg> }
                                     ].map(item => (
                                         <button
                                             key={item.id}
@@ -1726,7 +1726,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     cardBg = "bg-white dark:bg-stone-850 border-emerald-400 ring-4 ring-emerald-50 dark:ring-emerald-950/20";
                                     shadow = "shadow-lg shadow-emerald-100 dark:shadow-none";
                                 } else if (isToday) {
-                                    cardBg = "bg-white dark:bg-stone-850 border-orange-400 ring-4 ring-orange-50 dark:ring-orange-950/20";
+                                    cardBg = "bg-white dark:bg-stone-850 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20";
                                 }
 
                                 return (
@@ -1833,7 +1833,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         : isClosed && !order
                                                         ? 'bg-stone-50 dark:bg-stone-900 text-stone-350 dark:text-stone-600 border-stone-200 dark:border-stone-800 cursor-default opacity-50'
                                                         : isToday
-                                                        ? 'bg-white dark:bg-stone-850 border-orange-400 ring-2 ring-orange-50 dark:ring-orange-950/20 text-stone-700 dark:text-stone-300'
+                                                        ? 'bg-white dark:bg-stone-850 border-brand-red ring-2 ring-red-50 dark:ring-red-950/20 text-stone-700 dark:text-stone-300'
                                                         : 'bg-white dark:bg-stone-850 border-stone-200 dark:border-stone-800 text-stone-500 dark:text-stone-400 hover:border-orange-300 dark:hover:border-orange-850'
                                                     }`}
                                                 >
