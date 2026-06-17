@@ -873,19 +873,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const finalFamilyTrayId = isEmergency ? undefined : (familyTrayId || undefined);
 
       // Build the identical meal for one student (used for the active kid, and — when
-      // "order the same for all my kids" is on — every other student too).
+      // "order the same for all my kids" is on — every other eligible student too).
       const buildOrderFor = (student: Student): OrderDetail => {
           // The active student uses the portion toggle; siblings use their own default.
           const portion: PortionSize = student.id === activeStudent.id
               ? (mealSelection.portionSize || student.portionSize)
               : student.portionSize;
           const getPrice = (item: MenuItem) => portion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+          // The family tray is ONE per family — only attach it to the active kid's order.
+          const trayId = student.id === activeStudent.id ? finalFamilyTrayId : undefined;
 
           let total = 0;
           if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
           finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
           if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
-          if (finalFamilyTrayId) { const i = findItem(finalFamilyTrayId); if(i) total += i.price; }
+          if (trayId) { const i = findItem(trayId); if(i) total += i.price; }
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
@@ -900,7 +902,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               entreeId: entreeId || '',
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
-              familyTrayId: finalFamilyTrayId,
+              familyTrayId: trayId,
               status: subscribed ? 'confirmed' : 'pending',
               totalPrice: subscribed ? 0 : total,
               portionSize: portion,
@@ -912,7 +914,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           };
       };
 
-      const targets = (applyToAllStudents && students.length > 1) ? students : [activeStudent];
+      // A sibling at a different school can only get this meal if their school's menu
+      // actually offers the chosen entrée that day (emergency entrees are global).
+      const entreeAvailableForSchool = (schoolId: string): boolean => {
+          if (isEmergency || !entreeId) return true;
+          const specific = menuSchedule[`${dateStr}::${schoolId}`];
+          const ids = (specific && specific.length > 0) ? specific : (menuSchedule[dateStr] || []);
+          return ids.includes(entreeId);
+      };
+
+      const allTargets = (applyToAllStudents && students.length > 1) ? students : [activeStudent];
+      const targets = allTargets.filter(s => s.id === activeStudent.id || entreeAvailableForSchool(s.schoolId));
+      const skipped = allTargets.filter(s => s.id !== activeStudent.id && !entreeAvailableForSchool(s.schoolId));
+
       const built = targets.map(buildOrderFor);
       const subscriptionOrders = built.filter(o => o.subscription);
       const paidOrders = built.filter(o => !o.subscription);
@@ -925,8 +939,31 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           else paidOrders.forEach(onAddOrder);
       }
 
+      if (skipped.length > 0) {
+          const names = skipped.map(s => s.name?.split(' ')[0]).join(', ');
+          alert(`Added for ${targets.length} ${targets.length === 1 ? 'kid' : 'kids'}. ${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so ${skipped.length === 1 ? 'they were' : 'they were'} skipped — order for them from their own menu.`);
+      }
+
       setApplyToAllStudents(false);
       setSelectedDay(null);
+  };
+
+  // Change a cart line's portion (Jr/Reg) and re-price it. The deterministic id means
+  // onAddOrder overwrites the same document; submitOrder re-computes the stored price.
+  const handleChangeOrderPortion = (order: OrderDetail, newPortion: PortionSize) => {
+      if (order.portionSize === newPortion) return;
+      const priceOf = (id?: string, flatTray = false) => {
+          if (!id) return 0;
+          const item = menuItems.find(i => i.id === id);
+          if (!item) return 0;
+          if (flatTray) return item.price;
+          return newPortion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+      };
+      let total = priceOf(order.entreeId);
+      (order.sideIds || []).forEach(id => { total += priceOf(id); });
+      total += priceOf(order.drinkId);
+      total += priceOf(order.familyTrayId, true);
+      onAddOrder({ ...order, portionSize: newPortion, totalPrice: total });
   };
 
   const isPrevDisabled = useMemo(() => {
@@ -1585,7 +1622,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                               <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
                                               {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
-                                              <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{order.portionSize}</span>
+                                              {/* Portion toggle — editable right in the cart */}
+                                              <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Change portion">
+                                                  {(['Junior', 'Regular'] as PortionSize[]).map(p => (
+                                                      <button
+                                                          key={p}
+                                                          onClick={() => handleChangeOrderPortion(order, p)}
+                                                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                                                      >
+                                                          {p === 'Junior' ? 'Jr' : 'Reg'}
+                                                      </button>
+                                                  ))}
+                                              </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight truncate">{entree?.name || 'Meal'}</p>
                                           <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
