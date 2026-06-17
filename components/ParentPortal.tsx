@@ -2583,7 +2583,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     <p className="text-xs font-bold text-stone-550 dark:text-stone-400 line-clamp-1">
                                                         {orderedEntree?.name || 'Meal Ordered'}
                                                     </p>
-                                                    {isEditable ? (
+                                                    {isMealOver(order.date) && order.status !== 'cancelled' ? (
+                                                        <div className="mt-1.5">{renderMealRating(order, true)}</div>
+                                                    ) : isEditable ? (
                                                         <div className="flex flex-wrap gap-1.5 mt-1.5" onClick={(e) => e.stopPropagation()}>
                                                             <button
                                                                 onClick={() => setSelectedDay(day)}
@@ -2790,6 +2792,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 </button>
                                                             </div>
                                                         )}
+                                                        {!isEditable && isMealOver(order.date) && order.status !== 'cancelled' && (
+                                                            <div className="flex items-center justify-center gap-2 pt-2">{renderMealRating(order)}</div>
+                                                        )}
                                                     </div>
                                                 ) : !isClosed ? (
                                                     <div className="text-center py-6">
@@ -2898,7 +2903,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ) : (
                                                                 <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
                                                             )}
-                                                            {isEditable ? (
+                                                            {isMealOver(order.date) && order.status !== 'cancelled' ? (
+                                                                <div className="mt-3">{renderMealRating(order, true)}</div>
+                                                            ) : isEditable ? (
                                                                 <div className="mt-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
                                                                     <button
                                                                         onClick={() => setSelectedDay(day)}
@@ -3092,6 +3099,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                     {order.status === 'pending' ? 'Remove' : 'Cancel Lunch'}
                                                                 </button>
                                                             </div>
+                                                        )}
+                                                        {!isEditable && isMealOver(order.date) && order.status !== 'cancelled' && (
+                                                            <div className="flex items-center justify-center gap-2 pt-2">{renderMealRating(order)}</div>
                                                         )}
                                                     </div>
                                                 ) : !isClosed ? (
