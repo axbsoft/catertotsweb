@@ -350,7 +350,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const todayKey = formatDateKey(new Date());
       const dates = Object.keys(menuSchedule)
           .filter(dk => dk >= todayKey && (menuSchedule[dk] || []).length > 0 && isOrderEditable(dk))
-          .filter(dk => !orders.some(o => o.studentId === student.id && o.date === dk && o.status !== 'cancelled'))
+          // Skip any day that already has an order for this student — INCLUDING a cancelled
+          // one. A cancelled day was deliberately removed by the parent, so autopilot must
+          // not refill it (otherwise it reappears on the next load).
+          .filter(dk => !orders.some(o => o.studentId === student.id && o.date === dk))
           .sort()
           .slice(0, 60);
 
