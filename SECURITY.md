@@ -41,9 +41,11 @@ out a price. Money-critical writes are now moved **server-side**:
    Make sure `STRIPE_SECRET_KEY` is also set (see step 0).
 3. **Redeploy** so the `/api/orders/*` functions pick up the env vars.
 4. **Smoke-test** with the fallback still in place:
-   - Place + pay for an order → it should confirm (check Firestore status).
+   - Place + pay for a parent order → it should confirm (check Firestore status).
    - Cancel a confirmed order → wallet credit should appear.
    - A fully-credit-covered checkout should confirm and reduce the balance.
+   - Place + pay for a **school bulk delivery** → it should confirm too (same
+     server endpoint handles `bulk_orders`).
 5. **Deploy the hardened rules:** Firebase Console → Firestore → Rules → paste
    `firestore.rules` → Publish. (Do this only after step 4 passes.)
 6. **Re-test** the same three flows now that the rules are locked.

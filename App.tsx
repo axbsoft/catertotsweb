@@ -211,9 +211,18 @@ const App: React.FC = () => {
       if (params.get('redirect_status') === 'succeeded') {
           const pending = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending');
           if (pending.length > 0) {
+              const sessionId = params.get('session_id');
               const confirmAll = async () => {
                   try {
-                      await orderService.confirmBulkOrders(pending.map(o => o.id), user);
+                      // Prefer the secure server confirm (verifies real payment); fall back to
+                      // the client-side confirm if the server isn't configured yet.
+                      let handled = false;
+                      if (sessionId) {
+                          handled = await orderService.confirmPaidSession(sessionId);
+                      }
+                      if (!handled) {
+                          await orderService.confirmBulkOrders(pending.map(o => o.id), user);
+                      }
                       window.history.replaceState({}, document.title, window.location.pathname);
                       setCurrentView('history');
                       alert("Payment successful! Your bulk orders have been confirmed.");
@@ -450,9 +459,18 @@ const App: React.FC = () => {
   const handleConfirmBulkOrders = async (creditUsed?: number) => {
       if (!user) return;
       const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
-      
+
       try {
-          await orderService.confirmBulkOrders(pendingIds, user);
+          // Prefer the secure server credit-confirm (deducts the wallet server-side);
+          // fall back to the direct path if the server isn't configured yet.
+          const handled = await orderService.confirmWithCredit(pendingIds, 'bulk_orders');
+          if (!handled) {
+              await orderService.confirmBulkOrders(pendingIds, user);
+              if (creditUsed && creditUsed > 0) {
+                  const newBalance = Math.max(0, (user.creditBalance || 0) - creditUsed);
+                  handleUpdateUser({ creditBalance: newBalance });
+              }
+          }
           setCurrentView('history');
       } catch (e) {
           alert("Failed to confirm bulk orders.");

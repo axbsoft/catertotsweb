@@ -49,6 +49,9 @@ export default async function handler(req: any, res: any) {
     let orderIds: string[] = [];
     let creditUsed = 0;
     let creditOnly = false;
+    // Parent meals live in "orders" (owned via userId); school deliveries live in
+    // "bulk_orders" (owned via schoolId, which IS the school admin's uid).
+    let collectionName = "orders";
 
     if (sessionId) {
       // Stripe-paid checkout: verify the session was actually paid.
@@ -60,26 +63,29 @@ export default async function handler(req: any, res: any) {
       const meta = session.metadata || {};
       orderIds = String(meta.orderIds || "").split(",").map(s => s.trim()).filter(Boolean);
       creditUsed = Math.max(0, Number(meta.creditUsed || 0));
+      if (meta.type === "bulk") collectionName = "bulk_orders";
     } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
       // Credit-only checkout: the wallet covers the whole total, so no Stripe charge.
       // The server recomputes the total from the orders and checks the balance covers it.
       orderIds = body.orderIds.map((s: any) => String(s));
       creditOnly = true;
+      if (body.collection === "bulk_orders") collectionName = "bulk_orders";
     } else {
       res.status(400).json({ error: "Missing sessionId or orderIds" });
       return;
     }
 
+    const ownerField = collectionName === "bulk_orders" ? "schoolId" : "userId";
     let confirmed = 0;
 
     await db.runTransaction(async (tx) => {
-      const refs = orderIds.map(id => db.collection("orders").doc(id));
+      const refs = orderIds.map(id => db.collection(collectionName).doc(id));
       const userRef = db.collection("users").doc(uid);
 
       // --- All reads first (Firestore requires reads before writes) ---
       const snaps = refs.length ? await tx.getAll(...refs) : [];
       const userSnap = await tx.get(userRef);
-      const mine = snaps.filter(s => s.exists && (s.data() as any).userId === uid);
+      const mine = snaps.filter(s => s.exists && (s.data() as any)[ownerField] === uid);
 
       if (creditOnly) {
         // Sum the still-pending orders and ensure the caller's credit covers them.

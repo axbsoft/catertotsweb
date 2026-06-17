@@ -90,12 +90,24 @@ service cloud.firestore {
       allow delete: if isStaff();
     }
 
-    // --- BULK ORDERS ---
+    // --- BULK ORDERS (school deliveries) ---
     match /bulk_orders/{orderId} {
-        allow create: if hasRole('SCHOOL_ADMIN') && request.resource.data.status == 'pending' && request.resource.data.schoolId == request.auth.uid;
-        allow update, delete: if hasRole('SCHOOL_ADMIN') && resource.data.schoolId == request.auth.uid;
+        allow create: if hasRole('SCHOOL_ADMIN')
+                        && request.resource.data.status == 'pending'
+                        && request.resource.data.schoolId == request.auth.uid;
+        // A school may edit a still-PENDING delivery or remove it; confirming a paid
+        // delivery is server-only (Admin SDK), so they can't mark it paid themselves.
+        allow update: if isStaff()
+                      || (hasRole('SCHOOL_ADMIN')
+                          && resource.data.schoolId == request.auth.uid
+                          && request.resource.data.schoolId == request.auth.uid
+                          && resource.data.status == 'pending'
+                          && request.resource.data.status == 'pending');
+        allow delete: if isStaff()
+                      || (hasRole('SCHOOL_ADMIN')
+                          && resource.data.schoolId == request.auth.uid
+                          && resource.data.status == 'pending');
         allow read: if (resource != null && resource.data.schoolId == request.auth.uid) || hasRole('SCHOOL_ADMIN') || isStaff();
-        allow write: if isStaff();
     }
 
     // --- MENU ---

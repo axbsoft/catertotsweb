@@ -437,7 +437,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         // the pending bulk orders.
         setIsProcessingPayment(true);
         const pendingIds = pendingOrders.map(o => o.id);
-        const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
+        const successUrl = `${window.location.origin}/?redirect_status=succeeded&session_id={CHECKOUT_SESSION_ID}`;
         const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
 
         const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -446,7 +446,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         // Break each bulk order into one line item per menu item (name x qty).
         // A "Boxed service" line absorbs any surcharge so the lines sum to totalPrice.
         const lineItems: { name: string; amount: number; image?: string }[] = [];
-        const metadata: Record<string, string> = { order_count: String(pendingOrders.length), type: 'bulk' };
+        const metadata: Record<string, string> = {
+            order_count: String(pendingOrders.length),
+            type: 'bulk',
+            uid: user.id,                     // school admin (server confirms against this)
+            creditUsed: String(creditToUse),  // wallet credit applied (server deducts this)
+        };
         let metaIdx = 0;
 
         pendingOrders.forEach(o => {

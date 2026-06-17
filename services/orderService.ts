@@ -305,14 +305,14 @@ const confirmPaidSession = async (sessionId: string): Promise<boolean> => {
 // --- SECURE CREDIT-ONLY CONFIRM (wallet covers the whole total, no Stripe) ---
 // Server recomputes the total from the orders and checks the wallet covers it,
 // then confirms and deducts — all with the Admin SDK. Returns true if handled.
-const confirmWithCredit = async (orderIds: string[]): Promise<boolean> => {
+const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bulk_orders'): Promise<boolean> => {
     try {
         const token = await auth.currentUser?.getIdToken();
         if (!token) return false;
         const resp = await fetch('/api/orders/confirm', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ orderIds }),
+            body: JSON.stringify({ orderIds, collection }),
         });
         if (!resp.ok) return false;
         const data = await resp.json();
