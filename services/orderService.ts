@@ -128,6 +128,24 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
     }
 };
 
+// --- EDIT AN ALREADY-PAID MEAL (like-for-like swap) ---
+// Updates the contents of a confirmed (paid) order WITHOUT changing its status or
+// price. The security rules permit this only when totalPrice is unchanged, so it's
+// financially neutral — used for swapping an entrée/side before the cutoff.
+const updatePaidOrder = async (order: OrderDetail) => {
+    const ref = doc(db, 'orders', order.id);
+    const updates = cleanObject({
+        entreeId: order.entreeId,
+        sideIds: order.sideIds || [],
+        drinkId: order.drinkId,
+        familyTrayId: order.familyTrayId,
+        portionSize: order.portionSize,
+        notes: order.notes,
+    });
+    await updateDoc(ref, updates);
+    return order;
+};
+
 // --- CONFIRM BATCH (Checkout) ---
 const confirmOrders = async (orderIds: string[], user: User | null, creditUsed?: number) => {
     if (USE_CLOUD_FUNCTIONS) {
@@ -326,6 +344,7 @@ const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bu
 export const orderService = {
     submitOrder,
     submitMultipleOrders,
+    updatePaidOrder,
     confirmOrders,
     confirmPaidSession,
     confirmWithCredit,

@@ -84,6 +84,11 @@ service cloud.firestore {
                                   && request.resource.data.subscription == true)
                               || (request.resource.data.status == 'cancelled'
                                   && resource.data.totalPrice == 0)
+                              // Like-for-like swap on an already-paid meal: contents may
+                              // change but the price must stay the same (financially neutral).
+                              || (resource.data.status == 'confirmed'
+                                  && request.resource.data.status == 'confirmed'
+                                  && request.resource.data.totalPrice == resource.data.totalPrice)
                             )
                        );
 

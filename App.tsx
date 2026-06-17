@@ -352,6 +352,21 @@ const App: React.FC = () => {
       }
   };
 
+  // Like-for-like edit to an already-paid meal: updates contents but keeps it paid
+  // at the same price (the security rules enforce price-unchanged). A normal submit
+  // would reset it to "pending", so paid edits route through here instead.
+  const handleUpdatePaidOrder = async (order: OrderDetail) => {
+      const original = [...orders];
+      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...order } : o));
+      try {
+          await orderService.updatePaidOrder(order);
+      } catch (error: any) {
+          console.error("Failed to update paid order:", error);
+          setOrders(original);
+          alert("Couldn't update your meal: " + (error instanceof Error ? error.message : String(error)));
+      }
+  };
+
   const handleCancelOrder = async (id: string) => {
       const orderToCancel = orders.find(o => o.id === id);
 
@@ -619,6 +634,7 @@ const App: React.FC = () => {
                     orders={orders}
                     onAddOrder={handleAddOrder}
                     onAddMultipleOrders={handleAddMultipleOrders}
+                    onUpdatePaidOrder={handleUpdatePaidOrder}
                     onAutoFillSubscription={handleAutoFillSubscription}
                     onCancelOrder={handleCancelOrder}
                     onConfirmOrders={handleConfirmOrders}
