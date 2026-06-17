@@ -2397,7 +2397,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                                 </button>
                                 <div className="text-center min-w-[140px]">
-                                    <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
                                     <h2 className="text-4xl md:text-5xl font-black text-stone-800 font-display tracking-tighter leading-none whitespace-nowrap">
                                         {viewTitle}
                                     </h2>
