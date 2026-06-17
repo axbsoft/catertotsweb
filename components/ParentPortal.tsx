@@ -1307,83 +1307,73 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   if (viewMode === 'checkout') {
       const pendingOrders = orders.filter(o => o.status === 'pending');
       const ordersTotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
-      const totalDue = Math.max(0, ordersTotal + donationAmount - (useCredits ? (user.creditBalance || 0) : 0));
+      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, ordersTotal + donationAmount) : 0;
+      const totalDue = Math.max(0, ordersTotal + donationAmount - creditApplied);
+      const isEmpty = pendingOrders.length === 0 && (user.creditBalance || 0) <= 0;
 
       return (
-          <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-6 pb-20">
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-                  <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter font-display">Your Bag</h2>
-                  
-                  {/* Wallet Widget */}
-                  <div className="bg-white px-5 py-3 rounded-2xl border border-stone-100 shadow-sm flex items-center gap-6">
-                      <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">💎</div>
-                          <div>
-                              <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">Wallet</p>
-                              <p className="text-xl font-black text-emerald-800">${(user.creditBalance || 0).toFixed(2)}</p>
-                          </div>
-                      </div>
-                      {user.creditBalance > 0 && (
-                          <>
-                            <div className="h-8 w-px bg-stone-100"></div>
-                            <label className="flex items-center cursor-pointer">
-                                <div className="relative">
-                                    <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
-                                    <div className={`block w-8 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
-                                    <div className={`dot absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'transform translate-x-3' : ''}`}></div>
-                                </div>
-                                <div className="ml-2 font-bold text-stone-500 text-xs">Apply</div>
-                            </label>
-                          </>
-                      )}
+          <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
+              {/* Header */}
+              <div className="flex items-center gap-3 mb-6 px-1">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back to planner">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <div>
+                      <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">Your Bag</h2>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">{pendingOrders.length} {pendingOrders.length === 1 ? 'lunch' : 'lunches'} ready to confirm</p>
                   </div>
               </div>
 
-              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-                  {pendingOrders.length === 0 && (user.creditBalance || 0) <= 0 ? (
-                      <div className="text-center py-20">
-                          <div className="w-20 h-20 bg-stone-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
-                          <p className="text-stone-400 font-bold mb-4">Your bag is empty.</p>
-                          <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-stone-900 text-white rounded-xl font-bold uppercase text-xs tracking-widest hover:bg-black transition-colors">Start Ordering</button>
-                      </div>
-                  ) : (
-                      <div className="space-y-6">
+              {isEmpty ? (
+                  <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+                      <div className="w-20 h-20 bg-orange-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
+                      <p className="text-stone-500 font-black text-lg font-display mb-1">Your bag is empty</p>
+                      <p className="text-stone-400 text-sm font-medium mb-6">Plan a few lunches and they'll show up here.</p>
+                      <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-brand-red text-white rounded-xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors">Start Ordering</button>
+                  </div>
+              ) : (
+                  <div className="grid lg:grid-cols-[1fr_22rem] gap-6 items-start">
+                      {/* LEFT: items + donation */}
+                      <div className="space-y-4">
                           {pendingOrders.map(order => {
                               const student = user.students?.find(s => s.id === order.studentId);
                               const entree = menuItems.find(i => i.id === order.entreeId);
                               const sides = order.sideIds.map(id => menuItems.find(i => i.id === id)).filter(Boolean);
                               const drink = menuItems.find(i => i.id === order.drinkId);
                               const familyTray = menuItems.find(i => i.id === order.familyTrayId);
-                              
+                              const isEmergencyMeal = !!entree?.isEmergency;
+
                               return (
-                                  <div key={order.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-6 bg-stone-50 rounded-3xl border border-stone-100 group hover:border-orange-200 transition-colors gap-4">
-                                      <div className="flex items-center gap-4">
-                                          <div className="w-16 h-16 bg-white rounded-2xl flex flex-col items-center justify-center font-bold text-stone-800 shadow-sm border border-stone-100 shrink-0">
-                                              <span className="text-xs text-stone-400 uppercase">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
-                                              <span className="text-2xl font-black">{new Date(order.date).getDate()}</span>
-                                          </div>
-                                          {entree && (
-                                              <img src={entree.image} className="w-16 h-16 rounded-2xl object-cover border border-stone-200 shadow-sm bg-white shrink-0 hidden sm:block" alt={entree?.name || 'Meal'} />
-                                          )}
-                                          <div>
-                                              <div className="flex items-center gap-2 mb-1">
-                                                  <span className="bg-orange-100 text-orange-600 text-[9px] font-black px-2 py-0.5 rounded uppercase">{student?.name?.split(' ')[0] || 'Student'}</span>
-                                                  <span className="font-bold text-stone-800">{entree?.name || 'Meal'}</span>
-                                              </div>
-                                              <p className="text-xs text-stone-500 font-medium font-sans">
-                                                  {sides.map(s => s?.name).join(', ')} {drink ? `+ ${drink?.name || 'Drink'}` : ''}
-                                                  {familyTray && ` | 👨‍👩‍👧‍👦 Family Tray: ${familyTray.name}`}
-                                              </p>
-                                          </div>
+                                  <div key={order.id} className={`flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
+                                      {/* Date chip */}
+                                      <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
+                                          <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
+                                          <span className="text-2xl font-black text-brand-red font-display leading-none">{new Date(order.date).getDate()}</span>
+                                          <span className="text-[8px] text-stone-400 font-bold uppercase tracking-wider mt-0.5">{new Date(order.date).toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                       </div>
-                                      <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto">
-                                          <span className="font-black text-stone-800 text-lg">${order.totalPrice.toFixed(2)}</span>
-                                          <button onClick={() => onCancelOrder(order.id)} className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-stone-400 hover:text-rose-500 hover:border-rose-200 transition-colors">✕</button>
+                                      {entree?.image && (
+                                          <img src={entree.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={entree?.name || 'Meal'} />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                              <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
+                                              {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
+                                              <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{order.portionSize}</span>
+                                          </div>
+                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{entree?.name || 'Meal'}</p>
+                                          <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
+                                              {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
+                                              {familyTray && ` · 👨‍👩‍👧‍👦 ${familyTray.name}`}
+                                          </p>
+                                      </div>
+                                      <div className="flex flex-col items-end gap-2 shrink-0">
+                                          <span className="font-black text-stone-800 text-base sm:text-lg font-display">${order.totalPrice.toFixed(2)}</span>
+                                          <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
                                       </div>
                                   </div>
                               )
                           })}
-                          
+
                           {/* PAY IT FORWARD SECTION */}
                           <div className="bg-gradient-to-br from-rose-50 to-pink-50 p-6 rounded-[2rem] border border-rose-100 shadow-sm relative overflow-hidden">
                               <div className="absolute top-0 right-0 text-[100px] opacity-5 pointer-events-none select-none">❤️</div>
@@ -1396,11 +1386,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       </div>
                                   </div>
                                   <p className="text-rose-800/80 text-sm font-medium mb-4">
-                                      Your donation helps provide healthy meals to students in need during the summer break. 
+                                      Your donation helps provide healthy meals to students in need during the summer break.
                                   </p>
                                   <div className="flex flex-wrap gap-3">
                                       {[2, 5, 10].map(amount => (
-                                          <button 
+                                          <button
                                               key={amount}
                                               onClick={() => { setDonationAmount(amount); setCustomDonation(''); }}
                                               className={`px-4 py-2 rounded-xl font-black text-sm transition-all border-2 ${donationAmount === amount ? 'bg-rose-500 text-white border-rose-500 shadow-lg shadow-rose-500/30' : 'bg-white text-rose-400 border-rose-100 hover:border-rose-300'}`}
@@ -1410,8 +1400,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       ))}
                                       <div className="relative">
                                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-rose-400 font-bold">$</span>
-                                          <input 
-                                              type="number" 
+                                          <input
+                                              type="number"
                                               placeholder="Other"
                                               value={customDonation}
                                               onChange={(e) => {
@@ -1430,38 +1420,80 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   )}
                               </div>
                           </div>
+                      </div>
 
-                          <div className="pt-8 border-t border-stone-100 mt-8">
-                              <div className="flex flex-col sm:flex-row justify-between items-center gap-6">
-                                  <div className="text-center sm:text-left">
-                                      <p className="text-xs text-stone-400 font-black uppercase tracking-widest mb-1">Total Due</p>
-                                      <p className="text-4xl font-black text-stone-800 font-display">
-                                        ${totalDue.toFixed(2)}
-                                      </p>
-                                      {useCredits && user.creditBalance > 0 && (
-                                          <p className="text-xs font-bold text-emerald-600 mt-1">
-                                              (Includes credit applied)
-                                          </p>
-                                      )}
+                      {/* RIGHT: order summary (sticky on desktop) */}
+                      <div className="bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
+                          <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
+
+                          {/* Wallet credit */}
+                          {(user.creditBalance || 0) > 0 && (
+                              <div className="flex items-center justify-between mb-5 p-3 bg-emerald-50 rounded-2xl border border-emerald-100">
+                                  <div className="flex items-center gap-2.5">
+                                      <div className="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">💎</div>
+                                      <div>
+                                          <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none">Wallet Credit</p>
+                                          <p className="text-base font-black text-emerald-800 leading-tight">${(user.creditBalance || 0).toFixed(2)}</p>
+                                      </div>
                                   </div>
-                                  <button 
-                                    onClick={handlePaymentProcessing}
-                                    disabled={isProcessingPayment || (pendingOrders.length === 0 && donationAmount === 0)}
-                                    className="w-full sm:w-auto px-10 py-5 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-1 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
-                                  >
-                                      {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                                      {isProcessingPayment ? 'Processing...' : `Pay $${totalDue.toFixed(2)}`}
-                                  </button>
+                                  <label className="flex items-center cursor-pointer gap-2">
+                                      <span className="font-bold text-emerald-700 text-[11px] uppercase tracking-wide">Apply</span>
+                                      <div className="relative">
+                                          <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
+                                          <div className={`block w-9 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
+                                          <div className={`absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'translate-x-4' : ''}`}></div>
+                                      </div>
+                                  </label>
                               </div>
-                              {paymentError && (
-                                  <div className="mt-4 bg-rose-50 text-rose-600 p-4 rounded-xl text-center font-bold text-sm border border-rose-200">
-                                      {paymentError}
+                          )}
+
+                          {/* Breakdown */}
+                          <div className="space-y-2.5 text-sm">
+                              <div className="flex justify-between text-stone-500 font-bold">
+                                  <span>Subtotal ({pendingOrders.length})</span>
+                                  <span className="text-stone-800">${ordersTotal.toFixed(2)}</span>
+                              </div>
+                              {donationAmount > 0 && (
+                                  <div className="flex justify-between text-rose-500 font-bold">
+                                      <span>Donation ❤️</span>
+                                      <span>+${donationAmount.toFixed(2)}</span>
+                                  </div>
+                              )}
+                              {creditApplied > 0 && (
+                                  <div className="flex justify-between text-emerald-600 font-bold">
+                                      <span>Wallet credit</span>
+                                      <span>−${creditApplied.toFixed(2)}</span>
                                   </div>
                               )}
                           </div>
+
+                          <div className="flex justify-between items-end pt-4 mt-4 border-t border-stone-100">
+                              <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
+                              <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
+                          </div>
+
+                          <button
+                            onClick={handlePaymentProcessing}
+                            disabled={isProcessingPayment || (pendingOrders.length === 0 && donationAmount === 0)}
+                            className="w-full mt-5 px-6 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-3"
+                          >
+                              {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                              {isProcessingPayment ? 'Processing...' : `Pay $${totalDue.toFixed(2)}`}
+                          </button>
+
+                          <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                              Secure checkout powered by Stripe
+                          </p>
+
+                          {paymentError && (
+                              <div className="mt-4 bg-rose-50 text-rose-600 p-3 rounded-xl text-center font-bold text-xs border border-rose-200">
+                                  {paymentError}
+                              </div>
+                          )}
                       </div>
-                  )}
-              </div>
+                  </div>
+              )}
           </div>
       );
   }
