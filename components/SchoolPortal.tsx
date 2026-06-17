@@ -37,8 +37,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 }) => {
   const ITEMS = menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS;
   
-  // Calendar State
-  const [currentMonth, setCurrentMonth] = useState(new Date(2026, 0, 1));
+  // Calendar State — start on the current month.
+  const [currentMonth, setCurrentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('month');
 

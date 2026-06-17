@@ -166,7 +166,7 @@ const Layout: React.FC<LayoutProps> = ({
             {userRole === Role.PARENT && hasStudents && (
               <button
                 onClick={onOpenMembership}
-                className="hidden sm:flex items-center gap-2 bg-brand-green text-white px-4 py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-md shadow-brand-green/30 hover:bg-brand-greenDark hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                className="hidden sm:flex items-center gap-2 bg-brand-red text-white px-4 py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all"
               >
                 <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
                 Tots Club
@@ -177,7 +177,7 @@ const Layout: React.FC<LayoutProps> = ({
               <button
                 onClick={copyAccessCode}
                 title="Copy your parent access code"
-                className="hidden sm:flex items-center gap-2 bg-brand-green text-white px-4 py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-md shadow-brand-green/30 hover:bg-brand-greenDark hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                className="hidden sm:flex items-center gap-2 bg-brand-red text-white px-4 py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
                 {codeCopied ? 'Copied!' : `Code: ${user.schoolCode}`}
@@ -245,7 +245,7 @@ const Layout: React.FC<LayoutProps> = ({
             {userRole === Role.PARENT && hasStudents && (
               <button
                 onClick={() => { onOpenMembership?.(); setIsMobileMenuOpen(false); }}
-                className="w-full text-left px-4 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-brand-green flex items-center gap-2"
+                className="w-full text-left px-4 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-brand-red flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
                 Tots Club
@@ -254,7 +254,7 @@ const Layout: React.FC<LayoutProps> = ({
             {userRole === Role.SCHOOL_ADMIN && user?.schoolCode && (
               <button
                 onClick={copyAccessCode}
-                className="w-full text-left px-4 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-brand-green flex items-center gap-2"
+                className="w-full text-left px-4 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-brand-red flex items-center gap-2"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
                 {codeCopied ? 'Copied!' : `Access Code: ${user.schoolCode}`}
