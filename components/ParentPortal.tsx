@@ -7,7 +7,7 @@ import { stripeService } from '../services/stripeService'; // Import Stripe Serv
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
-import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
 // Dietary tags parents can filter entrees by (matched against item.tags, case-insensitive).
@@ -197,6 +197,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // History View State
   const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
+
+  // Wallet + receipts
+  interface WalletTxn { id: string; date: string; type: string; amount: number; description: string; }
+  const [walletTxns, setWalletTxns] = useState<WalletTxn[]>([]);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<OrderDetail | null>(null);
+
+  // Subscribe to this parent's wallet ledger (credits & usage).
+  useEffect(() => {
+      if (!user?.id) return;
+      const q = query(collection(db, 'transactions'), where('userId', '==', user.id));
+      const unsub = onSnapshot(q, (snap) => {
+          const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as WalletTxn));
+          list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          setWalletTxns(list);
+      }, () => setWalletTxns([]));
+      return () => unsub();
+  }, [user?.id]);
 
   // Row Refs for Quick Fill Scrolling
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
@@ -2016,8 +2034,47 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       return (
           <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-6">
-              <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter mb-8 font-display">Order History</h2>
-              
+              <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter mb-6 font-display">Order History</h2>
+
+              {/* WALLET */}
+              <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2rem] p-6 mb-8 shadow-xl shadow-green-900/20 text-white relative overflow-hidden">
+                  <div className="absolute -top-8 -right-8 w-40 h-40 bg-white/10 rounded-full"></div>
+                  <div className="relative z-10">
+                      <div className="flex items-start justify-between">
+                          <div>
+                              <p className="text-[10px] font-black uppercase tracking-widest text-white/70">💎 Wallet Credit</p>
+                              <p className="text-4xl font-black font-display leading-none mt-1">${(user.creditBalance || 0).toFixed(2)}</p>
+                              <p className="text-[11px] font-medium text-white/70 mt-1.5">Applied automatically at checkout</p>
+                          </div>
+                          {walletTxns.length > 0 && (
+                              <button
+                                  onClick={() => setWalletOpen(o => !o)}
+                                  className="bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors flex items-center gap-1.5"
+                              >
+                                  History
+                                  <svg className={`w-3 h-3 transition-transform ${walletOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                              </button>
+                          )}
+                      </div>
+
+                      {walletOpen && (
+                          <div className="mt-5 pt-4 border-t border-white/20 space-y-1 animate-in slide-in-from-top-2 max-h-72 overflow-y-auto custom-scrollbar">
+                              {walletTxns.map(t => (
+                                  <div key={t.id} className="flex items-center justify-between gap-3 py-2">
+                                      <div className="min-w-0">
+                                          <p className="text-sm font-bold text-white truncate">{t.description || (t.amount >= 0 ? 'Credit' : 'Credit used')}</p>
+                                          <p className="text-[10px] font-medium text-white/60">{new Date(t.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                                      </div>
+                                      <span className={`font-black text-sm shrink-0 ${t.amount >= 0 ? 'text-lime-200' : 'text-white/80'}`}>
+                                          {t.amount >= 0 ? '+' : '−'}${Math.abs(t.amount).toFixed(2)}
+                                      </span>
+                                  </div>
+                              ))}
+                          </div>
+                      )}
+                  </div>
+              </div>
+
               {sortedMonthKeys.length === 0 ? (
                   <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
                       <p className="text-stone-400 font-bold uppercase tracking-widest text-xs">No past orders found.</p>
@@ -2063,7 +2120,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               const isEditable = isOrderEditable(o.date);
                                               
                                               return (
-                                                  <div key={o.id} className={`p-5 rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${isCancelled ? 'bg-stone-100 border-stone-200 opacity-60' : 'bg-white border-stone-100 hover:border-orange-200 hover:shadow-sm'}`}>
+                                                  <div key={o.id} onClick={() => setReceiptOrder(o)} title="View receipt" className={`p-5 rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all cursor-pointer ${isCancelled ? 'bg-stone-100 border-stone-200 opacity-60 hover:opacity-80' : 'bg-white border-stone-100 hover:border-orange-200 hover:shadow-sm'}`}>
                                                       <div className="flex items-center gap-4">
                                                           <div className={`w-12 h-12 rounded-2xl flex flex-col items-center justify-center font-bold border shrink-0 ${isCancelled ? 'bg-stone-200 text-stone-400 border-stone-300' : 'bg-white text-stone-800 border-stone-100 shadow-sm'}`}>
                                                               <span className="text-[8px] uppercase font-black">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'short' })}</span>
@@ -2090,7 +2147,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                           )}
                                                           {!isCancelled && isEditable && (
                                                               <button
-                                                                  onClick={() => {
+                                                                  onClick={(e) => {
+                                                                      e.stopPropagation();
                                                                       if (window.confirm(cancelConfirmMessage(o))) {
                                                                           onCancelOrder(o.id);
                                                                       }
@@ -2111,6 +2169,64 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       })}
                   </div>
               )}
+
+              {/* Itemized receipt */}
+              {receiptOrder && (() => {
+                  const r = receiptOrder;
+                  const stu = students.find(s => s.id === r.studentId);
+                  const jr = r.portionSize === 'Junior';
+                  const priceOf = (it?: MenuItem, flat = false) => !it ? 0 : (flat ? it.price : (jr && it.juniorPrice ? it.juniorPrice : it.price));
+                  const entree = menuItems.find(i => i.id === r.entreeId);
+                  const sides = (r.sideIds || []).map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+                  const drink = menuItems.find(i => i.id === r.drinkId);
+                  const tray = menuItems.find(i => i.id === r.familyTrayId);
+                  const lines: { name: string; amount: number }[] = [];
+                  if (entree) lines.push({ name: `${entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) });
+                  sides.forEach(s => lines.push({ name: s.name, amount: priceOf(s) }));
+                  if (drink) lines.push({ name: drink.name, amount: priceOf(drink) });
+                  if (tray) lines.push({ name: `${tray.name} (Family Tray)`, amount: priceOf(tray, true) });
+                  const isCancelled = r.status === 'cancelled';
+                  return (
+                      <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setReceiptOrder(null)}>
+                          <div className="bg-white rounded-[2rem] max-w-sm w-full overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200" onClick={(e) => e.stopPropagation()}>
+                              <div className="bg-gradient-to-r from-brand-greenDark to-brand-green px-6 py-5 text-white">
+                                  <div className="flex items-center justify-between">
+                                      <p className="text-[10px] font-black uppercase tracking-widest text-white/70">Receipt</p>
+                                      <button onClick={() => setReceiptOrder(null)} className="text-white/70 hover:text-white transition-colors"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                  </div>
+                                  <h3 className="text-xl font-black font-display leading-tight mt-1">{stu?.name || 'Student'}'s Lunch</h3>
+                                  <p className="text-xs font-medium text-white/80">{new Date(r.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+                              </div>
+                              <div className="p-6">
+                                  <div className="flex items-center gap-2 mb-4">
+                                      <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide ${isCancelled ? 'bg-stone-200 text-stone-500' : r.subscription ? 'bg-indigo-100 text-indigo-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                                          {isCancelled ? 'Cancelled' : r.subscription ? 'Tots Club' : 'Paid'}
+                                      </span>
+                                      <span className="text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{r.portionSize}</span>
+                                  </div>
+                                  <div className="space-y-2.5">
+                                      {lines.map((l, i) => (
+                                          <div key={i} className="flex justify-between text-sm">
+                                              <span className="text-stone-600 font-medium">{l.name}</span>
+                                              <span className="text-stone-800 font-bold">${l.amount.toFixed(2)}</span>
+                                          </div>
+                                      ))}
+                                      {lines.length === 0 && <p className="text-sm text-stone-400 font-medium">No items recorded.</p>}
+                                  </div>
+                                  <div className="flex justify-between items-end pt-4 mt-4 border-t border-stone-100">
+                                      <span className="text-xs text-stone-400 font-black uppercase tracking-widest">{r.subscription ? 'Covered' : 'Total'}</span>
+                                      <span className="text-2xl font-black text-stone-800 font-display">${(r.subscription ? 0 : r.totalPrice).toFixed(2)}</span>
+                                  </div>
+                                  {isCancelled && (r.refundAmount ?? 0) > 0 && (
+                                      <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-center">
+                                          <p className="text-sm font-bold text-emerald-700">${(r.refundAmount ?? 0).toFixed(2)} credited to your wallet</p>
+                                      </div>
+                                  )}
+                              </div>
+                          </div>
+                      </div>
+                  );
+              })()}
           </div>
       );
   }
