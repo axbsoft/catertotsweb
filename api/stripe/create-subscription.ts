@@ -31,7 +31,7 @@ export default async function handler(req: any, res: any) {
   try {
     const body =
       typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { planId, studentId, email, successUrl, cancelUrl } = body;
+    const { planId, studentId, userId, email, successUrl, cancelUrl } = body;
 
     const plan = PLANS[planId];
     if (!plan || !studentId) {
@@ -70,8 +70,10 @@ export default async function handler(req: any, res: any) {
       customer_email: email || undefined,
       success_url: successUrl,
       cancel_url: cancelUrl,
-      metadata: { type: "subscription", planId, studentId },
-      subscription_data: { metadata: { planId, studentId } },
+      metadata: { type: "subscription", planId, studentId, userId: userId || "" },
+      // Stored on the Subscription so the webhook can map a cancellation back to
+      // the exact parent + student in Firestore.
+      subscription_data: { metadata: { planId, studentId, userId: userId || "" } },
     });
 
     res.status(200).json({ url: session.url });

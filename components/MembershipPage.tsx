@@ -1,16 +1,25 @@
 
 import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
+import { Student } from '../types';
 
 interface MembershipPageProps {
   activeStudentId?: string; // Links the subscription to a student
   email?: string;
+  userId?: string;
+  students?: Student[];
+  onSetAutopilot?: (studentId: string, on: boolean) => void;
   onCancel: () => void;
 }
 
-const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, onCancel }) => {
+const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, userId, students = [], onSetAutopilot, onCancel }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
+  const [showPlans, setShowPlans] = useState(false);
+
+  const activeStudent = students.find(s => s.id === activeStudentId);
+  const isSubscribed = activeStudent?.subscription?.status === 'active';
+  const subscribedKids = students.filter(s => s.subscription?.status === 'active');
 
   const handleSubscribe = async (plan: 'monthly' | 'annual') => {
     if (!activeStudentId) {
@@ -27,13 +36,13 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
     const result = await stripeService.createSubscription({
         planId: plan,
         studentId: activeStudentId,
+        userId,
         email,
         successUrl,
         cancelUrl,
     });
 
     if (result.url) {
-        // Redirect to Stripe's hosted subscription checkout.
         window.location.href = result.url;
     } else {
         setError(result.error || "Could not start subscription checkout. Please try again.");
@@ -56,16 +65,128 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
     }
   };
 
+  const Spinner = () => (
+    isProcessing ? (
+        <div className="fixed inset-0 z-50 bg-white/60 backdrop-blur-sm flex items-center justify-center">
+            <div className="bg-white p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-4">
+                <svg className="animate-spin h-10 w-10 text-orange-500" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                <p className="font-black text-stone-800 uppercase tracking-widest text-xs">One moment…</p>
+            </div>
+        </div>
+    ) : null
+  );
+
+  // ── MANAGE VIEW (active subscriber) ──────────────────────────────────────────
+  if (isSubscribed && !showPlans) {
+    const sub = activeStudent!.subscription!;
+    const autopilotOn = sub.autopilot !== false;
+    const renews = sub.renewsAt ? new Date(sub.renewsAt) : null;
+    const planLabel = sub.plan === 'annual' ? 'Annual Plan' : 'Monthly Plan';
+
+    return (
+      <div className="w-full max-w-2xl mx-auto flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-500 py-8 sm:py-12 px-4">
+        <Spinner />
+
+        {/* Header card */}
+        <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2.5rem] p-8 text-white shadow-2xl shadow-green-900/20 relative overflow-hidden mb-6">
+          <div className="absolute -top-10 -right-10 w-48 h-48 bg-white/10 rounded-full"></div>
+          <div className="relative z-10">
+            <div className="bg-white/20 backdrop-blur-sm text-white text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest mb-4 inline-flex items-center gap-1.5">★ Tots Club Member</div>
+            <h1 className="text-3xl sm:text-4xl font-black font-display tracking-tighter leading-none">You're all set, {activeStudent!.name?.split(' ')[0]}!</h1>
+            <p className="text-white/80 font-medium mt-2 text-sm">{planLabel}{renews ? ` · renews ${renews.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</p>
+          </div>
+        </div>
+
+        {error && <div className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm text-center">{error}</div>}
+
+        {/* Autopilot setting */}
+        <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm mb-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-100 flex items-center justify-center text-2xl shrink-0">{autopilotOn ? '🤖' : '✋'}</div>
+              <div>
+                <p className="font-black text-stone-800 text-sm">Autopilot {autopilotOn ? 'is ON' : 'is OFF'}</p>
+                <p className="text-xs text-stone-500 font-bold leading-snug max-w-xs">
+                  {autopilotOn
+                    ? `We auto-fill ${activeStudent!.name?.split(' ')[0]}'s meals each day — edit or cancel any you like.`
+                    : `Pick each day yourself — your membership still covers every meal.`}
+                </p>
+              </div>
+            </div>
+            <label className="flex items-center cursor-pointer gap-2.5 shrink-0">
+              <span className="font-black text-indigo-700 text-[11px] uppercase tracking-widest hidden sm:inline">{autopilotOn ? 'Auto' : 'Manual'}</span>
+              <div className="relative">
+                <input type="checkbox" className="sr-only" checked={autopilotOn} onChange={e => onSetAutopilot?.(activeStudent!.id, e.target.checked)} />
+                <div className={`block w-11 h-6 rounded-full transition-colors ${autopilotOn ? 'bg-indigo-500' : 'bg-stone-300'}`}></div>
+                <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${autopilotOn ? 'translate-x-5' : ''}`}></div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {/* Perks */}
+        <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm mb-6">
+          <h3 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-4">Your Member Perks</h3>
+          <ul className="space-y-3">
+            {[
+              'Every lunch covered — entrée + 2 sides + drink',
+              'Unlimited meal switches, no per-meal cost',
+              'Pick & choose or let autopilot handle it',
+              'Priority support',
+              ...(sub.plan === 'annual' ? ['Free birthday treat 🎂', 'Dedicated account manager'] : []),
+            ].map((perk, i) => (
+              <li key={i} className="flex items-center gap-3">
+                <div className="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+                  <svg className="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                </div>
+                <span className="font-bold text-stone-600 text-sm">{perk}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Kids on the plan */}
+        {students.length > 1 && (
+          <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm mb-6">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-4">Your Kids</h3>
+            <div className="space-y-2">
+              {students.map(s => {
+                const on = s.subscription?.status === 'active';
+                return (
+                  <div key={s.id} className="flex items-center justify-between py-1.5">
+                    <span className="font-bold text-stone-700 text-sm flex items-center gap-1.5">{on && <span className="text-amber-500">★</span>}{s.name}</span>
+                    {on
+                      ? <span className="text-[10px] font-black uppercase tracking-wide text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">Member</span>
+                      : <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 bg-stone-50 px-2.5 py-1 rounded-full">Pay per meal</span>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Actions */}
+        <button
+          onClick={handleManageSubscription}
+          disabled={isProcessing}
+          className="w-full py-4 rounded-2xl bg-stone-900 text-white font-black uppercase tracking-widest text-xs hover:bg-black transition-colors disabled:opacity-50"
+        >
+          Manage billing or cancel (Stripe)
+        </button>
+        <button onClick={() => setShowPlans(true)} className="mt-4 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors">
+          + Add another child to Tots Club
+        </button>
+        <button onClick={onCancel} className="mt-3 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors">
+          Back to ordering
+        </button>
+      </div>
+    );
+  }
+
+  // ── PLANS VIEW (not subscribed, or adding another kid) ───────────────────────
   return (
     <div className="w-full max-w-5xl mx-auto flex flex-col items-center animate-in fade-in zoom-in-95 duration-500 py-8 sm:py-12 px-4 relative">
-      {isProcessing && (
-          <div className="fixed inset-0 z-50 bg-white/60 backdrop-blur-sm flex items-center justify-center">
-              <div className="bg-white p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-4">
-                  <svg className="animate-spin h-10 w-10 text-orange-500" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                  <p className="font-black text-stone-800 uppercase tracking-widest text-xs">Setting up Plan...</p>
-              </div>
-          </div>
-      )}
+      <Spinner />
 
       {/* Hero */}
       <div className="bg-brand-red text-white text-[10px] font-black px-4 py-1.5 rounded-full uppercase tracking-widest mb-6 shadow-lg shadow-red-500/20 flex items-center gap-1.5">
@@ -77,15 +198,19 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
       </h1>
 
       <p className="text-stone-500 text-base sm:text-lg font-medium max-w-2xl text-center mb-6 leading-relaxed">
-        Save money and never worry about packing lunch again — daily meals, drinks, and unlimited switches, handled for you.
+        Save money and never worry about packing lunch again — daily meals, drinks, and unlimited switches. Auto-fill the week, or pick &amp; choose — your call.
       </p>
 
       {/* Quick value chips */}
       <div className="flex flex-wrap justify-center gap-2 mb-10">
-        {['🥗 Fresh daily meals', '🔄 Unlimited switches', '✖️ Cancel anytime'].map(chip => (
+        {['🥗 Fresh daily meals', '🔄 Unlimited switches', '✋ Pick & choose', '✖️ Cancel anytime'].map(chip => (
           <span key={chip} className="bg-white border border-stone-100 shadow-sm text-stone-600 text-[11px] font-bold px-3 py-1.5 rounded-full">{chip}</span>
         ))}
       </div>
+
+      {activeStudent && (
+        <p className="text-stone-500 text-sm font-bold mb-6 -mt-4">Subscribing for <span className="text-brand-green">{activeStudent.name}</span></p>
+      )}
 
       {error && (
         <div className="mb-8 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm text-center max-w-md w-full">
@@ -177,13 +302,19 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         Secure recurring billing powered by Stripe — cancel anytime
       </p>
 
-      <button
-        onClick={handleManageSubscription}
-        disabled={isProcessing}
-        className="mt-10 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors border-b-2 border-transparent hover:border-brand-lime pb-1 disabled:opacity-50"
-      >
-        Already a member? Manage or cancel your subscription
-      </button>
+      {isSubscribed ? (
+        <button onClick={() => setShowPlans(false)} className="mt-10 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors border-b-2 border-transparent hover:border-brand-lime pb-1">
+          ← Back to my membership
+        </button>
+      ) : (
+        <button
+          onClick={handleManageSubscription}
+          disabled={isProcessing}
+          className="mt-10 text-brand-green font-black text-xs uppercase tracking-widest hover:text-brand-greenDark transition-colors border-b-2 border-transparent hover:border-brand-lime pb-1 disabled:opacity-50"
+        >
+          Already a member? Manage or cancel your subscription
+        </button>
+      )}
 
       <button onClick={onCancel} className="mt-5 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 transition-colors border-b-2 border-transparent hover:border-stone-300 pb-1">
         No thanks, I'll pay per meal
