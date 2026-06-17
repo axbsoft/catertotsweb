@@ -614,7 +614,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       }
 
       return (
-          <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 space-y-8 relative pb-20">
+          <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 space-y-8 relative pb-20">
 
               {/* Header — current month only */}
               <div className="flex items-center gap-3">
