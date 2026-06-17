@@ -95,6 +95,7 @@ export interface OrderDetail {
   itemRatings?: Record<string, MealRating>; // New: Key is Item ID, Value is Rating
   userId?: string;
   subscription?: boolean; // True when this meal is covered by an active Club subscription
+  refundAmount?: number;  // Credit issued when this order was cancelled
 }
 
 export interface BulkOrderItem {

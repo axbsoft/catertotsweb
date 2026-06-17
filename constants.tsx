@@ -54,6 +54,24 @@ export const isOrderEditable = (dateStr: string): boolean => {
     return now < deadlineDate;
 };
 
+// Cancellation credit policy, based on how many days until the meal is served:
+//   >= 7 days away ............. 100% credit
+//   within the week (2-6 days) . 75% credit
+//   the day before (1 day) ..... 50% credit
+//   same day / past ............ no credit
+export const getRefundRate = (dateStr: string): number => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const meal = new Date(y, m - 1, d);
+    meal.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((meal.getTime() - today.getTime()) / 86400000);
+    if (days >= 7) return 1;
+    if (days >= 2) return 0.75;
+    if (days === 1) return 0.5;
+    return 0;
+};
+
 export const MOCK_STUDENTS: Student[] = [
   { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },
   { id: 'st2', name: 'Liam Johnson', schoolId: '1', grade: 'Kinder', allergies: [], strictMode: false, portionSize: 'Junior', birthday: '2020-05-15', subscription: undefined },

@@ -321,14 +321,16 @@ const App: React.FC = () => {
           try {
               // Call secure service which handles status update AND refund
               const refundAmount = await orderService.cancelOrder(id, user);
-              
-              if (refundAmount > 0) {
-                  // If refund happened, update local user state optimistically 
-                  // (Firestore listener will confirm it shortly)
+
+              if (orderToCancel.status !== 'confirmed') {
+                  // Unpaid (in-bag) item — just removed, no credit involved.
+                  alert("Removed from your bag.");
+              } else if (refundAmount > 0) {
+                  // Credit issued — update local balance optimistically (listener confirms).
                   handleUpdateUser({ creditBalance: (user.creditBalance || 0) + refundAmount });
-                  alert(`Order cancelled. $${refundAmount.toFixed(2)} (50% refund) has been refunded to your wallet.`);
+                  alert(`Order cancelled. $${refundAmount.toFixed(2)} has been credited to your wallet.`);
               } else {
-                  alert("Order cancelled.");
+                  alert("Order cancelled. No credit is issued for same-day cancellations.");
               }
 
           } catch (error: any) {

@@ -3,6 +3,7 @@ import { db, auth } from '../lib/firebase';
 import { setDoc, updateDoc, doc, getDoc, collection, writeBatch } from 'firebase/firestore';
 import { OrderDetail, User, MenuItem, BulkOrder } from '../types';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getRefundRate } from '../constants';
 
 const USE_CLOUD_FUNCTIONS = false; // Toggle this when ready to deploy
 
@@ -176,24 +177,24 @@ const cancelOrder = async (orderId: string, user: User | null) => {
         if(!orderSnap.exists()) return 0;
 
         const orderData = orderSnap.data() as OrderDetail;
-        await updateDoc(orderRef, { status: 'cancelled' });
 
-        // Mock refund logic
-        if (orderData.status === 'confirmed') {
-             // Try to update balance (might fail due to rules)
-             try {
-                 const refund = orderData.totalPrice * 0.5;
-                 if (user) {
-                     await updateDoc(doc(db, 'users', user.id), {
-                         creditBalance: (user.creditBalance || 0) + refund
-                     });
-                 }
-                 return refund;
-             } catch(e) {
-                 console.warn("Manual refund blocked by rules");
-             }
+        // Refund policy applies only to paid (confirmed) orders; tiered by days-to-meal.
+        const refund = orderData.status === 'confirmed'
+            ? orderData.totalPrice * getRefundRate(orderData.date)
+            : 0;
+
+        await updateDoc(orderRef, { status: 'cancelled', refundAmount: refund });
+
+        if (refund > 0 && user) {
+            try {
+                await updateDoc(doc(db, 'users', user.id), {
+                    creditBalance: (user.creditBalance || 0) + refund
+                });
+            } catch (e) {
+                console.warn("Manual refund blocked by rules");
+            }
         }
-        return 0;
+        return refund;
     }
 };
 

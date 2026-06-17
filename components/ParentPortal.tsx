@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -284,6 +284,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   }, [students, selectedStudentId]);
 
   const activeStudent = students.find(s => s.id === selectedStudentId) || students[0];
+
+  // Confirmation copy for cancelling/removing a meal, reflecting the credit policy.
+  const cancelConfirmMessage = (order: OrderDetail): string => {
+      if (order.status !== 'confirmed') return 'Remove this lunch from your bag?';
+      const rate = getRefundRate(order.date);
+      if (rate <= 0) return 'Cancel this order? No credit is issued for same-day cancellations.';
+      return `Cancel this order? You'll receive a ${Math.round(rate * 100)}% credit ($${(order.totalPrice * rate).toFixed(2)}) to your wallet.`;
+  };
 
   // --- SUBSCRIPTION AUTOPILOT ---
   // For a student on an active Club plan, automatically fill every upcoming
@@ -899,7 +907,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           }
           return 'Current Week';
       }
-      return currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      return currentMonth.toLocaleDateString('en-US', { month: 'long' });
   }, [calendarView, currentMonth, daysInWeek]);
 
 
@@ -1499,15 +1507,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                       </div>
                                                       <div className="flex flex-col items-end">
                                                           <span className={`font-black ${isCancelled ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
-                                                          {isCancelled && (
+                                                          {isCancelled && (o.refundAmount ?? 0) > 0 && (
                                                               <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded mt-1">
-                                                                  + ${(o.totalPrice * 0.5).toFixed(2)} Refunded
+                                                                  + ${(o.refundAmount ?? 0).toFixed(2)} Credited
                                                               </span>
                                                           )}
                                                           {!isCancelled && isEditable && (
-                                                              <button 
+                                                              <button
                                                                   onClick={() => {
-                                                                      if (window.confirm("Cancel this order? You will receive a 50% refund to your wallet.")) {
+                                                                      if (window.confirm(cancelConfirmMessage(o))) {
                                                                           onCancelOrder(o.id);
                                                                       }
                                                                   }}
@@ -1766,10 +1774,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     <button
                                                         onClick={(e) => {
                                                             e.stopPropagation();
-                                                            const msg = isPending
-                                                                ? 'Remove this lunch from your bag?'
-                                                                : 'Cancel this order? You will receive a 50% refund to your wallet.';
-                                                            if (window.confirm(msg)) onCancelOrder(order.id);
+                                                            if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id);
                                                         }}
                                                         className={`w-8 h-8 rounded-full ${badgeColor} flex items-center justify-center shadow-sm transition-all hover:bg-brand-red hover:text-white hover:scale-110 group/btn relative z-10`}
                                                         title={isPending ? 'Remove from bag' : 'Cancel order'}
@@ -1794,6 +1799,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <p className="text-xs font-bold text-stone-550 dark:text-stone-400 line-clamp-1">
                                                     {menuItems.find(i => i.id === order.entreeId)?.name || 'Meal Ordered'}
                                                 </p>
+                                                {isEditable ? (
+                                                    <p className="text-[9px] font-black uppercase tracking-wider text-stone-400 mt-1">
+                                                        Tap to edit · <span className="text-brand-red">✕ cancel</span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-[9px] font-black uppercase tracking-wider text-stone-300 dark:text-stone-600 mt-1">🔒 Locked</p>
+                                                )}
                                             </div>
                                         )}
                                         
@@ -1972,8 +1984,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 <button
                                                                     id="mobile-cancel-order-btn-month"
                                                                     onClick={() => {
-                                                                        const msg = order.status === 'pending' ? 'Remove this lunch from your bag?' : 'Cancel this order? You will receive a 50% refund to your wallet.';
-                                                                        if (window.confirm(msg)) onCancelOrder(order.id);
+                                                                        if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id);
                                                                     }}
                                                                     className="flex-1 bg-rose-50 hover:bg-brand-red hover:text-white dark:bg-rose-950/20 text-brand-red dark:text-rose-400 text-xs font-black uppercase tracking-wider py-3 px-4 rounded-xl transition-all"
                                                                 >
@@ -2050,10 +2061,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             shadow = "shadow-none";
                                             dateColor = "text-stone-300 dark:text-stone-600";
                                         } else if (order) {
-                                            cardBg = "bg-white dark:bg-stone-850 border-emerald-400 ring-4 ring-emerald-50 dark:ring-emerald-950/20";
-                                            shadow = "shadow-lg shadow-emerald-100 dark:shadow-none";
+                                            if (order.status === 'pending') {
+                                                cardBg = "bg-white dark:bg-stone-850 border-orange-400 ring-4 ring-orange-50 dark:ring-orange-950/20";
+                                                shadow = "shadow-lg shadow-orange-100 dark:shadow-none";
+                                            } else {
+                                                cardBg = "bg-white dark:bg-stone-850 border-emerald-400 ring-4 ring-emerald-50 dark:ring-emerald-950/20";
+                                                shadow = "shadow-lg shadow-emerald-100 dark:shadow-none";
+                                            }
                                         } else if (isToday) {
-                                            cardBg = "bg-white dark:bg-stone-850 border-orange-400 ring-4 ring-orange-50 dark:ring-orange-950/20";
+                                            cardBg = "bg-white dark:bg-stone-850 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20";
                                         }
 
                                         const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
@@ -2075,9 +2091,32 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         <>
                                                             <img src={entree.image} className="w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100 dark:bg-stone-800" />
                                                             <p className="font-bold text-stone-800 dark:text-stone-200 text-sm leading-tight px-2">{entree.name}</p>
-                                                            <div className="mt-4 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
-                                                                Ordered
-                                                            </div>
+                                                            {order.status === 'pending' ? (
+                                                                <div className="mt-3 flex items-center gap-1.5 bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                                                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                                    In Bag
+                                                                </div>
+                                                            ) : (
+                                                                <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
+                                                            )}
+                                                            {isEditable ? (
+                                                                <div className="mt-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
+                                                                    <button
+                                                                        onClick={() => setSelectedDay(day)}
+                                                                        className="px-3 py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 hover:bg-orange-100 text-stone-600 hover:text-orange-700 text-[10px] font-black uppercase tracking-widest transition-colors"
+                                                                    >
+                                                                        Edit
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => { if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }}
+                                                                        className="px-3 py-1.5 rounded-full bg-rose-50 dark:bg-rose-950/20 hover:bg-brand-red hover:text-white text-brand-red text-[10px] font-black uppercase tracking-widest transition-colors"
+                                                                    >
+                                                                        {order.status === 'pending' ? 'Remove' : 'Cancel'}
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <p className="mt-3 text-[10px] font-bold uppercase tracking-widest text-stone-400">🔒 Locked</p>
+                                                            )}
                                                         </>
                                                     ) : !isClosed ? (
                                                         <span className="mt-4 px-4 py-1.5 bg-stone-100 dark:bg-stone-800 text-stone-500 hover:bg-orange-100 hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
@@ -2242,8 +2281,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 <button
                                                                     id="mobile-cancel-order-btn"
                                                                     onClick={() => {
-                                                                        const msg = order.status === 'pending' ? 'Remove this lunch from your bag?' : 'Cancel this order? You will receive a 50% refund to your wallet.';
-                                                                        if (window.confirm(msg)) onCancelOrder(order.id);
+                                                                        if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id);
                                                                     }}
                                                                     className="flex-1 bg-rose-50 hover:bg-brand-red hover:text-white dark:bg-rose-950/20 text-brand-red dark:text-rose-400 text-xs font-black uppercase tracking-wider py-3 px-4 rounded-xl transition-all"
                                                                 >
@@ -2322,7 +2360,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                                         <div className="shrink-0">
                                             {order ? (
-                                                <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Ordered</span>
+                                                order.status === 'pending' ? (
+                                                    <span className="bg-orange-100 text-orange-700 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-1">
+                                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                                                        In Bag
+                                                    </span>
+                                                ) : (
+                                                    <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Ordered</span>
+                                                )
                                             ) : !isClosed ? (
                                                 <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                                     +
