@@ -1,10 +1,12 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating } from '../types';
+import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
+import Announcements from './Announcements';
+import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
@@ -135,6 +137,7 @@ interface ParentPortalProps {
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
   onUpdateUser: (updates: Partial<User>) => void;
+  announcements?: Announcement[];
 }
 
 interface QuickFillItem {
@@ -157,7 +160,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   setViewMode,
   menuItems,
   menuSchedule,
-  onUpdateUser
+  onUpdateUser,
+  announcements = []
 }) => {
   const students = user.students || [];
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
@@ -172,6 +176,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [useCredits, setUseCredits] = useState(true);
   const [donationAmount, setDonationAmount] = useState<number>(0);
   const [customDonation, setCustomDonation] = useState<string>('');
+
+  // Coupon / promo code state for the checkout bag.
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
 
   // Menu View State
   const [menuViewMonth, setMenuViewMonth] = useState(new Date());
@@ -555,12 +565,49 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       }
   }, [viewMode, orders, students]);
 
+  // Compute the live coupon discount against a given subtotal (re-evaluated so a
+  // code becomes invalid if the cart drops below its minimum, etc.).
+  const couponDiscountFor = (subtotal: number): number => {
+      if (!appliedCoupon) return 0;
+      const res = evaluateCoupon(appliedCoupon, { subtotal, audience: 'parent' });
+      return res.ok ? res.discount : 0;
+  };
+
+  const handleApplyCoupon = async (subtotal: number) => {
+      setCouponError('');
+      const code = couponInput.trim();
+      if (!code) return;
+      setCouponChecking(true);
+      try {
+          const res = await marketingService.validateCoupon(code, { subtotal, audience: 'parent' });
+          if (res.ok && res.coupon) {
+              setAppliedCoupon(res.coupon);
+              setCouponError('');
+          } else {
+              setAppliedCoupon(null);
+              setCouponError(res.reason || "That code isn't valid.");
+          }
+      } catch (e) {
+          setAppliedCoupon(null);
+          setCouponError('Could not check that code. Please try again.');
+      } finally {
+          setCouponChecking(false);
+      }
+  };
+
+  const handleRemoveCoupon = () => {
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponError('');
+  };
+
   const handlePaymentProcessing = async () => {
     setPaymentError('');
 
     const pendingOrders = orders.filter(o => o.status === 'pending');
     const ordersTotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
-    const totalAmount = ordersTotal + donationAmount;
+    const couponDiscount = couponDiscountFor(ordersTotal);
+    const totalAmount = Math.max(0, ordersTotal - couponDiscount) + donationAmount;
     
     const userCredit = user.creditBalance || 0;
     const effectiveCredit = useCredits ? userCredit : 0;
@@ -626,6 +673,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             creditUsed: String(creditToUse),    // wallet credit applied (server deducts this)
             donation: String(donationAmount),
         };
+        if (appliedCoupon && couponDiscount > 0) {
+            metadata.couponCode = appliedCoupon.code;
+            metadata.couponDiscount = String(couponDiscount);
+        }
         pendingOrders.forEach((o, idx) => {
             const stu = students.find(s => s.id === o.studentId);
             metadata[`order_${idx + 1}`] = `${stu?.name || 'Student'} | ${schoolNameFor(o)} | ${o.date} | ${mealNameFor(o)} | ${stu?.allergies?.length ? 'Allergies: ' + stu.allergies.join('/') : 'No allergies'}`;
@@ -635,6 +686,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             lineItems,
             donationAmount,
             creditAmount: creditToUse,
+            discountAmount: couponDiscount,
+            couponCode: appliedCoupon?.code,
             orderIds: pendingIds,
             successUrl,
             cancelUrl,
@@ -1581,8 +1634,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   if (viewMode === 'checkout') {
       const pendingOrders = orders.filter(o => o.status === 'pending');
       const ordersTotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
-      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, ordersTotal + donationAmount) : 0;
-      const totalDue = Math.max(0, ordersTotal + donationAmount - creditApplied);
+      const couponDiscount = couponDiscountFor(ordersTotal);
+      const discountedSubtotal = Math.max(0, ordersTotal - couponDiscount);
+      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, discountedSubtotal + donationAmount) : 0;
+      const totalDue = Math.max(0, discountedSubtotal + donationAmount - creditApplied);
       const isEmpty = pendingOrders.length === 0 && (user.creditBalance || 0) <= 0;
 
       return (
@@ -1748,12 +1803,55 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               </div>
                           )}
 
+                          {/* Promo code */}
+                          <div className="mb-5">
+                              {appliedCoupon && couponDiscount > 0 ? (
+                                  <div className="flex items-center justify-between p-3 bg-orange-50 rounded-2xl border border-orange-100">
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                          <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 shrink-0">🎟️</div>
+                                          <div className="min-w-0">
+                                              <p className="text-[9px] font-black text-orange-600 uppercase tracking-widest leading-none">Promo applied</p>
+                                              <p className="text-sm font-black text-orange-800 leading-tight truncate">{appliedCoupon.code}</p>
+                                          </div>
+                                      </div>
+                                      <button onClick={handleRemoveCoupon} className="text-[10px] font-black uppercase tracking-wider text-orange-400 hover:text-brand-red px-2 shrink-0">Remove</button>
+                                  </div>
+                              ) : (
+                                  <div>
+                                      <div className="flex items-center gap-2">
+                                          <input
+                                              type="text"
+                                              value={couponInput}
+                                              onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
+                                              onKeyDown={e => { if (e.key === 'Enter') handleApplyCoupon(ordersTotal); }}
+                                              placeholder="Promo code"
+                                              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-bold uppercase tracking-wide outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400"
+                                          />
+                                          <button
+                                              onClick={() => handleApplyCoupon(ordersTotal)}
+                                              disabled={couponChecking || !couponInput.trim()}
+                                              className="shrink-0 px-4 py-2.5 bg-stone-800 text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-stone-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                          >
+                                              {couponChecking ? '…' : 'Apply'}
+                                          </button>
+                                      </div>
+                                      {couponError && <p className="text-[11px] font-bold text-rose-500 mt-1.5 px-1">{couponError}</p>}
+                                  </div>
+                              )}
+                          </div>
+
                           {/* Breakdown */}
                           <div className="space-y-2.5 text-sm">
                               <div className="flex justify-between text-stone-500 font-bold">
                                   <span>Subtotal ({pendingOrders.length})</span>
                                   <span className="text-stone-800">${ordersTotal.toFixed(2)}</span>
                               </div>
+                              {couponDiscount > 0 && (
+                                  <div className="flex justify-between text-orange-600 font-bold">
+                                      <span>Promo ({appliedCoupon?.code})</span>
+                                      <span>−${couponDiscount.toFixed(2)}</span>
+                                  </div>
+                              )}
                               {donationAmount > 0 && (
                                   <div className="flex justify-between text-rose-500 font-bold">
                                       <span>Donation ❤️</span>
@@ -1920,6 +2018,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // ... (rest of the file remains unchanged, just need to return null or the view)
   return (
     <div className="pb-20 animate-in fade-in duration-500">
+        {/* Marketing banners/popups (managed from the admin Marketing tab) */}
+        <Announcements announcements={announcements} audience="parent" />
         {/* We reuse the code from original file for the main calendar rendering, omitted here for brevity as no changes requested there except passing props to KidView which is handled in the kid-view check block above */}
         {/* ... (The implementation of viewMode === 'planner' is same as original) ... */}
         {viewMode === 'planner' && (

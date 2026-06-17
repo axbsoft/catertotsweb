@@ -49,6 +49,7 @@ export default async function handler(req: any, res: any) {
     let orderIds: string[] = [];
     let creditUsed = 0;
     let creditOnly = false;
+    let couponCode = "";
     // Parent meals live in "orders" (owned via userId); school deliveries live in
     // "bulk_orders" (owned via schoolId, which IS the school admin's uid).
     let collectionName = "orders";
@@ -63,6 +64,7 @@ export default async function handler(req: any, res: any) {
       const meta = session.metadata || {};
       orderIds = String(meta.orderIds || "").split(",").map(s => s.trim()).filter(Boolean);
       creditUsed = Math.max(0, Number(meta.creditUsed || 0));
+      couponCode = String(meta.couponCode || "").trim().toUpperCase();
       if (meta.type === "bulk") collectionName = "bulk_orders";
     } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
       // Credit-only checkout: the wallet covers the whole total, so no Stripe charge.
@@ -108,6 +110,19 @@ export default async function handler(req: any, res: any) {
         tx.update(userRef, { creditBalance: Math.max(0, bal - creditUsed) });
       }
     });
+
+    // Best-effort: bump the coupon's redemption counter once the payment is
+    // confirmed. Done outside the order transaction so a counter hiccup can never
+    // block confirming a paid order.
+    if (couponCode && confirmed > 0) {
+      try {
+        await db.collection("coupons").doc(couponCode).update({
+          usedCount: adminSdk.firestore.FieldValue.increment(1),
+        });
+      } catch (e) {
+        console.warn("Could not increment coupon usage for", couponCode, e);
+      }
+    }
 
     res.status(200).json({ ok: true, confirmed });
   } catch (err: any) {

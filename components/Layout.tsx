@@ -80,6 +80,7 @@ const Layout: React.FC<LayoutProps> = ({
     { id: 'menu', label: 'Menu', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
     { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
     { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
+    { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
   ];
 
   // Build the nav once, render it for both desktop and mobile.

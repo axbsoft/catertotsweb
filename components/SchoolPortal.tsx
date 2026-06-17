@@ -1,8 +1,9 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User } from '../types';
+import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement } from '../types';
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
 import { stripeService } from '../services/stripeService';
+import Announcements from './Announcements';
 
 interface SchoolPortalProps {
   user: User;
@@ -15,6 +16,7 @@ interface SchoolPortalProps {
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
   onUpdateUser: (updates: Partial<User>) => void;
+  announcements?: Announcement[];
 }
 
 const BOXED_FEE_PER_ITEM = 0.10;
@@ -29,7 +31,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   setViewMode,
   menuItems,
   menuSchedule,
-  onUpdateUser
+  onUpdateUser,
+  announcements = []
 }) => {
   const ITEMS = menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS;
   
@@ -1288,7 +1291,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   // 6. Main Calendar View
   return (
     <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-20 mt-4">
-        
+
+        {/* Marketing banners/popups (managed from the admin Marketing tab) */}
+        <Announcements announcements={announcements} audience="school" />
+
         {/* School Profile Section */}
         <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-48 h-48 bg-orange-50 rounded-full translate-x-12 -translate-y-12 opacity-50"></div>

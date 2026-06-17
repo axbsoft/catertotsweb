@@ -127,6 +127,23 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // --- MARKETING ---
+    // Coupons: a signed-in user may fetch a SINGLE code by id to validate it at
+    // checkout (get), but only staff can list them all or edit. Redemption counts
+    // are bumped by the server (Admin SDK), which bypasses these rules.
+    match /coupons/{code} {
+      allow get: if isSignedIn();
+      allow list: if isStaff();
+      allow write: if isStaff();
+    }
+
+    // Announcements: any signed-in user can read (to render banners/popups);
+    // only staff can create/edit/delete them.
+    match /announcements/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
+
     // --- CONFIG & TEMPLATES ---
     match /config/{docId} {
       allow read: if true;
