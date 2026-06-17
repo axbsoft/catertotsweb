@@ -581,14 +581,33 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             return `${entree?.name || 'Meal'}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${diet ? ` [${diet}]` : ''}`;
         };
 
-        const lineItems = pendingOrders.map(o => {
+        // Send each component as its own line item (entrée + sides + drink + tray).
+        // Stripe shows a single line item's image as a big hero, but renders MULTIPLE
+        // line items as a compact small-thumbnail list — which is the look we want.
+        const lineItems: { name: string; description: string; amount: number; image?: string }[] = [];
+        pendingOrders.forEach(o => {
             const stu = students.find(s => s.id === o.studentId);
-            return {
-                name: mealNameFor(o),  // meal title
-                description: `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)}`,
-                amount: o.totalPrice,
-                image: findItem(o.entreeId)?.image,
+            const info = `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)}`;
+            const jr = o.portionSize === 'Junior';
+            const priceOf = (it: MenuItem) => jr && it.juniorPrice ? it.juniorPrice : it.price;
+            const add = (it?: MenuItem, flat = false) => {
+                if (!it) return;
+                lineItems.push({
+                    name: `${it.name}${jr && !flat ? ' (Jr)' : ''}`,
+                    description: info,
+                    amount: flat ? it.price : priceOf(it),
+                    image: it.image,
+                });
             };
+            const before = lineItems.length;
+            add(findItem(o.entreeId));
+            (o.sideIds || []).forEach(id => add(findItem(id)));
+            if (o.drinkId) add(findItem(o.drinkId));
+            if (o.familyTrayId) add(findItem(o.familyTrayId), true);
+            // Fallback if the order somehow has no resolvable items.
+            if (lineItems.length === before) {
+                lineItems.push({ name: mealNameFor(o), description: info, amount: o.totalPrice, image: findItem(o.entreeId)?.image });
+            }
         });
 
         const metadata: Record<string, string> = {
