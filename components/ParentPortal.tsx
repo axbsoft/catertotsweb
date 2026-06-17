@@ -123,6 +123,7 @@ interface ParentPortalProps {
   orders: OrderDetail[];
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
+  onAutoFillSubscription?: (orders: OrderDetail[]) => void;
   onCancelOrder: (orderId: string) => void;
   onConfirmOrders: (creditUsed?: number) => void;
   onRateOrder: (orderId: string, ratings: Record<string, MealRating>) => void;
@@ -145,6 +146,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   orders,
   onAddOrder,
   onAddMultipleOrders,
+  onAutoFillSubscription,
   onCancelOrder,
   onConfirmOrders,
   onRateOrder,
@@ -282,6 +284,59 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   }, [students, selectedStudentId]);
 
   const activeStudent = students.find(s => s.id === selectedStudentId) || students[0];
+
+  // --- SUBSCRIPTION AUTOPILOT ---
+  // For a student on an active Club plan, automatically fill every upcoming
+  // published menu day with an allergy-safe default meal (covered, no charge).
+  // Deterministic IDs make this idempotent; runs once per student per session.
+  const autoFilledRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+      const student = activeStudent;
+      if (!student || student.subscription?.status !== 'active') return;
+      if (Object.keys(menuSchedule).length === 0) return; // wait for menus to load
+      if (autoFilledRef.current.has(student.id)) return;
+      autoFilledRef.current.add(student.id);
+
+      const isSafe = (item?: MenuItem) => {
+          if (!item) return false;
+          const allergens = item.nutrition?.allergens || [];
+          return !allergens.some(a => (student.allergies || []).includes(a));
+      };
+
+      const todayKey = formatDateKey(new Date());
+      const dates = Object.keys(menuSchedule)
+          .filter(dk => dk >= todayKey && (menuSchedule[dk] || []).length > 0 && isOrderEditable(dk))
+          .filter(dk => !orders.some(o => o.studentId === student.id && o.date === dk && o.status !== 'cancelled'))
+          .sort()
+          .slice(0, 60);
+
+      const newOrders: OrderDetail[] = [];
+      dates.forEach(dk => {
+          const entree = (menuSchedule[dk] || []).map(id => menuItems.find(i => i.id === id)).find(isSafe);
+          if (!entree) return; // no allergy-safe entree that day — skip
+          const sides = menuItems.filter(i => i.category === 'side' && isSafe(i)).slice(0, 2);
+          const drink = menuItems.find(i => i.category === 'drink' && isSafe(i));
+          newOrders.push({
+              id: `sub_${student.id}_${dk}`,
+              studentId: student.id,
+              schoolId: student.schoolId,
+              date: dk,
+              createdAt: new Date().toISOString(),
+              entreeId: entree.id,
+              sideIds: sides.map(s => s.id),
+              drinkId: drink?.id,
+              status: 'confirmed',
+              totalPrice: 0,
+              portionSize: student.portionSize,
+              subscription: true,
+              userId: user.id,
+          });
+      });
+
+      if (newOrders.length > 0 && onAutoFillSubscription) {
+          onAutoFillSubscription(newOrders);
+      }
+  }, [activeStudent, menuSchedule, menuItems, orders, onAutoFillSubscription, user.id]);
 
   useEffect(() => {
       const fetchSchoolName = async () => {
@@ -695,27 +750,35 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       // Find active existing order to update, or create new
       const existing = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
-      
+
+      // Club subscribers switch meals for free: save as a covered (confirmed) meal.
+      const subscribed = activeStudent.subscription?.status === 'active';
+
       const orderData: OrderDetail = {
-          id: existing ? existing.id : Math.random().toString(36).substr(2, 9),
+          id: existing ? existing.id : (subscribed ? `sub_${activeStudent.id}_${dateStr}` : Math.random().toString(36).substr(2, 9)),
           studentId: activeStudent.id,
           schoolId: activeStudent.schoolId,
           date: dateStr,
-          createdAt: existing ? existing.createdAt : new Date().toISOString(), 
+          createdAt: existing ? existing.createdAt : new Date().toISOString(),
           entreeId: entreeId || '',
           sideIds,
           drinkId: drinkId || undefined,
           familyTrayId: familyTrayId || undefined,
-          status: 'pending',
-          totalPrice: total,
+          status: subscribed ? 'confirmed' : 'pending',
+          totalPrice: subscribed ? 0 : total,
           portionSize: activeStudent.portionSize,
           notes,
           rating: existing ? existing.rating : undefined,
           itemRatings: existing ? existing.itemRatings : undefined,
-          userId: user.id
+          userId: user.id,
+          subscription: subscribed || undefined,
       };
 
-      onAddOrder(orderData);
+      if (subscribed && onAutoFillSubscription) {
+          onAutoFillSubscription([orderData]);
+      } else {
+          onAddOrder(orderData);
+      }
       setSelectedDay(null);
   };
 

@@ -219,11 +219,40 @@ const confirmBulkOrders = async (orderIds: string[], user: User | null) => {
     return true;
 };
 
+// --- SUBSCRIPTION AUTO-FILL (Club "autopilot" meals) ---
+// Writes meals that are covered by an active subscription: confirmed, no charge.
+// IDs are deterministic (sub_<studentId>_<date>) so re-runs overwrite instead of
+// duplicating, making the auto-fill safe to call repeatedly.
+const createSubscriptionOrders = async (ordersList: OrderDetail[], user: User | null) => {
+    const batch = writeBatch(db);
+    const currentUid = auth.currentUser?.uid;
+
+    for (const order of ordersList) {
+        const resolvedUserId = currentUid || order.userId || user?.id;
+        if (!resolvedUserId) continue;
+
+        const rawOrder = {
+            ...order,
+            userId: resolvedUserId,
+            sideIds: order.sideIds || [],
+            status: 'confirmed' as const,
+            totalPrice: 0,
+            subscription: true,
+        };
+        const safeOrder = cleanObject(rawOrder);
+        batch.set(doc(db, 'orders', safeOrder.id), safeOrder);
+    }
+
+    await batch.commit();
+    return ordersList;
+};
+
 export const orderService = {
     submitOrder,
     submitMultipleOrders,
     confirmOrders,
     cancelOrder,
     submitBulkOrder,
-    confirmBulkOrders
+    confirmBulkOrders,
+    createSubscriptionOrders
 };

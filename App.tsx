@@ -364,6 +364,26 @@ const App: React.FC = () => {
       }
   };
 
+  const handleAutoFillSubscription = async (newOrders: OrderDetail[]) => {
+      if (!user || newOrders.length === 0) return;
+
+      // Optimistic UI: upsert the covered meals by id.
+      setOrders(prev => {
+          const next = [...prev];
+          newOrders.forEach(o => {
+              const idx = next.findIndex(x => x.id === o.id);
+              if (idx > -1) next[idx] = o; else next.push(o);
+          });
+          return next;
+      });
+
+      try {
+          await orderService.createSubscriptionOrders(newOrders, user);
+      } catch (e) {
+          console.error("Failed to auto-fill subscription lunches:", e);
+      }
+  };
+
   const handleRateOrder = async (id: string, ratings: Record<string, MealRating>) => {
       // Save the granular ratings
       await updateDoc(doc(db, 'orders', id), { itemRatings: ratings });
@@ -505,6 +525,7 @@ const App: React.FC = () => {
                     orders={orders}
                     onAddOrder={handleAddOrder}
                     onAddMultipleOrders={handleAddMultipleOrders}
+                    onAutoFillSubscription={handleAutoFillSubscription}
                     onCancelOrder={handleCancelOrder}
                     onConfirmOrders={handleConfirmOrders}
                     onRateOrder={handleRateOrder}
