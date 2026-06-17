@@ -441,12 +441,26 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     const amountToCharge = Math.max(0, totalAmount - creditToUse);
 
     if (amountToCharge > 0) {
-        setStripeChargeAmount(amountToCharge);
-        setIsStripeModalOpen(true);
+        // Redirect to Stripe's hosted Checkout page (shows price + secure card form).
+        // On success Stripe returns to our app with ?redirect_status=succeeded,
+        // which App.tsx uses to confirm the pending orders.
+        setIsProcessingPayment(true);
+        const pendingIds = pendingOrders.map(o => o.id);
+        const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
+        const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
+
+        const res = await stripeService.createCheckoutSession(amountToCharge, pendingIds, successUrl, cancelUrl);
+
+        if (res.url) {
+            window.location.href = res.url;
+        } else {
+            setPaymentError(res.error || 'Could not start Stripe checkout. Please try again.');
+            setIsProcessingPayment(false);
+        }
     } else {
         setIsProcessingPayment(true);
         await new Promise(r => setTimeout(r, 800));
-        onConfirmOrders(creditToUse); 
+        onConfirmOrders(creditToUse);
         setIsProcessingPayment(false);
     }
   };

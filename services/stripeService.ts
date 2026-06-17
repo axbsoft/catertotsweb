@@ -76,6 +76,35 @@ export const stripeService = {
   },
 
   /**
+   * Create a Stripe Checkout Session and return its hosted payment page URL.
+   * The caller redirects the browser to this URL so the customer pays on
+   * Stripe's own page, then returns to successUrl.
+   */
+  createCheckoutSession: async (
+    amount: number,
+    orderIds: string[],
+    successUrl: string,
+    cancelUrl: string
+  ): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
+    try {
+      const response = await fetch("/api/stripe/create-checkout-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, orderIds, successUrl, cancelUrl }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to create checkout session.");
+      }
+      return data;
+    } catch (e: any) {
+      console.error("stripeService.createCheckoutSession error:", e);
+      return { error: e.message || "Network error creating checkout session." };
+    }
+  },
+
+  /**
    * Create subscription transaction backend-side.
    */
   createSubscription: async (planId: 'monthly' | 'annual', studentId: string): Promise<{ success: boolean; mockMode?: boolean; clientSecret?: string; error?: string }> => {
