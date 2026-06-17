@@ -2751,8 +2751,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         {selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                                     </h2>
                                 </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    {activeStudent && <span className="hidden sm:inline-flex bg-orange-100 text-orange-700 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide">{activeStudent.name?.split(' ')[0]}</span>}
+                                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                                     {/* Portion toggle */}
                                     <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Portion size">
                                         {(['Junior', 'Regular'] as PortionSize[]).map(p => (
@@ -2764,6 +2763,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 {p === 'Junior' ? 'Jr' : 'Reg'}
                                             </button>
                                         ))}
+                                    </div>
+                                    {/* Running total (also shown in the footer button) */}
+                                    <div className="text-right">
+                                        <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
+                                        <p className="text-base sm:text-xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -2988,16 +2992,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                             {/* Sticky footer */}
                             <div className="p-4 sm:p-5 bg-white border-t border-stone-100 absolute bottom-0 left-0 right-0 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
-                                <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-                                    <div>
-                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
-                                        <p className="text-2xl sm:text-3xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
-                                    </div>
+                                <div className="max-w-5xl mx-auto">
                                     <button
                                         onClick={handleSaveOrder}
-                                        className="flex-1 max-w-xs py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
+                                        className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
                                     >
                                         <span>{applyToAllStudents ? `Add for all ${students.length} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
+                                        <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>
                                     </button>
                                 </div>
                             </div>
