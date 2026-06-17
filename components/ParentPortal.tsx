@@ -1829,7 +1829,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     onClick={() => setMobileFocusedDay(day)}
                                                     className={`flex flex-col items-center justify-between py-2 px-1 min-h-[4.2rem] rounded-xl border transition-all select-none relative ${
                                                         isSelected
-                                                        ? 'bg-orange-500 dark:bg-orange-600 text-white border-transparent shadow-[0_4px_12px_rgba(249,115,22,0.3)]'
+                                                        ? 'bg-orange-500 dark:bg-orange-600 text-white border-transparent shadow-[0_4px_12px_rgba(47,143,79,0.35)]'
                                                         : isClosed && !order
                                                         ? 'bg-stone-50 dark:bg-stone-900 text-stone-350 dark:text-stone-600 border-stone-200 dark:border-stone-800 cursor-default opacity-50'
                                                         : isToday

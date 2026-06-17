@@ -990,7 +990,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         cursor={{fill: '#f5f5f4', radius: 8}}
                                         contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'}}
                                     />
-                                    <Bar dataKey="revenue" name="Revenue" fill="#f97316" radius={[6, 6, 0, 0]} barSize={40} />
+                                    <Bar dataKey="revenue" name="Revenue" fill="#2F8F4F" radius={[6, 6, 0, 0]} barSize={40} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -1455,7 +1455,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 cursor={{fill: '#f5f5f4', radius: 8}}
                                                 contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'}}
                                             />
-                                            <Bar dataKey="amount" fill="#f97316" radius={[4, 4, 0, 0]} barSize={40} />
+                                            <Bar dataKey="amount" fill="#2F8F4F" radius={[4, 4, 0, 0]} barSize={40} />
                                         </BarChart>
                                     </ResponsiveContainer>
                                 </div>
