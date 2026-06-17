@@ -7,7 +7,6 @@ import { getMealInsights, getDailyQuote } from '../services/geminiService';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import { StripePaymentModal } from './StripePaymentModal';
-import NutritionalReportCard from './NutritionalReportCard'; // Import Report Card
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
@@ -835,7 +834,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   }, [calendarView, currentMonth, daysInWeek]);
 
 
-  // ... rest of the file (membership, report-card, onboarding, etc.) remains unchanged ...
+  // ... rest of the file (membership, onboarding, etc.) ...
   if (viewMode === 'membership') {
       return (
           <MembershipPage 
@@ -859,17 +858,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                  alert('Welcome to the Club! Subscription active.');
              }}
              onCancel={() => setViewMode('planner')}
-          />
-      );
-  }
-
-  if (viewMode === 'report-card') {
-      return (
-          <NutritionalReportCard 
-              student={activeStudent}
-              orders={orders}
-              menuItems={menuItems}
-              onBack={() => setViewMode('planner')}
           />
       );
   }
@@ -1646,13 +1634,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         </button>
                                                     ))}
                                                 </div>
-                                                <button
-                                                    onClick={() => { setViewMode('report-card'); setIsStudentDropdownOpen(false); }}
-                                                    className="w-full mt-2 flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-stone-50 text-indigo-600 transition-colors"
-                                                >
-                                                    <span className="w-8 h-8 rounded-full bg-indigo-50 flex items-center justify-center font-bold text-xs shrink-0">📊</span>
-                                                    <span className="font-bold text-xs">Nutrition Report</span>
-                                                </button>
                                                 <div className="border-t border-stone-100 my-2"></div>
                                                 <div className="grid grid-cols-2 gap-2">
                                                     <button

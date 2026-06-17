@@ -94,9 +94,5 @@ service cloud.firestore {
         allow read: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
         allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
     }
-    match /invitations/{inviteId} {
-        allow read: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-        allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN') || hasRole('STAFF');
-    }
   }
 }

@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, Invitation, BulkOrder } from '../types';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -82,7 +82,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [databaseSearch, setDatabaseSearch] = useState('');
   const [databaseCategory, setDatabaseCategory] = useState<'ALL' | 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray'>('ALL');
   
-  // Customers/Team Tab State
+  // Customers Tab State
   const [users, setUsers] = useState<User[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const [filterRole, setFilterRole] = useState<'ALL' | Role>('ALL');
@@ -91,11 +91,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [showCreditModal, setShowCreditModal] = useState(false);
   const [selectedUserForCredit, setSelectedUserForCredit] = useState<User | null>(null);
   const [creditAdjustmentAmount, setCreditAdjustmentAmount] = useState('');
-
-  // Team Invite State
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>(Role.STAFF);
-  const [invitations, setInvitations] = useState<Invitation[]>([]);
 
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
@@ -344,7 +339,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'team') {
+      if (activeTab === 'customers' || activeTab === 'reports') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -371,20 +366,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
   }, [activeTab]);
 
-  useEffect(() => {
-      if (activeTab === 'team') {
-          const q = query(collection(db, 'invitations'));
-          const unsubscribe = onSnapshot(q, (snapshot) => {
-              const loaded: Invitation[] = [];
-              snapshot.forEach(doc => {
-                  loaded.push({ id: doc.id, ...doc.data() } as Invitation);
-              });
-              setInvitations(loaded);
-          });
-          return () => unsubscribe();
-      }
-  }, [activeTab]);
-
   const dashboardStats = useMemo(() => {
       // Stats Logic
       const now = new Date();
@@ -406,12 +387,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const todayBulkOrders = validBulkOrders.filter(o => o.date === todayStr);
       const tomorrowBulkOrders = validBulkOrders.filter(o => o.date === tomorrowStr);
 
-      // 2. Prep Snapshot (Tomorrow)
-      const individualPrep = tomorrowOrders.length;
-      const bulkPrep = tomorrowBulkOrders.reduce((acc, b) => acc + b.items.reduce((sum, i) => sum + i.quantity, 0), 0);
-      const totalPrep = individualPrep + bulkPrep;
-
-      // 3. Revenue Metrics
+      // Revenue Metrics
       const indRevMonth = monthOrders.reduce((acc, o) => acc + o.totalPrice, 0);
       const bulkRevMonth = monthBulkOrders.reduce((acc, o) => acc + o.totalPrice, 0);
       const totalRevenueMonth = indRevMonth + bulkRevMonth;
@@ -445,7 +421,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return {
           totalRevenueMonth,
           totalOrdersToday,
-          totalPrep,
           chartData,
           recentActivity,
           activeSchoolCount: new Set([...monthOrders.map(o => o.schoolId), ...monthBulkOrders.map(o => o.schoolId)]).size
@@ -796,25 +771,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       try { await updateDoc(doc(db, 'users', userId), { role: newRole }); } catch (err) { console.error("Failed to update role", err); alert("Failed to update user role."); }
   };
 
-  const handleSendInvite = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (!inviteEmail) return;
-      const existingUser = users.find(u => (u?.email || '').toLowerCase() === inviteEmail.toLowerCase());
-      if (existingUser) {
-          if (window.confirm(`User ${existingUser.name} already exists. Promote them to ${inviteRole}?`)) {
-              await handleChangeUserRole(existingUser.id, inviteRole);
-              alert(`${existingUser.name} has been promoted to ${inviteRole}.`);
-              setInviteEmail('');
-          }
-      } else {
-          try {
-              await addDoc(collection(db, 'invitations'), { email: inviteEmail, role: inviteRole, status: 'pending', createdAt: new Date().toISOString() });
-              alert(`Invitation sent to ${inviteEmail} as ${inviteRole}.`);
-              setInviteEmail('');
-          } catch (error) { console.error("Error creating invitation", error); alert("Failed to create invitation."); }
-      }
-  };
-
   const openCreateModal = () => {
       const newId = Math.random().toString(36).substr(2, 9);
       setEditingItem({
@@ -999,18 +955,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                         <div className="relative z-10 mt-auto">
                             <span className="text-[10px] font-bold text-sky-500 bg-sky-50 px-2 py-1 rounded-lg">Needing Fulfillment</span>
-                        </div>
-                    </div>
-
-                    {/* Prep Count */}
-                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-emerald-200 transition-all">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
-                        <div className="relative z-10">
-                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Prep (Tomorrow)</p>
-                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.totalPrep}</p>
-                        </div>
-                        <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">Meals to Prep</span>
                         </div>
                     </div>
 
@@ -1604,65 +1548,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     </div>
                 )}
-            </div>
-        )}
-
-        {/* --- TEAM TAB --- */}
-        {activeTab === 'team' && (
-            <div className="animate-in fade-in slide-in-from-bottom-4">
-                <div className="flex justify-between items-center mb-6">
-                    <h1 className="text-3xl font-black text-stone-800 font-display">Team</h1>
-                    <div className="flex gap-2">
-                        <input 
-                            value={inviteEmail}
-                            onChange={(e) => setInviteEmail(e.target.value)}
-                            placeholder="colleague@catertots.com"
-                            className="bg-white border border-stone-200 rounded-xl px-4 py-2 font-bold text-sm"
-                        />
-                        <select 
-                            value={inviteRole}
-                            onChange={(e) => setInviteRole(e.target.value as Role)}
-                            className="bg-white border border-stone-200 rounded-xl px-4 py-2 font-bold text-sm"
-                        >
-                            <option value="STAFF">Staff</option>
-                            <option value="ADMIN">Admin</option>
-                        </select>
-                        <button onClick={handleSendInvite} className="bg-indigo-500 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-indigo-600 transition-colors shadow-lg shadow-indigo-500/20">
-                            Invite
-                        </button>
-                    </div>
-                </div>
-                
-                <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
-                    <table className="w-full text-left">
-                        <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest">
-                            <tr>
-                                <th className="px-6 py-4">Name</th>
-                                <th className="px-6 py-4">Email</th>
-                                <th className="px-6 py-4">Role</th>
-                                <th className="px-6 py-4 text-right">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-stone-50">
-                            {users.filter(u => ['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(u.role)).map(u => (
-                                <tr key={u.id}>
-                                    <td className="px-6 py-4 font-bold text-stone-800">{u.name}</td>
-                                    <td className="px-6 py-4 text-stone-500 font-medium text-sm">{u.email}</td>
-                                    <td className="px-6 py-4"><span className="bg-stone-100 px-2 py-1 rounded text-[10px] font-black uppercase text-stone-500">{u.role}</span></td>
-                                    <td className="px-6 py-4 text-right"><span className="text-emerald-500 font-bold text-xs uppercase">Active</span></td>
-                                </tr>
-                            ))}
-                            {invitations.map(i => (
-                                <tr key={i.id} className="bg-stone-50/50">
-                                    <td className="px-6 py-4 font-bold text-stone-400 italic">Pending...</td>
-                                    <td className="px-6 py-4 text-stone-400 font-medium text-sm">{i.email}</td>
-                                    <td className="px-6 py-4"><span className="bg-stone-100 px-2 py-1 rounded text-[10px] font-black uppercase text-stone-400">{i.role}</span></td>
-                                    <td className="px-6 py-4 text-right"><span className="text-orange-400 font-bold text-xs uppercase">Invited</span></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
             </div>
         )}
 

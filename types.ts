@@ -7,8 +7,8 @@ export enum Role {
   STAFF = 'STAFF'
 }
 
-export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'route-view' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view' | 'report-card';
-export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'team';
+export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view';
+export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports';
 export type PortionSize = 'Regular' | 'Junior';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 
@@ -125,12 +125,4 @@ export interface MenuTemplate {
     itemCount: number;
     sourceSchoolName?: string;
     savedAt?: string;
-}
-
-export interface Invitation {
-    id: string;
-    email: string;
-    role: Role;
-    status: 'pending' | 'accepted';
-    createdAt: string;
 }

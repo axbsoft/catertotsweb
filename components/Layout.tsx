@@ -250,15 +250,6 @@ const Layout: React.FC<LayoutProps> = ({
                               Settings
                           </button>
 
-                          {user.role === Role.SUPER_ADMIN && onSetAdminView && (
-                               <button 
-                                 onClick={() => { setIsProfileOpen(false); onSetAdminView('team'); }}
-                                 className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors"
-                               >
-                                   Team Management
-                               </button>
-                          )}
-
                           <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
                           <button 
                             onClick={() => { setIsProfileOpen(false); if(onLogout) onLogout(); }}
