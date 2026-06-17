@@ -1361,7 +1361,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // 6. Main Calendar View
   return (
-    <div className="flex flex-col gap-8 animate-in fade-in duration-500 pb-20 mt-4">
+    <div className="flex flex-col gap-6 animate-in fade-in duration-500 pb-20 mt-2">
 
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" />
@@ -1397,11 +1397,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             </div>
         )}
 
-        {/* Banner — month/year, school name & view switcher (matches the parent portal) */}
-        <div className="relative">
+        {/* Banner — month, school name & view switcher (matches the parent portal) */}
+        <div className="relative group rounded-[2.5rem]">
             <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2"></div>
-                <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2"></div>
+                <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
+                <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
             </div>
             <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row justify-between items-center gap-6">
                 {/* Month nav + school name */}
@@ -1410,7 +1410,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                     <div className="text-center min-w-[140px]">
-                        <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{currentMonth.getFullYear()}</p>
                         <h2 className="text-4xl md:text-5xl font-black text-stone-800 font-display tracking-tighter leading-none whitespace-nowrap">{viewTitle}</h2>
                         <div className="flex items-center justify-center gap-1.5 mt-2 opacity-70 hover:opacity-100 transition-opacity">
                             <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -1436,7 +1435,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             key={item.id}
                             onClick={() => setCalendarView(item.id as any)}
                             title={item.label}
-                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-brand-red text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                            className={`p-2 rounded-lg transition-all ${calendarView === item.id ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
                         >
                             {item.icon}
                         </button>
@@ -1445,7 +1444,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     <button
                         onClick={() => setViewMode('quick-fill')}
                         title="Quick Fill"
-                        className="p-2 rounded-lg transition-all text-brand-red hover:bg-red-50 hover:text-red-600"
+                        className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
                     </button>
