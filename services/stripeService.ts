@@ -66,7 +66,10 @@ export const stripeService = {
         body: JSON.stringify(params),
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      let data: any = {};
+      try { data = text ? JSON.parse(text) : {}; }
+      catch { return { error: "The payment service had a problem. Please try again in a moment." }; }
       if (!response.ok) {
         throw new Error(data.error || "Failed to create checkout session.");
       }
