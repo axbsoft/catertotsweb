@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon } from '../types';
+import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
@@ -11,6 +11,7 @@ interface SchoolPortalProps {
   bulkOrders: BulkOrder[];
   onAddBulkOrder: (order: BulkOrder) => void;
   onRemoveBulkOrder: (orderId: string) => void;
+  onRateBulkOrder?: (orderId: string, ratings: Record<string, MealRating>) => void;
   onConfirmBulkOrders: (creditUsed?: number) => void;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
@@ -27,6 +28,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   bulkOrders,
   onAddBulkOrder,
   onRemoveBulkOrder,
+  onRateBulkOrder,
   onConfirmBulkOrders,
   viewMode,
   setViewMode,
@@ -287,6 +289,48 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       }
       return currentMonth.toLocaleDateString('en-US', { month: 'long' });
   }, [calendarView, currentMonth, daysInWeek]);
+
+  // --- FEEDBACK (rate the day's meal once the service day is over, after 3pm) ---
+  const isMealOver = (dateStr: string): boolean => {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      if (!y) return false;
+      return new Date() > new Date(y, m - 1, d, 15, 0, 0, 0);
+  };
+  // The main entrée delivered that day (what feedback is recorded against).
+  const bulkEntreeId = (order: BulkOrder): string | undefined => {
+      const entreeItem = order.items.map(i => ITEMS.find(m => m.id === i.itemId)).find(m => m?.category === 'entree');
+      return entreeItem?.id;
+  };
+  const rateBulkMeal = (order: BulkOrder, rating: MealRating) => {
+      const key = bulkEntreeId(order);
+      if (!key || !onRateBulkOrder) return;
+      const next = { ...(order.itemRatings || {}) };
+      if (next[key] === rating) delete next[key]; else next[key] = rating;
+      onRateBulkOrder(order.id, next);
+  };
+  const SCHOOL_RATINGS: { v: MealRating; emoji: string; label: string }[] = [
+      { v: 'liked', emoji: '😋', label: 'Kids loved it' },
+      { v: 'neutral', emoji: '😐', label: 'It was okay' },
+      { v: 'disliked', emoji: '🤢', label: 'Not a hit' },
+  ];
+  const renderSchoolRating = (order: BulkOrder) => {
+      const key = bulkEntreeId(order);
+      const current = key ? order.itemRatings?.[key] : undefined;
+      return (
+          <div className="flex items-center justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              {SCHOOL_RATINGS.map(o => (
+                  <button
+                      key={o.v}
+                      onClick={() => rateBulkMeal(order, o.v)}
+                      title={o.label}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition-all ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-stone-200 grayscale opacity-60 hover:opacity-100 hover:grayscale-0'}`}
+                  >
+                      {o.emoji}
+                  </button>
+              ))}
+          </div>
+      );
+  };
 
   // --- Detail View Logic ---
   const handleUpdateQty = (itemId: string, type: 'regular' | 'junior', value: string) => {
@@ -1500,12 +1544,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                     <span className="text-lg font-black leading-none">{existingOrder.items.reduce((acc, i) => acc + i.quantity, 0)}</span>
                                                 </div>
                                             </div>
-                                            {!isClosed && (
+                                            {!isPast && !isClosed && (
                                                 <div className="flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
                                                     <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
                                                     <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors">Cancel</button>
                                                 </div>
                                             )}
+                                            {isPast && isMealOver(dateStr) && renderSchoolRating(existingOrder)}
                                         </>
                                     ) : !isClosed ? (
                                         <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
@@ -1551,8 +1596,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         cardBg = "bg-white border-emerald-400 ring-4 ring-emerald-50";
                         shadow = "shadow-lg shadow-emerald-100";
                     } else if (isToday) {
-                        cardBg = "bg-white border-orange-400 ring-4 ring-orange-50";
+                        cardBg = "bg-white border-sky-400 ring-4 ring-sky-100";
                     }
+                    // Today always gets a distinct sky outline, even when it has an order.
+                    const todayOutline = isToday ? ' !border-sky-400 !ring-sky-200 ring-4' : '';
 
                     // Calculate total meals
                     const totalMeals = existingOrder ? existingOrder.items.reduce((acc, i) => acc + i.quantity, 0) : 0;
@@ -1560,10 +1607,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     // WEEKLY VIEW SPECIFIC RENDER
                     if (calendarView === 'week') {
                         return (
-                            <div 
+                            <div
                                 key={idx}
-                                onClick={() => !isClosed && setSelectedDay(day)}
-                                className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all cursor-pointer group relative overflow-hidden border-2 ${cardBg} ${shadow}`}
+                                onClick={() => !isClosed && !isPast && setSelectedDay(day)}
+                                className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${isClosed || isPast ? 'cursor-default' : 'cursor-pointer'}`}
                             >
                                 <div className="text-center mb-6 mt-2">
                                     <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{day.toLocaleDateString('en-US', { weekday: 'long' })}</p>
@@ -1580,12 +1627,14 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                 <div className="mt-4 flex flex-col items-center">
                                                     <p className="text-3xl font-black text-emerald-600 leading-none">{totalMeals}</p>
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Ordered</p>
-                                                    {!isPast && (
+                                                    {!isPast ? (
                                                         <div className="flex flex-wrap justify-center gap-1.5 mt-3" onClick={(e) => e.stopPropagation()}>
                                                             <button onClick={() => setSelectedDay(day)} className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
                                                             <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-3 py-1.5 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors">Cancel</button>
                                                         </div>
-                                                    )}
+                                                    ) : isMealOver(dateStr) ? (
+                                                        <div className="mt-3"><p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1.5">How was it?</p>{renderSchoolRating(existingOrder)}</div>
+                                                    ) : null}
                                                 </div>
                                             ) : (
                                                 <span className="mt-4 px-4 py-1.5 bg-stone-100 text-stone-500 group-hover:bg-orange-100 group-hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
@@ -1606,10 +1655,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         .filter(i => i && (i.category === 'side' || i.category === 'snack' || i.category === 'drink')) as MenuItem[];
 
                     return (
-                        <div 
+                        <div
                             key={idx}
-                            onClick={() => !isClosed && setSelectedDay(day)}
-                            className={`min-h-[180px] rounded-[2rem] p-6 flex flex-col justify-between transition-all cursor-pointer group relative overflow-hidden border-2 ${cardBg} ${shadow}`}
+                            onClick={() => !isClosed && !isPast && setSelectedDay(day)}
+                            className={`min-h-[180px] rounded-[2rem] p-6 flex flex-col justify-between transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${isClosed || isPast ? 'cursor-default' : 'cursor-pointer'}`}
                         >
                             <div className="flex justify-between items-start">
                                 <div className="flex flex-col">
@@ -1674,12 +1723,14 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     )}
                                     <p className="text-2xl font-black text-emerald-600 leading-none">{totalMeals}</p>
                                     <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Meals Ordered</p>
-                                    {!isPast && (
+                                    {!isPast ? (
                                         <div className="flex flex-wrap justify-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
                                             <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
                                             <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors">Cancel</button>
                                         </div>
-                                    )}
+                                    ) : isMealOver(dateStr) ? (
+                                        <div className="mt-2"><p className="text-[8px] font-black uppercase tracking-widest text-stone-400 mb-1">How was it?</p>{renderSchoolRating(existingOrder)}</div>
+                                    ) : null}
                                 </div>
                             )}
                         </div>

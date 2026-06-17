@@ -514,6 +514,14 @@ const App: React.FC = () => {
           await deleteDoc(doc(db, 'bulk_orders', id));
       } catch (e) { console.error(e); }
   };
+
+  // School feedback: save the day's meal rating onto the bulk order.
+  const handleRateBulkOrder = async (orderId: string, ratings: Record<string, MealRating>) => {
+      setBulkOrders(prev => prev.map(o => o.id === orderId ? { ...o, itemRatings: ratings } : o));
+      try {
+          await updateDoc(doc(db, 'bulk_orders', orderId), { itemRatings: ratings });
+      } catch (e) { console.error("Failed to save school feedback", e); }
+  };
   
   const handleConfirmBulkOrders = async (creditUsed?: number) => {
       if (!user) return;
@@ -675,6 +683,7 @@ const App: React.FC = () => {
                     bulkOrders={bulkOrders}
                     onAddBulkOrder={handleAddBulkOrder}
                     onRemoveBulkOrder={handleRemoveBulkOrder}
+                    onRateBulkOrder={handleRateBulkOrder}
                     onConfirmBulkOrders={handleConfirmBulkOrders}
                     viewMode={currentView}
                     setViewMode={setCurrentView}

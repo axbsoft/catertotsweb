@@ -112,7 +112,14 @@ service cloud.firestore {
                           && resource.data.schoolId == request.auth.uid
                           && request.resource.data.schoolId == request.auth.uid
                           && resource.data.status == 'pending'
-                          && request.resource.data.status == 'pending');
+                          && request.resource.data.status == 'pending')
+                      // Leave feedback (itemRatings) on your own delivery without
+                      // changing the money or status — allowed even once confirmed.
+                      || (hasRole('SCHOOL_ADMIN')
+                          && resource.data.schoolId == request.auth.uid
+                          && request.resource.data.schoolId == request.auth.uid
+                          && request.resource.data.status == resource.data.status
+                          && request.resource.data.totalPrice == resource.data.totalPrice);
         allow delete: if isStaff()
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == request.auth.uid

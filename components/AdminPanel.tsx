@@ -687,6 +687,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           }
       });
 
+      // School feedback lives on bulk orders (keyed by the day's entrée).
+      let bulkRatedCount = 0;
+      bulkOrders.forEach(o => {
+          if (!o.itemRatings || Object.keys(o.itemRatings).length === 0) return;
+          bulkRatedCount++;
+          Object.entries(o.itemRatings).forEach(([itemId, rating]) => {
+              if (!itemRatings[itemId]) itemRatings[itemId] = { liked: 0, neutral: 0, disliked: 0, total: 0 };
+              itemRatings[itemId].total++;
+              totalRatingsCount++;
+              if (rating === 'liked') { itemRatings[itemId].liked++; totalPositiveRatings++; }
+              else if (rating === 'neutral') itemRatings[itemId].neutral++;
+              else if (rating === 'disliked') itemRatings[itemId].disliked++;
+          });
+      });
+
       const happinessScore = totalRatingsCount > 0 ? Math.round((totalPositiveRatings / totalRatingsCount) * 100) : 0;
       const itemPerformance = Object.entries(itemRatings).map(([id, stats]) => {
           const item = menuItems.find(i => i.id === id);
@@ -706,8 +721,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const recentFeedback = ratedOrders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 20);
       const mostLoved = itemPerformance[0];
       const needsWork = [...itemPerformance].reverse().find(i => i.stats.disliked > 0);
-      return { happinessScore, itemPerformance, recentFeedback, totalRated, totalRatingsCount, mostLoved, needsWork };
-  }, [orders, menuItems]);
+      return { happinessScore, itemPerformance, recentFeedback, totalRated: totalRated + bulkRatedCount, totalRatingsCount, mostLoved, needsWork };
+  }, [orders, bulkOrders, menuItems]);
 
   const creditLog = useMemo(() => {
       const logs = transactions.map(t => ({

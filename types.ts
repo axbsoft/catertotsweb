@@ -118,6 +118,7 @@ export interface BulkOrder {
   totalPrice: number;
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
+  itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)
 }
 
 export interface MenuTemplateDay {
