@@ -966,6 +966,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       onAddOrder({ ...order, portionSize: newPortion, totalPrice: total });
   };
 
+  // Remove just the family tray from an order (keeps the kid's meal), re-pricing it.
+  const handleRemoveTray = (order: OrderDetail) => {
+      const tray = menuItems.find(i => i.id === order.familyTrayId);
+      const newTotal = Math.max(0, order.totalPrice - (tray?.price || 0));
+      onAddOrder({ ...order, familyTrayId: undefined, totalPrice: newTotal });
+  };
+
   const isPrevDisabled = useMemo(() => {
       const today = new Date();
       today.setHours(0,0,0,0);
@@ -1606,9 +1613,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               const drink = menuItems.find(i => i.id === order.drinkId);
                               const familyTray = menuItems.find(i => i.id === order.familyTrayId);
                               const isEmergencyMeal = !!entree?.isEmergency;
+                              // Family tray is shown as its own line, so the meal price excludes it.
+                              const mealPrice = Math.max(0, order.totalPrice - (familyTray?.price || 0));
 
                               return (
-                                  <div key={order.id} className={`flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
+                                  <React.Fragment key={order.id}>
+                                  <div className={`flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
                                       {/* Date chip */}
                                       <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
                                           <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
@@ -1638,14 +1648,36 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <p className="font-black text-stone-800 text-sm leading-tight truncate">{entree?.name || 'Meal'}</p>
                                           <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
                                               {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
-                                              {familyTray && ` · 👨‍👩‍👧‍👦 ${familyTray.name}`}
                                           </p>
                                       </div>
                                       <div className="flex flex-col items-end gap-2 shrink-0">
-                                          <span className="font-black text-stone-800 text-base sm:text-lg font-display">${order.totalPrice.toFixed(2)}</span>
+                                          <span className="font-black text-stone-800 text-base sm:text-lg font-display">${mealPrice.toFixed(2)}</span>
                                           <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
                                       </div>
                                   </div>
+
+                                  {/* Family tray — its own line item */}
+                                  {familyTray && (
+                                      <div className="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border border-rose-100 shadow-sm">
+                                          <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-rose-50 rounded-2xl flex items-center justify-center text-2xl shrink-0">👨‍👩‍👧‍👦</div>
+                                          {familyTray.image && (
+                                              <img src={familyTray.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={familyTray.name} />
+                                          )}
+                                          <div className="min-w-0 flex-1">
+                                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                  <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">Family Tray</span>
+                                                  <span className="bg-stone-100 text-stone-500 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{new Date(order.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                              </div>
+                                              <p className="font-black text-stone-800 text-sm leading-tight truncate">{familyTray.name}</p>
+                                              <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">Feeds 4–6 · pick up with {student?.name?.split(' ')[0] || 'your child'}</p>
+                                          </div>
+                                          <div className="flex flex-col items-end gap-2 shrink-0">
+                                              <span className="font-black text-stone-800 text-base sm:text-lg font-display">${familyTray.price.toFixed(2)}</span>
+                                              <button onClick={() => handleRemoveTray(order)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove tray">Remove</button>
+                                          </div>
+                                      </div>
+                                  )}
+                                  </React.Fragment>
                               )
                           })}
 
