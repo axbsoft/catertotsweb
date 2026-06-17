@@ -42,39 +42,7 @@ export const getStripePromise = async (): Promise<StripeJS | null> => {
   return stripePromise;
 };
 
-export interface PaymentIntentResponse {
-  clientSecret: string;
-  mockMode?: boolean;
-  message?: string;
-  error?: string;
-}
-
 export const stripeService = {
-  /**
-   * Request a new PaymentIntent from our secure Express backend.
-   */
-  createPaymentIntent: async (amount: number, orderIds: string[]): Promise<PaymentIntentResponse> => {
-    try {
-      const response = await fetch("/api/stripe/create-payment-intent", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ amount, orderIds }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to create payment on backend");
-      }
-
-      return await response.json();
-    } catch (e: any) {
-      console.error("stripeService.createPaymentIntent error:", e);
-      return { clientSecret: "", error: e.message || "Network error." };
-    }
-  },
-
   /**
    * Create a Stripe Checkout Session and return its hosted payment page URL.
    * The caller redirects the browser to this URL so the customer pays on

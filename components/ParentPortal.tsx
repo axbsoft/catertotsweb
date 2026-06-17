@@ -3,7 +3,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating } from '../types';
 import logo from '../src/assets/images/cater_tots_exact_logo_1781557893402.jpg';
 import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable } from '../constants';
-import { getMealInsights, getDailyQuote } from '../services/geminiService';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -215,8 +214,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [mobileFocusedDay, setMobileFocusedDay] = useState<Date | null>(null);
-  const [dailyQuote, setDailyQuote] = useState('');
-  const [insightMap, setInsightMap] = useState<Record<string, string>>({});
   
   // School Resolution State
   const [activeSchoolName, setActiveSchoolName] = useState('');
@@ -238,10 +235,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [globalSide1, setGlobalSide1] = useState('');
   const [globalSide2, setGlobalSide2] = useState('');
   const [globalDrink, setGlobalDrink] = useState('');
-
-  useEffect(() => {
-    getDailyQuote().then(setDailyQuote);
-  }, []);
 
   // Fetch all schools silently to validate codes instantly
   useEffect(() => {
@@ -500,12 +493,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       } finally {
           setValidatingCode(false);
       }
-  };
-
-  const handleGetInsight = async (mealName: string, itemId: string) => {
-      if (insightMap[itemId]) return;
-      const text = await getMealInsights(mealName);
-      setInsightMap(prev => ({ ...prev, [itemId]: text }));
   };
 
   const handleSelectEntree = (id: string) => {

@@ -195,6 +195,31 @@ const App: React.FC = () => {
       }
   }, [user, orders]);
 
+  // --- 3b. STRIPE SUCCESS REDIRECT FOR SCHOOL BULK ORDERS ---
+  useEffect(() => {
+      if (!user || user.role !== Role.SCHOOL_ADMIN || bulkOrders.length === 0) return;
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('redirect_status') === 'succeeded') {
+          const pending = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending');
+          if (pending.length > 0) {
+              const confirmAll = async () => {
+                  try {
+                      await orderService.confirmBulkOrders(pending.map(o => o.id), user);
+                      window.history.replaceState({}, document.title, window.location.pathname);
+                      setCurrentView('history');
+                      alert("Payment successful! Your bulk orders have been confirmed.");
+                  } catch (e) {
+                      console.error("Failed to confirm bulk orders after redirect:", e);
+                  }
+              };
+              confirmAll();
+          } else {
+              window.history.replaceState({}, document.title, window.location.pathname);
+          }
+      }
+  }, [user, bulkOrders]);
+
 
   // --- HANDLERS ---
 

@@ -3,7 +3,6 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User } from '../types';
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
 import { stripeService } from '../services/stripeService';
-import { StripePaymentModal } from './StripePaymentModal';
 
 interface SchoolPortalProps {
   user: User;
@@ -70,10 +69,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [useCredits, setUseCredits] = useState(true);
-
-  // Stripe Elements custom states
-  const [isStripeModalOpen, setIsStripeModalOpen] = useState(false);
-  const [stripeChargeAmount, setStripeChargeAmount] = useState(0);
 
   // Filtered Item Lists
   const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
@@ -422,18 +417,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   // --- Payment / Checkout Logic ---
-  const handleStripeSuccess = () => {
-    const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
-    const totalAmount = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
-    
-    const userCredit = user.creditBalance || 0;
-    const effectiveCredit = useCredits ? userCredit : 0;
-    const creditToUse = Math.min(totalAmount, effectiveCredit);
-
-    onConfirmBulkOrders(creditToUse);
-    setIsStripeModalOpen(false);
-  };
-
   const handlePaymentProcessing = async () => {
     setPaymentError('');
 
@@ -442,20 +425,34 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
     // Calculate how much needs to be paid via Stripe
     const userCredit = user.creditBalance || 0;
-    
+
     // Check if user wants to use credits
     const effectiveCredit = useCredits ? userCredit : 0;
     const creditToUse = Math.min(totalAmount, effectiveCredit);
     const amountToCharge = Math.max(0, totalAmount - creditToUse);
 
     if (amountToCharge > 0) {
-        setStripeChargeAmount(amountToCharge);
-        setIsStripeModalOpen(true);
+        // Redirect to Stripe's hosted Checkout page. On success Stripe returns to
+        // the app with ?redirect_status=succeeded, which App.tsx uses to confirm
+        // the pending bulk orders.
+        setIsProcessingPayment(true);
+        const pendingIds = pendingOrders.map(o => o.id);
+        const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
+        const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
+
+        const res = await stripeService.createCheckoutSession(amountToCharge, pendingIds, successUrl, cancelUrl);
+
+        if (res.url) {
+            window.location.href = res.url;
+        } else {
+            setPaymentError(res.error || 'Could not start Stripe checkout. Please try again.');
+            setIsProcessingPayment(false);
+        }
     } else {
         setIsProcessingPayment(true);
         // Fully covered by credit
         await new Promise(r => setTimeout(r, 800));
-        onConfirmBulkOrders(creditToUse); 
+        onConfirmBulkOrders(creditToUse);
         setIsProcessingPayment(false);
     }
   };
@@ -1535,14 +1532,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                 })}
             </div>
         )}
-        
-        <StripePaymentModal
-          amount={stripeChargeAmount}
-          orderIds={bulkOrders.filter(o => o.status === 'pending').map(o => o.id)}
-          isOpen={isStripeModalOpen}
-          onClose={() => setIsStripeModalOpen(false)}
-          onSuccess={handleStripeSuccess}
-        />
     </div>
   );
 };
