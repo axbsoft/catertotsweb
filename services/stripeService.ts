@@ -45,20 +45,23 @@ export const getStripePromise = async (): Promise<StripeJS | null> => {
 export const stripeService = {
   /**
    * Create a Stripe Checkout Session and return its hosted payment page URL.
-   * The caller redirects the browser to this URL so the customer pays on
-   * Stripe's own page, then returns to successUrl.
+   * Pass one line item per order so the order details show on the Stripe pay
+   * page and receipt; metadata carries structured per-order info for automations.
    */
-  createCheckoutSession: async (
-    amount: number,
-    orderIds: string[],
-    successUrl: string,
-    cancelUrl: string
-  ): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
+  createCheckoutSession: async (params: {
+    lineItems: { name: string; amount: number }[];
+    donationAmount?: number;
+    creditAmount?: number;
+    orderIds: string[];
+    successUrl: string;
+    cancelUrl: string;
+    metadata?: Record<string, string>;
+  }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
     try {
       const response = await fetch("/api/stripe/create-checkout-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, orderIds, successUrl, cancelUrl }),
+        body: JSON.stringify(params),
       });
 
       const data = await response.json();

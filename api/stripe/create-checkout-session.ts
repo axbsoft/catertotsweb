@@ -1,6 +1,8 @@
 // Vercel Serverless Function: creates a Stripe Checkout Session and returns its
-// hosted payment page URL. The customer is redirected there to pay, then sent
-// back to successUrl. Falls back to demo mode when no real STRIPE_SECRET_KEY is set.
+// hosted payment page URL. Each order is sent as its own line item so the order
+// details (student, school, date, meal) show on the Stripe pay page AND the
+// emailed receipt. Per-order info is also written to the PaymentIntent metadata
+// so downstream automations (e.g. Zapier) can read it for label printing.
 import Stripe from "stripe";
 
 let stripeInstance: Stripe | null = null;
@@ -24,10 +26,18 @@ export default async function handler(req: any, res: any) {
   try {
     const body =
       typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { amount, orderIds, successUrl, cancelUrl } = body;
+    const {
+      lineItems,
+      donationAmount = 0,
+      creditAmount = 0,
+      orderIds = [],
+      successUrl,
+      cancelUrl,
+      metadata = {},
+    } = body;
 
-    if (!amount || typeof amount !== "number" || amount <= 0) {
-      res.status(400).json({ error: "Invalid amount specified." });
+    if (!Array.isArray(lineItems) || lineItems.length === 0) {
+      res.status(400).json({ error: "No line items provided." });
       return;
     }
     if (!successUrl || !cancelUrl) {
@@ -37,7 +47,6 @@ export default async function handler(req: any, res: any) {
 
     const stripe = getStripe();
     if (!stripe) {
-      // Demo mode: no secret key configured. Signal the client clearly.
       res.status(200).json({
         mockMode: true,
         error:
@@ -46,22 +55,59 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    // One Stripe line item per order — these appear on the pay page and receipt.
+    const line_items = lineItems.map((li: { name: string; amount: number }) => ({
+      price_data: {
+        currency: "usd",
+        product_data: { name: String(li.name || "Lunch order").slice(0, 250) },
+        unit_amount: Math.max(0, Math.round(Number(li.amount) * 100)),
+      },
+      quantity: 1,
+    }));
+
+    if (Number(donationAmount) > 0) {
+      line_items.push({
+        price_data: {
+          currency: "usd",
+          product_data: { name: "Donation — Summer Lunch Fund" },
+          unit_amount: Math.round(Number(donationAmount) * 100),
+        },
+        quantity: 1,
+      });
+    }
+
+    // Apply account credit as a one-time discount so the charged total reconciles.
+    let discounts: { coupon: string }[] | undefined;
+    if (Number(creditAmount) > 0) {
+      const coupon = await stripe.coupons.create({
+        amount_off: Math.round(Number(creditAmount) * 100),
+        currency: "usd",
+        duration: "once",
+        name: "Account Credit Applied",
+      });
+      discounts = [{ coupon: coupon.id }];
+    }
+
+    // Keep metadata within Stripe limits (50 keys) and attach to both the
+    // session and the PaymentIntent so any automation trigger can read it.
+    const safeMeta: Record<string, string> = {
+      orderIds: (orderIds || []).join(",").slice(0, 500),
+    };
+    Object.entries(metadata || {})
+      .slice(0, 45)
+      .forEach(([k, v]) => {
+        safeMeta[String(k).slice(0, 40)] = String(v).slice(0, 500);
+      });
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: ["card"],
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            product_data: { name: "Cater Tots Lunch Orders" },
-            unit_amount: Math.round(amount * 100),
-          },
-          quantity: 1,
-        },
-      ],
+      line_items,
+      discounts,
       success_url: successUrl,
       cancel_url: cancelUrl,
-      metadata: { orderIds: orderIds ? orderIds.join(",") : "" },
+      metadata: safeMeta,
+      payment_intent_data: { metadata: safeMeta },
     });
 
     res.status(200).json({ url: session.url });

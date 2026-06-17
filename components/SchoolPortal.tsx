@@ -440,7 +440,28 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
         const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
 
-        const res = await stripeService.createCheckoutSession(amountToCharge, pendingIds, successUrl, cancelUrl);
+        const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        const lineItems = pendingOrders.map(o => {
+            const qty = o.items.reduce((a, b) => a + b.quantity, 0);
+            return {
+                name: `${user.schoolName || 'School'} · ${fmtDate(o.date)} · ${qty} meals`,
+                amount: o.totalPrice,
+            };
+        });
+        const metadata: Record<string, string> = { order_count: String(pendingOrders.length), type: 'bulk' };
+        pendingOrders.forEach((o, idx) => {
+            const qty = o.items.reduce((a, b) => a + b.quantity, 0);
+            metadata[`order_${idx + 1}`] = `${user.schoolName || 'School'} | ${o.date} | ${qty} meals | ${o.serviceStyle || 'standard'}`;
+        });
+
+        const res = await stripeService.createCheckoutSession({
+            lineItems,
+            creditAmount: creditToUse,
+            orderIds: pendingIds,
+            successUrl,
+            cancelUrl,
+            metadata,
+        });
 
         if (res.url) {
             window.location.href = res.url;

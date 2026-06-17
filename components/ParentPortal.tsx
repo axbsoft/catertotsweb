@@ -415,15 +415,51 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     const amountToCharge = Math.max(0, totalAmount - creditToUse);
 
     if (amountToCharge > 0) {
-        // Redirect to Stripe's hosted Checkout page (shows price + secure card form).
-        // On success Stripe returns to our app with ?redirect_status=succeeded,
-        // which App.tsx uses to confirm the pending orders.
+        // Redirect to Stripe's hosted Checkout page. Each order becomes its own line
+        // item so the student/school/date/meal show on the Stripe pay page and emailed
+        // receipt. Per-order info also goes into metadata for downstream automations
+        // (e.g. Zapier label printing). On success Stripe returns with
+        // ?redirect_status=succeeded, which App.tsx uses to confirm the orders.
         setIsProcessingPayment(true);
         const pendingIds = pendingOrders.map(o => o.id);
         const successUrl = `${window.location.origin}/?redirect_status=succeeded`;
         const cancelUrl = `${window.location.origin}/?redirect_status=cancelled`;
 
-        const res = await stripeService.createCheckoutSession(amountToCharge, pendingIds, successUrl, cancelUrl);
+        const findItem = (id?: string) => id ? menuItems.find(i => i.id === id) : undefined;
+        const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        const schoolNameFor = (o: OrderDetail) => {
+            const stu = students.find(s => s.id === o.studentId);
+            return stu?.schoolName || SCHOOLS.find(s => s.id === o.schoolId)?.name || 'School';
+        };
+        const mealNameFor = (o: OrderDetail) => {
+            const entree = findItem(o.entreeId);
+            const diet = (entree?.tags || []).find(t => /vegan|vegetarian/i.test(t));
+            return `${entree?.name || 'Meal'}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${diet ? ` [${diet}]` : ''}`;
+        };
+
+        const lineItems = pendingOrders.map(o => {
+            const stu = students.find(s => s.id === o.studentId);
+            return {
+                name: `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)} · ${mealNameFor(o)}`,
+                amount: o.totalPrice,
+            };
+        });
+
+        const metadata: Record<string, string> = { order_count: String(pendingOrders.length) };
+        pendingOrders.forEach((o, idx) => {
+            const stu = students.find(s => s.id === o.studentId);
+            metadata[`order_${idx + 1}`] = `${stu?.name || 'Student'} | ${schoolNameFor(o)} | ${o.date} | ${mealNameFor(o)} | ${stu?.allergies?.length ? 'Allergies: ' + stu.allergies.join('/') : 'No allergies'}`;
+        });
+
+        const res = await stripeService.createCheckoutSession({
+            lineItems,
+            donationAmount,
+            creditAmount: creditToUse,
+            orderIds: pendingIds,
+            successUrl,
+            cancelUrl,
+            metadata,
+        });
 
         if (res.url) {
             window.location.href = res.url;
