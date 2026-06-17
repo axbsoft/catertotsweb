@@ -1276,7 +1276,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         {([
                                                             { v: 'none', label: 'All items', emoji: '📋' },
                                                             { v: 'emergency', label: 'Emergency', emoji: '🚨' },
-                                                            { v: 'family_tray', label: 'Family Tray', emoji: '👨‍👩‍👧‍👦' },
+                                                            { v: 'family_tray', label: 'Family Tray', emoji: '🍱' },
                                                         ] as const).map(opt => (
                                                             <button
                                                                 key={opt.v}
@@ -1319,7 +1319,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 ) : (
                                                     <div className="mb-4 flex items-center gap-2 px-1">
                                                         <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${filterMode === 'emergency' ? 'bg-rose-100 text-brand-red' : 'bg-violet-100 text-violet-600'}`}>
-                                                            {filterMode === 'emergency' ? '🚨 Emergency items' : '👨‍👩‍👧‍👦 Family Tray items'}
+                                                            {filterMode === 'emergency' ? '🚨 Emergency items' : '🍱 Family Tray items'}
                                                         </span>
                                                     </div>
                                                 )}
@@ -1333,7 +1333,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 {item.isEmergency
                                                                     ? <p className="text-[8px] font-black uppercase tracking-wider text-brand-red leading-none mt-0.5">🚨 Emergency</p>
                                                                     : item.category === 'family_tray'
-                                                                        ? <p className="text-[8px] font-black uppercase tracking-wider text-violet-600 leading-none mt-0.5">👨‍👩‍👧‍👦 Family Tray</p>
+                                                                        ? <p className="text-[8px] font-black uppercase tracking-wider text-violet-600 leading-none mt-0.5">Family Tray</p>
                                                                         : null}
                                                             </div>
                                                         </div>
@@ -1357,10 +1357,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <select value={menuContext} onChange={(e) => { const val = e.target.value; setMenuContext(val); if (val === 'FAMILY_TRAY') { setLibraryCategory('family_tray'); } else if (libraryCategory === 'family_tray') { setLibraryCategory('entree'); } setLibraryFilter('none'); setLibraryPage(0); }} className="bg-white border border-stone-200 text-stone-700 text-xs font-bold rounded-xl py-2 px-4 shadow-sm">
+                                            <select value={menuContext} onChange={(e) => { setMenuContext(e.target.value); if (libraryCategory === 'family_tray') setLibraryCategory('entree'); setLibraryFilter('none'); setLibraryPage(0); }} className="bg-white border border-stone-200 text-stone-700 text-xs font-bold rounded-xl py-2 px-4 shadow-sm">
                                                 <option value="GLOBAL">Global Menu (Default)</option>
-                                                <option value="FAMILY_TRAY" style={{ color: '#7c3aed', fontWeight: '900', backgroundColor: '#f5f3ff' }}>👨‍👩‍👧‍👦 Family Tray Planner</option>
-                                                <option value="EMERGENCY" style={{ color: '#e11d48', fontWeight: '900', backgroundColor: '#fff1f2' }}>🚨 Emergency Planner</option>
                                                 {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                             </select>
                                             <button onClick={handleSyncMenu} disabled={isSyncing || isPublished} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-lg flex items-center gap-2 ${isPublished ? 'bg-emerald-100 text-emerald-700 shadow-none' : 'bg-stone-900 text-white hover:bg-black shadow-stone-900/20'}`}>{isSyncing ? 'Publishing...' : isPublished ? <>Published <span className="text-lg">✓</span></> : 'Publish Changes'}</button>
@@ -1379,7 +1377,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 return (
                                                     <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
                                                         <div className="flex justify-between items-start"><span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span></div>
-                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.isEmergency ? `🚨 ${item.name}` : item.category === 'family_tray' ? `👨‍👩‍👧‍👦 ${item.name}` : item.name}</div> })}</div>
+                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</div> })}</div>
                                                     </div>
                                                 );
                                             })}
@@ -1408,7 +1406,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {filteredDatabaseItems.map(item => (
                                                 <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
                                                     <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
-                                                    <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? '👨‍👩‍👧‍👦 family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}</div></td>
+                                                    <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}</div></td>
                                                     <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice && <span className="text-stone-400 text-xs ml-1">/ ${item.juniorPrice.toFixed(2)}</span>}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
                                                     <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
@@ -2229,7 +2227,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Source Context</label>
                             <div className="bg-stone-50 rounded-2xl p-4 border border-stone-100">
                                 <p className="font-bold text-stone-800 text-sm">
-                                    {menuContext === 'GLOBAL' ? '🌍 Global Menu (Default)' : menuContext === 'FAMILY_TRAY' ? '👨‍👩‍👧‍👦 Family Tray Planner' : menuContext === 'EMERGENCY' ? '🚨 Emergency Planner' : `🏫 ${schools.find(s => s.id === menuContext)?.name || 'School Menu'}`}
+                                    {menuContext === 'GLOBAL' ? '🌍 Global Menu (Default)' : `🏫 ${schools.find(s => s.id === menuContext)?.name || 'School Menu'}`}
                                 </p>
                                 <p className="text-xs text-stone-400 mt-1">Creating a custom weekly schedule from this view.</p>
                             </div>

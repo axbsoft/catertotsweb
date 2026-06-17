@@ -1890,7 +1890,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           )}
                                           <div className="min-w-0 flex-1">
                                               <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                                  <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">👨‍👩‍👧‍👦 Family Tray</span>
+                                                  <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">Family Tray</span>
                                               </div>
                                               <p className="font-black text-stone-800 text-sm leading-tight truncate">{familyTray.name}</p>
                                               <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">Feeds 4–6 · pick up with {student?.name?.split(' ')[0] || 'your child'}</p>
@@ -2764,7 +2764,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                         if (!ftItem) return null;
                                                                         return (
                                                                             <span className="bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-405 text-[10px] font-bold px-2 py-1 rounded-lg border border-rose-100/30 dark:border-rose-900/10 shadow-xs">
-                                                                                👨‍👩‍👧‍👦 {ftItem.name}
+                                                                                {ftItem.name}
                                                                             </span>
                                                                         );
                                                                     })()}
@@ -3072,7 +3072,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                         if (!ftItem) return null;
                                                                         return (
                                                                             <span className="bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-405 text-[10px] font-bold px-2 py-1 rounded-lg border border-rose-100/30 dark:border-rose-900/10 shadow-xs">
-                                                                                👨‍👩‍👧‍👦 {ftItem.name}
+                                                                                {ftItem.name}
                                                                             </span>
                                                                         );
                                                                     })()}
@@ -3477,7 +3477,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="flex items-center justify-between mb-2">
                                         <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest flex items-center gap-2">
                                             <span className="bg-rose-100 text-rose-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">4</span>
-                                            👨‍👩‍👧‍👦 Family Tray
+                                            Family Tray
                                         </h3>
                                         <span className="bg-rose-100 text-rose-700 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">For Parents</span>
                                     </div>
