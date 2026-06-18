@@ -672,8 +672,19 @@ const App: React.FC = () => {
             onToggleTheme={() => setIsDarkMode(!isDarkMode)}
             onLogout={handleLogout}
         >
-            {user.role === Role.PARENT && (
-                <ParentPortal 
+            {user.role === Role.PARENT && user.requestedRole === 'SCHOOL_ADMIN' && (
+                <div className="max-w-lg mx-auto mt-10 bg-white rounded-[2rem] border border-stone-100 shadow-xl p-8 sm:p-10 text-center animate-in fade-in slide-in-from-bottom-4">
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-100 flex items-center justify-center text-3xl mx-auto mb-5">🏫</div>
+                    <h2 className="text-2xl font-black text-stone-800 font-display mb-2">Your school account is under review</h2>
+                    <p className="text-stone-500 font-medium text-sm leading-relaxed mb-6">
+                        Thanks for signing up{user.schoolName ? `, ${user.schoolName}` : ''}! Our team is reviewing your details and setting up your menu and parent access code. We’ll email <b className="text-stone-700">{user.email}</b> as soon as your school portal is live.
+                    </p>
+                    <button onClick={handleLogout} className="px-6 py-3 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-black transition-colors">Sign out</button>
+                </div>
+            )}
+
+            {user.role === Role.PARENT && user.requestedRole !== 'SCHOOL_ADMIN' && (
+                <ParentPortal
                     user={user}
                     orders={orders}
                     onAddOrder={handleAddOrder}

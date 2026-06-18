@@ -12,6 +12,26 @@ interface AuthPageProps {
   onLogin: () => void;
 }
 
+const US_STATES: { code: string; name: string }[] = [
+  { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' }, { code: 'AZ', name: 'Arizona' },
+  { code: 'AR', name: 'Arkansas' }, { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
+  { code: 'CT', name: 'Connecticut' }, { code: 'DE', name: 'Delaware' }, { code: 'DC', name: 'District of Columbia' },
+  { code: 'FL', name: 'Florida' }, { code: 'GA', name: 'Georgia' }, { code: 'HI', name: 'Hawaii' },
+  { code: 'ID', name: 'Idaho' }, { code: 'IL', name: 'Illinois' }, { code: 'IN', name: 'Indiana' },
+  { code: 'IA', name: 'Iowa' }, { code: 'KS', name: 'Kansas' }, { code: 'KY', name: 'Kentucky' },
+  { code: 'LA', name: 'Louisiana' }, { code: 'ME', name: 'Maine' }, { code: 'MD', name: 'Maryland' },
+  { code: 'MA', name: 'Massachusetts' }, { code: 'MI', name: 'Michigan' }, { code: 'MN', name: 'Minnesota' },
+  { code: 'MS', name: 'Mississippi' }, { code: 'MO', name: 'Missouri' }, { code: 'MT', name: 'Montana' },
+  { code: 'NE', name: 'Nebraska' }, { code: 'NV', name: 'Nevada' }, { code: 'NH', name: 'New Hampshire' },
+  { code: 'NJ', name: 'New Jersey' }, { code: 'NM', name: 'New Mexico' }, { code: 'NY', name: 'New York' },
+  { code: 'NC', name: 'North Carolina' }, { code: 'ND', name: 'North Dakota' }, { code: 'OH', name: 'Ohio' },
+  { code: 'OK', name: 'Oklahoma' }, { code: 'OR', name: 'Oregon' }, { code: 'PA', name: 'Pennsylvania' },
+  { code: 'RI', name: 'Rhode Island' }, { code: 'SC', name: 'South Carolina' }, { code: 'SD', name: 'South Dakota' },
+  { code: 'TN', name: 'Tennessee' }, { code: 'TX', name: 'Texas' }, { code: 'UT', name: 'Utah' },
+  { code: 'VT', name: 'Vermont' }, { code: 'VA', name: 'Virginia' }, { code: 'WA', name: 'Washington' },
+  { code: 'WV', name: 'West Virginia' }, { code: 'WI', name: 'Wisconsin' }, { code: 'WY', name: 'Wyoming' },
+];
+
 type AuthView = 'LOGIN' | 'SIGNUP';
 type SignupType = 'PARENT' | 'SCHOOL';
 
@@ -166,6 +186,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
         } else {
             if (password !== confirmPassword) {
                 throw new Error("Passwords do not match!");
+            }
+            if (phone.length !== 10) {
+                throw new Error("Please enter a valid 10-digit phone number.");
+            }
+            if (signupType === 'PARENT' && zip.length !== 5) {
+                throw new Error("Please enter a valid 5-digit ZIP code.");
             }
 
             // Parents: verify the school code against real schools before creating the
@@ -334,7 +360,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className={signupType === 'PARENT' ? "col-span-2" : ""}>
-                                <input required value={phone} onChange={e => setPhone(e.target.value)} type="tel" placeholder="Phone Number" className={inputClass} />
+                                <input required value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} type="tel" inputMode="numeric" placeholder="Phone (10 digits)" className={inputClass} />
                             </div>
                             {signupType === 'SCHOOL' && (
                                 <input required type="text" value={schoolName} onChange={e => setSchoolName(e.target.value)} placeholder="School Name" className={inputClass} />
@@ -358,8 +384,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                             <>
                                 <div className="grid grid-cols-6 gap-3">
                                     <input required value={city} onChange={e => setCity(e.target.value)} type="text" placeholder="City" className={`${inputClass} col-span-3`} />
-                                    <input required value={stateRegion} onChange={e => setStateRegion(e.target.value)} type="text" placeholder="State" maxLength={2} className={`${inputClass} col-span-1 uppercase`} />
-                                    <input required value={zip} onChange={e => setZip(e.target.value)} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-2`} />
+                                    <select required value={stateRegion} onChange={e => setStateRegion(e.target.value)} className={`${inputClass} col-span-2 ${stateRegion ? '' : 'text-stone-400'}`}>
+                                        <option value="">State</option>
+                                        {US_STATES.map(s => <option key={s.code} value={s.code} className="text-stone-800">{s.name}</option>)}
+                                    </select>
+                                    <input required value={zip} onChange={e => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-1`} />
                                 </div>
                                 <div>
                                     <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School Code (ask your school)" className={inputClass} />
