@@ -136,6 +136,7 @@ interface ParentPortalProps {
   onRateOrder: (orderId: string, ratings: Record<string, MealRating>) => void;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
+  homeSignal?: number;
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
   onUpdateUser: (updates: Partial<User>) => void;
@@ -162,6 +163,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   onRateOrder,
   viewMode,
   setViewMode,
+  homeSignal,
   menuItems,
   menuSchedule,
   onUpdateUser,
@@ -258,6 +260,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  // Tapping the logo / Order Menu (homeSignal bump) returns to the calendar home, closing
+  // any open day — even when already on the planner view.
+  useEffect(() => { setSelectedDay(null); }, [homeSignal]);
+  // Leaving the planner for another view (checkout/history/menu) also closes the open day.
+  useEffect(() => { if (viewMode !== 'planner') setSelectedDay(null); }, [viewMode]);
   const [mobileFocusedDay, setMobileFocusedDay] = useState<Date | null>(null);
   // On mobile, focusing a day scrolls its detail panel into view right under the calendar.
   const mobileDetailRef = useRef<HTMLDivElement>(null);
@@ -2015,7 +2022,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       </div>
                                       <div className="flex flex-col items-end gap-2 shrink-0">
                                           <span className="font-black text-stone-800 text-base sm:text-lg font-display">${mealPrice.toFixed(2)}</span>
-                                          <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
+                                          <div className="flex items-center gap-1.5">
+                                              <button
+                                                  onClick={() => {
+                                                      // Reopen the build page for this exact child + day to edit the order.
+                                                      const [y, m, d] = order.date.split('-').map(Number);
+                                                      setSelectedStudentId(order.studentId);
+                                                      setSelectedDay(new Date(y, m - 1, d));
+                                                      setViewMode('planner');
+                                                  }}
+                                                  className="text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 px-2.5 py-1 rounded-full transition-colors"
+                                                  title="Edit this lunch"
+                                              >Edit</button>
+                                              <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
+                                          </div>
                                       </div>
                                   </div>
 
@@ -3550,53 +3570,66 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             : kind === 'drink' ? () => handleSelectDrink(item.id)
                             : kind === 'tray' ? () => handleSelectFamilyTray(item.id)
                             : undefined;
+                        const priceNow = kind === 'tray' ? (item.price || 0) : (portion === 'Junior' ? (item.juniorPrice || item.price || 0) : (item.price || 0));
+                        // Upgrades reveal inline once the card is selected.
+                        const rowOpts = availableItemOptions(item, activeSchoolDiet);
+                        const showUpgrades = selected && rowOpts.length > 0;
                         return (
                             <div
                                 key={item.id}
-                                onClick={onClick}
-                                className={`bg-white p-4 sm:p-5 rounded-[2rem] border-2 transition-all flex flex-col sm:flex-row gap-4 sm:gap-5 items-center ${onClick ? 'cursor-pointer' : ''} ${selected ? `${a.br} ${a.bg} ring-1 ${a.ring} shadow-md` : unsafe ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300' : 'border-stone-100 hover:border-stone-200 hover:shadow-sm'}`}
+                                className={`rounded-[2rem] border-2 transition-all overflow-hidden ${selected ? `${a.br} ${a.bg} ring-1 ${a.ring} shadow-md` : unsafe ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300' : 'border-stone-100 bg-white hover:border-stone-200 hover:shadow-sm'}`}
                             >
-                                <img src={item.image} className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover bg-stone-100 shadow-sm shrink-0 ${unsafe ? 'opacity-80' : ''}`} />
-                                <div className="flex-1 text-center sm:text-left min-w-0">
-                                    <div className="flex items-center gap-2 justify-center sm:justify-start">
-                                        <h4 className="text-base sm:text-lg font-black text-stone-800 font-display leading-tight">{item.name}</h4>
-                                        {selected && <span className={`${a.dot} text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm shrink-0`}>{kind === 'side' ? count : '✓'}</span>}
+                                <div
+                                    onClick={onClick}
+                                    className={`p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:gap-5 items-center ${onClick ? 'cursor-pointer' : ''}`}
+                                >
+                                    <img src={item.image} className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover bg-stone-100 shadow-sm shrink-0 ${unsafe ? 'opacity-80' : ''}`} />
+                                    <div className="flex-1 text-center sm:text-left min-w-0">
+                                        <div className="flex items-center gap-2 justify-center sm:justify-start">
+                                            <h4 className="text-base sm:text-lg font-black text-stone-800 font-display leading-tight">{item.name}</h4>
+                                            {selected && <span className={`${a.dot} text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm shrink-0`}>{kind === 'side' ? count : '✓'}</span>}
+                                        </div>
+                                        {kind === 'tray' && <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider mt-1">Feeds 4-6 People</p>}
+                                        {item.description && <p className="text-stone-500 text-xs sm:text-sm font-medium line-clamp-2 mt-0.5">{item.description}</p>}
+                                        {unsafe ? (
+                                            <div className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mt-2">⚠ Contains {conf.join(', ')}</div>
+                                        ) : (
+                                            <div className="flex flex-wrap gap-1.5 mt-2 justify-center sm:justify-start">
+                                                {item.nutrition && <span className="px-2 py-0.5 bg-orange-50 text-orange-600 text-[9px] font-black uppercase rounded-md border border-orange-100">{item.nutrition.calories} cal</span>}
+                                                {item.nutrition?.protein && <span className="px-2 py-0.5 bg-lime-50 text-lime-700 text-[9px] font-black uppercase rounded-md border border-lime-100">{item.nutrition.protein} protein</span>}
+                                                {(item.tags || []).slice(0, 3).map(t => <span key={t} className="px-2 py-0.5 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-md border border-stone-100">{t}</span>)}
+                                            </div>
+                                        )}
                                     </div>
-                                    {kind === 'tray' && <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider mt-1">Feeds 4-6 People</p>}
-                                    {item.description && <p className="text-stone-500 text-xs sm:text-sm font-medium line-clamp-2 mt-0.5">{item.description}</p>}
-                                    {unsafe ? (
-                                        <div className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mt-2">⚠ Contains {conf.join(', ')}</div>
-                                    ) : (
-                                        <div className="flex flex-wrap gap-1.5 mt-2 justify-center sm:justify-start">
-                                            {item.nutrition && <span className="px-2 py-0.5 bg-orange-50 text-orange-600 text-[9px] font-black uppercase rounded-md border border-orange-100">{item.nutrition.calories} cal</span>}
-                                            {item.nutrition?.protein && <span className="px-2 py-0.5 bg-lime-50 text-lime-700 text-[9px] font-black uppercase rounded-md border border-lime-100">{item.nutrition.protein} protein</span>}
-                                            {(item.tags || []).slice(0, 3).map(t => <span key={t} className="px-2 py-0.5 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-md border border-stone-100">{t}</span>)}
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-3 shrink-0">
-                                    {kind === 'tray' ? (
-                                        <span className="text-lg font-black text-stone-800 font-display">${(item.price || 0).toFixed(2)}</span>
-                                    ) : (
-                                        <div className="flex gap-1 bg-stone-50 p-1.5 rounded-2xl">
-                                            <div className={`flex flex-col items-center px-3 py-1.5 rounded-xl transition-colors ${portion === 'Regular' ? 'bg-white shadow-sm' : ''}`}>
-                                                <span className="text-[8px] font-black text-stone-400 uppercase tracking-widest">Regular</span>
-                                                <span className="text-sm font-black text-stone-800">${(item.price || 0).toFixed(2)}</span>
+                                    <div className="flex items-center gap-3 shrink-0">
+                                        <span className="text-lg font-black text-stone-800 font-display">${priceNow.toFixed(2)}</span>
+                                        {kind === 'side' && (
+                                            <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1">
+                                                <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, -1); }} disabled={count === 0} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${count > 0 ? 'bg-white text-rose-500 shadow-sm hover:bg-rose-50' : 'bg-transparent text-stone-300 cursor-default'}`}>−</button>
+                                                <span className={`w-4 text-center font-black text-sm ${count > 0 ? 'text-stone-800' : 'text-stone-300'}`}>{count}</span>
+                                                <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, 1); }} disabled={mealSelection.sideIds.length >= 2} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${mealSelection.sideIds.length >= 2 ? 'bg-transparent text-stone-300 cursor-default' : 'bg-white text-lime-600 shadow-sm hover:bg-lime-50'}`}>+</button>
                                             </div>
-                                            <div className={`flex flex-col items-center px-3 py-1.5 rounded-xl transition-colors ${portion === 'Junior' ? 'bg-white shadow-sm' : ''}`}>
-                                                <span className="text-[8px] font-black text-stone-400 uppercase tracking-widest">Junior</span>
-                                                <span className="text-sm font-black text-stone-800">${(item.juniorPrice || item.price || 0).toFixed(2)}</span>
+                                        )}
+                                    </div>
+                                </div>
+                                {showUpgrades && (
+                                    <div className="px-4 sm:px-5 pb-4">
+                                        <div className="bg-white/70 border border-emerald-100 rounded-2xl p-3">
+                                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">🛡️ Add Upgrades</p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {rowOpts.map(o => {
+                                                    const checked = (mealSelection.selectedOptions[item.id] || []).includes(o.id);
+                                                    return (
+                                                        <button key={o.id} type="button" onClick={(e) => { e.stopPropagation(); toggleMealOption(item.id, o.id); }} className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
+                                                            <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
+                                                            {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
+                                                        </button>
+                                                    );
+                                                })}
                                             </div>
                                         </div>
-                                    )}
-                                    {kind === 'side' && (
-                                        <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1">
-                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, -1); }} disabled={count === 0} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${count > 0 ? 'bg-white text-rose-500 shadow-sm hover:bg-rose-50' : 'bg-transparent text-stone-300 cursor-default'}`}>−</button>
-                                            <span className={`w-4 text-center font-black text-sm ${count > 0 ? 'text-stone-800' : 'text-stone-300'}`}>{count}</span>
-                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, 1); }} disabled={mealSelection.sideIds.length >= 2} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${mealSelection.sideIds.length >= 2 ? 'bg-transparent text-stone-300 cursor-default' : 'bg-white text-lime-600 shadow-sm hover:bg-lime-50'}`}>+</button>
-                                        </div>
-                                    )}
-                                </div>
+                                    </div>
+                                )}
                             </div>
                         );
                     };
@@ -3708,7 +3741,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="flex items-center justify-between mb-2">
                                         <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest flex items-center gap-2">
                                             <span className="bg-rose-100 text-rose-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">4</span>
-                                            Family Tray
+                                            Family Tray <span className="text-stone-300 normal-case tracking-normal font-bold">· optional</span>
                                         </h3>
                                         <span className="bg-rose-100 text-rose-700 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">For Parents</span>
                                     </div>
@@ -3746,63 +3779,51 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         </div>
 
-                                        {/* Which kids this meal is for (active child always included) */}
+                                        {/* Which kids this meal is for — dropdown (active child always included) */}
                                         {sameSchoolSiblings.length > 0 && (
                                             <div>
                                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">This Meal Is For</label>
-                                                <div className="space-y-1.5">
-                                                    <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-orange-50 border border-orange-100">
-                                                        <span className="text-xs font-black text-stone-700 truncate">{activeStudent?.name} <span className="text-orange-500">(you're ordering)</span></span>
-                                                        <span className="w-4 h-4 rounded bg-orange-500 text-white flex items-center justify-center text-[10px] shrink-0">✓</span>
-                                                    </div>
-                                                    {sameSchoolSiblings.map(s => {
-                                                        const on = coOrderIds.includes(s.id);
-                                                        return (
-                                                            <button
-                                                                key={s.id}
-                                                                onClick={() => setCoOrderIds(prev => on ? prev.filter(id => id !== s.id) : [...prev, s.id])}
-                                                                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all text-left ${on ? 'bg-orange-50 border-orange-200' : 'bg-white border-stone-200 hover:border-orange-200'}`}
-                                                            >
-                                                                <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
-                                                                <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${on ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
-                                                            </button>
-                                                        );
-                                                    })}
+                                                <div className="relative">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setCoDropdownOpen(o => !o)}
+                                                        className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl border border-stone-200 bg-white hover:border-orange-200 transition-all"
+                                                    >
+                                                        <span className="text-xs font-bold text-stone-700 truncate">
+                                                            {coOrderIds.length > 0
+                                                                ? `${activeStudent?.name?.split(' ')[0] || 'You'} + ${coOrderIds.length} more`
+                                                                : (activeStudent?.name || 'Select kids')}
+                                                        </span>
+                                                        <svg className={`w-4 h-4 text-stone-400 transition-transform ${coDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                                                    </button>
+                                                    {coDropdownOpen && (
+                                                        <>
+                                                            <div className="fixed inset-0 z-30" onClick={() => setCoDropdownOpen(false)} />
+                                                            <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-2xl shadow-xl border border-stone-100 p-2 z-40 animate-in fade-in zoom-in-95 origin-top">
+                                                                <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-orange-50 mb-1">
+                                                                    <span className="text-xs font-black text-stone-700 truncate">{activeStudent?.name} <span className="text-orange-500">(you)</span></span>
+                                                                    <span className="w-4 h-4 rounded bg-orange-500 text-white flex items-center justify-center text-[10px] shrink-0">✓</span>
+                                                                </div>
+                                                                {sameSchoolSiblings.map(s => {
+                                                                    const on = coOrderIds.includes(s.id);
+                                                                    return (
+                                                                        <button
+                                                                            key={s.id}
+                                                                            onClick={() => setCoOrderIds(prev => on ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                                                                            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-stone-50 text-left transition-colors"
+                                                                        >
+                                                                            <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
+                                                                            <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${on ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </>
+                                                    )}
                                                 </div>
                                             </div>
                                         )}
 
-                                        {/* Upgrades — only what's offered at this school */}
-                                        {(() => {
-                                            const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
-                                            const withOpts = ids
-                                                .map(id => ({ id, item: findItem(id), opts: availableItemOptions(findItem(id), activeSchoolDiet) }))
-                                                .filter(x => x.item && x.opts.length > 0) as { id: string; item: MenuItem; opts: NonNullable<MenuItem['options']> }[];
-                                            if (withOpts.length === 0) return null;
-                                            return (
-                                                <div>
-                                                    <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">🛡️ Add Upgrades</label>
-                                                    <div className="space-y-2.5">
-                                                        {withOpts.map(({ id, item, opts }) => (
-                                                            <div key={id} className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3">
-                                                                <p className="text-[10px] font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
-                                                                <div className="flex flex-wrap gap-1.5">
-                                                                    {opts.map(o => {
-                                                                        const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
-                                                                        return (
-                                                                            <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
-                                                                                <span className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[9px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
-                                                                                {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
-                                                                            </button>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })()}
 
                                         {/* Notes */}
                                         <div>

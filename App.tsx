@@ -42,6 +42,9 @@ const App: React.FC = () => {
   // UI State
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [currentView, setCurrentView] = useState<ViewMode>('planner');
+  // Bumped when the user taps the logo / Order Menu, so the parent portal returns to the
+  // calendar home (closing any open day) even when already on the planner view.
+  const [plannerHomeSignal, setPlannerHomeSignal] = useState(0);
   const [adminView, setAdminView] = useState<AdminTab>('dashboard');
 
   // --- 1. AUTHENTICATION ---
@@ -682,7 +685,7 @@ const App: React.FC = () => {
             user={user}
             onUpdateUser={handleUpdateUser}
             cartCount={cartCount}
-            onOpenPlanner={() => setCurrentView('planner')}
+            onOpenPlanner={() => { setCurrentView('planner'); setPlannerHomeSignal(n => n + 1); }}
             onOpenMenu={() => setCurrentView('menu-view')}
             onOpenHistory={() => setCurrentView('history')}
             onOpenCart={() => setCurrentView('checkout')}
@@ -722,6 +725,7 @@ const App: React.FC = () => {
                     onRateOrder={handleRateOrder}
                     viewMode={currentView}
                     setViewMode={setCurrentView}
+                    homeSignal={plannerHomeSignal}
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
                     onUpdateUser={handleUpdateUser}
