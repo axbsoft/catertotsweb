@@ -1,21 +1,28 @@
 // Server-side Firebase Admin SDK initialiser.
 //
 // The Admin SDK bypasses Firestore security rules, so it is ONLY ever loaded in
-// trusted serverless functions (never in the browser bundle). It is used to make
-// the money-critical writes — confirming paid orders and issuing wallet credit —
-// that the browser must NOT be trusted to do.
+// trusted serverless functions (never in the browser bundle). It makes the
+// money-critical writes — confirming paid orders, issuing wallet credit, paying
+// referral rewards — that the browser must NOT be trusted to do.
 //
-// Configure with a single env var on the server (Vercel → Settings → Environment
-// Variables):
-//   FIREBASE_SERVICE_ACCOUNT = <the full service-account JSON, as one line>
-// Generate it in Firebase Console → Project settings → Service accounts →
-// "Generate new private key". If it is not set, getAdmin() returns null and the
-// caller responds with { configured: false } so the client can fall back.
-import admin from "firebase-admin";
+// This project is ESM ("type": "module"), so we import firebase-admin's MODULAR
+// entry points (firebase-admin/app, /firestore, /auth) instead of the CommonJS
+// default `import admin from "firebase-admin"`. The CJS default fails to load on
+// Vercel's ESM runtime (FUNCTION_INVOCATION_FAILED). A small compat shim keeps
+// the existing `adminSdk.firestore()` / `adminSdk.firestore.FieldValue` /
+// `adminSdk.auth()` call sites working unchanged.
+//
+// Configure with one env var (Vercel → Settings → Environment Variables):
+//   FIREBASE_SERVICE_ACCOUNT = <the full service-account JSON, as one value>
+// If it is not set, getAdmin() returns null and callers respond with
+// { configured: false } so the client falls back gracefully.
+import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
 
-let cached: typeof admin | null = null;
+let cached: any = null;
 
-export function getAdmin(): typeof admin | null {
+export function getAdmin(): any {
   if (cached) return cached;
 
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -23,12 +30,21 @@ export function getAdmin(): typeof admin | null {
 
   try {
     const serviceAccount = JSON.parse(raw);
-    if (!admin.apps.length) {
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      });
+    // Service-account JSON pasted into an env var often arrives with escaped
+    // newlines in the private key — normalise them so cert() can parse it.
+    if (serviceAccount.private_key) {
+      serviceAccount.private_key = String(serviceAccount.private_key).replace(/\\n/g, "\n");
     }
-    cached = admin;
+
+    const app = getApps().length ? getApps()[0] : initializeApp({ credential: cert(serviceAccount) });
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    // Compat shim: mimic the classic `admin` namespace surface the callers use.
+    const firestoreFn: any = () => db;
+    firestoreFn.FieldValue = FieldValue;
+
+    cached = { firestore: firestoreFn, auth: () => auth };
     return cached;
   } catch (e) {
     console.error("Failed to initialise Firebase Admin SDK:", e);
