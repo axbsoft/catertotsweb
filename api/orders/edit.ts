@@ -8,9 +8,9 @@
 //      via Stripe (handled by create-checkout-session + confirm),
 //   4. otherwise applies the new contents and refunds any difference to the wallet.
 // Returns { configured: false } when the server isn't set up yet.
-import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
-import { computeOrderTotal } from "../_lib/pricing";
-import { logTransaction } from "../_lib/ledger";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { computeOrderTotal } from "../_lib/pricing.js";
+import { logTransaction } from "../_lib/ledger.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {

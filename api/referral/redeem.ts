@@ -5,8 +5,8 @@
 //
 // Used by the client after a subscription goes active. The first confirmed order
 // path triggers the same grant from api/orders/confirm.ts.
-import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
-import { grantReferralReward } from "../_lib/referral";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { grantReferralReward } from "../_lib/referral.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {

@@ -11,10 +11,10 @@
 // Returns { configured: false } when the server isn't set up yet, so the client
 // can fall back to the legacy client-side path during testing.
 import Stripe from "stripe";
-import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
-import { computeOrderTotal } from "../_lib/pricing";
-import { logTransaction } from "../_lib/ledger";
-import { grantReferralReward } from "../_lib/referral";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { computeOrderTotal } from "../_lib/pricing.js";
+import { logTransaction } from "../_lib/ledger.js";
+import { grantReferralReward } from "../_lib/referral.js";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {

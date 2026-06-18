@@ -9,7 +9,7 @@ export default async function handler(_req: any, res: any) {
   let adminConfigured = false;
   let adminError: string | null = null;
   try {
-    const { getAdmin } = await import("./_lib/firebaseAdmin");
+    const { getAdmin } = await import("./_lib/firebaseAdmin.js");
     adminConfigured = !!getAdmin();
   } catch (e: any) {
     adminError = String(e?.message || e);

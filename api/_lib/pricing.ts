@@ -1,7 +1,7 @@
 // Server-side order pricing. Recomputes a meal's total from the live menu_items
 // prices (never trusting a client-sent amount) so paid-meal edits and the delta
 // charged for an upgrade are authoritative.
-import { getAdmin } from "./firebaseAdmin";
+import { getAdmin } from "./firebaseAdmin.js";
 
 export interface OrderContents {
   entreeId?: string;

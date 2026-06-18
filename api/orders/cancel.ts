@@ -8,9 +8,9 @@
 //
 // Returns { configured: false } when the server isn't set up yet so the client
 // can fall back to the legacy path during testing.
-import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
-import { getRefundRate } from "../_lib/refund";
-import { logTransaction } from "../_lib/ledger";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { getRefundRate } from "../_lib/refund.js";
+import { logTransaction } from "../_lib/ledger.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {

@@ -13,7 +13,7 @@
 //   2. Copy the endpoint's "Signing secret" (whsec_…) into Vercel as
 //        STRIPE_WEBHOOK_SECRET
 import Stripe from "stripe";
-import { getAdmin } from "../_lib/firebaseAdmin";
+import { getAdmin } from "../_lib/firebaseAdmin.js";
 
 // Stripe needs the raw request body to verify the signature.
 export const config = { api: { bodyParser: false } };

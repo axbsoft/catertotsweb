@@ -4,7 +4,7 @@
 // order or an active subscription, so throwaway accounts can't farm credit.
 //
 // Amounts: the new friend gets $5, the referrer gets $10, once per friend.
-import { logTransaction } from "./ledger";
+import { logTransaction } from "./ledger.js";
 
 export const NEW_USER_CREDIT = 5;
 export const REFERRER_CREDIT = 10;

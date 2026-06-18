@@ -4,7 +4,7 @@
 // emailed receipt. Per-order info is also written to the PaymentIntent metadata
 // so downstream automations (e.g. Zapier) can read it for label printing.
 import Stripe from "stripe";
-import { resolveCouponDiscount } from "../_lib/coupon";
+import { resolveCouponDiscount } from "../_lib/coupon.js";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {

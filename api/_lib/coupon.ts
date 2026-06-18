@@ -1,7 +1,7 @@
 // Server-side coupon evaluation. Mirrors services/marketingService.evaluateCoupon
 // so the checkout function can re-validate a promo code authoritatively instead of
 // trusting the discount amount the browser sent.
-import { getAdmin } from "./firebaseAdmin";
+import { getAdmin } from "./firebaseAdmin.js";
 
 export interface ServerCoupon {
   code: string;
