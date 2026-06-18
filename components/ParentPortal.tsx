@@ -2604,11 +2604,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <p className="text-[10px] font-black uppercase text-stone-300 dark:text-stone-605 tracking-widest">{isDayOff ? emptyDayLabel(day) : 'Closed'}</p>
                                             </div>
                                         ) : isEmergencyDay ? (
+                                            // No meal photo here — a regular-menu preview reads as "already ordered",
+                                            // and an emergency order is the fixed bundle anyway, not the day's dish.
                                             <div className="mt-auto flex flex-col items-center text-center w-full">
-                                                {previewEntree?.image && (
-                                                    <img src={previewEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
-                                                )}
-                                                <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">🚨 Emergency</span>
+                                                <div className="w-14 h-14 rounded-full bg-rose-100 flex items-center justify-center text-2xl mb-2">🚨</div>
+                                                <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full">Emergency</span>
                                                 <p className="text-[9px] font-black uppercase tracking-wider text-brand-red mt-1">Tap to order</p>
                                             </div>
                                         ) : (
