@@ -149,9 +149,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // --- ORDERS REPORT (Plan-B label printing / big order database) ---
   const [orderStart, setOrderStart] = useState<string>(() => formatDateKey(new Date()));
-  const [orderEnd, setOrderEnd] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() + 7); return formatDateKey(d); });
+  const [orderEnd, setOrderEnd] = useState<string>(() => formatDateKey(new Date()));
   const [orderSchoolFilter, setOrderSchoolFilter] = useState<string>('all');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<'active' | 'confirmed' | 'pending' | 'delivered' | 'cancelled' | 'all'>('active');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'active' | 'confirmed' | 'pending' | 'delivered' | 'cancelled' | 'all'>('confirmed');
   const [orderSearch, setOrderSearch] = useState('');
   const [orderSort, setOrderSort] = useState<{ key: OrderSortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'asc' });
   // Customers > view-orders modal: which month accordions are open.
@@ -730,7 +730,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div class="sub">${he(r.schoolName)}${r.grade ? ' · ' + he(r.grade) : ''} · ${he(dateStr)}</div>
               <div class="meal">${he(r.entree)}</div>
               ${extras ? `<div class="extras">${he(extras)}</div>` : ''}
-              ${r.allergies ? `<div class="allergy">⚠ ALLERGIES: ${he(r.allergies)}</div>` : ''}
+              ${r.allergies ? `<div class="allergy">⚠ Contains: ${he(r.allergies)}</div>` : ''}
               ${r.notes ? `<div class="notes">Note: ${he(r.notes)}</div>` : ''}
           </div>`;
       }).join('');
