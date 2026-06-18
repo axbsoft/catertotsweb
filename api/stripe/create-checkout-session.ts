@@ -138,15 +138,24 @@ export default async function handler(req: any, res: any) {
         safeMeta[String(k).slice(0, 40)] = String(v).slice(0, 500);
       });
 
+    // Is the whole total covered (e.g. by wallet credit)? Then this is a Stripe
+    // "no-cost order": it completes with no card and no PaymentIntent — but it STILL
+    // fires checkout.session.completed, so it lands in Stripe and triggers Zapier.
+    const lineItemsTotalCents = line_items.reduce((s, li) => s + (li.price_data.unit_amount || 0), 0);
+    const isFree = Math.max(0, lineItemsTotalCents - totalOff) <= 0;
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: ["card"],
+      // Don't demand a card when nothing is owed — this is what enables no-cost orders.
+      payment_method_collection: "if_required",
       line_items,
       discounts,
       success_url: successUrl,
       cancel_url: cancelUrl,
       metadata: safeMeta,
-      payment_intent_data: { metadata: safeMeta },
+      // A $0 no-cost order creates no PaymentIntent, so only attach PI metadata when paying.
+      ...(isFree ? {} : { payment_intent_data: { metadata: safeMeta } }),
     });
 
     res.status(200).json({ url: session.url });

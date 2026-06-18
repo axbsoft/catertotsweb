@@ -58,9 +58,10 @@ export default async function handler(req: any, res: any) {
     let collectionName = "orders";
 
     if (sessionId) {
-      // Stripe-paid checkout: verify the session was actually paid.
+      // Verify the session is settled: either actually paid, or a $0 no-cost order
+      // (credit-covered) that Stripe completed with "no_payment_required".
       const session = await stripe.checkout.sessions.retrieve(sessionId);
-      if (session.payment_status !== "paid") {
+      if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
         res.status(402).json({ error: "Payment not completed." });
         return;
       }

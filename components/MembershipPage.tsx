@@ -8,7 +8,6 @@ interface MembershipPageProps {
   email?: string;
   userId?: string;
   students?: Student[];
-  onSetAutopilot?: (studentId: string, on: boolean) => void;
   onCancel: () => void;
 }
 
@@ -40,7 +39,7 @@ function isAnnualAvailable(date: Date = new Date()): boolean {
   return schoolMonthsRemaining(date) >= MIN_MONTHS_FOR_ANNUAL;
 }
 
-const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, userId, students = [], onSetAutopilot, onCancel }) => {
+const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, userId, students = [], onCancel }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
   const [showPlans, setShowPlans] = useState(false);
@@ -115,7 +114,6 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
   // ── MANAGE VIEW (active subscriber) ──────────────────────────────────────────
   if (isSubscribed && !showPlans) {
     const sub = activeStudent!.subscription!;
-    const autopilotOn = sub.autopilot !== false;
     const renews = sub.renewsAt ? new Date(sub.renewsAt) : null;
     const planLabel = sub.plan === 'annual' ? 'Annual Plan' : 'Monthly Plan';
 
@@ -135,28 +133,16 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
 
         {error && <div className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm text-center">{error}</div>}
 
-        {/* Autopilot setting */}
+        {/* How it works */}
         <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm mb-6">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-100 flex items-center justify-center text-2xl shrink-0">{autopilotOn ? '🤖' : '✋'}</div>
-              <div>
-                <p className="font-black text-stone-800 text-sm">Autopilot {autopilotOn ? 'is ON' : 'is OFF'}</p>
-                <p className="text-xs text-stone-500 font-bold leading-snug max-w-xs">
-                  {autopilotOn
-                    ? `We auto-fill ${activeStudent!.name?.split(' ')[0]}'s meals each day — edit or cancel any you like.`
-                    : `Pick each day yourself — your membership still covers every meal.`}
-                </p>
-              </div>
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center text-2xl shrink-0">✅</div>
+            <div>
+              <p className="font-black text-stone-800 text-sm">Every lunch is covered</p>
+              <p className="text-xs text-stone-500 font-bold leading-snug max-w-xs">
+                Just pick {activeStudent!.name?.split(' ')[0]}'s meal each day in the planner — your membership covers it, with no per-meal charge.
+              </p>
             </div>
-            <label className="flex items-center cursor-pointer gap-2.5 shrink-0">
-              <span className="font-black text-indigo-700 text-[11px] uppercase tracking-widest hidden sm:inline">{autopilotOn ? 'Auto' : 'Manual'}</span>
-              <div className="relative">
-                <input type="checkbox" className="sr-only" checked={autopilotOn} onChange={e => onSetAutopilot?.(activeStudent!.id, e.target.checked)} />
-                <div className={`block w-11 h-6 rounded-full transition-colors ${autopilotOn ? 'bg-indigo-500' : 'bg-stone-300'}`}></div>
-                <div className={`absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${autopilotOn ? 'translate-x-5' : ''}`}></div>
-              </div>
-            </label>
           </div>
         </div>
 
@@ -167,7 +153,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
             {[
               'Every lunch covered — entrée + 2 sides + drink',
               'Unlimited meal switches, no per-meal cost',
-              'Pick & choose or let autopilot handle it',
+              'Pick & choose every lunch — all covered',
               'Priority support',
               ...(sub.plan === 'annual' ? ['Free birthday treat 🎂', 'Dedicated account manager'] : []),
             ].map((perk, i) => (
@@ -232,11 +218,11 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
       </div>
 
       <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-stone-800 uppercase tracking-tighter mb-4 text-center font-display leading-[0.9]">
-        Lunch On Autopilot.
+        Every Lunch, Covered.
       </h1>
 
       <p className="text-stone-500 text-base sm:text-lg font-medium max-w-2xl text-center mb-6 leading-relaxed">
-        Save money and never worry about packing lunch again — daily meals, drinks, and unlimited switches. Auto-fill the week, or pick &amp; choose — your call.
+        Save money and never worry about packing lunch again — daily meals, drinks, and unlimited switches. Pick each day's lunch yourself; your membership covers it.
       </p>
 
       {/* Quick value chips */}

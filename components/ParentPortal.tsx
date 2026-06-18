@@ -464,75 +464,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       </div>
   );
 
-  // --- SUBSCRIPTION AUTOPILOT ---
-  // For a student on an active Club plan, automatically fill every upcoming
-  // published menu day with an allergy-safe default meal (covered, no charge).
-  // Deterministic IDs make this idempotent; runs once per student per session.
-  const autoFilledRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-      const student = activeStudent;
-      if (!student || student.subscription?.status !== 'active') return;
-      // Autopilot off → the parent picks each day themselves (still covered).
-      if (student.subscription?.autopilot === false) return;
-      if (Object.keys(menuSchedule).length === 0) return; // wait for menus to load
-      if (autoFilledRef.current.has(student.id)) return;
-      autoFilledRef.current.add(student.id);
-
-      const isSafe = (item?: MenuItem) => {
-          if (!item) return false;
-          const allergens = item.nutrition?.allergens || [];
-          return !allergens.some(a => (student.allergies || []).includes(a));
-      };
-
-      const todayKey = formatDateKey(new Date());
-      const dates = Object.keys(menuSchedule)
-          .filter(dk => dk >= todayKey && (menuSchedule[dk] || []).length > 0 && isOrderEditable(dk))
-          // Skip any day that already has an order for this student — INCLUDING a cancelled
-          // one. A cancelled day was deliberately removed by the parent, so autopilot must
-          // not refill it (otherwise it reappears on the next load).
-          .filter(dk => !orders.some(o => o.studentId === student.id && o.date === dk))
-          .sort()
-          .slice(0, 60);
-
-      const newOrders: OrderDetail[] = [];
-      dates.forEach(dk => {
-          const entree = (menuSchedule[dk] || []).map(id => menuItems.find(i => i.id === id)).find(isSafe);
-          if (!entree) return; // no allergy-safe entree that day — skip
-          const sides = menuItems.filter(i => i.category === 'side' && isSafe(i)).slice(0, 2);
-          const drink = menuItems.find(i => i.category === 'drink' && isSafe(i));
-          newOrders.push({
-              id: `sub_${student.id}_${dk}`,
-              studentId: student.id,
-              schoolId: student.schoolId,
-              date: dk,
-              createdAt: new Date().toISOString(),
-              entreeId: entree.id,
-              sideIds: sides.map(s => s.id),
-              drinkId: drink?.id,
-              status: 'confirmed',
-              totalPrice: 0,
-              portionSize: student.portionSize,
-              subscription: true,
-              userId: user.id,
-          });
-      });
-
-      if (newOrders.length > 0 && onAutoFillSubscription) {
-          onAutoFillSubscription(newOrders);
-      }
-  }, [activeStudent, menuSchedule, menuItems, orders, onAutoFillSubscription, user.id]);
-
-  // Toggle a subscribed student's autopilot (auto-fill) on/off. Turning it off lets
-  // the parent pick each day themselves while the membership still covers the meals.
-  const setAutopilot = (studentId: string, on: boolean) => {
-      const updated = (user.students || []).map(s =>
-          s.id === studentId && s.subscription
-              ? { ...s, subscription: { ...s.subscription, autopilot: on } }
-              : s
-      );
-      onUpdateUser({ students: updated });
-      if (on) autoFilledRef.current.delete(studentId); // allow it to re-fill upcoming days
-  };
+  // --- SUBSCRIPTION (manual) ---
+  // Autopilot was removed: a Club membership still COVERS every lunch, but the
+  // parent now picks each meal themselves — so allergy choices are made fresh at
+  // selection time rather than auto-filled from possibly-stale defaults.
 
   useEffect(() => {
       const fetchSchoolName = async () => {
@@ -708,12 +643,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     const creditToUse = Math.min(totalAmount, effectiveCredit);
     const amountToCharge = Math.max(0, totalAmount - creditToUse);
 
-    if (amountToCharge > 0) {
-        // Redirect to Stripe's hosted Checkout page. Each order becomes its own line
-        // item so the student/school/date/meal show on the Stripe pay page and emailed
-        // receipt. Per-order info also goes into metadata for downstream automations
-        // (e.g. Zapier label printing). On success Stripe returns with
-        // ?redirect_status=succeeded, which App.tsx uses to confirm the orders.
+    {
+        // EVERY checkout goes through Stripe's hosted page — including ones fully
+        // covered by wallet credit, which complete as a $0 "no-cost order". This gives
+        // every order a Stripe record + receipt and fires the same checkout.session.completed
+        // event your Zapier automation listens to. Each order becomes its own line item so
+        // the student/school/date/meal show on the pay page, receipt, and metadata.
         setIsProcessingPayment(true);
         const pendingIds = pendingOrders.map(o => o.id);
         // session_id lets the server verify the payment and confirm the orders authoritatively.
@@ -790,15 +725,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
         if (res.url) {
             window.location.href = res.url;
+        } else if (amountToCharge === 0) {
+            // Wallet credit covers the whole total — if a $0 Stripe session couldn't be
+            // created (e.g. server not configured), confirm directly so the order still goes through.
+            onConfirmOrders(creditToUse);
+            setIsProcessingPayment(false);
         } else {
             setPaymentError(res.error || 'Could not start Stripe checkout. Please try again.');
             setIsProcessingPayment(false);
         }
-    } else {
-        setIsProcessingPayment(true);
-        await new Promise(r => setTimeout(r, 800));
-        onConfirmOrders(creditToUse);
-        setIsProcessingPayment(false);
     }
   };
 
@@ -1465,7 +1400,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
              email={user.email}
              userId={user.id}
              students={students}
-             onSetAutopilot={setAutopilot}
              onCancel={() => setViewMode('planner')}
           />
       );
