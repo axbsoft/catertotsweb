@@ -9,6 +9,15 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 // One row in the per-dish "who voted" table.
 type DishVoter = { name: string; category: 'Parent' | 'School'; email: string; phone: string; rating: MealRating; date: string };
 
+// One row in the Orders report table (a flattened, label-ready order).
+type OrderRow = {
+    id: string; date: string; studentName: string; grade: string; schoolName: string;
+    entree: string; sides: string; drink: string; portion: string; allergies: string;
+    notes: string; parentName: string; parentEmail: string; parentPhone: string;
+    status: string; totalPrice: number;
+};
+type OrderSortKey = 'date' | 'student' | 'school' | 'entree' | 'portion' | 'status';
+
 interface AdminPanelProps {
   currentUser?: User;
   orders: OrderDetail[];
@@ -114,7 +123,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production'>('overview');
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders'>('overview');
   // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
   // sorted, and the search / rating filters applied to it.
   const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
@@ -137,6 +146,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   });
   const [activityFilter, setActivityFilter] = useState<'orders' | 'credit' | 'menu'>('orders');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  // --- ORDERS REPORT (Plan-B label printing / big order database) ---
+  const [orderStart, setOrderStart] = useState<string>(() => formatDateKey(new Date()));
+  const [orderEnd, setOrderEnd] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() + 7); return formatDateKey(d); });
+  const [orderSchoolFilter, setOrderSchoolFilter] = useState<string>('all');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'active' | 'confirmed' | 'pending' | 'delivered' | 'cancelled' | 'all'>('active');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderSort, setOrderSort] = useState<{ key: OrderSortKey; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'asc' });
+  // Customers > view-orders modal: which month accordions are open.
+  const [expandedOrderMonths, setExpandedOrderMonths] = useState<Set<string>>(new Set());
 
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements'>('coupons');
@@ -630,6 +649,120 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       a.click();
       URL.revokeObjectURL(url);
   };
+
+  // Flattened, label-ready order rows for the Orders report (filtered by the controls).
+  const orderRows = useMemo<OrderRow[]>(() => {
+      const idx: Record<string, { name: string; grade: string; allergies: string[]; schoolId: string; schoolName: string; parentName: string; parentEmail: string; parentPhone: string }> = {};
+      users.forEach(u => (u.students || []).forEach(s => {
+          idx[s.id] = {
+              name: s.name || 'Student', grade: s.grade || '', allergies: s.allergies || [],
+              schoolId: s.schoolId, schoolName: s.schoolName || schools.find(x => x.id === s.schoolId)?.name || '',
+              parentName: u.name || '', parentEmail: u.email || '', parentPhone: u.phone || '',
+          };
+      }));
+      const nameById = (id?: string) => (id ? menuItems.find(i => i.id === id)?.name || '' : '');
+      return orders.filter(o => {
+          if (orderStart && o.date < orderStart) return false;
+          if (orderEnd && o.date > orderEnd) return false;
+          const statusOk = orderStatusFilter === 'all' ? true
+              : orderStatusFilter === 'active' ? o.status !== 'cancelled'
+              : o.status === orderStatusFilter;
+          if (!statusOk) return false;
+          if (orderSchoolFilter !== 'all' && (idx[o.studentId]?.schoolId || o.schoolId) !== orderSchoolFilter) return false;
+          return true;
+      }).map(o => {
+          const s = idx[o.studentId];
+          return {
+              id: o.id, date: o.date,
+              studentName: s?.name || 'Student', grade: s?.grade || '',
+              schoolName: s?.schoolName || schools.find(x => x.id === o.schoolId)?.name || '',
+              entree: nameById(o.entreeId) || 'Meal',
+              sides: (o.sideIds || []).map(nameById).filter(Boolean).join(', '),
+              drink: nameById(o.drinkId),
+              portion: o.portionSize,
+              allergies: (s?.allergies || []).join(', '),
+              notes: o.notes || '',
+              parentName: s?.parentName || '', parentEmail: s?.parentEmail || '', parentPhone: s?.parentPhone || '',
+              status: o.status, totalPrice: o.totalPrice,
+          };
+      });
+  }, [orders, users, schools, menuItems, orderStart, orderEnd, orderStatusFilter, orderSchoolFilter]);
+
+  const sortedOrderRows = useMemo<OrderRow[]>(() => {
+      const q = orderSearch.trim().toLowerCase();
+      const filtered = q ? orderRows.filter(r =>
+          r.studentName.toLowerCase().includes(q) || r.parentName.toLowerCase().includes(q) ||
+          r.schoolName.toLowerCase().includes(q) || r.entree.toLowerCase().includes(q)
+      ) : orderRows;
+      const { key, dir } = orderSort;
+      const val = (r: OrderRow) => key === 'student' ? r.studentName : key === 'school' ? r.schoolName
+          : key === 'entree' ? r.entree : key === 'portion' ? r.portion : key === 'status' ? r.status : r.date;
+      return [...filtered].sort((a, b) => {
+          const cmp = String(val(a)).localeCompare(String(val(b)));
+          return dir === 'asc' ? cmp : -cmp;
+      });
+  }, [orderRows, orderSearch, orderSort]);
+
+  const toggleOrderSort = (key: OrderSortKey) =>
+      setOrderSort(prev => ({ key, dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc' }));
+
+  const exportOrdersCSV = () => {
+      const esc = (c: string) => `"${String(c ?? '').replace(/"/g, '""')}"`;
+      const header = ['Date', 'Student', 'Grade', 'School', 'Entree', 'Sides', 'Drink', 'Portion', 'Allergies', 'Notes', 'Parent', 'Email', 'Phone', 'Status'];
+      const lines = sortedOrderRows.map(r => [r.date, r.studentName, r.grade, r.schoolName, r.entree, r.sides, r.drink, r.portion, r.allergies, r.notes, r.parentName, r.parentEmail, r.parentPhone, r.status].map(esc).join(','));
+      const csv = [header.map(esc).join(','), ...lines].join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `orders-${orderStart}-to-${orderEnd}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+  };
+
+  // Plan B for when Zapier is down: print one meal label per order from the browser.
+  const printOrderLabels = () => {
+      const he = (s: string) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+      const labels = sortedOrderRows.map(r => {
+          const dateStr = new Date(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+          const extras = [r.sides, r.drink].filter(Boolean).join(' · ');
+          return `<div class="label">
+              <div class="top"><span class="name">${he(r.studentName)}</span><span class="portion">${he(r.portion)}</span></div>
+              <div class="sub">${he(r.schoolName)}${r.grade ? ' · ' + he(r.grade) : ''} · ${he(dateStr)}</div>
+              <div class="meal">${he(r.entree)}</div>
+              ${extras ? `<div class="extras">${he(extras)}</div>` : ''}
+              ${r.allergies ? `<div class="allergy">⚠ ALLERGIES: ${he(r.allergies)}</div>` : ''}
+              ${r.notes ? `<div class="notes">Note: ${he(r.notes)}</div>` : ''}
+          </div>`;
+      }).join('');
+      const win = window.open('', '_blank');
+      if (!win) { alert('Please allow pop-ups to print labels.'); return; }
+      win.document.write(`<!doctype html><html><head><title>Meal Labels (${sortedOrderRows.length})</title>
+          <style>
+              * { box-sizing: border-box; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+              body { margin: 0; padding: 12px; }
+              .sheet { display: flex; flex-wrap: wrap; gap: 8px; }
+              .label { width: 3.4in; min-height: 1.9in; border: 1.5px solid #111; border-radius: 8px; padding: 10px 12px; page-break-inside: avoid; display: flex; flex-direction: column; }
+              .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+              .name { font-size: 19px; font-weight: 800; }
+              .portion { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; border: 1px solid #999; border-radius: 999px; padding: 1px 7px; }
+              .sub { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #555; margin-top: 2px; }
+              .meal { font-size: 15px; font-weight: 700; margin-top: 8px; }
+              .extras { font-size: 12px; color: #444; margin-top: 2px; }
+              .allergy { font-size: 12px; font-weight: 800; color: #b91c1c; margin-top: auto; padding-top: 6px; }
+              .notes { font-size: 11px; color: #444; margin-top: 4px; font-style: italic; }
+              @media print { @page { margin: 0.3in; } }
+          </style></head><body>
+          <div class="sheet">${labels || '<p>No orders match the current filters.</p>'}</div>
+          <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+          </body></html>`);
+      win.document.close();
+  };
+
+  const toggleOrderMonth = (key: string) => setExpandedOrderMonths(prev => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+  });
 
   const reportData = useMemo(() => {
       const start = new Date(reportStartDate);
@@ -1752,7 +1885,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div className="flex gap-4"><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All Roles</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option><option value={Role.ADMIN}>Admins</option></select></div>
                 </div>
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => setViewingOrdersUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
                 </div>
             </div>
         )}
@@ -1762,7 +1895,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'activity', 'feedback', 'production'].map(view => (
+                        {['overview', 'activity', 'feedback', 'production', 'orders'].map(view => (
                             <button 
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -2157,6 +2290,116 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     </div>
                 )}
+
+                {reportView === 'orders' && (() => {
+                    const columns: { key: OrderSortKey; label: string }[] = [
+                        { key: 'date', label: 'Date' },
+                        { key: 'student', label: 'Student' },
+                        { key: 'school', label: 'School' },
+                        { key: 'entree', label: 'Meal' },
+                        { key: 'portion', label: 'Portion' },
+                        { key: 'status', label: 'Status' },
+                    ];
+                    const statusColor = (s: string) => s === 'confirmed' ? 'bg-emerald-100 text-emerald-700'
+                        : s === 'pending' ? 'bg-orange-100 text-orange-700'
+                        : s === 'delivered' ? 'bg-indigo-100 text-indigo-700'
+                        : 'bg-rose-100 text-rose-600';
+                    return (
+                    <div className="space-y-5">
+                        {/* Controls */}
+                        <div className="bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-col gap-4">
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label>
+                                    <input type="date" value={orderStart} onChange={e => setOrderStart(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label>
+                                    <input type="date" value={orderEnd} onChange={e => setOrderEnd(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
+                                    <select value={orderSchoolFilter} onChange={e => setOrderSchoolFilter(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none">
+                                        <option value="all">All schools</option>
+                                        {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Status</label>
+                                    <select value={orderStatusFilter} onChange={e => setOrderStatusFilter(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none">
+                                        <option value="active">Active (not cancelled)</option>
+                                        <option value="confirmed">Confirmed</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="delivered">Delivered</option>
+                                        <option value="cancelled">Cancelled</option>
+                                        <option value="all">All</option>
+                                    </select>
+                                </div>
+                                <div className="flex-1 min-w-[180px]">
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Search</label>
+                                    <input value={orderSearch} onChange={e => setOrderSearch(e.target.value)} placeholder="Student, parent, school or meal…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-medium text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 pt-4">
+                                <p className="text-sm font-black text-stone-700 mr-auto">{sortedOrderRows.length} {sortedOrderRows.length === 1 ? 'order' : 'orders'}</p>
+                                <button onClick={printOrderLabels} disabled={sortedOrderRows.length === 0} className="px-5 py-3 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-[11px] hover:bg-black transition-all disabled:opacity-40 flex items-center gap-2">
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a1 1 0 001-1v-4a1 1 0 00-1-1H9a1 1 0 00-1 1v4a1 1 0 001 1zm8-12V5a2 2 0 00-2-2H7a2 2 0 00-2 2v4h14z" /></svg>
+                                    Print Labels
+                                </button>
+                                <button onClick={exportOrdersCSV} disabled={sortedOrderRows.length === 0} className="px-5 py-3 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-[11px] hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-40 flex items-center gap-2">
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 6h16M4 6a2 2 0 012-2h12a2 2 0 012 2M4 6v12a2 2 0 002 2h12a2 2 0 002-2V6" /></svg>
+                                    Export CSV
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Orders table */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                            <div className="overflow-auto custom-scrollbar max-h-[60vh]">
+                                {sortedOrderRows.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-medium p-10 text-center">No orders match these filters.</p>
+                                ) : (
+                                    <table className="w-full text-left border-collapse">
+                                        <thead className="bg-stone-50 sticky top-0 z-10">
+                                            <tr className="text-[10px] font-black uppercase tracking-widest text-stone-400">
+                                                {columns.map(col => {
+                                                    const active = orderSort.key === col.key;
+                                                    return (
+                                                        <th key={col.key} className="px-5 py-3.5 whitespace-nowrap border-b border-stone-100">
+                                                            <button onClick={() => toggleOrderSort(col.key)} className={`flex items-center gap-1 uppercase tracking-widest hover:text-stone-600 transition-colors ${active ? 'text-emerald-600' : ''}`}>
+                                                                {col.label}
+                                                                <span className="text-[9px]">{active ? (orderSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                                                            </button>
+                                                        </th>
+                                                    );
+                                                })}
+                                                <th className="px-5 py-3.5 whitespace-nowrap border-b border-stone-100">Allergies</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-stone-100">
+                                            {sortedOrderRows.map(r => (
+                                                <tr key={r.id} className={`hover:bg-stone-50 transition-colors ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
+                                                    <td className="px-5 py-3 text-sm text-stone-500 font-medium whitespace-nowrap">{new Date(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</td>
+                                                    <td className="px-5 py-3 text-sm font-black text-stone-800 whitespace-nowrap">{r.studentName}{r.grade ? <span className="text-stone-400 font-medium"> · {r.grade}</span> : null}</td>
+                                                    <td className="px-5 py-3 text-sm text-stone-600 whitespace-nowrap">{r.schoolName || <span className="text-stone-300">—</span>}</td>
+                                                    <td className="px-5 py-3 text-sm text-stone-700 min-w-[180px]">
+                                                        <span className="font-bold">{r.entree}</span>
+                                                        {(r.sides || r.drink) && <span className="block text-[11px] text-stone-400">{[r.sides, r.drink].filter(Boolean).join(' · ')}</span>}
+                                                    </td>
+                                                    <td className="px-5 py-3 text-sm text-stone-600 whitespace-nowrap">{r.portion}</td>
+                                                    <td className="px-5 py-3 whitespace-nowrap"><span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${statusColor(r.status)}`}>{r.status}</span></td>
+                                                    <td className="px-5 py-3 whitespace-nowrap">{r.allergies ? <span className="text-[11px] font-black text-brand-red bg-rose-50 px-2 py-1 rounded-full">⚠ {r.allergies}</span> : <span className="text-stone-300">—</span>}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+                        </div>
+                        <p className="text-[11px] text-stone-400 font-medium px-1">Plan-B label printing — works straight from the browser if Zapier is down. Use the date range, school and status filters, then <b>Print Labels</b> (one label per order) or <b>Export CSV</b>.</p>
+                    </div>
+                    );
+                })()}
             </div>
         )}
 
@@ -2906,42 +3149,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                             <button onClick={() => setViewingOrdersUser(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
                         </div>
-                        <div className="p-5 overflow-y-auto custom-scrollbar min-h-0 space-y-2">
+                        <div className="p-5 overflow-y-auto custom-scrollbar min-h-0 space-y-3">
                             {theirOrders.length === 0 && <p className="text-center text-stone-400 font-medium py-10">No orders yet.</p>}
-                            {theirOrders.map(o => {
-                                const entree = menuItems.find(i => i.id === o.entreeId);
-                                const isCancelled = o.status === 'cancelled';
-                                return (
-                                    <div key={o.id} className={`flex items-center gap-3 p-3 rounded-2xl border ${isCancelled ? 'bg-stone-50 border-stone-100 opacity-70' : 'bg-white border-stone-100'}`}>
-                                        <div className="w-12 h-12 rounded-xl bg-stone-50 border border-stone-100 flex flex-col items-center justify-center shrink-0">
-                                            <span className="text-[8px] font-black uppercase text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { month: 'short' })}</span>
-                                            <span className="text-base font-black text-stone-700 leading-none">{new Date(o.date).getDate()}</span>
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-orange-100 text-orange-600 uppercase">{studentName(o.studentId)}</span>
-                                                <span className={`font-bold text-sm truncate ${isCancelled ? 'line-through text-stone-400' : 'text-stone-800'}`}>{entree?.name || 'Meal'}</span>
-                                            </div>
-                                            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-400 mt-0.5">
-                                                <span>{o.portionSize}</span><span>•</span>
-                                                <span className={isCancelled ? 'text-rose-400' : o.status === 'confirmed' ? 'text-emerald-500' : 'text-orange-500'}>{o.status}</span>
-                                                {o.subscription && <><span>•</span><span className="text-indigo-500">Tots Club</span></>}
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col items-end gap-1.5 shrink-0">
-                                            <span className={`font-black text-sm ${isCancelled ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
-                                            {!isCancelled && (
-                                                <button onClick={() => adminCancelOrder(o)} className="text-[9px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2 py-1 rounded-full transition-colors">
-                                                    {o.status === 'confirmed' ? 'Cancel + Refund' : 'Cancel'}
-                                                </button>
+                            {(() => {
+                                // Group by month so a customer with hundreds of orders is browsable, like History.
+                                const grouped = theirOrders.reduce((acc, o) => {
+                                    const d = new Date(o.date);
+                                    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                                    (acc[k] = acc[k] || []).push(o);
+                                    return acc;
+                                }, {} as Record<string, OrderDetail[]>);
+                                const monthKeys = Object.keys(grouped).sort().reverse();
+                                return monthKeys.map((mk, idx) => {
+                                    const monthOrders = grouped[mk];
+                                    const [y, m] = mk.split('-');
+                                    const monthName = new Date(parseInt(y), parseInt(m) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                                    // Latest month opens by default; once the user toggles anything, respect their choice.
+                                    const isExpanded = expandedOrderMonths.has(mk) || (expandedOrderMonths.size === 0 && idx === 0);
+                                    const spend = monthOrders.reduce((a, o) => a + (o.status !== 'cancelled' ? o.totalPrice : 0), 0);
+                                    return (
+                                        <div key={mk} className="rounded-2xl border border-stone-100 overflow-hidden">
+                                            <button onClick={() => toggleOrderMonth(mk)} className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-stone-50 hover:bg-stone-100 transition-colors text-left">
+                                                <div>
+                                                    <p className="font-black text-stone-800 text-sm">{monthName}</p>
+                                                    <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest mt-0.5">{monthOrders.length} {monthOrders.length === 1 ? 'order' : 'orders'} • ${spend.toFixed(2)}</p>
+                                                </div>
+                                                <span className={`w-7 h-7 rounded-full bg-white border border-stone-100 flex items-center justify-center text-stone-400 transition-transform duration-300 shrink-0 ${isExpanded ? 'rotate-180' : ''}`}>
+                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" /></svg>
+                                                </span>
+                                            </button>
+                                            {isExpanded && (
+                                                <div className="p-3 space-y-2 bg-white animate-in slide-in-from-top-2">
+                                                    {monthOrders.map(o => {
+                                                        const entree = menuItems.find(i => i.id === o.entreeId);
+                                                        const isCancelled = o.status === 'cancelled';
+                                                        return (
+                                                            <div key={o.id} className={`flex items-center gap-3 p-3 rounded-2xl border ${isCancelled ? 'bg-stone-50 border-stone-100 opacity-70' : 'bg-white border-stone-100'}`}>
+                                                                <div className="w-12 h-12 rounded-xl bg-stone-50 border border-stone-100 flex flex-col items-center justify-center shrink-0">
+                                                                    <span className="text-[8px] font-black uppercase text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { month: 'short' })}</span>
+                                                                    <span className="text-base font-black text-stone-700 leading-none">{new Date(o.date).getDate()}</span>
+                                                                </div>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-orange-100 text-orange-600 uppercase">{studentName(o.studentId)}</span>
+                                                                        <span className={`font-bold text-sm truncate ${isCancelled ? 'line-through text-stone-400' : 'text-stone-800'}`}>{entree?.name || 'Meal'}</span>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-400 mt-0.5">
+                                                                        <span>{o.portionSize}</span><span>•</span>
+                                                                        <span className={isCancelled ? 'text-rose-400' : o.status === 'confirmed' ? 'text-emerald-500' : 'text-orange-500'}>{o.status}</span>
+                                                                        {o.subscription && <><span>•</span><span className="text-indigo-500">Tots Club</span></>}
+                                                                    </div>
+                                                                </div>
+                                                                <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                                                    <span className={`font-black text-sm ${isCancelled ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
+                                                                    {!isCancelled && (
+                                                                        <button onClick={() => adminCancelOrder(o)} className="text-[9px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2 py-1 rounded-full transition-colors">
+                                                                            {o.status === 'confirmed' ? 'Cancel + Refund' : 'Cancel'}
+                                                                        </button>
+                                                                    )}
+                                                                    {isCancelled && (o.refundAmount ?? 0) > 0 && (
+                                                                        <span className="text-[9px] font-bold text-emerald-600">+${(o.refundAmount ?? 0).toFixed(2)} credited</span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
                                             )}
-                                            {isCancelled && (o.refundAmount ?? 0) > 0 && (
-                                                <span className="text-[9px] font-bold text-emerald-600">+${(o.refundAmount ?? 0).toFixed(2)} credited</span>
-                                            )}
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                });
+                            })()}
                         </div>
                     </div>
                 </div>
