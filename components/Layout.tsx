@@ -76,8 +76,9 @@ const Layout: React.FC<LayoutProps> = ({
   const [billingLoading, setBillingLoading] = useState(false);
 
   const referralCode = `CT-${(user?.id || 'guest').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
-  // The link carries the full user id so the new signup can credit the right referrer.
-  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${user?.id || ''}`;
+  // The link carries the full user id (to credit the right referrer) plus the
+  // inviter's first name, so the signup page can greet the friend by name.
+  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${user?.id || ''}&from=${encodeURIComponent((user?.name || '').split(' ')[0] || '')}`;
 
   const openAccount = (tab: 'profile' | 'privacy' | 'invite' | 'billing' = 'profile') => {
     setPrivacyMsg(null);

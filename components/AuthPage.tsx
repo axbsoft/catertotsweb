@@ -4,6 +4,7 @@ import { auth, db } from '../lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
 import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { Role } from '../types';
+import { getPendingReferrer, clearPendingReferrer } from '../services/referralService';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface AuthPageProps {
@@ -27,8 +28,28 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [stateRegion, setStateRegion] = useState('');
+  const [zip, setZip] = useState('');
+  const [schoolCode, setSchoolCode] = useState(''); // Parent: their child's school code
   const [confirmPassword, setConfirmPassword] = useState('');
   const [schoolName, setSchoolName] = useState(''); // School Only
+
+  // Referral (from an invite link): who invited them, and their name for the banner.
+  const [referredBy, setReferredBy] = useState<string | null>(null);
+  const [inviterName, setInviterName] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ref = getPendingReferrer() || params.get('ref');
+    if (ref) {
+      setReferredBy(ref);
+      setView('SIGNUP');
+      setSignupType('PARENT'); // referrals are parents-only
+      const from = params.get('from');
+      if (from) setInviterName(from);
+    }
+  }, []);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -46,7 +67,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
             try {
                 const autocomplete = new (window as any).google.maps.places.Autocomplete(addressInputRef.current, {
                     types: ['address'],
-                    fields: ['formatted_address'],
+                    fields: ['formatted_address', 'address_components'],
                     componentRestrictions: { country: 'us' }
                 });
 
@@ -54,9 +75,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
 
                 const listener = autocomplete.addListener('place_changed', () => {
                     const place = autocomplete.getPlace();
-                    if (place && typeof place.formatted_address === 'string') {
-                        setAddress(place.formatted_address);
-                    }
+                    if (!place) return;
+                    const comp = place.address_components || [];
+                    const get = (type: string) => comp.find((c: any) => (c.types || []).includes(type));
+                    const street = `${get('street_number')?.long_name || ''} ${get('route')?.long_name || ''}`.trim();
+                    setAddress(street || place.formatted_address || '');
+                    setCity(get('locality')?.long_name || get('sublocality')?.long_name || get('postal_town')?.long_name || '');
+                    setStateRegion(get('administrative_area_level_1')?.short_name || '');
+                    setZip(get('postal_code')?.long_name || '');
                 });
 
                 return () => {
@@ -134,10 +160,21 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 schoolName: signupType === 'SCHOOL' ? schoolName : null,
                 students: [],
                 creditBalance: 0,
-                createdAt: new Date().toISOString()
+                createdAt: new Date().toISOString(),
+                // Parents: structured address + the school code they belong to, so junk
+                // accounts (no real school) are easy to spot/filter.
+                ...(signupType === 'PARENT' ? {
+                    city,
+                    state: stateRegion,
+                    zip,
+                    schoolCode: schoolCode.trim().toUpperCase(),
+                    // Referral is parents-only; record who invited them (reward pays on first order).
+                    ...(referredBy ? { referredBy } : {}),
+                } : {}),
             };
 
             await setDoc(doc(db, "users", user.uid), userProfile);
+            clearPendingReferrer();
         }
     } catch (err: any) {
         const safeMessage = err.message || "An unknown error occurred";
@@ -226,7 +263,15 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 </div>
             )}
 
-            {view === 'SIGNUP' && (
+            {view === 'SIGNUP' && referredBy && (
+                <div className="bg-gradient-to-r from-brand-green to-emerald-500 text-white rounded-2xl p-4 mb-5 text-center shadow-lg shadow-brand-green/20">
+                    <div className="text-2xl mb-1">🎁</div>
+                    <p className="font-black text-sm leading-tight">{inviterName ? `${inviterName} invited you to CaterTots!` : 'You’ve been invited to CaterTots!'}</p>
+                    <p className="text-xs font-bold opacity-95 mt-1">Create your account and enjoy <b>$5 off</b> your first order. 🍎</p>
+                </div>
+            )}
+
+            {view === 'SIGNUP' && !referredBy && (
                 <div className="flex bg-stone-100 p-1 rounded-2xl mb-6">
                     <button
                         onClick={() => setSignupType('PARENT')}
@@ -269,9 +314,26 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                             autoComplete="off"
                             id="google-address-input"
                             name="google-address-input"
-                            placeholder="Start typing address..."
+                            placeholder="Street address..."
                             className={inputClass}
                         />
+
+                        {signupType === 'PARENT' && (
+                            <>
+                                <div className="grid grid-cols-6 gap-3">
+                                    <input required value={city} onChange={e => setCity(e.target.value)} type="text" placeholder="City" className={`${inputClass} col-span-3`} />
+                                    <input required value={stateRegion} onChange={e => setStateRegion(e.target.value)} type="text" placeholder="State" maxLength={2} className={`${inputClass} col-span-1 uppercase`} />
+                                    <input required value={zip} onChange={e => setZip(e.target.value)} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-2`} />
+                                </div>
+                                <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School Code (ask your school)" className={inputClass} />
+                            </>
+                        )}
+
+                        {signupType === 'SCHOOL' && (
+                            <p className="text-[11px] font-bold text-stone-500 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 leading-snug">
+                                🏫 School accounts are reviewed before activation — we’ll confirm your details and set up your menu &amp; access code, then email you when you’re live.
+                            </p>
+                        )}
 
                         <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
 

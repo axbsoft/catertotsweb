@@ -78,6 +78,9 @@ export interface User {
   schoolPhone?: string;
   createdAt?: string;
   address?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
   kidModePin?: string; // New field for security
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
