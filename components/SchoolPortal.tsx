@@ -101,7 +101,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [serviceStyle, setServiceStyle] = useState<'boxed' | 'family'>('boxed');
 
   // Quick Fill State
-  const [quickFillCounts, setQuickFillCounts] = useState<Record<string, { regular: number, junior: number }>>({});
+  // Bulk Fill counts, keyed by date → entreeId → { regular, junior } so a single day
+  // can carry quantities for each entrée choice (e.g. 100 Jr of A + 200 Reg of B).
+  const [quickFillCounts, setQuickFillCounts] = useState<Record<string, Record<string, { regular: number, junior: number }>>>({});
   const [globalQuickFill, setGlobalQuickFill] = useState({ regular: '', junior: '' });
   const [globalServiceStyle, setGlobalServiceStyle] = useState<'boxed' | 'family'>('boxed');
   
@@ -186,21 +188,21 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           // We can keep default service style as boxed, or reset it.
           setGlobalServiceStyle('boxed');
           
-          // Pre-populate with existing orders if any
-          const initialCounts: Record<string, { regular: number, junior: number }> = {};
+          // Pre-populate with existing orders if any — split back out per entrée.
+          const initialCounts: Record<string, Record<string, { regular: number, junior: number }>> = {};
           daysInMonth.forEach(day => {
               const dateStr = formatDateKey(day);
               const existing = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
               if (existing) {
-                  let reg = 0;
-                  let jr = 0;
+                  const perEntree: Record<string, { regular: number, junior: number }> = {};
                   existing.items.forEach(i => {
-                      if (i.portionSize === 'Junior') jr += i.quantity;
-                      else reg += i.quantity;
+                      const mi = ITEMS.find(x => x.id === i.itemId);
+                      if (!mi || mi.category !== 'entree') return; // only entrées carry counts
+                      if (!perEntree[i.itemId]) perEntree[i.itemId] = { regular: 0, junior: 0 };
+                      if (i.portionSize === 'Junior') perEntree[i.itemId].junior += i.quantity;
+                      else perEntree[i.itemId].regular += i.quantity;
                   });
-                  if (reg > 0 || jr > 0) {
-                      initialCounts[dateStr] = { regular: reg, junior: jr };
-                  }
+                  if (Object.keys(perEntree).length > 0) initialCounts[dateStr] = perEntree;
               }
           });
           setQuickFillCounts(initialCounts);
@@ -454,52 +456,51 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
 
   // --- Quick Fill Logic ---
-  const handleQuickFillCountChange = (dateStr: string, type: 'regular' | 'junior', val: string) => {
+  const handleQuickFillCountChange = (dateStr: string, entreeId: string, type: 'regular' | 'junior', val: string) => {
       const num = parseInt(val) || 0;
-      setQuickFillCounts(prev => ({
-          ...prev,
-          [dateStr]: {
-              ...prev[dateStr],
-              [type]: num
-          }
-      }));
+      setQuickFillCounts(prev => {
+          const day = { ...(prev[dateStr] || {}) };
+          const cur = { ...(day[entreeId] || { regular: 0, junior: 0 }) };
+          cur[type] = num;
+          day[entreeId] = cur;
+          return { ...prev, [dateStr]: day };
+      });
   };
 
   const applyGlobalQuickFill = () => {
       const reg = parseInt(globalQuickFill.regular) || 0;
       const jr = parseInt(globalQuickFill.junior) || 0;
-      
-      const newCounts: Record<string, { regular: number, junior: number }> = {};
-      
+
+      const newCounts: Record<string, Record<string, { regular: number, junior: number }>> = {};
+
+      // "Apply to All" fills each day's PRIMARY (first) entrée — alternates stay at 0
+      // so the totals don't accidentally double up on multi-choice days.
       daysInMonth.forEach(day => {
           const dateStr = formatDateKey(day);
           const menuIds = getDailyMenuIds(dateStr);
-          const hasEntree = menuIds.some(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
-          
-          if (hasEntree) {
-              newCounts[dateStr] = { regular: reg, junior: jr };
+          const firstEntreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
+          if (firstEntreeId) {
+              newCounts[dateStr] = { [firstEntreeId]: { regular: reg, junior: jr } };
           }
       });
-      
+
       setQuickFillCounts(newCounts);
   };
 
   const saveQuickFill = () => {
-      // Generate Bulk Orders for all days with counts
-      Object.entries(quickFillCounts).forEach(([dateStr, data]) => {
-          // Explicitly cast data to correct type to avoid 'unknown' error
-          const counts = data as { regular: number, junior: number };
-
-          if (counts.regular === 0 && counts.junior === 0) return;
-
-          const menuIds = getDailyMenuIds(dateStr);
-          const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
-          
-          if (!entreeId) return; // No menu to order against
-
+      // Generate Bulk Orders for all days with counts — one line item per entrée + portion.
+      Object.entries(quickFillCounts).forEach(([dateStr, perEntree]) => {
           const items: BulkOrderItem[] = [];
-          if (counts.regular > 0) items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' });
-          if (counts.junior > 0) items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' });
+          let totalQuantity = 0;
+
+          Object.entries(perEntree).forEach(([entreeId, c]) => {
+              const counts = c as { regular: number, junior: number };
+              if (!ITEMS.find(i => i.id === entreeId && i.category === 'entree')) return;
+              if (counts.regular > 0) { items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' }); totalQuantity += counts.regular; }
+              if (counts.junior > 0) { items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' }); totalQuantity += counts.junior; }
+          });
+
+          if (items.length === 0) return;
 
           const itemTotal = items.reduce((sum, item) => {
               const menuItem = ITEMS.find(i => i.id === item.itemId);
@@ -508,11 +509,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               return sum + (price * item.quantity);
           }, 0);
 
-          const totalQuantity = counts.regular + counts.junior;
           const surcharge = globalServiceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
-          
+
           const existing = bulkOrders.find(o => o.date === dateStr);
-          
+
           const order: BulkOrder = {
               id: existing ? existing.id : Math.random().toString(36).substr(2, 9),
               schoolId: activeSchoolId,
@@ -523,10 +523,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               totalPrice: itemTotal + surcharge,
               serviceStyle: globalServiceStyle
           };
-          
+
           onAddBulkOrder(order);
       });
-      
+
       setViewMode('checkout');
   };
 
@@ -1132,21 +1132,22 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               {/* Header / Global Controls */}
               <div className="relative group rounded-[2.5rem] mb-8">
                   <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
-                      <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
-                      <div className="absolute bottom-0 left-0 w-32 h-32 bg-sky-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
+                      <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
+                      <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
                   </div>
 
                   <div className="relative z-10 p-6 md:p-8 flex flex-col xl:flex-row items-start xl:items-center gap-6">
                       <div className="flex items-center gap-4 shrink-0">
-                        <button 
-                            onClick={() => setViewMode('planner')} 
-                            className="w-12 h-12 rounded-full bg-stone-50 flex items-center justify-center hover:bg-stone-100 text-stone-400 hover:text-stone-800 transition-colors border border-stone-100 shadow-sm shrink-0"
+                        <button
+                            onClick={() => setViewMode('planner')}
+                            className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
+                            title="Back to calendar"
                         >
-                            ←
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                         </button>
-                        
+
                         <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-500 font-bold text-xl shadow-sm border border-emerald-200">🚀</div>
+                            <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 font-bold text-xl shadow-sm border border-orange-200">🚀</div>
                             <div>
                                 <p className="font-black text-stone-800 text-lg leading-none font-display">Bulk Fill</p>
                                 <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">
@@ -1159,34 +1160,34 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       <div className="flex flex-col md:flex-row items-center gap-3 w-full bg-stone-50/80 backdrop-blur-sm p-3 rounded-2xl border border-stone-100">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
                               <div className="relative w-full">
-                                   <input 
+                                   <input
                                        type="number" min="0" placeholder="Standard Regular Qty"
                                        value={globalQuickFill.regular}
                                        onChange={(e) => setGlobalQuickFill(prev => ({ ...prev, regular: e.target.value }))}
-                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
                                    />
                                    <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">REG</span>
                               </div>
                               <div className="relative w-full">
-                                   <input 
+                                   <input
                                        type="number" min="0" placeholder="Standard Junior Qty"
                                        value={globalQuickFill.junior}
                                        onChange={(e) => setGlobalQuickFill(prev => ({ ...prev, junior: e.target.value }))}
-                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
                                    />
                                    <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
                               </div>
                           </div>
-                          
+
                           {/* Service Style Toggle */}
                           <div className="flex bg-white border border-stone-200 p-1 rounded-xl shrink-0 h-[42px] mt-4 md:mt-0 w-full md:w-auto">
-                              <button 
+                              <button
                                 onClick={() => setGlobalServiceStyle('boxed')}
                                 className={`px-4 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all h-full ${globalServiceStyle === 'boxed' ? 'bg-orange-50 text-orange-600 shadow-sm border border-orange-100' : 'text-stone-400 hover:text-stone-600'}`}
                               >
                                 Boxed
                               </button>
-                              <button 
+                              <button
                                 onClick={() => setGlobalServiceStyle('family')}
                                 className={`px-4 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all h-full ${globalServiceStyle === 'family' ? 'bg-purple-50 text-purple-600 shadow-sm border border-purple-100' : 'text-stone-400 hover:text-stone-600'}`}
                               >
@@ -1196,7 +1197,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
                           <button
                               onClick={applyGlobalQuickFill}
-                              className="h-[42px] px-6 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-emerald-500/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center mt-4 md:mt-0"
+                              title="Fills every day's main entrée with these quantities"
+                              className="h-[42px] px-6 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-orange-500/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center mt-4 md:mt-0"
                           >
                               Apply to All
                           </button>
@@ -1208,23 +1210,25 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-visible">
                   <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse min-w-[800px]">
-                          <thead className="bg-emerald-50/50 border-b border-stone-100">
+                          <thead className="bg-orange-50/50 border-b border-stone-100">
                               <tr>
-                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-32 sticky left-0 bg-emerald-50/50 z-10">Date</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Scheduled Entree</th>
+                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-32 sticky left-0 bg-orange-50/50 z-10">Date</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Entrée Choice</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Sides & Drinks</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Regular Qty</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Junior Qty</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-44">Regular Qty</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-44">Junior Qty</th>
                               </tr>
                           </thead>
                           <tbody className="divide-y divide-stone-100">
                               {daysInMonth.map(day => {
                                   const dateStr = formatDateKey(day);
                                   const menuIds = getDailyMenuIds(dateStr);
-                                  const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
-                                  const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
-                                  
-                                  if (!entree) return null; // Skip days with no menu
+                                  // ALL entrée choices for the day — each gets its own qty row.
+                                  const dayEntrees = menuIds
+                                      .map(id => ITEMS.find(i => i.id === id))
+                                      .filter(i => i && i.category === 'entree') as MenuItem[];
+
+                                  if (dayEntrees.length === 0) return null; // Skip days with no menu
 
                                   // Fetch scheduled sides/drinks
                                   const scheduledSideIds = menuIds.filter(id => {
@@ -1233,61 +1237,70 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   });
 
                                   // If no specific sides scheduled, fallback to defaults (Apple, Carrots, Milk)
-                                  const defaultSideIds = ['s1', 's2', 'd_1pct']; 
+                                  const defaultSideIds = ['s1', 's2', 'd_1pct'];
                                   const idsToShow = scheduledSideIds.length > 0 ? scheduledSideIds : defaultSideIds;
                                   const itemsToShow = idsToShow.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
 
-                                  const counts = quickFillCounts[dateStr] || { regular: 0, junior: 0 };
-                                  const isActive = counts.regular > 0 || counts.junior > 0;
+                                  const dayCounts: Record<string, { regular: number, junior: number }> = quickFillCounts[dateStr] || {};
+                                  const dayActive = Object.values(dayCounts).some(c => c.regular > 0 || c.junior > 0);
+                                  const multi = dayEntrees.length > 1;
 
-                                  return (
-                                      <tr 
-                                        key={dateStr} 
-                                        ref={el => rowRefs.current[dateStr] = el}
-                                        className={`group transition-colors ${isActive ? 'bg-emerald-50/20' : 'hover:bg-stone-50'}`}
+                                  return dayEntrees.map((entree, ei) => {
+                                      const counts = dayCounts[entree.id] || { regular: 0, junior: 0 };
+                                      return (
+                                      <tr
+                                        key={dateStr + '_' + entree.id}
+                                        ref={ei === 0 ? (el => { rowRefs.current[dateStr] = el; }) : undefined}
+                                        className={`group transition-colors ${dayActive ? 'bg-orange-50/30' : 'hover:bg-stone-50'} ${multi && ei < dayEntrees.length - 1 ? 'border-b-0' : ''}`}
                                       >
-                                          <td className="p-4 pl-6 sticky left-0 bg-white group-hover:bg-stone-50 transition-colors z-10 border-r border-stone-100/50">
-                                              <div className="flex flex-col">
-                                                  <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                  <span className="text-xl font-black text-stone-800 font-display">{day.getDate()}</span>
-                                              </div>
-                                          </td>
+                                          {ei === 0 && (
+                                              <td rowSpan={dayEntrees.length} className="p-4 pl-6 sticky left-0 bg-white group-hover:bg-stone-50 transition-colors z-10 border-r border-stone-100/50 align-top">
+                                                  <div className="flex flex-col">
+                                                      <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                      <span className="text-xl font-black text-stone-800 font-display">{day.getDate()}</span>
+                                                      {multi && <span className="mt-1 text-[9px] font-black uppercase tracking-wider text-orange-500">{dayEntrees.length} choices</span>}
+                                                  </div>
+                                              </td>
+                                          )}
                                           <td className="p-4">
-                                              <MenuItemBox item={entree} />
+                                              <MenuItemBox item={entree} subtext={multi ? `Choice ${ei + 1}` : undefined} />
                                           </td>
-                                          <td className="p-4">
-                                              <div className="flex flex-col gap-2">
-                                                  {itemsToShow.length > 0 ? (
-                                                      itemsToShow.map(item => item && <MenuItemBox key={item.id} item={item} />)
-                                                  ) : (
-                                                      <MenuItemBox isEmpty={true} />
-                                                  )}
-                                              </div>
-                                          </td>
+                                          {ei === 0 && (
+                                              <td rowSpan={dayEntrees.length} className="p-4 align-top">
+                                                  <div className="flex flex-col gap-2">
+                                                      {itemsToShow.length > 0 ? (
+                                                          itemsToShow.map(item => item && <MenuItemBox key={item.id} item={item} />)
+                                                      ) : (
+                                                          <MenuItemBox isEmpty={true} />
+                                                      )}
+                                                  </div>
+                                              </td>
+                                          )}
                                           <td className="p-4">
                                               <div className="relative">
-                                                  <input 
+                                                  <input
                                                       type="number" min="0" placeholder="0"
                                                       value={counts.regular || ''}
-                                                      onChange={(e) => handleQuickFillCountChange(dateStr, 'regular', e.target.value)}
-                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                                      onChange={(e) => handleQuickFillCountChange(dateStr, entree.id, 'regular', e.target.value)}
+                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
                                                   />
                                                   <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">REG</span>
                                               </div>
                                           </td>
                                           <td className="p-4">
                                               <div className="relative">
-                                                  <input 
+                                                  <input
                                                       type="number" min="0" placeholder="0"
                                                       value={counts.junior || ''}
-                                                      onChange={(e) => handleQuickFillCountChange(dateStr, 'junior', e.target.value)}
-                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none pl-4 no-spinner"
+                                                      onChange={(e) => handleQuickFillCountChange(dateStr, entree.id, 'junior', e.target.value)}
+                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
                                                   />
                                                   <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
                                               </div>
                                           </td>
                                       </tr>
-                                  );
+                                      );
+                                  });
                               })}
                           </tbody>
                       </table>
@@ -1298,7 +1311,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-stone-200 p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
                   <div className="max-w-7xl mx-auto flex items-center justify-between">
                       <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">
-                          {Object.keys(quickFillCounts).filter(k => quickFillCounts[k].regular > 0 || quickFillCounts[k].junior > 0).length} Days Selected
+                          {Object.keys(quickFillCounts).filter(k => Object.values(quickFillCounts[k]).some((c: { regular: number, junior: number }) => c.regular > 0 || c.junior > 0)).length} Days Selected
                       </p>
                       <button
                           onClick={saveQuickFill}
