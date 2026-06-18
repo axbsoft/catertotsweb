@@ -2503,8 +2503,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             );
         })()}
         {/* We reuse the code from original file for the main calendar rendering, omitted here for brevity as no changes requested there except passing props to KidView which is handled in the kid-view check block above */}
-        {/* ... (The implementation of viewMode === 'planner' is same as original) ... */}
-        {viewMode === 'planner' && (
+        {/* The calendar/planner hides while a day is open, so Build-a-Lunch is a full page (nav stays). */}
+        {viewMode === 'planner' && !selectedDay && (
             <div className="mt-2">
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
@@ -3524,103 +3524,101 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         setSelectedDay(null);
                     };
 
-                    return (
-                    <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
-                        <div className="flex-1 flex flex-col h-full max-w-6xl mx-auto w-full relative">
-
-                            {/* Header */}
-                            <div className="px-5 sm:px-6 py-4 border-b border-stone-100 flex justify-between items-center gap-3 bg-white shadow-sm z-20 shrink-0">
-                                <button
-                                    onClick={() => setSelectedDay(null)}
-                                    className="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0"
-                                    title="Back"
-                                >
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                                </button>
-                                <div className="flex-1 min-w-0 text-center">
-                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest leading-none">{isEmergencyOrder ? '🚨 Emergency Lunch' : 'Build a Lunch'}</p>
-                                    <h2 className="text-lg sm:text-2xl font-black text-stone-800 font-display leading-tight truncate">
-                                        {selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
-                                    </h2>
-                                    {activeSchoolDiet.length > 0 && (
-                                        <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">🛡️ Certified {activeSchoolDiet.join(' & ')}</span>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                                    {/* Order for other (same-school) kids */}
-                                    {sameSchoolSiblings.length > 0 && (
-                                        <div className="relative">
-                                            <button
-                                                onClick={() => setCoDropdownOpen(o => !o)}
-                                                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wide border transition-all ${coOrderIds.length > 0 ? 'bg-orange-500 text-white border-orange-500' : 'bg-stone-100 text-stone-500 border-transparent hover:text-stone-700'}`}
-                                                title="Also order for other kids"
-                                            >
-                                                <span>👨‍👩‍👧‍👦</span>
-                                                <span>{coOrderIds.length > 0 ? `+${coOrderIds.length}` : 'Kids'}</span>
-                                            </button>
-                                            {coDropdownOpen && (
-                                                <>
-                                                    <div className="fixed inset-0 z-30" onClick={() => setCoDropdownOpen(false)} />
-                                                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-stone-100 p-2 z-40 animate-in fade-in zoom-in-95 origin-top-right">
-                                                        <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 px-2 py-1.5">Also order this for</p>
-                                                        <button
-                                                            onClick={() => setCoOrderIds(allCoSelected ? [] : sameSchoolSiblings.map(s => s.id))}
-                                                            className="w-full flex items-center justify-between px-2 py-2 rounded-xl hover:bg-stone-50 text-left"
-                                                        >
-                                                            <span className="text-xs font-black text-stone-700">Select all</span>
-                                                            <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] ${allCoSelected ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{allCoSelected ? '✓' : ''}</span>
-                                                        </button>
-                                                        <div className="h-px bg-stone-100 my-1" />
-                                                        {sameSchoolSiblings.map(s => {
-                                                            const on = coOrderIds.includes(s.id);
-                                                            return (
-                                                                <button
-                                                                    key={s.id}
-                                                                    onClick={() => setCoOrderIds(prev => on ? prev.filter(id => id !== s.id) : [...prev, s.id])}
-                                                                    className="w-full flex items-center justify-between px-2 py-2 rounded-xl hover:bg-stone-50 text-left"
-                                                                >
-                                                                    <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
-                                                                    <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${on ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
-                                                                </button>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </>
-                                            )}
+                    // School-portal-style full-width row card. Portion stays a global toggle
+                    // (in the Day Summary); each card just shows both Regular/Junior prices,
+                    // highlighting the active one, plus nutrition facts.
+                    const portion = mealSelection.portionSize;
+                    const renderRow = (item: MenuItem, kind: 'entree' | 'side' | 'drink' | 'tray') => {
+                        const accents: Record<string, { br: string; bg: string; ring: string; dot: string }> = {
+                            entree: { br: 'border-orange-500', bg: 'bg-orange-50', ring: 'ring-orange-200', dot: 'bg-orange-500' },
+                            side:   { br: 'border-lime-500',   bg: 'bg-lime-50',   ring: 'ring-lime-200',   dot: 'bg-lime-500' },
+                            drink:  { br: 'border-sky-500',    bg: 'bg-sky-50',    ring: 'ring-sky-200',    dot: 'bg-sky-500' },
+                            tray:   { br: 'border-rose-500',   bg: 'bg-rose-50',   ring: 'ring-rose-200',   dot: 'bg-rose-500' },
+                        };
+                        const a = accents[kind];
+                        const conf = allergenConflicts(childAllergies, item);
+                        const unsafe = conf.length > 0;
+                        const count = kind === 'side' ? mealSelection.sideIds.filter(id => id === item.id).length : 0;
+                        const selected = kind === 'entree' ? mealSelection.entreeId === item.id
+                            : kind === 'drink' ? mealSelection.drinkId === item.id
+                            : kind === 'tray' ? mealSelection.familyTrayId === item.id
+                            : count > 0;
+                        const onClick = kind === 'entree' ? () => handleSelectEntree(item.id)
+                            : kind === 'drink' ? () => handleSelectDrink(item.id)
+                            : kind === 'tray' ? () => handleSelectFamilyTray(item.id)
+                            : undefined;
+                        return (
+                            <div
+                                key={item.id}
+                                onClick={onClick}
+                                className={`bg-white p-4 sm:p-5 rounded-[2rem] border-2 transition-all flex flex-col sm:flex-row gap-4 sm:gap-5 items-center ${onClick ? 'cursor-pointer' : ''} ${selected ? `${a.br} ${a.bg} ring-1 ${a.ring} shadow-md` : unsafe ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300' : 'border-stone-100 hover:border-stone-200 hover:shadow-sm'}`}
+                            >
+                                <img src={item.image} className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover bg-stone-100 shadow-sm shrink-0 ${unsafe ? 'opacity-80' : ''}`} />
+                                <div className="flex-1 text-center sm:text-left min-w-0">
+                                    <div className="flex items-center gap-2 justify-center sm:justify-start">
+                                        <h4 className="text-base sm:text-lg font-black text-stone-800 font-display leading-tight">{item.name}</h4>
+                                        {selected && <span className={`${a.dot} text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm shrink-0`}>{kind === 'side' ? count : '✓'}</span>}
+                                    </div>
+                                    {kind === 'tray' && <p className="text-[10px] font-black text-rose-600 uppercase tracking-wider mt-1">Feeds 4-6 People</p>}
+                                    {item.description && <p className="text-stone-500 text-xs sm:text-sm font-medium line-clamp-2 mt-0.5">{item.description}</p>}
+                                    {unsafe ? (
+                                        <div className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mt-2">⚠ Contains {conf.join(', ')}</div>
+                                    ) : (
+                                        <div className="flex flex-wrap gap-1.5 mt-2 justify-center sm:justify-start">
+                                            {item.nutrition && <span className="px-2 py-0.5 bg-orange-50 text-orange-600 text-[9px] font-black uppercase rounded-md border border-orange-100">{item.nutrition.calories} cal</span>}
+                                            {item.nutrition?.protein && <span className="px-2 py-0.5 bg-lime-50 text-lime-700 text-[9px] font-black uppercase rounded-md border border-lime-100">{item.nutrition.protein} protein</span>}
+                                            {(item.tags || []).slice(0, 3).map(t => <span key={t} className="px-2 py-0.5 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-md border border-stone-100">{t}</span>)}
                                         </div>
                                     )}
-                                    {/* Portion toggle */}
-                                    <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Portion size">
-                                        {(['Junior', 'Regular'] as PortionSize[]).map(p => (
-                                            <button
-                                                key={p}
-                                                onClick={() => setMealSelection(prev => ({ ...prev, portionSize: p }))}
-                                                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide transition-all ${mealSelection.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
-                                            >
-                                                {p === 'Junior' ? 'Jr' : 'Reg'}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    {/* Running total (also shown in the footer button) */}
-                                    <div className="text-right">
-                                        {mealCovered ? (
-                                            <>
-                                                <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest leading-none">{memberDue > 0 ? 'Tray' : 'You save'}</p>
-                                                <p className="text-base sm:text-xl font-black text-emerald-600 font-display leading-tight">{memberDue > 0 ? `$${memberDue.toFixed(2)}` : `$${memberSavings.toFixed(2)}`}</p>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
-                                                <p className="text-base sm:text-xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
-                                            </>
-                                        )}
-                                    </div>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                    {kind === 'tray' ? (
+                                        <span className="text-lg font-black text-stone-800 font-display">${(item.price || 0).toFixed(2)}</span>
+                                    ) : (
+                                        <div className="flex gap-1 bg-stone-50 p-1.5 rounded-2xl">
+                                            <div className={`flex flex-col items-center px-3 py-1.5 rounded-xl transition-colors ${portion === 'Regular' ? 'bg-white shadow-sm' : ''}`}>
+                                                <span className="text-[8px] font-black text-stone-400 uppercase tracking-widest">Regular</span>
+                                                <span className="text-sm font-black text-stone-800">${(item.price || 0).toFixed(2)}</span>
+                                            </div>
+                                            <div className={`flex flex-col items-center px-3 py-1.5 rounded-xl transition-colors ${portion === 'Junior' ? 'bg-white shadow-sm' : ''}`}>
+                                                <span className="text-[8px] font-black text-stone-400 uppercase tracking-widest">Junior</span>
+                                                <span className="text-sm font-black text-stone-800">${(item.juniorPrice || item.price || 0).toFixed(2)}</span>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {kind === 'side' && (
+                                        <div className="flex items-center gap-1.5 bg-stone-100 rounded-full p-1">
+                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, -1); }} disabled={count === 0} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${count > 0 ? 'bg-white text-rose-500 shadow-sm hover:bg-rose-50' : 'bg-transparent text-stone-300 cursor-default'}`}>−</button>
+                                            <span className={`w-4 text-center font-black text-sm ${count > 0 ? 'text-stone-800' : 'text-stone-300'}`}>{count}</span>
+                                            <button onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, 1); }} disabled={mealSelection.sideIds.length >= 2} className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${mealSelection.sideIds.length >= 2 ? 'bg-transparent text-stone-300 cursor-default' : 'bg-white text-lime-600 shadow-sm hover:bg-lime-50'}`}>+</button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    };
+
+                    return (
+                    <div className="animate-in fade-in duration-300 pb-28 lg:pb-10">
+                        <div className="max-w-6xl mx-auto w-full">
+
+                            {/* Header — school-portal style (Back pill + Ordering for) */}
+                            <div className="mb-6 flex items-center justify-between gap-3">
+                                <button onClick={() => setSelectedDay(null)} className="group flex items-center gap-2 bg-white px-4 py-2.5 rounded-full shadow-sm text-stone-500 hover:text-orange-500 font-bold text-xs uppercase tracking-widest transition-all hover:shadow-md">
+                                    <span className="group-hover:-translate-x-1 transition-transform">←</span> Back to Calendar
+                                </button>
+                                <div className="text-right">
+                                    <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{isEmergencyOrder ? '🚨 Emergency Lunch · Ordering for' : 'Ordering for'}</p>
+                                    <p className="text-lg sm:text-2xl font-black text-stone-800 font-display leading-tight">{selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+                                    {activeSchoolDiet.length > 0 && (
+                                        <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">🛡️ Certified {activeSchoolDiet.join(' & ')}</span>
+                                    )}
                                 </div>
                             </div>
 
-                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                              <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 p-5 sm:p-6 pb-8 items-start max-w-6xl mx-auto w-full">
-                                <div className="space-y-10 min-w-0">
+
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-start">
+                                <div className="lg:col-span-2 space-y-10 min-w-0">
                                 {/* No allergen-safe entrée today → offer a custom safe meal */}
                                 {noSafeEntree && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -3670,40 +3668,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             )}
                                         </div>
                                     )}
-                                    <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-                                        {dayEntrees.map(item => {
-                                            const isSelected = mealSelection.entreeId === item.id;
-                                            const conf = allergenConflicts(childAllergies, item);
-                                            const unsafe = conf.length > 0;
-                                            return (
-                                            <div
-                                                key={item.id}
-                                                onClick={() => handleSelectEntree(item.id)}
-                                                className={`p-4 sm:p-6 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col items-center text-center gap-3 relative ${isSelected ? (isEmergencyOrder ? 'border-brand-red bg-rose-50 shadow-md' : 'border-orange-500 bg-orange-50 shadow-md') : unsafe ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300' : 'border-stone-100 bg-white hover:border-orange-200 hover:shadow-sm'}`}
-                                            >
-                                                {isSelected && <span className={`absolute top-3 right-3 ${isEmergencyOrder ? 'bg-brand-red' : 'bg-orange-500'} text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm`}>✓</span>}
-                                                <img src={item.image} className={`w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white ${unsafe ? 'opacity-80' : ''}`} />
-                                                <div className="flex flex-col items-center">
-                                                    <p className="font-black text-stone-800 text-sm sm:text-lg leading-tight mb-1">{item.name}</p>
-                                                    <p className="text-xs font-bold text-stone-400 mb-2">${getPrice(item).toFixed(2)}</p>
-                                                    {unsafe && (
-                                                        <div className="flex items-center gap-1 bg-brand-red text-white text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mb-1.5">
-                                                            ⚠ Contains {conf.join(', ')}
-                                                        </div>
-                                                    )}
-                                                    {!unsafe && (item.tags || []).length > 0 && (
-                                                        <div className="flex flex-wrap justify-center gap-1">
-                                                            {item.tags.slice(0, 3).map(t => (
-                                                                <span key={t} className="bg-orange-50 text-orange-700 text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full">{t}</span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            );
-                                        })}
+                                    <div className="space-y-4">
+                                        {dayEntrees.map(item => renderRow(item, 'entree'))}
                                         {dayEntrees.length === 0 && (
-                                            <div className="col-span-full py-10 text-center bg-white rounded-[1.75rem] border border-dashed border-stone-200">
+                                            <div className="py-10 text-center bg-white rounded-[2rem] border border-dashed border-stone-200">
                                                 <p className="text-stone-400 font-bold text-sm">{dietaryFilter.length > 0 ? 'No entrées match those dietary filters.' : isEmergencyOrder ? 'No emergency meals are available right now.' : 'No entrées scheduled for this day.'}</p>
                                             </div>
                                         )}
@@ -3716,43 +3684,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <span className="bg-lime-100 text-lime-700 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">2</span>
                                         Add Sides <span className="text-stone-300 normal-case tracking-normal font-bold">· up to 2</span>
                                     </h3>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-                                        {menuItems.filter(i => i.category === 'side' || i.category === 'snack').map(item => {
-                                            const count = mealSelection.sideIds.filter(id => id === item.id).length;
-                                            const isSelected = count > 0;
-                                            return (
-                                                <div
-                                                    key={item.id}
-                                                    className={`p-3 sm:p-4 rounded-[1.5rem] border-2 transition-all text-center flex flex-col items-center gap-2.5 relative ${isSelected ? 'border-lime-500 bg-lime-50 ring-1 ring-lime-200 shadow-md' : 'border-stone-100 bg-white'}`}
-                                                >
-                                                    {isSelected && <span className="absolute top-2.5 right-2.5 bg-lime-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm">{count}</span>}
-                                                    <img src={item.image} className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
-                                                    <div>
-                                                        <p className="text-xs sm:text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
-                                                        <p className="text-[10px] text-stone-400 mt-0.5">${item.price.toFixed(2)}</p>
-                                                    </div>
-
-                                                    {/* PLUS / MINUS CONTROLS */}
-                                                    <div className="flex items-center justify-center gap-2 sm:gap-3 mt-0.5 bg-stone-100 rounded-full p-1">
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, -1); }}
-                                                            className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${count > 0 ? 'bg-white text-rose-500 shadow-sm hover:bg-rose-50' : 'bg-transparent text-stone-300 cursor-default'}`}
-                                                            disabled={count === 0}
-                                                        >
-                                                            −
-                                                        </button>
-                                                        <span className={`w-4 text-center font-black text-sm ${count > 0 ? 'text-stone-800' : 'text-stone-300'}`}>{count}</span>
-                                                        <button
-                                                            onClick={(e) => { e.stopPropagation(); handleUpdateSideQuantity(item.id, 1); }}
-                                                            className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-black transition-all ${mealSelection.sideIds.length >= 2 ? 'bg-transparent text-stone-300 cursor-default' : 'bg-white text-lime-600 shadow-sm hover:bg-lime-50'}`}
-                                                            disabled={mealSelection.sideIds.length >= 2}
-                                                        >
-                                                            +
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            )
-                                        })}
+                                    <div className="space-y-4">
+                                        {menuItems.filter(i => i.category === 'side' || i.category === 'snack').map(item => renderRow(item, 'side'))}
                                     </div>
                                 </section>
 
@@ -3762,24 +3695,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <span className="bg-sky-100 text-sky-700 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">3</span>
                                         Add a Drink
                                     </h3>
-                                    <div className="flex overflow-x-auto gap-3 sm:gap-4 pb-4 -mx-5 px-5 sm:-mx-6 sm:px-6 custom-scrollbar snap-x">
-                                        {menuItems.filter(i => i.category === 'drink').map(item => {
-                                            const isSelected = mealSelection.drinkId === item.id;
-                                            return (
-                                            <div
-                                                key={item.id}
-                                                onClick={() => handleSelectDrink(item.id)}
-                                                className={`min-w-[130px] sm:min-w-[140px] p-4 rounded-[1.5rem] border-2 cursor-pointer transition-all text-center flex flex-col items-center gap-2.5 snap-start relative ${isSelected ? 'border-sky-500 bg-sky-50 ring-1 ring-sky-200 shadow-md' : 'border-stone-100 bg-white hover:border-sky-200'}`}
-                                            >
-                                                {isSelected && <span className="absolute top-2.5 right-2.5 bg-sky-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-bold shadow-sm">✓</span>}
-                                                <img src={item.image} className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover bg-stone-100 shadow-sm" />
-                                                <div>
-                                                    <p className="text-xs sm:text-sm font-bold text-stone-800 leading-tight line-clamp-1">{item.name}</p>
-                                                    <p className="text-[10px] text-stone-400 mt-0.5">${item.price.toFixed(2)}</p>
-                                                </div>
-                                            </div>
-                                            );
-                                        })}
+                                    <div className="space-y-4">
+                                        {menuItems.filter(i => i.category === 'drink').map(item => renderRow(item, 'drink'))}
                                     </div>
                                 </section>
 
@@ -3793,27 +3710,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <span className="bg-rose-100 text-rose-700 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">For Parents</span>
                                     </div>
                                     <p className="text-xs text-stone-500 font-semibold mb-4 leading-relaxed">Pick up a full catering-style meal (feeds 4-6) when you grab your child! Dinner, solved.</p>
-                                    <div className="flex overflow-x-auto gap-4 pb-4 -mx-5 px-5 sm:-mx-6 sm:px-6 custom-scrollbar snap-x">
-                                        {getFamilyTraysForDay(selectedDay).map(item => (
-                                            <div
-                                                key={item.id}
-                                                onClick={() => handleSelectFamilyTray(item.id)}
-                                                className={`min-w-[220px] max-w-[260px] p-4 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col gap-3 snap-start relative ${mealSelection.familyTrayId === item.id ? 'border-rose-500 bg-rose-50/50 ring-2 ring-rose-200/50 shadow-md' : 'border-stone-100 bg-white hover:border-rose-200'}`}
-                                            >
-                                                {mealSelection.familyTrayId === item.id && (
-                                                    <span className="absolute top-3 right-3 bg-rose-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm">✓</span>
-                                                )}
-                                                <img src={item.image} className="w-full h-28 rounded-2xl object-cover bg-stone-100 shadow-sm" />
-                                                <div className="flex-1 flex flex-col justify-between">
-                                                    <div>
-                                                        <p className="text-xs font-black text-rose-600 uppercase tracking-wider leading-none mb-1">Feeds 4-6 People</p>
-                                                        <p className="text-sm font-black text-stone-800 leading-snug">{item.name}</p>
-                                                        <p className="text-[10px] text-stone-400 font-bold leading-normal mt-1 line-clamp-2">{item.description}</p>
-                                                    </div>
-                                                    <p className="text-sm font-extrabold text-stone-800 font-display mt-3">${item.price.toFixed(2)}</p>
-                                                </div>
-                                            </div>
-                                        ))}
+                                    <div className="space-y-4">
+                                        {getFamilyTraysForDay(selectedDay).map(item => renderRow(item, 'tray'))}
                                         {getFamilyTraysForDay(selectedDay).length === 0 && (
                                             <div className="w-full py-6 text-center bg-white rounded-2xl border border-dashed border-stone-200">
                                                 <p className="text-xs text-stone-400 font-bold italic">No Family Trays scheduled for today.</p>
@@ -3828,6 +3726,48 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <aside className="lg:sticky lg:top-4 h-fit">
                                     <div className="bg-white rounded-[2rem] p-5 sm:p-6 shadow-xl shadow-stone-200/50 border border-stone-100 space-y-5">
                                         <h3 className="text-lg font-black text-stone-800 uppercase tracking-tight font-display text-center">Day Summary</h3>
+
+                                        {/* Portion size (global for this meal) */}
+                                        <div>
+                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">Portion Size</label>
+                                            <div className="flex bg-stone-100 p-1.5 rounded-2xl">
+                                                {(['Regular', 'Junior'] as PortionSize[]).map(p => (
+                                                    <button
+                                                        key={p}
+                                                        onClick={() => setMealSelection(prev => ({ ...prev, portionSize: p }))}
+                                                        className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${mealSelection.portionSize === p ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}
+                                                    >
+                                                        {p}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* Which kids this meal is for (active child always included) */}
+                                        {sameSchoolSiblings.length > 0 && (
+                                            <div>
+                                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">This Meal Is For</label>
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-orange-50 border border-orange-100">
+                                                        <span className="text-xs font-black text-stone-700 truncate">{activeStudent?.name} <span className="text-orange-500">(you're ordering)</span></span>
+                                                        <span className="w-4 h-4 rounded bg-orange-500 text-white flex items-center justify-center text-[10px] shrink-0">✓</span>
+                                                    </div>
+                                                    {sameSchoolSiblings.map(s => {
+                                                        const on = coOrderIds.includes(s.id);
+                                                        return (
+                                                            <button
+                                                                key={s.id}
+                                                                onClick={() => setCoOrderIds(prev => on ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                                                                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all text-left ${on ? 'bg-orange-50 border-orange-200' : 'bg-white border-stone-200 hover:border-orange-200'}`}
+                                                            >
+                                                                <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
+                                                                <span className={`w-4 h-4 rounded border flex items-center justify-center text-[10px] shrink-0 ${on ? 'bg-orange-500 border-orange-500 text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {/* Upgrades — only what's offered at this school */}
                                         {(() => {
@@ -3929,10 +3869,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </div>
                                 </aside>
                               </div>{/* /grid */}
-                            </div>
 
                             {/* Mobile-only sticky Add-to-Bag bar (desktop uses the Day Summary button) */}
-                            <div className="lg:hidden shrink-0 p-3 bg-white border-t border-stone-100 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
+                            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-3 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
                                 <button
                                     onClick={handleSaveOrder}
                                     disabled={blockedByAllergy}
