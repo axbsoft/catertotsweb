@@ -3233,14 +3233,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                 {/* MEAL SELECTION OVERLAY */}
                 {selectedDay && (() => {
-                    const isEmergencyOrder = selectedDayWindow === 'emergency';
+                    // Already have an order for this day? Then opening it is an edit, not a
+                    // fresh post-cut-off order — so don't force emergency mode or show its 🚨 tag.
+                    const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
+                    const isEmergencyOrder = selectedDayWindow === 'emergency' && !editingExisting;
                     const allDayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
                     // Dietary filter: only show chips for tags that actually appear on the day's entrees.
                     const dietaryOptions = DIETARY_FILTERS.filter(f => allDayEntrees.some(e => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
                     const dayEntrees = dietaryFilter.length === 0
                         ? allDayEntrees
                         : allDayEntrees.filter(e => dietaryFilter.every(f => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
-                    const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
                     // Siblings at the SAME school can share this exact meal (same menu).
                     const sameSchoolSiblings = students.filter(s => s.id !== activeStudent?.id && s.schoolId === activeStudent?.schoolId);
                     const allCoSelected = sameSchoolSiblings.length > 0 && coOrderIds.length === sameSchoolSiblings.length;

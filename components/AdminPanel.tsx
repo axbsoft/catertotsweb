@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience } from '../types';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -112,6 +112,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production'>('overview');
+  // Drill-down: who actually left feedback (parents + schools), for outreach.
+  const [showFeedbackContributors, setShowFeedbackContributors] = useState(false);
   // Daily production sheet (kitchen counts) date — defaults to the next weekday.
   const [prodDate, setProdDate] = useState<string>(() => {
       const d = new Date();
@@ -723,6 +725,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const needsWork = [...itemPerformance].reverse().find(i => i.stats.disliked > 0);
       return { happinessScore, itemPerformance, recentFeedback, totalRated: totalRated + bulkRatedCount, totalRatingsCount, mostLoved, needsWork };
   }, [orders, bulkOrders, menuItems]);
+
+  // Who left the feedback — parents (from rated parent orders) and schools (from rated
+  // bulk orders) — so we can reach out and ask how to make it better for them.
+  const feedbackContributors = useMemo(() => {
+      const ratingCountOf = (r?: Record<string, MealRating>, single?: MealRating) =>
+          r && Object.keys(r).length > 0 ? Object.keys(r).length : (single ? 1 : 0);
+      const newer = (a: string, b: string) => new Date(a).getTime() > new Date(b).getTime();
+
+      // Parents
+      const parentMap = new Map<string, { name: string; email?: string; phone?: string; schoolName?: string; students: Set<string>; ratings: number; lastDate: string }>();
+      orders.filter(o => o.rating || (o.itemRatings && Object.keys(o.itemRatings).length > 0)).forEach(o => {
+          const parent = (o.userId && users.find(u => u.id === o.userId)) || users.find(u => u.students?.some(s => s.id === o.studentId));
+          const student = parent?.students?.find(s => s.id === o.studentId);
+          const schoolName = student?.schoolName || schools.find(s => s.id === (student?.schoolId || o.schoolId))?.name;
+          const key = parent?.id || o.userId || o.studentId;
+          if (!parentMap.has(key)) parentMap.set(key, { name: parent?.name || 'Unknown parent', email: parent?.email, phone: parent?.phone, schoolName, students: new Set(), ratings: 0, lastDate: o.date });
+          const rec = parentMap.get(key)!;
+          rec.ratings += ratingCountOf(o.itemRatings, o.rating);
+          if (student?.name) rec.students.add(student.name);
+          if (!rec.schoolName && schoolName) rec.schoolName = schoolName;
+          if (newer(o.date, rec.lastDate)) rec.lastDate = o.date;
+      });
+      const parents = Array.from(parentMap.values())
+          .map(p => ({ ...p, students: Array.from(p.students) }))
+          .sort((a, b) => b.ratings - a.ratings);
+
+      // Schools (bulk-order feedback)
+      const schoolMap = new Map<string, { name: string; code?: string; phone?: string; ratings: number; lastDate: string }>();
+      bulkOrders.filter(o => o.itemRatings && Object.keys(o.itemRatings).length > 0).forEach(o => {
+          const school = schools.find(s => s.id === o.schoolId);
+          const key = o.schoolId;
+          if (!schoolMap.has(key)) schoolMap.set(key, { name: school?.name || 'Unknown school', code: school?.code, phone: school?.phone, ratings: 0, lastDate: o.date });
+          const rec = schoolMap.get(key)!;
+          rec.ratings += ratingCountOf(o.itemRatings);
+          if (newer(o.date, rec.lastDate)) rec.lastDate = o.date;
+      });
+      const schoolList = Array.from(schoolMap.values()).sort((a, b) => b.ratings - a.ratings);
+
+      return { parents, schools: schoolList };
+  }, [orders, bulkOrders, users, schools]);
 
   const creditLog = useMemo(() => {
       const logs = transactions.map(t => ({
@@ -1783,11 +1825,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <h2 className="text-5xl font-black font-display leading-none">{feedbackData.happinessScore}%</h2>
                                 <p className="text-emerald-100 font-medium text-xs mt-2">% of ratings that were 😋</p>
                             </div>
-                            <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
+                            <button
+                                type="button"
+                                onClick={() => feedbackData.totalRatingsCount > 0 && setShowFeedbackContributors(true)}
+                                disabled={feedbackData.totalRatingsCount === 0}
+                                className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm text-left hover:border-emerald-200 hover:shadow-md transition-all disabled:cursor-default disabled:hover:border-stone-100 disabled:hover:shadow-sm group"
+                                title={feedbackData.totalRatingsCount > 0 ? 'See who left feedback' : undefined}
+                            >
                                 <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Ratings Collected</p>
                                 <h2 className="text-5xl font-black font-display leading-none text-stone-800">{feedbackData.totalRatingsCount}</h2>
-                                <p className="text-stone-400 font-medium text-xs mt-2">across {feedbackData.itemPerformance.length} dishes</p>
-                            </div>
+                                <p className="text-stone-400 font-medium text-xs mt-2 flex items-center gap-1">
+                                    across {feedbackData.itemPerformance.length} dishes
+                                    {feedbackData.totalRatingsCount > 0 && (
+                                        <span className="text-emerald-600 font-black opacity-0 group-hover:opacity-100 transition-opacity">· view who →</span>
+                                    )}
+                                </p>
+                            </button>
                             <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
                                 <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Top &amp; Bottom Dish</p>
                                 {feedbackData.mostLoved ? (
@@ -1800,6 +1853,82 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 ) : <p className="text-xs font-medium text-stone-400 mt-2">—</p>}
                             </div>
                         </div>
+
+                        {/* Who left feedback — drill-down from the Ratings Collected card */}
+                        {showFeedbackContributors && (
+                            <div className="fixed inset-0 z-[120] bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 animate-in fade-in" onClick={() => setShowFeedbackContributors(false)}>
+                                <div className="bg-stone-50 w-full max-w-3xl max-h-[90vh] rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col animate-in slide-in-from-bottom-4" onClick={e => e.stopPropagation()}>
+                                    {/* Header */}
+                                    <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-stone-100 bg-white rounded-t-[2.5rem] shrink-0">
+                                        <div>
+                                            <h3 className="text-xl font-black text-stone-800 font-display leading-none">Who left feedback</h3>
+                                            <p className="text-xs text-stone-400 font-medium mt-1">{feedbackContributors.parents.length} {feedbackContributors.parents.length === 1 ? 'parent' : 'parents'} · {feedbackContributors.schools.length} {feedbackContributors.schools.length === 1 ? 'school' : 'schools'} — reach out to learn how to make it better</p>
+                                        </div>
+                                        <button onClick={() => setShowFeedbackContributors(false)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0" title="Close">
+                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                        </button>
+                                    </div>
+
+                                    <div className="overflow-y-auto custom-scrollbar p-6 space-y-6">
+                                        {/* Parents */}
+                                        <div>
+                                            <h4 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-3">Parents ({feedbackContributors.parents.length})</h4>
+                                            {feedbackContributors.parents.length === 0 ? (
+                                                <p className="text-sm text-stone-400 font-medium">No parent ratings yet.</p>
+                                            ) : (
+                                                <div className="space-y-2">
+                                                    {feedbackContributors.parents.map((p, i) => (
+                                                        <div key={i} className="bg-white rounded-2xl border border-stone-100 shadow-sm p-4 flex items-start justify-between gap-3">
+                                                            <div className="min-w-0">
+                                                                <p className="font-black text-stone-800 text-sm truncate">{p.name}</p>
+                                                                <p className="text-xs text-stone-500 font-medium truncate">
+                                                                    {[p.email, p.phone].filter(Boolean).join(' · ') || 'No contact on file'}
+                                                                </p>
+                                                                <p className="text-[11px] text-stone-400 font-medium mt-0.5 truncate">
+                                                                    {[p.schoolName, p.students.length > 0 ? p.students.join(', ') : null].filter(Boolean).join(' · ')}
+                                                                </p>
+                                                            </div>
+                                                            <div className="text-right shrink-0">
+                                                                <span className="inline-block bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">{p.ratings} {p.ratings === 1 ? 'rating' : 'ratings'}</span>
+                                                                <p className="text-[10px] text-stone-400 font-bold mt-1">last {new Date(p.lastDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+                                                                {p.email && (
+                                                                    <a href={`mailto:${p.email}`} className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wide">Email →</a>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Schools */}
+                                        <div>
+                                            <h4 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-3">Schools ({feedbackContributors.schools.length})</h4>
+                                            {feedbackContributors.schools.length === 0 ? (
+                                                <p className="text-sm text-stone-400 font-medium">No school ratings yet.</p>
+                                            ) : (
+                                                <div className="space-y-2">
+                                                    {feedbackContributors.schools.map((s, i) => (
+                                                        <div key={i} className="bg-white rounded-2xl border border-stone-100 shadow-sm p-4 flex items-start justify-between gap-3">
+                                                            <div className="min-w-0">
+                                                                <p className="font-black text-stone-800 text-sm truncate">🏫 {s.name}</p>
+                                                                <p className="text-xs text-stone-500 font-medium truncate">
+                                                                    {[s.code ? `Code ${s.code}` : null, s.phone].filter(Boolean).join(' · ') || 'No contact on file'}
+                                                                </p>
+                                                            </div>
+                                                            <div className="text-right shrink-0">
+                                                                <span className="inline-block bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">{s.ratings} {s.ratings === 1 ? 'rating' : 'ratings'}</span>
+                                                                <p className="text-[10px] text-stone-400 font-bold mt-1">last {new Date(s.lastDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                         {/* Empty state */}
                         {feedbackData.itemPerformance.length === 0 ? (
