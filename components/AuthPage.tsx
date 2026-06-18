@@ -5,6 +5,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswor
 import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { Role } from '../types';
 import { getPendingReferrer, clearPendingReferrer } from '../services/referralService';
+import { validateSchoolCode } from '../services/schoolService';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface AuthPageProps {
@@ -38,6 +39,26 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   // Referral (from an invite link): who invited them, and their name for the banner.
   const [referredBy, setReferredBy] = useState<string | null>(null);
   const [inviterName, setInviterName] = useState('');
+
+  // Live school-code validation (parents).
+  const [schoolCodeStatus, setSchoolCodeStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid' | 'unavailable'>('idle');
+  const [resolvedSchoolName, setResolvedSchoolName] = useState('');
+
+  useEffect(() => {
+    if (view !== 'SIGNUP' || signupType !== 'PARENT') { setSchoolCodeStatus('idle'); return; }
+    const code = schoolCode.trim();
+    if (code.length < 3) { setSchoolCodeStatus('idle'); setResolvedSchoolName(''); return; }
+    let cancelled = false;
+    setSchoolCodeStatus('checking');
+    const t = setTimeout(async () => {
+      const r = await validateSchoolCode(code);
+      if (cancelled) return;
+      if (!r.configured) { setSchoolCodeStatus('unavailable'); setResolvedSchoolName(''); }
+      else if (r.valid) { setSchoolCodeStatus('valid'); setResolvedSchoolName(r.schoolName || ''); }
+      else { setSchoolCodeStatus('invalid'); setResolvedSchoolName(''); }
+    }, 450);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [schoolCode, signupType, view]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -147,6 +168,17 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 throw new Error("Passwords do not match!");
             }
 
+            // Parents: verify the school code against real schools before creating the
+            // account. If the server can't validate (not configured), let signup through.
+            let resolvedSchool = '';
+            if (signupType === 'PARENT' && schoolCode.trim()) {
+                const check = await validateSchoolCode(schoolCode.trim());
+                if (check.configured && !check.valid) {
+                    throw new Error("We don't recognize that school code. Please double-check it with your school.");
+                }
+                if (check.valid && check.schoolName) resolvedSchool = check.schoolName;
+            }
+
             await setPersistence(auth, persistenceType);
             const userCredential = await createUserWithEmailAndPassword(auth, email, password);
             const user = userCredential.user;
@@ -161,7 +193,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                 address: address,
                 role: role,
                 requestedRole: signupType === 'SCHOOL' ? 'SCHOOL_ADMIN' : 'PARENT',
-                schoolName: signupType === 'SCHOOL' ? schoolName : null,
+                schoolName: signupType === 'SCHOOL' ? schoolName : (resolvedSchool || null),
                 students: [],
                 creditBalance: 0,
                 createdAt: new Date().toISOString(),
@@ -329,7 +361,17 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                     <input required value={stateRegion} onChange={e => setStateRegion(e.target.value)} type="text" placeholder="State" maxLength={2} className={`${inputClass} col-span-1 uppercase`} />
                                     <input required value={zip} onChange={e => setZip(e.target.value)} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-2`} />
                                 </div>
-                                <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School Code (ask your school)" className={inputClass} />
+                                <div>
+                                    <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School Code (ask your school)" className={inputClass} />
+                                    {schoolCode.trim().length >= 3 && (
+                                        <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
+                                            {schoolCodeStatus === 'checking' && 'Checking school code…'}
+                                            {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
+                                            {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
+                                            {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
+                                        </p>
+                                    )}
+                                </div>
                             </>
                         )}
 
