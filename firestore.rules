@@ -89,6 +89,12 @@ service cloud.firestore {
                               // order is unpaid until the server confirms a real payment.
                               || (resource.data.status == 'cancelled'
                                   && request.resource.data.status == 'pending')
+                              // Add a billable family tray to an already-confirmed COVERED
+                              // ($0) meal: it reverts to pending so the parent pays the tray
+                              // at checkout. Safe — only free orders can be reverted this way.
+                              || (resource.data.status == 'confirmed'
+                                  && resource.data.totalPrice == 0
+                                  && request.resource.data.status == 'pending')
                               // Like-for-like swap on an already-paid meal: contents may
                               // change but the price must stay the same (financially neutral).
                               || (resource.data.status == 'confirmed'
