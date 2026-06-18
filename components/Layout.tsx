@@ -27,6 +27,7 @@ interface LayoutProps {
   notifications?: AppNotification[];
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
+  onNotificationNavigate?: (n: AppNotification) => void;
 }
 
 type NavItem = { label: string; onClick: () => void; active: boolean };
@@ -51,6 +52,7 @@ const Layout: React.FC<LayoutProps> = ({
   notifications = [],
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
+  onNotificationNavigate,
 }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -307,8 +309,11 @@ const Layout: React.FC<LayoutProps> = ({
                       notifications.map(n => (
                         <button
                           key={n.id}
-                          onClick={() => { if (!n.read) onMarkNotificationRead?.(n.id); }}
-                          className={`w-full text-left flex gap-3 px-5 py-3.5 border-b border-stone-50 dark:border-stone-700/50 transition-colors ${n.read ? 'hover:bg-stone-50 dark:hover:bg-stone-700/40' : 'bg-orange-50/60 dark:bg-orange-950/10 hover:bg-orange-50'}`}
+                          onClick={() => {
+                            if (!n.read) onMarkNotificationRead?.(n.id);
+                            if (n.link) { onNotificationNavigate?.(n); setIsBellOpen(false); }
+                          }}
+                          className={`w-full text-left flex gap-3 px-5 py-3.5 border-b border-stone-50 dark:border-stone-700/50 transition-colors ${n.read ? 'hover:bg-stone-50 dark:hover:bg-stone-700/40' : 'bg-orange-50/60 dark:bg-orange-950/10 hover:bg-orange-50'} ${n.link ? 'cursor-pointer' : ''}`}
                         >
                           <span className="text-xl shrink-0 leading-none mt-0.5">{n.icon || '📣'}</span>
                           <div className="min-w-0 flex-1">
@@ -317,7 +322,10 @@ const Layout: React.FC<LayoutProps> = ({
                               {!n.read && <span className="w-2 h-2 rounded-full bg-brand-red shrink-0 mt-1.5" />}
                             </div>
                             <p className="text-xs text-stone-400 leading-snug mt-0.5">{n.message}</p>
-                            <p className="text-[10px] font-bold text-stone-300 dark:text-stone-500 uppercase tracking-wide mt-1">{timeAgo(n.createdAt)}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <p className="text-[10px] font-bold text-stone-300 dark:text-stone-500 uppercase tracking-wide">{timeAgo(n.createdAt)}</p>
+                              {n.link && <span className="text-[10px] font-black uppercase tracking-wide text-orange-500 flex items-center gap-0.5">Tap to open<svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></span>}
+                            </div>
                           </div>
                         </button>
                       ))

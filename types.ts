@@ -191,6 +191,8 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;                            // ISO
   icon?: string;                                // emoji shown in the feed
+  link?: string;                                // optional deep-link target (a ViewMode,
+                                                // e.g. 'planner') — makes the alert tappable
 }
 
 export interface Announcement {

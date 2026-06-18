@@ -3,7 +3,7 @@
 // action that triggered it (e.g. confirming an order).
 export async function createNotification(
   adminSdk: any,
-  n: { userId: string; type: string; title: string; message: string; icon?: string }
+  n: { userId: string; type: string; title: string; message: string; icon?: string; link?: string }
 ): Promise<void> {
   if (!adminSdk || !n.userId) return;
   try {
@@ -13,6 +13,7 @@ export async function createNotification(
       title: n.title,
       message: n.message,
       icon: n.icon || "",
+      ...(n.link ? { link: n.link } : {}),
       read: false,
       createdAt: new Date().toISOString(),
     });

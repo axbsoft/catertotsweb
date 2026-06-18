@@ -1195,7 +1195,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       type: 'menu_change',
                       icon: '🍽️',
                       title: 'Menu change for an upcoming lunch',
-                      message: `${when}'s lunch changed. Open the app to keep the new dish or cancel for a full credit.`,
+                      message: `${when}'s lunch changed. Tap to keep the new dish or cancel for a full credit.`,
+                      link: 'planner',
                   });
               });
           }

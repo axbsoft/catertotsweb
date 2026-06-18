@@ -531,6 +531,15 @@ const App: React.FC = () => {
       await updateDoc(doc(db, 'orders', id), { itemRatings: ratings });
   };
 
+  // A tappable notification (e.g. a menu-change alert) deep-links into the app. For a
+  // parent we switch to the relevant portal view — the menu-change Keep/Cancel banner
+  // lives on the planner, so they land right where they can act.
+  const handleNotificationNavigate = (n: AppNotification) => {
+      if (!n.link || user?.role !== Role.PARENT) return;
+      const allowed = ['planner', 'history', 'membership', 'menu-view'];
+      setCurrentView((allowed.includes(n.link) ? n.link : 'planner') as ViewMode);
+  };
+
   const handleAddBulkOrder = async (order: BulkOrder) => {
       try {
           setBulkOrders(prev => {
@@ -698,6 +707,7 @@ const App: React.FC = () => {
             notifications={notifications}
             onMarkNotificationRead={markNotificationRead}
             onMarkAllNotificationsRead={() => markAllNotificationsRead(notifications.filter(n => !n.read).map(n => n.id))}
+            onNotificationNavigate={handleNotificationNavigate}
         >
             {user.role === Role.PARENT && user.requestedRole === 'SCHOOL_ADMIN' && (
                 <div className="max-w-lg mx-auto mt-10 bg-white rounded-[2rem] border border-stone-100 shadow-xl p-8 sm:p-10 text-center animate-in fade-in slide-in-from-bottom-4">
