@@ -79,6 +79,8 @@ export interface User {
   createdAt?: string;
   address?: string;
   kidModePin?: string; // New field for security
+  referredBy?: string;        // user id of whoever invited them (set once, at signup)
+  referralRewarded?: boolean; // guard so the signup referral credit is granted only once
 }
 
 export interface OrderDetail {

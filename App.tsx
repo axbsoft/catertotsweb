@@ -12,11 +12,15 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where } from 'firebase/firestore';
 import { orderService } from './services/orderService';
 import { marketingService } from './services/marketingService';
+import { captureReferralFromUrl, getPendingReferrer, clearPendingReferrer, redeemReferral } from './services/referralService';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [impersonatingAdmin, setImpersonatingAdmin] = useState<User | null>(null);
+
+  // Stash any ?ref=<referrerId> from an invite link before the visitor signs up.
+  useEffect(() => { captureReferralFromUrl(); }, []);
 
   // App Data State
   const [orders, setOrders] = useState<OrderDetail[]>([]);
@@ -67,6 +71,18 @@ const App: React.FC = () => {
            } catch (e) {
                console.error("Proactive user creation in Firestore failed:", e);
            }
+           // Referral: arrived via an invite link? Grant signup credits ($5 to the
+           // new friend, $10 to the referrer) once, via the secure server endpoint.
+           const referrer = getPendingReferrer();
+           if (referrer && referrer !== firebaseUser.uid) {
+               try {
+                   const credited = await redeemReferral(referrer);
+                   if (credited > 0) newUser.creditBalance = (newUser.creditBalance || 0) + credited;
+               } catch (e) {
+                   console.error("Referral redemption failed:", e);
+               }
+           }
+           clearPendingReferrer();
            setUser(newUser);
         }
       } else {

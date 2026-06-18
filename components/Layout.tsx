@@ -76,7 +76,8 @@ const Layout: React.FC<LayoutProps> = ({
   const [billingLoading, setBillingLoading] = useState(false);
 
   const referralCode = `CT-${(user?.id || 'guest').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
-  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${referralCode}`;
+  // The link carries the full user id so the new signup can credit the right referrer.
+  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${user?.id || ''}`;
 
   const openAccount = (tab: 'profile' | 'privacy' | 'invite' | 'billing' = 'profile') => {
     setPrivacyMsg(null);
@@ -397,8 +398,8 @@ const Layout: React.FC<LayoutProps> = ({
                 <div className="space-y-5">
                   <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-2xl p-6 text-white text-center">
                     <div className="text-4xl mb-2">🎁</div>
-                    <h3 className="text-xl font-black font-display leading-tight">Give a week, get a week</h3>
-                    <p className="text-white/85 text-sm font-medium mt-1">Invite a friend — when they subscribe to Tots Club, you <b>both get a free week of lunches</b>.</p>
+                    <h3 className="text-xl font-black font-display leading-tight">Give $5, get $10</h3>
+                    <p className="text-white/85 text-sm font-medium mt-1">Share your link. Your friend gets <b>$5 in lunch credit</b> when they sign up — and you get <b>$10 for every friend who joins</b>.</p>
                   </div>
                   <div>
                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Your invite link</label>
