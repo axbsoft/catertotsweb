@@ -3475,6 +3475,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         ? (findItem(mealSelection.familyTrayId)?.price || 0) : 0;
                     const memberSavings = mealCovered ? Math.max(0, mealTotal - mealTrayPrice) : 0;
                     const memberDue = mealCovered ? mealTrayPrice : mealTotal;
+                    // Breakdown for the Day Summary panel.
+                    const upgradesSubtotal = (() => {
+                        const sids = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+                        const did = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
+                        const ids = [mealSelection.entreeId, ...sids, did, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
+                        return ids.reduce((s, id) => s + opt(id), 0);
+                    })();
+                    const mealBase = Math.max(0, mealTotal - upgradesSubtotal - mealTrayPrice);
 
                     // --- ALLERGEN SAFETY ---
                     const childAllergies = activeStudent?.allergies || [];
@@ -3518,7 +3526,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                     return (
                     <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
-                        <div className="flex-1 flex flex-col h-full max-w-5xl mx-auto w-full relative">
+                        <div className="flex-1 flex flex-col h-full max-w-6xl mx-auto w-full relative">
 
                             {/* Header */}
                             <div className="px-5 sm:px-6 py-4 border-b border-stone-100 flex justify-between items-center gap-3 bg-white shadow-sm z-20 shrink-0">
@@ -3610,7 +3618,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </div>
                             </div>
 
-                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-10 pb-8">
+                            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                              <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 p-5 sm:p-6 pb-8 items-start max-w-6xl mx-auto w-full">
+                                <div className="space-y-10 min-w-0">
                                 {/* No allergen-safe entrée today → offer a custom safe meal */}
                                 {noSafeEntree && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -3698,44 +3708,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         )}
                                     </div>
-
-                                    {/* Upgrades for the selected items — shown here, right under the meal,
-                                        styled like the school portal's summary so it's not buried at the bottom.
-                                        School-level filtering hides the redundant 'Halal' upgrade at Halal
-                                        schools and any upgrade the admin marked unavailable for that standard. */}
-                                    {(() => {
-                                        const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
-                                        const withOpts = ids
-                                            .map(id => ({ id, item: findItem(id), opts: availableItemOptions(findItem(id), activeSchoolDiet) }))
-                                            .filter(x => x.item && x.opts.length > 0) as { id: string; item: MenuItem; opts: NonNullable<MenuItem['options']> }[];
-                                        if (withOpts.length === 0) return null;
-                                        return (
-                                            <div className="mt-5 bg-emerald-50/60 border border-emerald-100 rounded-[1.75rem] p-4 sm:p-5">
-                                                <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                                    <span className="bg-emerald-100 text-emerald-600 w-5 h-5 rounded-full flex items-center justify-center text-[10px]">🛡️</span>
-                                                    Add Upgrades
-                                                </p>
-                                                <div className="space-y-3">
-                                                    {withOpts.map(({ id, item, opts }) => (
-                                                        <div key={id} className="bg-white border border-emerald-100/70 rounded-2xl p-3.5 shadow-sm">
-                                                            <p className="text-[11px] font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
-                                                            <div className="flex flex-wrap gap-2">
-                                                                {opts.map(o => {
-                                                                    const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
-                                                                    return (
-                                                                        <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
-                                                                            <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
-                                                                            {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
-                                                                        </button>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        );
-                                    })()}
                                 </section>
 
                                 {/* Sides (Select up to 2) */}
@@ -3850,51 +3822,113 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </div>
                                 </section>
 
-                                {/* Notes */}
-                                <section>
-                                     <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                        <span className="bg-stone-200 text-stone-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">✎</span>
-                                        Special Instructions
-                                     </h3>
-                                     <textarea
-                                        value={mealSelection.notes}
-                                        onChange={(e) => setMealSelection({...mealSelection, notes: e.target.value})}
-                                        placeholder="Allergies, preferences, or a note for the kitchen…"
-                                        className="w-full bg-white border border-stone-200 rounded-2xl p-4 text-sm font-medium focus:ring-2 focus:ring-orange-200 outline-none resize-none h-28 shadow-sm"
-                                     />
-                                </section>
-                            </div>
+                                </div>{/* /left column */}
 
-                            {/* Sticky footer */}
-                            <div className="shrink-0 p-4 sm:p-5 bg-white border-t border-stone-100 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
-                                <div className="max-w-5xl mx-auto space-y-3">
-                                    {/* Allergen warning for the assembled meal */}
-                                    {hasConflict && (
-                                        <div className={`rounded-2xl p-3.5 border-2 ${childStrict ? 'bg-rose-50 border-brand-red' : 'bg-amber-50 border-amber-300'}`}>
-                                            <p className={`text-xs font-black flex items-center gap-1.5 ${childStrict ? 'text-brand-red' : 'text-amber-800'}`}>
-                                                ⚠ This meal contains {mealConflicts.join(', ')} — {activeStudent?.name?.split(' ')[0] || 'your child'} is allergic.
-                                            </p>
-                                            {childStrict ? (
-                                                <p className="text-[11px] text-rose-600 font-bold mt-1">Strict allergy mode is on, so this can't be added. Pick a safe option below.</p>
-                                            ) : (
-                                                <label className="flex items-start gap-2 cursor-pointer mt-2">
-                                                    <input type="checkbox" checked={allergyAck} onChange={e => setAllergyAck(e.target.checked)} className="w-4 h-4 rounded text-amber-600 border-amber-300 focus:ring-amber-500 mt-0.5" />
-                                                    <span className="text-[11px] font-bold text-amber-800 leading-snug">I understand this contains {mealConflicts.join(', ')} and want to order it anyway.</span>
-                                                </label>
-                                            )}
+                                {/* RIGHT: Day Summary panel (mirrors the school portal's add-to-cart flow) */}
+                                <aside className="lg:sticky lg:top-4 h-fit">
+                                    <div className="bg-white rounded-[2rem] p-5 sm:p-6 shadow-xl shadow-stone-200/50 border border-stone-100 space-y-5">
+                                        <h3 className="text-lg font-black text-stone-800 uppercase tracking-tight font-display text-center">Day Summary</h3>
+
+                                        {/* Upgrades — only what's offered at this school */}
+                                        {(() => {
+                                            const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
+                                            const withOpts = ids
+                                                .map(id => ({ id, item: findItem(id), opts: availableItemOptions(findItem(id), activeSchoolDiet) }))
+                                                .filter(x => x.item && x.opts.length > 0) as { id: string; item: MenuItem; opts: NonNullable<MenuItem['options']> }[];
+                                            if (withOpts.length === 0) return null;
+                                            return (
+                                                <div>
+                                                    <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">🛡️ Add Upgrades</label>
+                                                    <div className="space-y-2.5">
+                                                        {withOpts.map(({ id, item, opts }) => (
+                                                            <div key={id} className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-3">
+                                                                <p className="text-[10px] font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
+                                                                <div className="flex flex-wrap gap-1.5">
+                                                                    {opts.map(o => {
+                                                                        const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
+                                                                        return (
+                                                                            <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
+                                                                                <span className={`w-3.5 h-3.5 rounded flex items-center justify-center text-[9px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
+                                                                                {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
+                                                                            </button>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* Notes */}
+                                        <div>
+                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">Special Instructions</label>
+                                            <textarea
+                                                value={mealSelection.notes}
+                                                onChange={(e) => setMealSelection({...mealSelection, notes: e.target.value})}
+                                                placeholder="Allergies, preferences, or a note for the kitchen…"
+                                                className="w-full bg-stone-50 border border-stone-200 rounded-2xl p-3.5 text-sm font-medium focus:ring-2 focus:ring-orange-200 outline-none resize-none h-24"
+                                            />
                                         </div>
-                                    )}
-                                    <button
-                                        onClick={handleSaveOrder}
-                                        disabled={blockedByAllergy}
-                                        className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:bg-emerald-500"
-                                    >
-                                        <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
-                                        {mealCovered
-                                            ? <span className="opacity-90">{memberDue > 0 ? `· You save $${memberSavings.toFixed(2)} · Tray $${memberDue.toFixed(2)}` : `· You save $${memberSavings.toFixed(2)}`}</span>
-                                            : <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>}
-                                    </button>
-                                </div>
+
+                                        {/* Price breakdown */}
+                                        <div className="border-t-2 border-dashed border-stone-100 pt-4 space-y-2">
+                                            <div className="flex justify-between items-center text-xs font-bold text-stone-500">
+                                                <span>Meal</span>
+                                                <span className={mealCovered ? 'text-emerald-600' : ''}>{mealCovered ? 'Covered' : `$${mealBase.toFixed(2)}`}</span>
+                                            </div>
+                                            {upgradesSubtotal > 0 && (
+                                                <div className="flex justify-between items-center text-xs font-bold text-emerald-600">
+                                                    <span>Upgrades</span>
+                                                    <span>+${upgradesSubtotal.toFixed(2)}</span>
+                                                </div>
+                                            )}
+                                            {mealTrayPrice > 0 && (
+                                                <div className="flex justify-between items-center text-xs font-bold text-stone-500">
+                                                    <span>Family Tray</span>
+                                                    <span>${mealTrayPrice.toFixed(2)}</span>
+                                                </div>
+                                            )}
+                                            {mealCovered && memberSavings > 0 && (
+                                                <div className="flex justify-between items-center text-xs font-black text-emerald-600">
+                                                    <span>Membership saves</span>
+                                                    <span>−${memberSavings.toFixed(2)}</span>
+                                                </div>
+                                            )}
+                                            <div className="flex justify-between items-end pt-2">
+                                                <span className="text-xs font-bold text-stone-400 uppercase tracking-widest">{mealCovered ? 'Due Today' : 'Est. Total'}</span>
+                                                <span className="text-3xl font-black text-stone-800 font-display">${(mealCovered ? memberDue : mealTotal).toFixed(2)}</span>
+                                            </div>
+                                        </div>
+
+                                        {/* Allergen warning for the assembled meal */}
+                                        {hasConflict && (
+                                            <div className={`rounded-2xl p-3.5 border-2 ${childStrict ? 'bg-rose-50 border-brand-red' : 'bg-amber-50 border-amber-300'}`}>
+                                                <p className={`text-xs font-black flex items-center gap-1.5 ${childStrict ? 'text-brand-red' : 'text-amber-800'}`}>
+                                                    ⚠ Contains {mealConflicts.join(', ')} — {activeStudent?.name?.split(' ')[0] || 'your child'} is allergic.
+                                                </p>
+                                                {childStrict ? (
+                                                    <p className="text-[11px] text-rose-600 font-bold mt-1">Strict allergy mode is on, so this can't be added. Pick a safe option.</p>
+                                                ) : (
+                                                    <label className="flex items-start gap-2 cursor-pointer mt-2">
+                                                        <input type="checkbox" checked={allergyAck} onChange={e => setAllergyAck(e.target.checked)} className="w-4 h-4 rounded text-amber-600 border-amber-300 focus:ring-amber-500 mt-0.5" />
+                                                        <span className="text-[11px] font-bold text-amber-800 leading-snug">I understand this contains {mealConflicts.join(', ')} and want to order it anyway.</span>
+                                                    </label>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <button
+                                            onClick={handleSaveOrder}
+                                            disabled={blockedByAllergy}
+                                            className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-1.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:bg-emerald-500"
+                                        >
+                                            {coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}
+                                        </button>
+                                    </div>
+                                </aside>
+                              </div>{/* /grid */}
                             </div>
                         </div>
                     </div>

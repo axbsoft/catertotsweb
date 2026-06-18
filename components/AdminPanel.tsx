@@ -1234,7 +1234,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           id: item.id, name: item.name, description: item.description || '', category: item.category,
           price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, tags: Array.isArray(item.tags) ? [...item.tags] : [],
           image: item.image || '', portionUnit: item.portionUnit || 'count', portionRegular: Number(item.portionRegular) || 1,
-          portionJunior: Number(item.portionJunior) || 1, nutrition: item.nutrition ? {
+          portionJunior: Number(item.portionJunior) || 1,
+          // Carry these through so reopening the editor doesn't silently wipe them on save.
+          isEmergency: !!item.isEmergency,
+          options: Array.isArray(item.options) ? item.options.map(o => ({
+              id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0,
+              ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {})
+          })) : [],
+          nutrition: item.nutrition ? {
               calories: Number(item.nutrition.calories) || 0, protein: item.nutrition.protein || '0g', carbs: item.nutrition.carbs || '0g',
               fat: item.nutrition.fat || '0g', allergens: Array.isArray(item.nutrition.allergens) ? [...item.nutrition.allergens] : []
           } : { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
@@ -1256,8 +1263,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (Date.now() - stepAdvancedAtRef.current < 700) return;
       if (!editingItem.name || !editingItem.id) return;
       const allergensSel = editingItem.nutrition?.allergens || [];
+      // Normalize upgrades so Firestore never sees `undefined` (it rejects it) — omit
+      // excludeStandards entirely when empty rather than writing undefined.
+      const cleanOptions = (editingItem.options || [])
+          .filter(o => o && o.id && o.label)
+          .map(o => {
+              const base: { id: string; label: string; priceDelta: number; excludeStandards?: string[] } =
+                  { id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0 };
+              if (Array.isArray(o.excludeStandards) && o.excludeStandards.length) base.excludeStandards = o.excludeStandards;
+              return base;
+          });
       const finalItem = {
           ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
+          options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
           tags: (editingItem.tags || []).filter(t => !tagConflictsWithAllergens(t, allergensSel)),
