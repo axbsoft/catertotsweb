@@ -8,7 +8,7 @@ export enum Role {
 }
 
 export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view';
-export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'marketing' | 'kitchen';
+export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'marketing';
 export type PortionSize = 'Regular' | 'Junior';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 

@@ -420,7 +420,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'kitchen') {
+      if (activeTab === 'customers' || activeTab === 'reports') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -627,10 +627,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       });
   }, [orderRows, orderSearch, orderSort]);
 
-  // --- KITCHEN PRODUCTION SHEET ---
-  const [kitchenDate, setKitchenDate] = useState<string>(formatDateKey(new Date()));
-  const [kitchenSchool, setKitchenSchool] = useState<string>('all');
-  type KitchenChild = { id: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; allergies: string[]; notes: string; allergySafe: boolean };
+  // --- KITCHEN PRODUCTION SHEET (Reports → Production) ---
+  // Uses the shared Reports date range (orderStart/orderEnd) + school filter. Totals are
+  // aggregated across the range; the pack list is grouped by service date.
+  type KitchenChild = { id: string; date: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; allergies: string[]; notes: string; allergySafe: boolean };
   const kitchenData = useMemo(() => {
       const studentIdx: Record<string, { name: string; grade: string; allergies: string[]; schoolId: string; schoolName: string }> = {};
       users.forEach(u => (u.students || []).forEach(s => {
@@ -638,7 +638,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }));
       const item = (id?: string) => (id ? menuItems.find(i => i.id === id) : undefined);
       const schoolNameById = (id?: string) => schools.find(x => x.id === id)?.name || users.find(u => u.id === id)?.schoolName || (id || 'School');
-      const inScope = (schoolId?: string) => kitchenSchool === 'all' || schoolId === kitchenSchool;
+      const inRange = (d: string) => (!orderStart || d >= orderStart) && (!orderEnd || d <= orderEnd);
+      const inScope = (schoolId?: string) => orderSchoolFilter === 'all' || schoolId === orderSchoolFilter;
 
       const totals: Record<string, { name: string; category: string; regular: number; junior: number }> = {};
       const addTotal = (id: string | undefined, portion: 'Regular' | 'Junior', qty: number) => {
@@ -654,7 +655,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       const childOrders: KitchenChild[] = [];
       orders.forEach(o => {
-          if (o.date !== kitchenDate || o.status !== 'confirmed') return;
+          if (!inRange(o.date) || o.status !== 'confirmed') return;
           const s = studentIdx[o.studentId];
           const schoolId = s?.schoolId || o.schoolId;
           if (!inScope(schoolId)) return;
@@ -668,6 +669,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           const upLabels = itemOptionLabels(item(o.entreeId), sel[o.entreeId || ''] || []);
           childOrders.push({
               id: o.id,
+              date: o.date,
               studentName: s?.name || 'Student',
               grade: s?.grade || '',
               schoolId, schoolName: s?.schoolName || schoolNameById(schoolId),
@@ -684,7 +686,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       let bulkCount = 0;
       (bulkOrders || []).forEach(b => {
-          if (b.date !== kitchenDate || b.status !== 'confirmed' || !inScope(b.schoolId)) return;
+          if (!inRange(b.date) || b.status !== 'confirmed' || !inScope(b.schoolId)) return;
           (b.items || []).forEach(bi => { addTotal(bi.itemId, bi.portionSize === 'Junior' ? 'Junior' : 'Regular', bi.quantity); bulkCount += bi.quantity; });
       });
 
@@ -694,24 +696,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           rows: Object.entries(totals).filter(([, t]) => t.category === cat).map(([id, t]) => ({ id, ...t })).sort((a, b) => a.name.localeCompare(b.name)),
       })).filter(g => g.rows.length > 0);
 
-      const bySchool: Record<string, KitchenChild[]> = {};
-      childOrders.forEach(c => { if (!bySchool[c.schoolName]) bySchool[c.schoolName] = []; bySchool[c.schoolName].push(c); });
-      Object.values(bySchool).forEach((list: KitchenChild[]) => list.sort((a, b) => a.studentName.localeCompare(b.studentName)));
+      // Pack list grouped by service date (then school + name within each date).
+      const byDate: Record<string, KitchenChild[]> = {};
+      childOrders.forEach(c => { if (!byDate[c.date]) byDate[c.date] = []; byDate[c.date].push(c); });
+      Object.values(byDate).forEach((list: KitchenChild[]) => list.sort((a, b) => a.schoolName.localeCompare(b.schoolName) || a.studentName.localeCompare(b.studentName)));
+      const dates = Object.keys(byDate).sort();
 
       const allergyKids = childOrders.filter(c => c.allergySafe || c.allergies.length > 0);
-      return { totalsByCat, upgrades, bySchool, bulkCount, allergyKids, childCount: childOrders.length };
-  }, [orders, bulkOrders, users, schools, menuItems, kitchenDate, kitchenSchool]);
+      return { totalsByCat, upgrades, byDate, dates, bulkCount, allergyKids, childCount: childOrders.length };
+  }, [orders, bulkOrders, users, schools, menuItems, orderStart, orderEnd, orderSchoolFilter]);
 
   const exportKitchenCSV = () => {
       const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Allergies', 'Notes']];
-      (Object.entries(kitchenData.bySchool) as [string, KitchenChild[]][]).forEach(([school, list]) => list.forEach(c => {
-          rows.push([kitchenDate, school, c.studentName, c.grade, c.portion, c.entree, c.sides.join('; '), c.drink, c.tray, c.allergies.join('; '), c.notes]);
+      kitchenData.dates.forEach(date => kitchenData.byDate[date].forEach(c => {
+          rows.push([date, c.schoolName, c.studentName, c.grade, c.portion, c.entree, c.sides.join('; '), c.drink, c.tray, c.allergies.join('; '), c.notes]);
       }));
       const csv = rows.map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = `kitchen-prep-${kitchenDate}.csv`; a.click();
+      a.href = url; a.download = `production-${orderStart}_to_${orderEnd}.csv`; a.click();
       URL.revokeObjectURL(url);
   };
 
@@ -2169,7 +2173,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'orders', 'feedback', 'activity'].map(view => (
+                        {['overview', 'orders', 'production', 'feedback', 'activity'].map(view => (
                             <button 
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -2581,6 +2585,145 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                     );
                 })()}
+
+                {reportView === 'production' && (
+                    <div className="animate-in fade-in">
+                        <style>{`@media print { body * { visibility: hidden !important; } #kitchen-sheet, #kitchen-sheet * { visibility: visible !important; } #kitchen-sheet { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; } .no-print { display: none !important; } }`}</style>
+
+                        {/* Controls — shared Reports date range + school filter */}
+                        <div className="no-print bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-wrap items-end gap-3 mb-6">
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label>
+                                <input type="date" value={orderStart} onChange={e => setOrderStart(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label>
+                                <input type="date" value={orderEnd} onChange={e => setOrderEnd(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
+                                <select value={orderSchoolFilter} onChange={e => setOrderSchoolFilter(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none">
+                                    <option value="all">All schools</option>
+                                    {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                            </div>
+                            <div className="flex-1 min-w-[40px]" />
+                            <button onClick={exportKitchenCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export CSV</button>
+                            <button onClick={() => window.print()} className="px-4 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-black uppercase tracking-wide hover:bg-black transition-colors">🖨 Print</button>
+                        </div>
+
+                        <div id="kitchen-sheet" className="space-y-8">
+                            <div className="border-b-2 border-stone-100 pb-4">
+                                <h2 className="text-2xl font-black text-stone-800 font-display">Kitchen Production Sheet</h2>
+                                <p className="text-sm font-bold text-stone-500 mt-1">
+                                    {orderStart === orderEnd
+                                        ? new Date(orderStart + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+                                        : `${new Date(orderStart + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${new Date(orderEnd + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                                    {' · '}{orderSchoolFilter === 'all' ? 'All schools' : (schools.find(s => s.id === orderSchoolFilter)?.name || 'School')}
+                                    {' · '}<span className="text-stone-700">{kitchenData.childCount} individual meals</span>
+                                    {kitchenData.bulkCount > 0 && <span> + {kitchenData.bulkCount} bulk portions</span>}
+                                </p>
+                            </div>
+
+                            {kitchenData.childCount === 0 && kitchenData.bulkCount === 0 ? (
+                                <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200">
+                                    <p className="text-stone-400 font-bold">No confirmed orders in this range.</p>
+                                    <p className="text-stone-300 text-xs font-medium mt-1">Only paid/confirmed lunches appear here (bag items aren't counted until checkout).</p>
+                                </div>
+                            ) : (
+                                <>
+                                    {/* PREP TOTALS */}
+                                    <section>
+                                        <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Prep Totals {orderStart !== orderEnd && <span className="text-stone-300 normal-case tracking-normal">(whole range)</span>}</h3>
+                                        <div className="grid sm:grid-cols-2 gap-4">
+                                            {kitchenData.totalsByCat.map(group => (
+                                                <div key={group.label} className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
+                                                    <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
+                                                        <span className="text-[11px] font-black text-stone-600 uppercase tracking-wide">{group.label}</span>
+                                                        <div className="flex gap-4 text-[9px] font-black text-stone-400 uppercase tracking-widest"><span className="w-10 text-center">Reg</span><span className="w-10 text-center">Jr</span><span className="w-10 text-center">Total</span></div>
+                                                    </div>
+                                                    {group.rows.map(r => (
+                                                        <div key={r.id} className="px-4 py-2.5 flex items-center justify-between border-b border-stone-50 last:border-0">
+                                                            <span className="font-bold text-stone-700 text-sm truncate pr-2">{r.name}</span>
+                                                            <div className="flex gap-4 shrink-0">
+                                                                <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.regular || '—'}</span>
+                                                                <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.junior || '—'}</span>
+                                                                <span className="w-10 text-center font-black text-stone-900 text-sm">{r.regular + r.junior}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </section>
+
+                                    {/* UPGRADES */}
+                                    {Object.keys(kitchenData.upgrades).length > 0 && (
+                                        <section>
+                                            <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Upgrades To Prepare</h3>
+                                            <div className="flex flex-wrap gap-2">
+                                                {Object.entries(kitchenData.upgrades).map(([label, count]) => (
+                                                    <span key={label} className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">{label} × {count}</span>
+                                                ))}
+                                            </div>
+                                        </section>
+                                    )}
+
+                                    {/* ALLERGY ALERTS */}
+                                    {kitchenData.allergyKids.length > 0 && (
+                                        <section>
+                                            <h3 className="text-sm font-black text-brand-red uppercase tracking-widest mb-3">⚠ Allergy Alerts ({kitchenData.allergyKids.length})</h3>
+                                            <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-1.5">
+                                                {kitchenData.allergyKids.map(c => (
+                                                    <div key={c.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                                                        <span className="font-black text-stone-800">{c.studentName}</span>
+                                                        <span className="text-stone-400 text-xs">({c.schoolName} · {new Date(c.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })})</span>
+                                                        {c.allergySafe && <span className="bg-brand-red text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded">Custom safe meal</span>}
+                                                        {c.allergies.length > 0 && <span className="text-brand-red font-bold text-xs">avoid: {c.allergies.join(', ')}</span>}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </section>
+                                    )}
+
+                                    {/* PACK LIST grouped by service date */}
+                                    <section>
+                                        <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Pack List</h3>
+                                        <div className="space-y-6">
+                                            {kitchenData.dates.map(date => (
+                                                <div key={date}>
+                                                    <div className="flex items-center gap-2 mb-2">
+                                                        <h4 className="text-base font-black text-stone-800 font-display">{new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</h4>
+                                                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{kitchenData.byDate[date].length} meals</span>
+                                                    </div>
+                                                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                        {kitchenData.byDate[date].map(c => (
+                                                            <div key={c.id} className={`rounded-2xl border p-3.5 break-inside-avoid ${c.allergies.length || c.allergySafe ? 'border-rose-200 bg-rose-50/40' : 'border-stone-100 bg-white'}`}>
+                                                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                                    <span className="font-black text-stone-800 text-sm truncate">{c.studentName}{c.grade ? ` · ${c.grade}` : ''}</span>
+                                                                    <span className="text-[9px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded shrink-0">{c.portion === 'Junior' ? 'Jr' : 'Reg'}</span>
+                                                                </div>
+                                                                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide mb-1">{c.schoolName}</p>
+                                                                <p className="text-sm font-bold text-stone-700 leading-snug">{c.entree}</p>
+                                                                {(c.sides.length > 0 || c.drink) && <p className="text-xs text-stone-500 font-medium mt-0.5">{[...c.sides, c.drink].filter(Boolean).join(' · ')}</p>}
+                                                                {c.tray && <p className="text-[11px] font-bold text-rose-600 mt-1">+ Family Tray: {c.tray}</p>}
+                                                                {c.allergies.length > 0 && <p className="text-[11px] font-black text-brand-red mt-1.5">⚠ Avoid: {c.allergies.join(', ')}</p>}
+                                                                {c.notes && <p className="text-[11px] text-stone-500 italic mt-1 leading-snug">“{c.notes}”</p>}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                            {kitchenData.dates.length === 0 && kitchenData.bulkCount > 0 && (
+                                                <p className="text-sm text-stone-400 font-medium italic">Only school bulk orders in this range — see Prep Totals above (no individual labels).</p>
+                                            )}
+                                        </div>
+                                    </section>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
         )}
 
@@ -2708,138 +2851,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
         )}
 
-        {activeTab === 'kitchen' && (
-            <div className="animate-in fade-in">
-                <style>{`@media print { body * { visibility: hidden !important; } #kitchen-sheet, #kitchen-sheet * { visibility: visible !important; } #kitchen-sheet { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; } .no-print { display: none !important; } }`}</style>
-
-                {/* Controls */}
-                <div className="no-print flex flex-wrap items-end gap-3 mb-6">
-                    <div>
-                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Service Date</label>
-                        <input type="date" value={kitchenDate} onChange={e => setKitchenDate(e.target.value)} className="bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-orange-200 outline-none" />
-                    </div>
-                    <div>
-                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">School</label>
-                        <select value={kitchenSchool} onChange={e => setKitchenSchool(e.target.value)} className="bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-orange-200 outline-none">
-                            <option value="all">All schools</option>
-                            {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
-                    </div>
-                    <div className="flex-1" />
-                    <button onClick={exportKitchenCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export CSV</button>
-                    <button onClick={() => window.print()} className="px-4 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-black uppercase tracking-wide hover:bg-black transition-colors">🖨 Print</button>
-                </div>
-
-                <div id="kitchen-sheet" className="space-y-8">
-                    {/* Title */}
-                    <div className="border-b-2 border-stone-100 pb-4">
-                        <h2 className="text-2xl font-black text-stone-800 font-display">Kitchen Production Sheet</h2>
-                        <p className="text-sm font-bold text-stone-500 mt-1">
-                            {new Date(kitchenDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                            {' · '}{kitchenSchool === 'all' ? 'All schools' : (schools.find(s => s.id === kitchenSchool)?.name || 'School')}
-                            {' · '}<span className="text-stone-700">{kitchenData.childCount} individual meals</span>
-                            {kitchenData.bulkCount > 0 && <span> + {kitchenData.bulkCount} bulk portions</span>}
-                        </p>
-                    </div>
-
-                    {kitchenData.childCount === 0 && kitchenData.bulkCount === 0 ? (
-                        <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200">
-                            <p className="text-stone-400 font-bold">No confirmed orders for this date.</p>
-                            <p className="text-stone-300 text-xs font-medium mt-1">Only paid/confirmed lunches appear here (bag items aren't counted until checkout).</p>
-                        </div>
-                    ) : (
-                        <>
-                            {/* PREP TOTALS */}
-                            <section>
-                                <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Prep Totals</h3>
-                                <div className="grid sm:grid-cols-2 gap-4">
-                                    {kitchenData.totalsByCat.map(group => (
-                                        <div key={group.label} className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
-                                            <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
-                                                <span className="text-[11px] font-black text-stone-600 uppercase tracking-wide">{group.label}</span>
-                                                <div className="flex gap-4 text-[9px] font-black text-stone-400 uppercase tracking-widest"><span className="w-10 text-center">Reg</span><span className="w-10 text-center">Jr</span><span className="w-10 text-center">Total</span></div>
-                                            </div>
-                                            {group.rows.map(r => (
-                                                <div key={r.id} className="px-4 py-2.5 flex items-center justify-between border-b border-stone-50 last:border-0">
-                                                    <span className="font-bold text-stone-700 text-sm truncate pr-2">{r.name}</span>
-                                                    <div className="flex gap-4 shrink-0">
-                                                        <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.regular || '—'}</span>
-                                                        <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.junior || '—'}</span>
-                                                        <span className="w-10 text-center font-black text-stone-900 text-sm">{r.regular + r.junior}</span>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ))}
-                                </div>
-                            </section>
-
-                            {/* UPGRADES */}
-                            {Object.keys(kitchenData.upgrades).length > 0 && (
-                                <section>
-                                    <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Upgrades To Prepare</h3>
-                                    <div className="flex flex-wrap gap-2">
-                                        {Object.entries(kitchenData.upgrades).map(([label, count]) => (
-                                            <span key={label} className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">{label} × {count}</span>
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* ALLERGY ALERTS */}
-                            {kitchenData.allergyKids.length > 0 && (
-                                <section>
-                                    <h3 className="text-sm font-black text-brand-red uppercase tracking-widest mb-3">⚠ Allergy Alerts ({kitchenData.allergyKids.length})</h3>
-                                    <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-1.5">
-                                        {kitchenData.allergyKids.map(c => (
-                                            <div key={c.id} className="flex flex-wrap items-center gap-x-2 text-sm">
-                                                <span className="font-black text-stone-800">{c.studentName}</span>
-                                                <span className="text-stone-400 text-xs">({c.schoolName})</span>
-                                                {c.allergySafe && <span className="bg-brand-red text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded">Custom safe meal</span>}
-                                                {c.allergies.length > 0 && <span className="text-brand-red font-bold text-xs">avoid: {c.allergies.join(', ')}</span>}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* PACK LIST / LABELS */}
-                            <section>
-                                <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Pack List</h3>
-                                <div className="space-y-6">
-                                    {(Object.entries(kitchenData.bySchool) as [string, KitchenChild[]][]).map(([school, list]) => (
-                                        <div key={school}>
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <h4 className="text-base font-black text-stone-800 font-display">{school}</h4>
-                                                <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{list.length} meals</span>
-                                            </div>
-                                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                                {list.map(c => (
-                                                    <div key={c.id} className={`rounded-2xl border p-3.5 break-inside-avoid ${c.allergies.length || c.allergySafe ? 'border-rose-200 bg-rose-50/40' : 'border-stone-100 bg-white'}`}>
-                                                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                                                            <span className="font-black text-stone-800 text-sm truncate">{c.studentName}{c.grade ? ` · ${c.grade}` : ''}</span>
-                                                            <span className="text-[9px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded shrink-0">{c.portion === 'Junior' ? 'Jr' : 'Reg'}</span>
-                                                        </div>
-                                                        <p className="text-sm font-bold text-stone-700 leading-snug">{c.entree}</p>
-                                                        {(c.sides.length > 0 || c.drink) && <p className="text-xs text-stone-500 font-medium mt-0.5">{[...c.sides, c.drink].filter(Boolean).join(' · ')}</p>}
-                                                        {c.tray && <p className="text-[11px] font-bold text-rose-600 mt-1">+ Family Tray: {c.tray}</p>}
-                                                        {c.allergies.length > 0 && <p className="text-[11px] font-black text-brand-red mt-1.5">⚠ Avoid: {c.allergies.join(', ')}</p>}
-                                                        {c.notes && <p className="text-[11px] text-stone-500 italic mt-1 leading-snug">“{c.notes}”</p>}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))}
-                                    {Object.keys(kitchenData.bySchool).length === 0 && kitchenData.bulkCount > 0 && (
-                                        <p className="text-sm text-stone-400 font-medium italic">Only school bulk orders for this date — see Prep Totals above (no individual labels).</p>
-                                    )}
-                                </div>
-                            </section>
-                        </>
-                    )}
-                </div>
-            </div>
-        )}
 
         {/* Promo code editor */}
         {editingCoupon && (

@@ -46,11 +46,11 @@ const App: React.FC = () => {
   // calendar home (closing any open day) even when already on the planner view.
   const [plannerHomeSignal, setPlannerHomeSignal] = useState(0);
   const [adminView, setAdminView] = useState<AdminTab>('dashboard');
-  // Staff are limited to kitchen/menu/customers/marketing — keep them off admin-only tabs
+  // Staff are limited to menu/customers/marketing — keep them off admin-only tabs
   // (dashboard/reports) even on first load, where adminView defaults to 'dashboard'.
   useEffect(() => {
-      if (user?.role === Role.STAFF && !['kitchen', 'menu', 'customers', 'marketing'].includes(adminView)) {
-          setAdminView('kitchen');
+      if (user?.role === Role.STAFF && !['menu', 'customers', 'marketing'].includes(adminView)) {
+          setAdminView('menu');
       }
   }, [user?.role, adminView]);
 
