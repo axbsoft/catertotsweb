@@ -1488,7 +1488,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     <div className="flex flex-col gap-6 animate-in fade-in duration-500 pb-20 mt-2">
 
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
-        <Announcements announcements={announcements} audience="school" />
+        <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.id]} />
 
         {/* Edit School Modal */}
         {showSchoolModal && (

@@ -25,12 +25,15 @@ const STYLES: Record<Announcement['style'], { bar: string; popupAccent: string; 
 interface Props {
   announcements: Announcement[];
   audience: MarketingAudience;
+  // The viewer's school id(s) — a parent's children's schools, or a school's own id —
+  // used to honor per-school announcement targeting.
+  viewerSchoolIds?: string[];
 }
 
-const Announcements: React.FC<Props> = ({ announcements, audience }) => {
+const Announcements: React.FC<Props> = ({ announcements, audience, viewerSchoolIds }) => {
   const [dismissed, setDismissed] = useState<Record<string, boolean>>(loadDismissed);
 
-  const live = (announcements || []).filter(a => isAnnouncementLive(a, audience));
+  const live = (announcements || []).filter(a => isAnnouncementLive(a, audience, new Date(), viewerSchoolIds));
   const banners = live.filter(a => a.display === 'banner' && !dismissed[a.id]);
   const popups = live.filter(a => a.display === 'popup' && !dismissed[a.id]);
   const activePopup = popups[0];

@@ -2451,6 +2451,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <span className={`w-2.5 h-2.5 rounded-full ${styleColor}`}></span>
                                                 <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{a.display}</span>
                                                 <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{a.audience}</span>
+                                                {(a.schoolIds?.length || 0) > 0 && (
+                                                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide bg-indigo-100 text-indigo-600">{a.schoolIds!.length} school{a.schoolIds!.length > 1 ? 's' : ''}</span>
+                                                )}
                                                 <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${a.active ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-400'}`}>{a.active ? 'Live' : 'Off'}</span>
                                             </div>
                                         </div>
@@ -2590,6 +2593,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <option value="school">Schools</option>
                                 </select>
                             </div>
+                        </div>
+                        {/* Per-school targeting — leave all unchecked to show to every school. */}
+                        <div>
+                            <div className="flex items-center justify-between ml-1 mb-1.5">
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Target schools (optional)</label>
+                                {(editingAnnouncement.schoolIds?.length || 0) > 0 && (
+                                    <button onClick={() => setEditingAnnouncement({ ...editingAnnouncement, schoolIds: [] })} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red transition-colors">Clear</button>
+                                )}
+                            </div>
+                            <div className="bg-stone-50 border border-stone-200 rounded-xl p-2 max-h-36 overflow-y-auto custom-scrollbar space-y-0.5">
+                                {schools.length === 0 ? (
+                                    <p className="text-xs text-stone-400 font-medium px-2 py-1">No schools yet.</p>
+                                ) : schools.map(s => {
+                                    const on = (editingAnnouncement.schoolIds || []).includes(s.id);
+                                    return (
+                                        <label key={s.id} className="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-white cursor-pointer">
+                                            <span className="text-xs font-bold text-stone-700 truncate">{s.name}</span>
+                                            <input
+                                                type="checkbox"
+                                                checked={on}
+                                                onChange={() => setEditingAnnouncement({
+                                                    ...editingAnnouncement,
+                                                    schoolIds: on
+                                                        ? (editingAnnouncement.schoolIds || []).filter(id => id !== s.id)
+                                                        : [...(editingAnnouncement.schoolIds || []), s.id],
+                                                })}
+                                                className="w-4 h-4 accent-brand-red shrink-0"
+                                            />
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                            <p className="text-[10px] text-stone-400 mt-1 ml-1">
+                                {(editingAnnouncement.schoolIds?.length || 0) === 0
+                                    ? 'Showing to every school. Check schools to target only them.'
+                                    : `Targeting ${editingAnnouncement.schoolIds!.length} school${editingAnnouncement.schoolIds!.length > 1 ? 's' : ''}.`}
+                            </p>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div>

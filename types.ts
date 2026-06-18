@@ -174,6 +174,8 @@ export interface Announcement {
   style: 'sale' | 'info' | 'alert';  // drives the color treatment
   display: 'banner' | 'popup';
   audience: MarketingAudience;
+  schoolIds?: string[];    // Optional school targeting: empty/absent = everyone; otherwise only
+                           // parents at (or the portal of) these schools see it.
   ctaLabel?: string;
   ctaUrl?: string;
   active: boolean;

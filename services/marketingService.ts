@@ -110,9 +110,18 @@ export const marketingService = {
 };
 
 // Decide whether an announcement should currently show for an audience.
-export function isAnnouncementLive(a: Announcement, audience: MarketingAudience, now = new Date()): boolean {
+export function isAnnouncementLive(
+  a: Announcement,
+  audience: MarketingAudience,
+  now = new Date(),
+  viewerSchoolIds?: string[]
+): boolean {
   if (!a.active) return false;
   if (a.audience && a.audience !== 'all' && a.audience !== audience) return false;
+  // School targeting: when set, the viewer must belong to one of the listed schools.
+  if (a.schoolIds && a.schoolIds.length > 0) {
+    if (!viewerSchoolIds || !viewerSchoolIds.some(id => a.schoolIds!.includes(id))) return false;
+  }
   if (a.startsAt && now < new Date(a.startsAt)) return false;
   if (a.endsAt && now > new Date(a.endsAt)) return false;
   return true;

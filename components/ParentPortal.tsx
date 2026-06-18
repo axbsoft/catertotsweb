@@ -1817,7 +1817,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return (
           <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
               {/* Marketing banners — handy here for any coupon code to use below */}
-              <Announcements announcements={announcements} audience="parent" />
+              <Announcements announcements={announcements} audience="parent" viewerSchoolIds={students.map(s => s.schoolId)} />
               {/* Header */}
               <div className="flex items-center gap-3 mb-6 px-1">
                   <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back to planner">
@@ -2304,7 +2304,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   return (
     <div className="pb-20 animate-in fade-in duration-500">
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
-        <Announcements announcements={announcements} audience="parent" />
+        <Announcements announcements={announcements} audience="parent" viewerSchoolIds={students.map(s => s.schoolId)} />
 
         {/* Locked-order explainer — shown when a parent taps a past-cutoff meal */}
         {lockedOrder && (() => {
