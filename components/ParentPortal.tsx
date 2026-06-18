@@ -3930,6 +3930,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </aside>
                               </div>{/* /grid */}
                             </div>
+
+                            {/* Mobile-only sticky Add-to-Bag bar (desktop uses the Day Summary button) */}
+                            <div className="lg:hidden shrink-0 p-3 bg-white border-t border-stone-100 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
+                                <button
+                                    onClick={handleSaveOrder}
+                                    disabled={blockedByAllergy}
+                                    className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-500/20 active:scale-95 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
+                                    <span className="opacity-90">· ${(mealCovered ? memberDue : mealTotal).toFixed(2)}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                     );
