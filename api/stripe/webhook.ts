@@ -1,19 +1,20 @@
-// Stripe webhook — keeps Tots Club subscription status in sync.
-//
-// When a parent cancels (or their card fails) in the Stripe Customer Portal,
-// Stripe sends an event here. We verify the signature, read the userId + studentId
-// we stored on the subscription, and update that student's subscription.status in
-// Firestore — so the app actually KNOWS they cancelled (autopilot stops, meals go
-// back to pay-per-meal).
+// Stripe webhook — the source of truth for two things:
+//   1. ORDER CONFIRMATION (checkout.session.completed): confirms a paid order
+//      server-side even if the parent closes the tab before the browser redirect.
+//      Uses the same idempotent logic as the browser path (api/_lib/confirmOrders).
+//   2. SUBSCRIPTION SYNC (customer.subscription.updated/deleted): keeps a student's
+//      Tots Club membership status current when they cancel / their card fails.
 //
 // Setup (one time):
 //   1. Stripe Dashboard → Developers → Webhooks → Add endpoint
 //        URL:    https://app.catertots.com/api/stripe/webhook
-//        Events: customer.subscription.updated, customer.subscription.deleted
+//        Events: checkout.session.completed, checkout.session.async_payment_succeeded,
+//                customer.subscription.updated, customer.subscription.deleted
 //   2. Copy the endpoint's "Signing secret" (whsec_…) into Vercel as
 //        STRIPE_WEBHOOK_SECRET
 import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { confirmCheckout } from "../_lib/confirmOrders.js";
 
 // Stripe needs the raw request body to verify the signature.
 export const config = { api: { bodyParser: false } };
@@ -72,6 +73,30 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    // 1. Order confirmation — confirm the paid checkout server-side (idempotent).
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
+      const adminSdk = getAdmin();
+      const sessionObj = event.data.object as Stripe.Checkout.Session;
+      if (adminSdk && sessionObj?.id) {
+        // Re-fetch so we act on Stripe's authoritative session data.
+        const session = await stripe.checkout.sessions.retrieve(String(sessionObj.id));
+        const uid = String((session.metadata && (session.metadata as any).uid) || "").trim();
+        if (uid) {
+          try {
+            await confirmCheckout(adminSdk, stripe, uid, { session });
+          } catch (e: any) {
+            console.error("webhook confirmCheckout failed:", e?.message);
+            // 500 → Stripe retries later (handles transient Firestore hiccups).
+            res.status(500).json({ error: e?.message || "confirm failed" });
+            return;
+          }
+        }
+      }
+      res.status(200).json({ received: true });
+      return;
+    }
+
+    // 2. Subscription status sync.
     if (event.type === "customer.subscription.deleted" || event.type === "customer.subscription.updated") {
       const sub = event.data.object as Stripe.Subscription;
       const meta = (sub.metadata || {}) as any;
