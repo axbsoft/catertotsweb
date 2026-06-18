@@ -1829,17 +1829,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 type="button"
                                 onClick={() => feedbackData.totalRatingsCount > 0 && setShowFeedbackContributors(true)}
                                 disabled={feedbackData.totalRatingsCount === 0}
-                                className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm text-left hover:border-emerald-200 hover:shadow-md transition-all disabled:cursor-default disabled:hover:border-stone-100 disabled:hover:shadow-sm group"
+                                className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm text-left transition-all enabled:cursor-pointer enabled:hover:border-emerald-300 enabled:hover:shadow-md disabled:cursor-default group"
                                 title={feedbackData.totalRatingsCount > 0 ? 'See who left feedback' : undefined}
                             >
-                                <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Ratings Collected</p>
-                                <h2 className="text-5xl font-black font-display leading-none text-stone-800">{feedbackData.totalRatingsCount}</h2>
-                                <p className="text-stone-400 font-medium text-xs mt-2 flex items-center gap-1">
-                                    across {feedbackData.itemPerformance.length} dishes
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                    <p className="text-stone-400 font-black uppercase tracking-widest text-[10px]">Ratings Collected</p>
                                     {feedbackData.totalRatingsCount > 0 && (
-                                        <span className="text-emerald-600 font-black opacity-0 group-hover:opacity-100 transition-opacity">· view who →</span>
+                                        <span className="text-emerald-600 font-black uppercase tracking-widest text-[10px] flex items-center gap-1 group-hover:gap-1.5 transition-all">View who <span aria-hidden>→</span></span>
                                     )}
-                                </p>
+                                </div>
+                                <h2 className="text-5xl font-black font-display leading-none text-stone-800">{feedbackData.totalRatingsCount}</h2>
+                                <p className="text-stone-400 font-medium text-xs mt-2">across {feedbackData.itemPerformance.length} dishes</p>
                             </button>
                             <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
                                 <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Top &amp; Bottom Dish</p>
