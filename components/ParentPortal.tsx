@@ -345,6 +345,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       }
   }, [students.length, viewMode, setViewMode]);
 
+  // Membership reconciliation: a pending, non-emergency meal for a now-active member
+  // becomes covered ($0). Handles a gift/membership granted AFTER the meal was added,
+  // so the bag and checkout reflect coverage without the parent re-adding the meal.
+  useEffect(() => {
+      orders.forEach(o => {
+          if (o.status !== 'pending' || o.subscription || o.totalPrice === 0) return;
+          const stu = students.find(s => s.id === o.studentId);
+          if (stu?.subscription?.status !== 'active') return;
+          if (menuItems.find(i => i.id === o.entreeId)?.isEmergency) return; // emergency meals aren't covered
+          onAddOrder({ ...o, totalPrice: 0, subscription: true });
+      });
+  }, [orders, students, menuItems, onAddOrder]);
+
   const activeStudent = students.find(s => s.id === selectedStudentId) || students[0];
 
   // A service day is "open" only when a menu has actually been scheduled for it.

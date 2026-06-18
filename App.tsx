@@ -90,6 +90,19 @@ const App: React.FC = () => {
     return () => unsubscribe();
   }, [impersonatingAdmin]);
 
+  // --- 1b. LIVE USER DOC ---
+  // Keep the signed-in user's own data fresh in real time, so admin-side changes
+  // (gift memberships, credit adjustments, referral rewards) show up immediately
+  // without a reload. Skipped while an admin is impersonating someone.
+  useEffect(() => {
+      if (impersonatingAdmin || !user?.id) return;
+      const uid = user.id;
+      const unsub = onSnapshot(doc(db, 'users', uid), (snap) => {
+          if (snap.exists()) setUser({ ...snap.data(), id: uid } as User);
+      });
+      return () => unsub();
+  }, [user?.id, impersonatingAdmin]);
+
   // --- 2. DATA SUBSCRIPTIONS ---
   useEffect(() => {
       if (!user) return;
