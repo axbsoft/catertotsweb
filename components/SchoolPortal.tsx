@@ -4,6 +4,7 @@ import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announ
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
+import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 
 interface SchoolPortalProps {
@@ -87,6 +88,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [editSchoolAddress, setEditSchoolAddress] = useState('');
   const [editSchoolPhone, setEditSchoolPhone] = useState('');
   const [editSchoolCode, setEditSchoolCode] = useState('');
+  // Live availability of the parent access code (must be unique across schools).
+  const [codeStatus, setCodeStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   // Contact = the person who manages this school account (separate from the school itself).
   const [editContactName, setEditContactName] = useState('');
   const [editContactPhone, setEditContactPhone] = useState('');
@@ -221,6 +224,21 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       }
   }, [viewMode, bulkOrders]);
 
+  // Live-check parent access code availability as the school edits it.
+  useEffect(() => {
+      if (!showSchoolModal) { setCodeStatus('idle'); return; }
+      const code = editSchoolCode.trim().toUpperCase();
+      if (!code || code === (user.schoolCode || '').toUpperCase()) { setCodeStatus('idle'); return; }
+      let cancelled = false;
+      setCodeStatus('checking');
+      const t = setTimeout(async () => {
+          const r = await validateSchoolCode(code);
+          if (cancelled) return;
+          setCodeStatus(r.valid && r.schoolId && r.schoolId !== user.id ? 'taken' : 'available');
+      }, 350);
+      return () => { cancelled = true; clearTimeout(t); };
+  }, [editSchoolCode, showSchoolModal, user.id, user.schoolCode]);
+
   const toggleMonthExpansion = (monthKey: string) => {
       const newSet = new Set(expandedMonths);
       if (newSet.has(monthKey)) newSet.delete(monthKey);
@@ -228,13 +246,26 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       setExpandedMonths(newSet);
   };
 
-  const handleSaveSchoolProfile = (e: React.FormEvent) => {
+  const handleSaveSchoolProfile = async (e: React.FormEvent) => {
       e.preventDefault();
+      const code = editSchoolCode.trim().toUpperCase();
+      if (!code) { alert('The parent access code cannot be empty.'); return; }
+      // Enforce code uniqueness across schools (skip the check if it's unchanged).
+      if (code !== (user.schoolCode || '').toUpperCase()) {
+          setCodeStatus('checking');
+          const r = await validateSchoolCode(code);
+          if (r.valid && r.schoolId && r.schoolId !== user.id) {
+              setCodeStatus('taken');
+              alert(`The code "${code}" is already used by another school. Please choose a different one.`);
+              return;
+          }
+          setCodeStatus('available');
+      }
       onUpdateUser({
           schoolName: editSchoolName,
           schoolAddress: editSchoolAddress,
           schoolPhone: editSchoolPhone,
-          schoolCode: editSchoolCode.toUpperCase(),
+          schoolCode: code,
           // Account contact (person in charge)
           name: editContactName,
           phone: editContactPhone,
@@ -1513,11 +1544,19 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             </div>
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Parent Access Code</label>
-                                <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 focus:ring-orange-200" />
+                                <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className={`w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 ${codeStatus === 'taken' ? 'ring-2 ring-red-300 focus:ring-red-300' : 'focus:ring-orange-200'}`} />
+                                {codeStatus !== 'idle' && (
+                                    <p className={`text-[11px] font-bold mt-1.5 ml-1 ${codeStatus === 'available' ? 'text-emerald-600' : codeStatus === 'taken' ? 'text-brand-red' : 'text-stone-400'}`}>
+                                        {codeStatus === 'checking' && 'Checking availability…'}
+                                        {codeStatus === 'available' && '✓ This code is available'}
+                                        {codeStatus === 'taken' && '✗ That code is already taken by another school'}
+                                    </p>
+                                )}
+                                <p className="text-[10px] text-stone-400 mt-1 ml-1">Parents enter this code to join your school. It must be unique.</p>
                             </div>
                         </div>
 
-                        <button type="submit" className="w-full py-4 mt-2 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20">Save Changes</button>
+                        <button type="submit" disabled={codeStatus === 'taken'} className="w-full py-4 mt-2 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-500">Save Changes</button>
                     </form>
                 </div>
             </div>

@@ -18,40 +18,45 @@ export const formatDateKey = (date: Date): string => {
 // Check if an order can be edited/cancelled based on cutoff rules
 // Rule: Cutoff is 9:01 AM the day prior.
 // Exception: For Monday orders, cutoff is 9:01 AM Friday.
+
+// CaterTots operates (and delivers) in a single timezone. Anchoring every cutoff
+// to THIS zone means the "is ordering still open" decision is identical for every
+// parent regardless of their device's timezone or clock setting. If the operating
+// region changes, update this one value.
+export const BUSINESS_TZ = 'America/New_York';
+
+// Current wall-clock time in the business timezone, encoded as a comparable number
+// YYYYMMDDHHMM. Two such numbers compare chronologically, so cutoffs never depend
+// on the viewer's local timezone.
+const timeKey = (y: number, mo: number, d: number, h: number, mi: number): number =>
+    y * 1e8 + mo * 1e6 + d * 1e4 + h * 100 + mi;
+
+const businessNowKey = (): number => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: BUSINESS_TZ,
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(new Date()).reduce((acc, p) => { (acc as any)[p.type] = p.value; return acc; }, {} as Record<string, string>);
+    const hour = parts.hour === '24' ? '00' : parts.hour; // some engines emit "24" at midnight
+    return timeKey(Number(parts.year), Number(parts.month), Number(parts.day), Number(hour), Number(parts.minute));
+};
+
 export const isOrderEditable = (dateStr: string): boolean => {
-    const now = new Date();
-    
-    // Parse service date safely ensuring local time (00:00:00)
-    // We split and reconstruct to avoid timezone shifts from 'YYYY-MM-DD' parsing
+    // Parse service date safely (local midnight) — we only read its calendar Y/M/D,
+    // which is timezone-independent; the time comparison is done in the business TZ.
     const [y, m, d] = dateStr.split('-').map(Number);
     const serviceDate = new Date(y, m - 1, d); // Month is 0-indexed in JS Date
-    
-    // Safety check for invalid dates
     if (isNaN(serviceDate.getTime())) return false;
 
-    // If service date is in the past (yesterday or before), it's definitely closed
-    // Set 'today' to midnight to compare purely dates first
-    const todayMidnight = new Date();
-    todayMidnight.setHours(0,0,0,0);
-    if (serviceDate < todayMidnight) return false;
-
     const dayOfWeek = serviceDate.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-    
-    // Calculate Deadline Date
+
+    // Deadline: 9:01 AM the day prior (Friday 9:01 AM for a Monday service date).
     const deadlineDate = new Date(serviceDate);
-    
-    if (dayOfWeek === 1) { // Monday
-        // Deadline is Friday 9:01 AM
-        deadlineDate.setDate(serviceDate.getDate() - 3);
-    } else {
-        // Deadline is Day Prior 9:01 AM
-        deadlineDate.setDate(serviceDate.getDate() - 1);
-    }
-    
-    deadlineDate.setHours(9, 1, 0, 0); // 9:01:00 AM
-    
-    // If now is PAST the deadline, it is NOT editable.
-    return now < deadlineDate;
+    deadlineDate.setDate(serviceDate.getDate() - (dayOfWeek === 1 ? 3 : 1));
+    const deadlineKey = timeKey(deadlineDate.getFullYear(), deadlineDate.getMonth() + 1, deadlineDate.getDate(), 9, 1);
+
+    // Past dates fall out automatically: their deadline key is already < now.
+    return businessNowKey() < deadlineKey;
 };
 
 // Cancellation credit policy, based on how many days until the meal is served:
@@ -85,30 +90,28 @@ export type OrderWindow = 'normal' | 'emergency' | 'closed';
 //  - 'emergency' : 9:01am day-prior until 11:30pm day-prior (Fri 9:01am→Sun 11:30pm for Monday) — emergency menu only
 //  - 'closed'    : past the emergency cut-off, in the past, or a weekend
 export const getOrderWindow = (dateStr: string): OrderWindow => {
-    const now = new Date();
     const [y, m, d] = dateStr.split('-').map(Number);
     const serviceDate = new Date(y, m - 1, d);
     if (isNaN(serviceDate.getTime())) return 'closed';
 
-    const todayMidnight = new Date();
-    todayMidnight.setHours(0, 0, 0, 0);
-    if (serviceDate < todayMidnight) return 'closed';
-
     const dayOfWeek = serviceDate.getDay(); // 0=Sun ... 6=Sat
     if (dayOfWeek === 0 || dayOfWeek === 6) return 'closed'; // no weekend service
+
+    const nowKey = businessNowKey();
 
     // Normal cut-off: 9:01am the day prior (Friday for Monday).
     const normalDeadline = new Date(serviceDate);
     normalDeadline.setDate(serviceDate.getDate() - (dayOfWeek === 1 ? 3 : 1));
-    normalDeadline.setHours(9, 1, 0, 0);
-    if (now < normalDeadline) return 'normal';
+    const normalKey = timeKey(normalDeadline.getFullYear(), normalDeadline.getMonth() + 1, normalDeadline.getDate(), 9, 1);
+    if (nowKey < normalKey) return 'normal';
 
     // Emergency window ends 11:30pm the day prior (Sunday 11:30pm for Monday).
     const emergencyEnd = new Date(serviceDate);
     emergencyEnd.setDate(serviceDate.getDate() - 1);
-    emergencyEnd.setHours(23, 30, 0, 0);
-    if (now < emergencyEnd) return 'emergency';
+    const emergencyKey = timeKey(emergencyEnd.getFullYear(), emergencyEnd.getMonth() + 1, emergencyEnd.getDate(), 23, 30);
+    if (nowKey < emergencyKey) return 'emergency';
 
+    // Past the emergency cut-off (or a past date — its keys are already behind now).
     return 'closed';
 };
 
