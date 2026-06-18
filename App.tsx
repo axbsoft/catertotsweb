@@ -299,6 +299,8 @@ const App: React.FC = () => {
   // --- HANDLERS ---
 
   const handleLogout = () => {
+      // Reset dismissed marketing banners so they show again on the next login.
+      try { localStorage.removeItem('ct_dismissed_announcements'); } catch { /* ignore */ }
       signOut(auth);
   };
 

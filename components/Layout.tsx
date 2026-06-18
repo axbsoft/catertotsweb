@@ -1,6 +1,9 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Role, ViewMode, AdminTab, User } from '../types';
+import { auth } from '../lib/firebase';
+import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
+import { stripeService } from '../services/stripeService';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
@@ -56,12 +59,31 @@ const Layout: React.FC<LayoutProps> = ({
   };
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  // One combined Account modal (Profile · Privacy · Invite · Billing).
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountTab, setAccountTab] = useState<'profile' | 'privacy' | 'invite' | 'billing'>('profile');
 
   const [editName, setEditName] = useState(user?.name || '');
   const [editEmail, setEditEmail] = useState(user?.email || '');
   const [editPhone, setEditPhone] = useState(user?.phone || '');
+
+  // Privacy
+  const [newLoginEmail, setNewLoginEmail] = useState(user?.email || '');
+  const [privacyMsg, setPrivacyMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // Invite
+  const [inviteCopied, setInviteCopied] = useState(false);
+  // Billing
+  const [billingLoading, setBillingLoading] = useState(false);
+
+  const referralCode = `CT-${(user?.id || 'guest').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+  const referralLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${referralCode}`;
+
+  const openAccount = (tab: 'profile' | 'privacy' | 'invite' | 'billing' = 'profile') => {
+    setPrivacyMsg(null);
+    setNewLoginEmail(user?.email || '');
+    setAccountTab(tab);
+    setShowAccountModal(true);
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -118,12 +140,49 @@ const Layout: React.FC<LayoutProps> = ({
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateUser({ name: editName, email: editEmail, phone: editPhone });
-    setShowProfileModal(false);
+    setShowAccountModal(false);
   };
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSendPasswordReset = async () => {
+    setPrivacyMsg(null);
+    if (!user?.email) { setPrivacyMsg({ kind: 'err', text: 'No email on file for this account.' }); return; }
+    try {
+      await sendPasswordResetEmail(auth, user.email);
+      setPrivacyMsg({ kind: 'ok', text: `Password reset link sent to ${user.email}.` });
+    } catch (err: any) {
+      setPrivacyMsg({ kind: 'err', text: err?.message || 'Could not send reset email.' });
+    }
+  };
+
+  const handleUpdateLoginEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    setShowSettingsModal(false);
+    setPrivacyMsg(null);
+    const next = newLoginEmail.trim();
+    if (!next || next === user?.email) { setPrivacyMsg({ kind: 'err', text: 'Enter a different email address.' }); return; }
+    try {
+      if (auth.currentUser) await updateEmail(auth.currentUser, next);
+      onUpdateUser({ email: next });
+      setEditEmail(next);
+      setPrivacyMsg({ kind: 'ok', text: 'Email updated.' });
+    } catch (err: any) {
+      // Firebase often requires a recent login to change the sign-in email.
+      setPrivacyMsg({ kind: 'err', text: err?.code === 'auth/requires-recent-login'
+        ? 'For security, please sign out and back in, then change your email.'
+        : (err?.message || 'Could not update email.') });
+    }
+  };
+
+  const handleCopyInvite = () => {
+    try { navigator.clipboard.writeText(referralLink); } catch { /* ignore */ }
+    setInviteCopied(true);
+    setTimeout(() => setInviteCopied(false), 1600);
+  };
+
+  const handleOpenBilling = async () => {
+    setBillingLoading(true);
+    const result = await stripeService.createPortalSession({ email: user?.email || '', returnUrl: `${window.location.origin}/` });
+    if (result.url) { window.location.href = result.url; }
+    else { setBillingLoading(false); alert(result.error || 'Could not open the billing portal.'); }
   };
 
   const showCart = (userRole === Role.PARENT && hasStudents) || userRole === Role.SCHOOL_ADMIN;
@@ -213,8 +272,7 @@ const Layout: React.FC<LayoutProps> = ({
                     <p className="text-xs text-stone-400 truncate font-bold">{user?.email || 'No Email'}</p>
                     <span className="inline-block mt-2 px-2 py-0.5 rounded-md bg-brand-lime/20 text-brand-greenDark text-[10px] font-black uppercase tracking-widest">{user?.role?.replace('_', ' ') || 'User'}</span>
                   </div>
-                  <button onClick={() => { setIsProfileOpen(false); setShowProfileModal(true); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">My Profile</button>
-                  <button onClick={() => { setIsProfileOpen(false); setShowSettingsModal(true); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">Settings</button>
+                  <button onClick={() => { setIsProfileOpen(false); openAccount('profile'); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">Account &amp; Settings</button>
                   <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
                   <button onClick={() => { setIsProfileOpen(false); if (onLogout) onLogout(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-brand-red hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">Sign Out</button>
                 </div>
@@ -264,48 +322,115 @@ const Layout: React.FC<LayoutProps> = ({
         )}
       </header>
 
-      {/* Profile Modal */}
-      {showProfileModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/30 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-lg rounded-[2rem] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-8">
-              <h2 className="text-2xl sm:text-3xl font-black text-stone-800 font-display">Edit Profile</h2>
-              <button onClick={() => setShowProfileModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
+      {/* Account & Settings modal (Profile · Privacy · Invite · Billing) */}
+      {showAccountModal && (() => {
+        const isParent = userRole === Role.PARENT;
+        const tabs: { id: typeof accountTab; label: string }[] = [
+          { id: 'profile', label: 'Profile' },
+          { id: 'privacy', label: 'Privacy' },
+          ...(isParent ? [{ id: 'invite' as const, label: 'Invite' }, { id: 'billing' as const, label: 'Billing' }] : []),
+        ];
+        return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm" onClick={() => setShowAccountModal(false)}>
+          <div className="bg-white w-full max-w-lg rounded-[2rem] shadow-2xl animate-in zoom-in-95 flex flex-col max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {/* Header */}
+            <div className="flex justify-between items-center px-6 sm:px-8 pt-6 pb-4">
+              <h2 className="text-2xl sm:text-3xl font-black text-stone-800 font-display">Account</h2>
+              <button onClick={() => setShowAccountModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
             </div>
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <input value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Full Name" />
-              <input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Email Address" type="email" />
-              <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Phone Number" type="tel" />
-              <button type="submit" className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/30">Save Changes</button>
-            </form>
-          </div>
-        </div>
-      )}
+            {/* Tabs */}
+            <div className="px-6 sm:px-8">
+              <div className="flex gap-1 bg-stone-100 rounded-2xl p-1">
+                {tabs.map(t => (
+                  <button key={t.id} onClick={() => { setAccountTab(t.id); setPrivacyMsg(null); }}
+                    className={`flex-1 px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${accountTab === t.id ? 'bg-white text-stone-800 shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-      {/* Settings Modal */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/30 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-lg rounded-[2rem] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-black text-stone-800 font-display">Settings</h2>
-              <button onClick={() => setShowSettingsModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
+            <div className="px-6 sm:px-8 py-6 overflow-y-auto">
+              {/* PROFILE */}
+              {accountTab === 'profile' && (
+                <form onSubmit={handleSaveProfile} className="space-y-4">
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Full Name</label>
+                    <input value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Full Name" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Email</label>
+                    <input value={editEmail} onChange={(e) => setEditEmail(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Email Address" type="email" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Phone</label>
+                    <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Phone Number" type="tel" />
+                  </div>
+                  <button type="submit" className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/30">Save Changes</button>
+                </form>
+              )}
+
+              {/* PRIVACY */}
+              {accountTab === 'privacy' && (
+                <div className="space-y-5">
+                  {privacyMsg && (
+                    <div className={`p-3 rounded-xl text-sm font-bold ${privacyMsg.kind === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>{privacyMsg.text}</div>
+                  )}
+                  <div className="p-4 bg-stone-50 rounded-2xl">
+                    <p className="font-black text-stone-800 text-sm mb-1">Password</p>
+                    <p className="text-xs text-stone-500 font-medium mb-3">We'll email you a secure link to set a new password.</p>
+                    <button onClick={handleSendPasswordReset} className="px-4 py-2.5 bg-stone-900 text-white font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-black transition-colors">Send password reset link</button>
+                  </div>
+                  <form onSubmit={handleUpdateLoginEmail} className="p-4 bg-stone-50 rounded-2xl space-y-3">
+                    <div>
+                      <p className="font-black text-stone-800 text-sm mb-1">Sign-in email</p>
+                      <p className="text-xs text-stone-500 font-medium mb-2">The email you use to log in.</p>
+                      <input value={newLoginEmail} onChange={(e) => setNewLoginEmail(e.target.value)} type="email" className="w-full bg-white border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-brand-green outline-none" placeholder="new@email.com" />
+                    </div>
+                    <button type="submit" className="px-4 py-2.5 bg-brand-green text-white font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-brand-greenDark transition-colors">Update email</button>
+                  </form>
+                </div>
+              )}
+
+              {/* INVITE */}
+              {accountTab === 'invite' && (
+                <div className="space-y-5">
+                  <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-2xl p-6 text-white text-center">
+                    <div className="text-4xl mb-2">🎁</div>
+                    <h3 className="text-xl font-black font-display leading-tight">Give a week, get a week</h3>
+                    <p className="text-white/85 text-sm font-medium mt-1">Invite a friend — when they subscribe to Tots Club, you <b>both get a free week of lunches</b>.</p>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Your invite link</label>
+                    <div className="flex gap-2">
+                      <input readOnly value={referralLink} className="flex-1 min-w-0 bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-700 text-sm outline-none" />
+                      <button onClick={handleCopyInvite} className="shrink-0 px-4 py-3 bg-stone-900 text-white font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-black transition-colors">{inviteCopied ? 'Copied!' : 'Copy'}</button>
+                    </div>
+                    <p className="text-[11px] text-stone-400 font-bold mt-2 ml-1">Referral code: <span className="text-stone-600">{referralCode}</span></p>
+                  </div>
+                </div>
+              )}
+
+              {/* BILLING */}
+              {accountTab === 'billing' && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-stone-50 rounded-2xl">
+                    <p className="font-black text-stone-800 text-sm mb-1">Tots Club membership</p>
+                    <p className="text-xs text-stone-500 font-medium mb-3">View plans or check your membership status.</p>
+                    <button onClick={() => { setShowAccountModal(false); onOpenMembership?.(); }} className="px-4 py-2.5 bg-brand-red text-white font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-red-600 transition-colors">View membership</button>
+                  </div>
+                  <div className="p-4 bg-stone-50 rounded-2xl">
+                    <p className="font-black text-stone-800 text-sm mb-1">Payment & invoices</p>
+                    <p className="text-xs text-stone-500 font-medium mb-3">Update your card, view invoices, or cancel — securely via Stripe.</p>
+                    <button onClick={handleOpenBilling} disabled={billingLoading} className="px-4 py-2.5 bg-stone-900 text-white font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-black transition-colors disabled:opacity-50">{billingLoading ? 'Opening…' : 'Manage billing (Stripe)'}</button>
+                  </div>
+                </div>
+              )}
             </div>
-            <form onSubmit={handleSaveSettings} className="space-y-6">
-              <div className="flex items-center justify-between p-4 bg-stone-50 rounded-2xl">
-                <span className="font-bold text-stone-600">Dark Mode</span>
-                <button type="button" onClick={onToggleTheme} className={`w-12 h-6 rounded-full p-1 transition-colors ${isDarkMode ? 'bg-brand-green' : 'bg-stone-200'}`}>
-                  <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isDarkMode ? 'translate-x-6' : ''}`}></div>
-                </button>
-              </div>
-              <div className="p-4 bg-stone-50 rounded-2xl">
-                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-2">App Info</p>
-                <p className="font-medium text-stone-600 text-sm">CaterTots • Version 2.0</p>
-              </div>
-              <button type="submit" className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/30">Save Settings</button>
-            </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8">
