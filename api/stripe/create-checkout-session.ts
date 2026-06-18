@@ -144,11 +144,12 @@ export default async function handler(req: any, res: any) {
     const lineItemsTotalCents = line_items.reduce((s, li) => s + (li.price_data.unit_amount || 0), 0);
     const isFree = Math.max(0, lineItemsTotalCents - totalOff) <= 0;
 
+    // In one-time payment mode, a $0 total IS a no-cost order automatically — it
+    // completes with "no_payment_required" and fires checkout.session.completed, with
+    // no card collected. (payment_method_collection is only valid for recurring prices.)
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: ["card"],
-      // Don't demand a card when nothing is owed — this is what enables no-cost orders.
-      payment_method_collection: "if_required",
       line_items,
       discounts,
       success_url: successUrl,
