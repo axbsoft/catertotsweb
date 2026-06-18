@@ -616,8 +616,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               setAcceptedTerms(true);
           }
       } else if (viewMode === 'onboarding') {
-          setStudentFirstName(''); setStudentLastName(''); 
-          setSchoolCode(''); setMatchedSchool(null); setConfirmedSchool(null);
+          setStudentFirstName(''); setStudentLastName('');
+          // Pre-fill the school from the parent's signup code — kids are usually at the
+          // same school, and they just verified it. They can still change it per child.
+          setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
           setNewStudentGrade(''); setNewStudentBirthday('');
           setNewStudentPortion('Regular'); setNewStudentAllergies([]);
           setAcceptedTerms(false);
@@ -1471,12 +1473,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   if (viewMode === 'onboarding' || viewMode === 'edit-student') {
       const isEdit = viewMode === 'edit-student';
+      const isFirstChild = !isEdit && students.length === 0;
       return (
           <div className="max-w-2xl mx-auto py-12 px-4 animate-in fade-in slide-in-from-bottom-4">
               <div className="text-center mb-12 flex flex-col items-center">
                   <img src={logo} alt="CaterTots" className="h-20 w-auto max-w-[260px] object-contain mb-4" referrerPolicy="no-referrer" />
-                  <h1 className="text-4xl font-black text-stone-800 font-display mb-3">{isEdit ? 'Update Profile' : 'Welcome to Cater Tots Too'}</h1>
-                  <p className="text-stone-500 font-medium text-lg">Let's get {isEdit ? 'everything' : 'your student'} set up for success.</p>
+                  {!isEdit && (
+                      <span className="text-[11px] font-black uppercase tracking-widest text-orange-500 bg-orange-50 px-3 py-1 rounded-full mb-3">{isFirstChild ? "Step 1 — Let's get started" : 'Add a child'}</span>
+                  )}
+                  <h1 className="text-4xl font-black text-stone-800 font-display mb-3">{isEdit ? 'Update your child' : isFirstChild ? "Welcome! Let's add your child 👋" : 'Add another child'}</h1>
+                  <p className="text-stone-500 font-medium text-lg">{isEdit ? 'Update the details below.' : isFirstChild ? "Just a few quick details and you're ready to order lunch." : 'Add this child to start ordering for them too.'}</p>
               </div>
               
               <form onSubmit={handleSaveStudent} className="bg-white p-8 md:p-10 rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 relative overflow-hidden">
