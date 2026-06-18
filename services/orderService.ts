@@ -75,7 +75,8 @@ const submitOrder = async (order: OrderDetail, user: User | null) => {
             ...order,
             userId: resolvedUserId,
             sideIds,
-            totalPrice: total,
+            // Membership-covered meals are $0; everything else is priced from live menu prices.
+            totalPrice: order.subscription ? 0 : total,
             status: 'pending' as const
         };
 
@@ -115,7 +116,8 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
                 ...order,
                 userId: resolvedUserId,
                 sideIds,
-                totalPrice: total,
+                // Membership-covered meals are $0; everything else from live menu prices.
+                totalPrice: order.subscription ? 0 : total,
                 status: 'pending' as const
             };
 
