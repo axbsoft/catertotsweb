@@ -36,6 +36,25 @@ export const mealAllergenConflicts = (childAllergies: string[] = [], items: (Men
 export const isItemSafe = (childAllergies: string[] = [], item?: MenuItem | null): boolean =>
     allergenConflicts(childAllergies, item).length === 0;
 
+// --- DIETARY-TAG ↔ ALLERGEN CONTRADICTIONS ---
+// A dietary "claim" can't coexist with an allergen it rules out (e.g. an item with
+// Peanuts can't be tagged Nut Free). Keys are the Title-Cased tag values we store.
+export const DIETARY_TAG_FORBIDS: Record<string, string[]> = {
+    'Nut Free': ['Peanuts', 'Tree Nuts'],
+    'Dairy Free': ['Dairy'],
+    'Gluten Free': ['Gluten', 'Wheat'],
+    'Vegan': ['Dairy', 'Egg', 'Fish', 'Shellfish'],
+    'Vegetarian': ['Fish', 'Shellfish'],
+};
+// Does a dietary tag contradict any of the given allergens?
+export const tagConflictsWithAllergens = (tag: string, allergens: string[] = []): boolean => {
+    const set = new Set(allergens.map(a => a.toLowerCase().trim()));
+    return (DIETARY_TAG_FORBIDS[tag] || []).some(a => set.has(a.toLowerCase()));
+};
+// Does an allergen contradict any of the given (selected) dietary tags?
+export const allergenConflictsWithTags = (allergen: string, tags: string[] = []): boolean =>
+    tags.some(t => (DIETARY_TAG_FORBIDS[t] || []).some(a => a.toLowerCase() === String(allergen).toLowerCase()));
+
 export const SCHOOLS: School[] = [
     // Dynamic data will be fetched from Firestore 'users' collection where role == 'SCHOOL_ADMIN'
 ];

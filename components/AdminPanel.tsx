@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, isItemSafe } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, isItemSafe, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -1243,8 +1243,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       // otherwise submit the form before the user has touched the pricing fields.
       if (Date.now() - stepAdvancedAtRef.current < 700) return;
       if (!editingItem.name || !editingItem.id) return;
+      const allergensSel = editingItem.nutrition?.allergens || [];
       const finalItem = {
           ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
+          // Safety-first: an allergen always wins over a contradicting dietary claim,
+          // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
+          tags: (editingItem.tags || []).filter(t => !tagConflictsWithAllergens(t, allergensSel)),
           nutrition: editingItem.nutrition || { calories: 0, protein: '0g', carbs: '10g', fat: '0g', allergens: [] }
       } as MenuItem;
       const exists = menuItems.find(i => i.id === finalItem.id);
@@ -1841,20 +1845,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {ALLERGEN_LIST.map(a => (
+                                                    {ALLERGEN_LIST.map(a => {
+                                                        const selected = editingItem.nutrition?.allergens?.includes(a);
+                                                        // Can't add an allergen that a chosen dietary tag rules out (e.g. Nut Free → Peanuts).
+                                                        const blocked = !selected && allergenConflictsWithTags(a, editingItem.tags || []);
+                                                        return (
                                                         <button
                                                             key={a}
                                                             type="button"
+                                                            disabled={blocked}
+                                                            title={blocked ? "Remove the conflicting dietary tag first" : undefined}
                                                             onClick={() => {
                                                                 const current = editingItem.nutrition?.allergens || [];
                                                                 const next = current.includes(a) ? current.filter(x => x !== a) : [...current, a];
                                                                 setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, allergens: next}});
                                                             }}
-                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all border ${editingItem.nutrition?.allergens?.includes(a) ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-emerald-100 text-emerald-600/60 hover:text-emerald-600'}`}
+                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all border ${selected ? 'bg-rose-50 border-rose-200 text-rose-600' : blocked ? 'bg-stone-50 border-stone-100 text-stone-300 cursor-not-allowed line-through' : 'bg-white border-emerald-100 text-emerald-600/60 hover:text-emerald-600'}`}
                                                         >
                                                             {a}
                                                         </button>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                             
@@ -1862,16 +1873,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <div className="bg-orange-50 p-5 rounded-[2rem] border border-orange-100">
                                                 <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-4 block">Dietary Tags</label>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {DIETARY_TAGS.map(tag => (
-                                                        <button 
-                                                            key={tag} 
+                                                    {DIETARY_TAGS.map(tag => {
+                                                        const normTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+                                                        const selected = editingItem.tags?.includes(normTag);
+                                                        // Can't claim a diet tag that contradicts a selected allergen (e.g. Nut Free + Peanuts).
+                                                        const blocked = !selected && tagConflictsWithAllergens(normTag, editingItem.nutrition?.allergens || []);
+                                                        return (
+                                                        <button
+                                                            key={tag}
                                                             type="button"
+                                                            disabled={blocked}
+                                                            title={blocked ? "Conflicts with a selected allergen" : undefined}
                                                             onClick={() => toggleTag(tag)}
-                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${editingItem.tags?.includes(tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')) ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/30' : 'bg-white text-orange-300 border-orange-100 hover:border-orange-200 hover:text-orange-500'}`}
+                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase border transition-all ${selected ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/30' : blocked ? 'bg-stone-50 text-stone-300 border-stone-100 cursor-not-allowed line-through' : 'bg-white text-orange-300 border-orange-100 hover:border-orange-200 hover:text-orange-500'}`}
                                                         >
                                                             {tag}
                                                         </button>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         </div>
