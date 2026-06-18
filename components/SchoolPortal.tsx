@@ -1442,7 +1442,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                 onClick={handleSaveDayOrder}
                                 className="w-full py-4 bg-emerald-500 text-white font-black text-sm uppercase tracking-widest rounded-2xl hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20 hover:-translate-y-1 active:scale-95"
                             >
-                                {bulkOrders.find(o => o.date === dateStr) ? 'Update Order' : 'Add to Calendar'}
+                                {bulkOrders.find(o => o.date === dateStr) ? 'Update Order' : 'Add to Cart'}
                             </button>
                         </div>
                     </div>
