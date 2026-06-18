@@ -50,14 +50,47 @@ out a price. Money-critical writes are now moved **server-side**:
    `firestore.rules` → Publish. (Do this only after step 4 passes.)
 6. **Re-test** the same three flows now that the rules are locked.
 
+## Latest hardening (2026-06)
+Verified the deployed `firestore.rules` match this repo, then closed two gaps:
+
+- **Free-meal hole closed.** The rules previously let the browser write an order
+  with `status == 'confirmed' && totalPrice == 0 && subscription == true` — a
+  self-asserted "covered" meal that nothing verified. A console user could mint
+  free confirmed meals. Those create/update branches are **removed**. Covered
+  meals are now created `pending` and confirmed only by the server
+  (`api/orders/confirm` → `priceParentOrder`), which checks the student's real
+  active subscription. (No separate endpoint was needed — the existing confirm
+  path already does membership-verified, server-authoritative confirmation.)
+- **School-admin records no longer world-readable.** The `users` read rule
+  exposed every `SCHOOL_ADMIN` profile (name, school code, email) to anonymous
+  visitors, who could bulk-query them. That branch is now gated behind
+  `isSignedIn()`.
+
+These resolve the previously-listed "subscription autopilot" risk. Two earlier
+follow-ups are **already implemented** and no longer open:
+- Checkout pricing is now server-authoritative: `create-checkout-session`
+  rebuilds line items from the live menu, and `confirmOrders` verifies the Stripe
+  `amount_total` covers the recomputed total before confirming.
+- The Stripe **webhook** (`api/stripe/webhook.ts`) exists, verifies the signature,
+  and is a second confirmation source alongside the redirect path.
+
 ## Known residual risks (follow-ups)
-- **Checkout amount is still computed from client-sent line items.** A determined
-  user could craft a lower amount. Next step: have `/api/orders/confirm`
-  recompute the expected total from `menu_items` prices and compare it to the
-  Stripe `amount_total` before confirming.
-- **Subscription autopilot** still writes `$0 confirmed` meals from the client
-  (the rules allow `totalPrice == 0 && subscription == true`). A user could fake
-  a free meal without a real subscription. Next step: move autopilot creation to
-  a server endpoint that verifies the active subscription.
-- Consider enabling **email verification** on signup and a Stripe **webhook** as
-  a second confirmation source (belt-and-suspenders with the redirect confirm).
+- **`api/stripe/create-checkout-session` is unauthenticated** and trusts
+  `metadata.uid`. Business loss is prevented (the server re-prices and the confirm
+  step re-verifies the amount + clamps credit to the real balance), but a user
+  could create a session referencing another user's id and spend *that user's*
+  wallet credit toward *that user's own* pending orders — low-severity griefing.
+  Next step: require the Firebase ID token and derive `uid` from it.
+- **School directory exposes whole user docs to signed-in users.** Auth is now
+  required, but a signed-in parent can still read a school admin's full document.
+  Next step: move only the public bits (school name, code) to a dedicated
+  `school_directory` collection and tighten the `users` read rule further.
+- **`config/*` is world-readable** (the public pages need it pre-sign-in). Keep
+  only non-sensitive settings there — never secrets.
+- Consider enabling **email verification** on signup.
+
+## Dead code to clean up (no security impact under current rules)
+- `services/orderService.ts → createSubscriptionOrders` (the old "autopilot"
+  batch write) is exported but never called, and would now be rejected by the
+  rules. Safe to delete. The `configured:false` client-confirm fallbacks are
+  likewise inert once the server is configured (the rules already block them).

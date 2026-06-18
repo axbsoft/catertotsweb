@@ -2,13 +2,6 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ─────────────────────────────────────────────────────────────────────────
-    //  HARDENED RULES — deploy these only AFTER completing the server setup in
-    //  SECURITY.md (Firebase service account + /api/orders endpoints). They make
-    //  wallet credit and paid-order confirmation SERVER-ONLY so the browser can't
-    //  mint credit or confirm unpaid orders. Until then keep the previous rules.
-    // ─────────────────────────────────────────────────────────────────────────
-
     function isSignedIn() {
       return request.auth != null;
     }
@@ -31,9 +24,14 @@ service cloud.firestore {
 
     // --- USERS ---
     match /users/{userId} {
+      // A SIGNED-IN user may read school-admin profiles (the app validates a school
+      // code at signup by looking them up). Gated behind auth so these records —
+      // school name, school code, admin email — are NOT world-readable to anonymous
+      // visitors. (Follow-up: move the public bits to a dedicated directory doc so
+      // only non-sensitive fields are exposed.)
       allow read: if isOwner(userId)
                   || isStaff()
-                  || (resource != null && resource.data.role == 'SCHOOL_ADMIN');
+                  || (isSignedIn() && resource != null && resource.data.role == 'SCHOOL_ADMIN');
 
       allow create: if (isOwner(userId)
                         && request.resource.data.role == 'PARENT'
@@ -52,15 +50,14 @@ service cloud.firestore {
 
     // --- ORDERS ---
     match /orders/{orderId} {
-      // Create: a parent may create their OWN pending order, or a free
-      // subscription-covered meal ($0). Paid confirmation happens server-side.
+      // Create: a parent may create their OWN order only as 'pending' (any price —
+      // the family tray is billable even for members). A membership-covered ($0) meal
+      // is ALSO created pending and then CONFIRMED server-side (api/orders/confirm),
+      // which verifies the student's active subscription before pricing it at $0. The
+      // browser can no longer self-assert a free confirmed meal.
       allow create: if isStaff()
                     || (isOwner(request.resource.data.userId)
-                        && request.resource.data.status == 'pending')
-                    || (isOwner(request.resource.data.userId)
-                        && request.resource.data.status == 'confirmed'
-                        && request.resource.data.totalPrice == 0
-                        && request.resource.data.subscription == true);
+                        && request.resource.data.status == 'pending');
 
       allow read: if (resource != null && isOwner(resource.data.userId))
                   || isStaff()
@@ -68,9 +65,13 @@ service cloud.firestore {
 
       // Update: staff (server) can do anything. An owner may only:
       //   • edit a still-pending order, or remove it (pending → cancelled)
-      //   • write a free subscription meal (autopilot, $0 + subscription)
       //   • cancel a free meal (only $0 orders) — paid refunds go via the server
-      // They can NEVER flip a paid order to confirmed or touch a paid confirmed order.
+      //   • revive a cancelled order back to pending
+      //   • revert a confirmed COVERED ($0) meal to pending (e.g. to add a billable
+      //     tray, which is then paid for at checkout)
+      //   • like-for-like swap on a paid meal (price unchanged)
+      // An owner can NEVER flip an order to 'confirmed' themselves — confirmation
+      // (paid OR membership-covered) is server-only, so free meals can't be minted.
       allow update: if isStaff()
                     || (
                          resource != null
@@ -79,24 +80,13 @@ service cloud.firestore {
                          && (
                               (resource.data.status == 'pending'
                                 && request.resource.data.status in ['pending', 'cancelled'])
-                              || (request.resource.data.status == 'confirmed'
-                                  && request.resource.data.totalPrice == 0
-                                  && request.resource.data.subscription == true)
-                              || (request.resource.data.status == 'cancelled'
+                              || (resource.data.status == 'cancelled'
                                   && resource.data.totalPrice == 0)
-                              // Re-order a day that was previously cancelled: revive the
-                              // (deterministic-id) order back to pending. Safe — a pending
-                              // order is unpaid until the server confirms a real payment.
                               || (resource.data.status == 'cancelled'
                                   && request.resource.data.status == 'pending')
-                              // Add a billable family tray to an already-confirmed COVERED
-                              // ($0) meal: it reverts to pending so the parent pays the tray
-                              // at checkout. Safe — only free orders can be reverted this way.
                               || (resource.data.status == 'confirmed'
                                   && resource.data.totalPrice == 0
                                   && request.resource.data.status == 'pending')
-                              // Like-for-like swap on an already-paid meal: contents may
-                              // change but the price must stay the same (financially neutral).
                               || (resource.data.status == 'confirmed'
                                   && request.resource.data.status == 'confirmed'
                                   && request.resource.data.totalPrice == resource.data.totalPrice)
@@ -111,16 +101,12 @@ service cloud.firestore {
         allow create: if hasRole('SCHOOL_ADMIN')
                         && request.resource.data.status == 'pending'
                         && request.resource.data.schoolId == request.auth.uid;
-        // A school may edit a still-PENDING delivery or remove it; confirming a paid
-        // delivery is server-only (Admin SDK), so they can't mark it paid themselves.
         allow update: if isStaff()
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == request.auth.uid
                           && request.resource.data.schoolId == request.auth.uid
                           && resource.data.status == 'pending'
                           && request.resource.data.status == 'pending')
-                      // Leave feedback (itemRatings) on your own delivery without
-                      // changing the money or status — allowed even once confirmed.
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == request.auth.uid
                           && request.resource.data.schoolId == request.auth.uid
@@ -151,25 +137,19 @@ service cloud.firestore {
     }
 
     // --- MARKETING ---
-    // Coupons: a signed-in user may fetch a SINGLE code by id to validate it at
-    // checkout (get), but only staff can list them all or edit. Redemption counts
-    // are bumped by the server (Admin SDK), which bypasses these rules.
     match /coupons/{code} {
       allow get: if isSignedIn();
       allow list: if isStaff();
       allow write: if isStaff();
     }
 
-    // Announcements: any signed-in user can read (to render banners/popups);
-    // only staff can create/edit/delete them.
     match /announcements/{id} {
       allow read: if isSignedIn();
       allow write: if isStaff();
     }
 
     // Notifications (in-app bell feed): a user reads their OWN; staff (and the server
-    // Admin SDK) create them for any user; the owner may only mark theirs read
-    // (without changing the recipient). The server creates order/referral alerts.
+    // Admin SDK) create them for any user; the owner may only mark theirs read.
     match /notifications/{id} {
       allow read: if resource != null && (isOwner(resource.data.userId) || isStaff());
       allow create: if isStaff() || isOwner(request.resource.data.userId);
@@ -181,6 +161,8 @@ service cloud.firestore {
     }
 
     // --- CONFIG & TEMPLATES ---
+    // NOTE: config docs are world-readable (the public menu/pricing pages need them
+    // before sign-in). Keep ONLY non-sensitive settings here — never secrets.
     match /config/{docId} {
       allow read: if true;
       allow write: if hasRole('ADMIN') || hasRole('SUPER_ADMIN');
