@@ -6,7 +6,9 @@ export const validateSchoolCode = async (
 ): Promise<{ valid: boolean; schoolName?: string; schoolId?: string; configured: boolean }> => {
     try {
         const resp = await fetch(`/api/schools/validate-code?code=${encodeURIComponent(code.trim())}`);
-        if (!resp.ok) return { valid: false, configured: true };
+        // Endpoint missing/unreachable/errored → we simply can't validate; never treat
+        // that as "invalid" (that would wrongly block a real code). Degrade gracefully.
+        if (!resp.ok) return { valid: false, configured: false };
         const data = await resp.json();
         if (data.configured === false) return { valid: false, configured: false };
         return { valid: !!data.valid, schoolName: data.schoolName, schoolId: data.schoolId, configured: true };

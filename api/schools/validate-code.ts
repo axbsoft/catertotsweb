@@ -15,7 +15,8 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const code = String((req.query?.code ?? "") || "").trim().toUpperCase();
+  const fromUrl = (() => { try { return new URL(req.url || "", "http://localhost").searchParams.get("code"); } catch { return null; } })();
+  const code = String(req.query?.code ?? fromUrl ?? "").trim().toUpperCase();
   if (!code) {
     res.status(200).json({ valid: false });
     return;

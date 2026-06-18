@@ -2,6 +2,7 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Stripe from "stripe";
+import { getAdmin } from "./api/_lib/firebaseAdmin";
 
 // Safe lazy-initialization of Stripe
 let stripeInstance: Stripe | null = null;
@@ -29,6 +30,26 @@ async function startServer() {
   // 1. Backend Stripe Endpoints (API)
   app.get("/api/health", (req, res) => {
     res.json({ status: "alive" });
+  });
+
+  // Public school-code validation (mirrors api/schools/validate-code for the Node server)
+  app.get("/api/schools/validate-code", async (req, res) => {
+    const adminSdk = getAdmin();
+    if (!adminSdk) { res.json({ configured: false }); return; }
+    const code = String((req.query?.code ?? "") || "").trim().toUpperCase();
+    if (!code) { res.json({ valid: false }); return; }
+    try {
+      const snap = await adminSdk.firestore().collection("users").where("role", "==", "SCHOOL_ADMIN").get();
+      let match: { id: string; name: string } | null = null;
+      snap.forEach((d: any) => {
+        const u = d.data();
+        if (!match && String(u.schoolCode || "").trim().toUpperCase() === code) match = { id: d.id, name: u.schoolName || "School" };
+      });
+      res.json(match ? { valid: true, schoolId: match.id, schoolName: match.name } : { valid: false });
+    } catch (e) {
+      console.error("validate-code (server) error:", e);
+      res.status(500).json({ error: "lookup failed" });
+    }
   });
 
   // Fetch public stripe publishable config
