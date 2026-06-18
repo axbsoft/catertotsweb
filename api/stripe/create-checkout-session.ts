@@ -5,6 +5,8 @@
 // so downstream automations (e.g. Zapier) can read it for label printing.
 import Stripe from "stripe";
 import { resolveCouponDiscount } from "../_lib/coupon.js";
+import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { getActiveMemberStudentIds, priceParentOrder } from "../_lib/orderPricing.js";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -58,10 +60,53 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    // SERVER-AUTHORITATIVE PRICING (parent meals): never trust the prices the
+    // browser sent. When the Admin SDK is available, rebuild the line items by
+    // reading each order from Firestore and pricing it from the live menu, applying
+    // membership coverage. Bulk (school) deliveries keep the client items for now.
+    let effectiveLineItems: { name: string; amount: number; image?: string; description?: string }[] = lineItems;
+    const isBulk = metadata && metadata.type === "bulk";
+    const adminSdk = getAdmin();
+    if (adminSdk && !isBulk && Array.isArray(orderIds) && orderIds.length > 0) {
+      try {
+        const db = adminSdk.firestore();
+        const parentUid = String((metadata && metadata.uid) || "");
+        const memberStudentIds = await getActiveMemberStudentIds(db, parentUid);
+
+        const parentSnap = parentUid ? await db.collection("users").doc(parentUid).get() : null;
+        const students = parentSnap && parentSnap.exists ? ((parentSnap.data() as any).students || []) : [];
+        const nameOfStudent = (id: any) => students.find((s: any) => String(s.id) === String(id))?.name || "Student";
+        const schoolCache: Record<string, string> = {};
+        const nameOfSchool = async (id: any): Promise<string> => {
+          const key = String(id || "");
+          if (!key) return "School";
+          if (schoolCache[key] !== undefined) return schoolCache[key];
+          let n = "School";
+          try { const s = await db.collection("users").doc(key).get(); if (s.exists) n = (s.data() as any).schoolName || "School"; } catch {}
+          schoolCache[key] = n;
+          return n;
+        };
+
+        const rebuilt: { name: string; amount: number; image?: string; description?: string }[] = [];
+        for (const oid of orderIds) {
+          const snap = await db.collection("orders").doc(String(oid)).get();
+          if (!snap.exists) continue;
+          const o = snap.data() as any;
+          const isMember = memberStudentIds.has(String(o.studentId));
+          const { lineItems: priced } = await priceParentOrder(db, o, isMember);
+          const desc = `${nameOfStudent(o.studentId)} · ${await nameOfSchool(o.schoolId)} · ${o.date}`;
+          for (const li of priced) rebuilt.push({ ...li, description: desc });
+        }
+        if (rebuilt.length > 0) effectiveLineItems = rebuilt;
+      } catch (e) {
+        console.warn("Authoritative line-item rebuild failed; using client items:", e);
+      }
+    }
+
     // One Stripe line item per order — these appear on the pay page and receipt.
     // name = meal title, description = student/school/date so Stripe renders a
     // compact row (thumbnail · title · subtitle · price) instead of a big hero image.
-    const line_items = lineItems.map((li: { name: string; amount: number; image?: string; description?: string }) => {
+    const line_items = effectiveLineItems.map((li: { name: string; amount: number; image?: string; description?: string }) => {
       const product_data: { name: string; images?: string[]; description?: string } = {
         name: String(li.name || "Lunch order").slice(0, 250),
       };
@@ -110,14 +155,31 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    // Clamp the wallet credit to the caller's ACTUAL balance so the card is charged
+    // correctly (the browser can't claim more credit than it holds). The confirm
+    // endpoint re-clamps and deducts authoritatively; this just keeps the charge right.
+    let effectiveCredit = Math.max(0, Number(creditAmount) || 0);
+    if (adminSdk && effectiveCredit > 0) {
+      try {
+        const callerUid = String((metadata && metadata.uid) || "");
+        if (callerUid) {
+          const callerSnap = await adminSdk.firestore().collection("users").doc(callerUid).get();
+          const bal = callerSnap.exists ? Number((callerSnap.data() as any).creditBalance || 0) : 0;
+          effectiveCredit = Math.min(effectiveCredit, Math.max(0, bal));
+        }
+      } catch (e) {
+        console.warn("Could not verify wallet balance; using requested credit:", e);
+      }
+    }
+
     // Stripe allows a single coupon per Checkout Session, so combine the promo
     // discount and any wallet credit into one amount_off coupon.
     let discounts: { coupon: string }[] | undefined;
-    const totalOff = Math.round((Number(creditAmount || 0) + couponDiscount) * 100);
+    const totalOff = Math.round((effectiveCredit + couponDiscount) * 100);
     if (totalOff > 0) {
       const parts: string[] = [];
       if (couponDiscount > 0) parts.push(couponCode ? `Promo ${couponCode}` : "Promo");
-      if (Number(creditAmount) > 0) parts.push("Account Credit");
+      if (effectiveCredit > 0) parts.push("Account Credit");
       const coupon = await stripe.coupons.create({
         amount_off: totalOff,
         currency: "usd",
@@ -137,6 +199,8 @@ export default async function handler(req: any, res: any) {
       .forEach(([k, v]) => {
         safeMeta[String(k).slice(0, 40)] = String(v).slice(0, 500);
       });
+    // Record the credit actually applied (clamped) so confirm deducts the right amount.
+    safeMeta.creditUsed = String(effectiveCredit);
 
     // Is the whole total covered (e.g. by wallet credit)? Then this is a Stripe
     // "no-cost order": it completes with no card and no PaymentIntent — but it STILL

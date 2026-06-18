@@ -13,6 +13,8 @@
 import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { computeOrderTotal } from "../_lib/pricing.js";
+import { priceParentOrder } from "../_lib/orderPricing.js";
+import { resolveCouponDiscount } from "../_lib/coupon.js";
 import { logTransaction } from "../_lib/ledger.js";
 import { grantReferralReward } from "../_lib/referral.js";
 
@@ -53,6 +55,8 @@ export default async function handler(req: any, res: any) {
     let creditUsed = 0;
     let creditOnly = false;
     let couponCode = "";
+    let donation = 0;
+    let session: Stripe.Checkout.Session | null = null;
     // Parent meals live in "orders" (owned via userId); school deliveries live in
     // "bulk_orders" (owned via schoolId, which IS the school admin's uid).
     let collectionName = "orders";
@@ -60,7 +64,7 @@ export default async function handler(req: any, res: any) {
     if (sessionId) {
       // Verify the session is settled: either actually paid, or a $0 no-cost order
       // (credit-covered) that Stripe completed with "no_payment_required".
-      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      session = await stripe.checkout.sessions.retrieve(sessionId);
       if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
         res.status(402).json({ error: "Payment not completed." });
         return;
@@ -102,6 +106,7 @@ export default async function handler(req: any, res: any) {
       orderIds = String(meta.orderIds || "").split(",").map(s => s.trim()).filter(Boolean);
       creditUsed = Math.max(0, Number(meta.creditUsed || 0));
       couponCode = String(meta.couponCode || "").trim().toUpperCase();
+      donation = Math.max(0, Number(meta.donation || 0));
       if (meta.type === "bulk") collectionName = "bulk_orders";
     } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
       // Credit-only checkout: the wallet covers the whole total, so no Stripe charge.
@@ -115,36 +120,117 @@ export default async function handler(req: any, res: any) {
     }
 
     const ownerField = collectionName === "bulk_orders" ? "schoolId" : "userId";
+    const isParent = collectionName === "orders";
     let confirmed = 0;
+    let appliedCredit = 0;
 
+    // --- Phase A: authoritative pricing (non-transactional menu/user reads) ---
+    // Recompute every order's price from the live menu and decide membership
+    // coverage from the caller's OWN user doc — never trusting the stored
+    // totalPrice or the browser-sent `subscription` flag.
+    const callerSnapA = await db.collection("users").doc(uid).get();
+    const memberStudentIds = new Set<string>(
+      (isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [])
+        .filter((s: any) => s?.subscription?.status === "active")
+        .map((s: any) => String(s.id))
+    );
+
+    const orderRefsA = orderIds.map(id => db.collection(collectionName).doc(id));
+    const snapsA = orderRefsA.length ? await db.getAll(...orderRefsA) : [];
+    const priceMap: Record<string, { total: number; covered: boolean }> = {};
+    let serverMealTotal = 0;
+    for (const s of snapsA) {
+      if (!s.exists) continue;
+      const o = s.data() as any;
+      if (o[ownerField] !== uid) continue;        // only the caller's orders
+      if (o.status === "confirmed") continue;      // already settled — don't recharge
+      if (isParent) {
+        const isMember = memberStudentIds.has(String(o.studentId));
+        const { total, covered } = await priceParentOrder(db, o, isMember);
+        priceMap[s.id] = { total, covered };
+        serverMealTotal += total;
+      } else {
+        // School deliveries keep their stored total (separate bulk flow).
+        const total = Number(o.totalPrice || 0);
+        priceMap[s.id] = { total, covered: false };
+        serverMealTotal += total;
+      }
+    }
+    serverMealTotal = Math.round(serverMealTotal * 100) / 100;
+
+    // Server-revalidated coupon (browser can't forge the discount).
+    let couponDiscount = 0;
+    if (couponCode) {
+      const c = await resolveCouponDiscount(couponCode, serverMealTotal, isParent ? "parent" : "school");
+      couponDiscount = c === null ? 0 : c;
+    }
+
+    // --- Stripe path: verify the money actually received covers the server price. ---
+    // amount_total is what Stripe truly charged (authoritative); legitimate
+    // reductions are the caller's own wallet credit + a valid coupon. If the card
+    // charge falls short of (server price + donation − credit − coupon), the
+    // request was tampered (e.g. understated line items) → reject.
+    if (!creditOnly && sessionId) {
+      const balPre = callerSnapA.exists ? Number((callerSnapA.data() as any).creditBalance || 0) : 0;
+      const creditLegit = Math.min(Math.max(0, creditUsed), balPre);
+      const expectedCents = Math.max(0, Math.round((serverMealTotal + donation - creditLegit - couponDiscount) * 100));
+      const paidCents = Number(session?.amount_total || 0);
+      if (paidCents + 1 < expectedCents) {
+        res.status(402).json({ error: "Payment does not cover the order total." });
+        return;
+      }
+    }
+
+    // --- Phase B: tight transaction — re-check status, write, deduct credit once. ---
     await db.runTransaction(async (tx) => {
-      const refs = orderIds.map(id => db.collection(collectionName).doc(id));
+      const ids = Object.keys(priceMap);
+      const refs = ids.map(id => db.collection(collectionName).doc(id));
       const userRef = db.collection("users").doc(uid);
 
-      // --- All reads first (Firestore requires reads before writes) ---
       const snaps = refs.length ? await tx.getAll(...refs) : [];
       const userSnap = await tx.get(userRef);
-      const mine = snaps.filter(s => s.exists && (s.data() as any)[ownerField] === uid);
 
-      if (creditOnly) {
-        // Sum the still-pending orders and ensure the caller's credit covers them.
-        const owed = mine
-          .filter(s => (s.data() as any).status === "pending")
-          .reduce((sum, s) => sum + Number((s.data() as any).totalPrice || 0), 0);
-        const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
-        if (bal + 1e-6 < owed) throw new Error("Insufficient wallet credit.");
-        creditUsed = owed;
+      // Only orders still pending NOW are confirmable (idempotent: a second call,
+      // or a concurrent tab, finds them already confirmed and writes nothing).
+      const writes: { ref: any; total: number; covered: boolean }[] = [];
+      let owed = 0;
+      for (const snap of snaps) {
+        if (!snap.exists) continue;
+        const o = snap.data() as any;
+        if (o[ownerField] !== uid) continue;
+        if (o.status === "confirmed") continue;
+        const pm = priceMap[snap.id];
+        if (!pm) continue;
+        owed += pm.total;
+        writes.push({ ref: snap.ref, total: pm.total, covered: pm.covered });
       }
 
-      // --- Writes ---
-      for (const snap of mine) {
-        if ((snap.data() as any).status === "confirmed") continue;
-        tx.update(snap.ref, { status: "confirmed", paidAt: new Date().toISOString() });
+      if (writes.length === 0) return; // nothing to confirm — no money moves
+
+      const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
+
+      let creditToDeduct = 0;
+      if (creditOnly) {
+        // Wallet-only checkout: the balance must cover the recomputed total.
+        if (bal + 1e-6 < Math.round(owed * 100) / 100) throw new Error("Insufficient wallet credit.");
+        creditToDeduct = Math.round(owed * 100) / 100;
+      } else {
+        creditToDeduct = Math.min(Math.max(0, creditUsed), bal);
+      }
+
+      for (const w of writes) {
+        tx.update(w.ref, {
+          status: "confirmed",
+          paidAt: new Date().toISOString(),
+          // Persist the authoritative price + coverage on parent orders so records,
+          // refunds and reports reflect reality (not the browser's claim).
+          ...(isParent ? { totalPrice: w.total, subscription: !!w.covered } : {}),
+        });
         confirmed++;
       }
-      if (creditUsed > 0 && userSnap.exists) {
-        const bal = Number((userSnap.data() as any).creditBalance || 0);
-        tx.update(userRef, { creditBalance: Math.max(0, bal - creditUsed) });
+      if (creditToDeduct > 0) {
+        tx.update(userRef, { creditBalance: Math.max(0, bal - creditToDeduct) });
+        appliedCredit = creditToDeduct;
       }
     });
 
@@ -162,12 +248,13 @@ export default async function handler(req: any, res: any) {
     }
 
     // Log wallet credit that was applied to this checkout (so it shows in the
-    // parent's Wallet ledger). Bulk (school) credit is owned by the school uid.
-    if (creditUsed > 0 && confirmed > 0) {
+    // parent's Wallet ledger). Uses the credit actually deducted in the transaction
+    // (idempotent — zero on a repeat confirm), not the browser's claimed amount.
+    if (appliedCredit > 0 && confirmed > 0) {
       await logTransaction(db, {
         userId: uid,
         type: "ADJUSTMENT",
-        amount: -(Math.round(creditUsed * 100) / 100),
+        amount: -(Math.round(appliedCredit * 100) / 100),
         description: collectionName === "bulk_orders" ? "Wallet credit applied to delivery" : "Wallet credit applied to order",
       });
     }

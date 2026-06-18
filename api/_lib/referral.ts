@@ -25,11 +25,14 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
   const referrerId = String(u.referredBy || "").trim();
   if (!referrerId || referrerId === uid) return false;  // no/invalid/self referral
 
-  // Require a genuine paid signal before paying out.
+  // Require a genuine paid signal before paying out — an active membership, or a
+  // confirmed order where real money actually moved (totalPrice > 0). A $0 order
+  // (fully covered / fully discounted) does NOT unlock a referral payout, so
+  // throwaway accounts can't farm credit with free meals.
   let hasPaid = Array.isArray(u.students) && u.students.some((s: any) => s?.subscription?.status === "active");
   if (!hasPaid) {
-    const paid = await db.collection("orders").where("userId", "==", uid).where("status", "==", "confirmed").limit(1).get();
-    hasPaid = !paid.empty;
+    const paid = await db.collection("orders").where("userId", "==", uid).where("status", "==", "confirmed").limit(10).get();
+    hasPaid = paid.docs.some((d: any) => Number((d.data() as any).totalPrice || 0) > 0);
   }
   if (!hasPaid) return false;
 
