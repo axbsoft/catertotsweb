@@ -31,7 +31,9 @@ export interface MenuItem {
   // Optional paid upgrades a parent can add per order (e.g. Halal +$2, Organic +$1.50).
   // `id` is a canonical slug (e.g. 'halal') shared across items so a child's saved
   // preference can auto-apply the matching upgrade wherever it's offered.
-  options?: { id: string; label: string; priceDelta: number }[];
+  // `excludeStandards`: meal standards this upgrade can't be offered at (set by CaterTots
+  // admin) — e.g. mark 'Organic Grass Fed' as ['Halal'] since halal grass-fed is unsourceable.
+  options?: { id: string; label: string; priceDelta: number; excludeStandards?: string[] }[];
   tags: string[];
   isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
   image: string;

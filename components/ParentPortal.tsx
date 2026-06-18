@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -459,6 +459,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return `Cancel this order? You'll receive a ${Math.round(rate * 100)}% credit ($${(order.totalPrice * rate).toFixed(2)}) to your wallet.`;
   };
 
+  // A circular "certification stamp" shown beside the school name when the whole school is
+  // certified to a meal standard (e.g. Halal) — replaces the old full-width banner.
+  const renderStandardStamp = (std: string) => (
+      <div
+          key={std}
+          title={`Every meal at ${activeSchoolName || 'this school'} is Certified ${std}`}
+          className="shrink-0 w-11 h-11 rounded-full border-2 border-emerald-500 text-emerald-600 bg-white flex flex-col items-center justify-center -rotate-12 shadow-sm"
+          style={{ boxShadow: 'inset 0 0 0 2px rgba(16,185,129,0.2)' }}
+      >
+          <span className="text-[6px] font-black tracking-tighter leading-none">100%</span>
+          <span className="text-[9px] font-black uppercase leading-none mt-px">{std}</span>
+          <span className="text-[4.5px] font-bold uppercase tracking-[0.15em] leading-none mt-px">Certified</span>
+      </div>
+  );
+
   // Month / Week / List view switcher + Quick Fill. Rendered in the header on desktop and
   // below the calendar on tablet/mobile (see wrapperClass to toggle visibility per breakpoint).
   const renderViewSwitcher = (wrapperClass: string) => (
@@ -585,7 +600,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           let changed = false;
           ids.forEach(id => {
               const item = menuItems.find(i => i.id === id);
-              const matching = (item?.options || []).filter(o => defaults.includes(o.id)).map(o => o.id);
+              // Only auto-apply upgrades that are actually offered at this school.
+              const matching = availableItemOptions(item, activeSchoolDiet).filter(o => defaults.includes(o.id)).map(o => o.id);
               if (matching.length) {
                   const cur = next[id] || [];
                   const merged = Array.from(new Set([...cur, ...matching]));
@@ -595,7 +611,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return changed ? { ...prev, selectedOptions: next } : prev;
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDay, activeStudent, mealSelection.entreeId, mealSelection.sideIds, mealSelection.drinkId, mealSelection.familyTrayId, menuItems]);
+  }, [selectedDay, activeStudent, mealSelection.entreeId, mealSelection.sideIds, mealSelection.drinkId, mealSelection.familyTrayId, menuItems, activeSchoolDiet]);
 
   useEffect(() => {
       if (viewMode === 'edit-student' && selectedStudentId) {
@@ -1104,7 +1120,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           let trayPrice = 0; // family tray is an add-on membership never covers
           let optionsTotal = 0; // paid upgrades (Halal/Organic) — always billed, even for members
           const selOpts = mealSelection.selectedOptions || {};
-          const optDelta = (id?: string) => id ? itemOptionsDelta(findItem(id), selOpts[id] || []) : 0;
+          // Only ever price/persist upgrades that are actually offered at this school.
+          const availIds = (id: string) => availableItemOptions(findItem(id), activeSchoolDiet).map(o => o.id);
+          const selFor = (id: string) => (selOpts[id] || []).filter(x => availIds(id).includes(x));
+          const optDelta = (id?: string) => id ? itemOptionsDelta(findItem(id), selFor(id)) : 0;
           if (entreeId) { const i = findItem(entreeId); if(i) { total += getPrice(i); optionsTotal += optDelta(entreeId); } }
           finalSideIds.forEach(id => { const i = findItem(id); if(i) { total += getPrice(i); optionsTotal += optDelta(id); } });
           if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) { total += getPrice(i); optionsTotal += optDelta(finalDrinkId); } }
@@ -1114,7 +1133,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // Persist only the options for items actually in this order.
           const orderItemIds = [entreeId, ...finalSideIds, finalDrinkId, trayId].filter(Boolean) as string[];
           const orderSelectedOptions: Record<string, string[]> = {};
-          orderItemIds.forEach(id => { if ((selOpts[id] || []).length) orderSelectedOptions[id] = selOpts[id]; });
+          orderItemIds.forEach(id => { const s = selFor(id); if (s.length) orderSelectedOptions[id] = s; });
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
@@ -2543,11 +2562,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <h2 className="text-4xl md:text-5xl font-black text-stone-800 font-display tracking-tighter leading-none whitespace-nowrap">
                                         {viewTitle}
                                     </h2>
-                                    {/* Subtle School Indicator */}
+                                    {/* Subtle School Indicator + meal-standard certification stamp(s) */}
                                     {activeSchoolName && (
-                                        <div className="flex items-center justify-center gap-1.5 mt-2 opacity-60 hover:opacity-100 transition-opacity">
-                                            <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                                            <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500 truncate max-w-[150px]">{activeSchoolName}</span>
+                                        <div className="flex items-center justify-center gap-2 mt-2">
+                                            <div className="flex items-center gap-1.5 opacity-60 hover:opacity-100 transition-opacity">
+                                                <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                                                <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500 truncate max-w-[150px]">{activeSchoolName}</span>
+                                            </div>
+                                            {activeSchoolDiet.map(std => renderStandardStamp(std))}
                                         </div>
                                     )}
                                 </div>
@@ -2632,16 +2654,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {renderViewSwitcher('flex')}
                     </div>
                  </div>
-
-                {/* SCHOOL MEAL-STANDARD trust badge (e.g. all meals Halal/Kosher) */}
-                {activeSchoolDiet.length > 0 && (
-                    <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
-                        <span className="text-2xl shrink-0">🛡️</span>
-                        <p className="text-sm font-bold text-emerald-800">
-                            Every meal at {activeSchoolName || 'your school'} is <b className="font-black">Certified {activeSchoolDiet.join(' & ')}</b>.
-                        </p>
-                    </div>
-                )}
 
                 {/* ON-BREAK + EARLY-BIRD NUDGE — the school is outside its school year */}
                 {activeSchoolBreak && (
@@ -3441,7 +3453,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const allCoSelected = sameSchoolSiblings.length > 0 && coOrderIds.length === sameSchoolSiblings.length;
                     const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
-                    const opt = (id?: string | null) => id ? itemOptionsDelta(findItem(id), mealSelection.selectedOptions[id] || []) : 0;
+                    const opt = (id?: string | null) => {
+                        if (!id) return 0;
+                        const avail = availableItemOptions(findItem(id), activeSchoolDiet).map(o => o.id);
+                        return itemOptionsDelta(findItem(id), (mealSelection.selectedOptions[id] || []).filter(x => avail.includes(x)));
+                    };
                     const mealTotal = (() => {
                         let total = 0;
                         const sideIds = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
@@ -3682,6 +3698,44 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         )}
                                     </div>
+
+                                    {/* Upgrades for the selected items — shown here, right under the meal,
+                                        styled like the school portal's summary so it's not buried at the bottom.
+                                        School-level filtering hides the redundant 'Halal' upgrade at Halal
+                                        schools and any upgrade the admin marked unavailable for that standard. */}
+                                    {(() => {
+                                        const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
+                                        const withOpts = ids
+                                            .map(id => ({ id, item: findItem(id), opts: availableItemOptions(findItem(id), activeSchoolDiet) }))
+                                            .filter(x => x.item && x.opts.length > 0) as { id: string; item: MenuItem; opts: NonNullable<MenuItem['options']> }[];
+                                        if (withOpts.length === 0) return null;
+                                        return (
+                                            <div className="mt-5 bg-emerald-50/60 border border-emerald-100 rounded-[1.75rem] p-4 sm:p-5">
+                                                <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                                    <span className="bg-emerald-100 text-emerald-600 w-5 h-5 rounded-full flex items-center justify-center text-[10px]">🛡️</span>
+                                                    Add Upgrades
+                                                </p>
+                                                <div className="space-y-3">
+                                                    {withOpts.map(({ id, item, opts }) => (
+                                                        <div key={id} className="bg-white border border-emerald-100/70 rounded-2xl p-3.5 shadow-sm">
+                                                            <p className="text-[11px] font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {opts.map(o => {
+                                                                    const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
+                                                                    return (
+                                                                        <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
+                                                                            <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
+                                                                            {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
                                 </section>
 
                                 {/* Sides (Select up to 2) */}
@@ -3795,39 +3849,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         )}
                                     </div>
                                 </section>
-
-                                {/* Paid upgrades for the selected items (Halal / Organic / …) */}
-                                {(() => {
-                                    const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
-                                    const withOpts = ids.map(id => ({ id, item: findItem(id) })).filter(x => x.item && (x.item.options || []).length > 0) as { id: string; item: MenuItem }[];
-                                    if (withOpts.length === 0) return null;
-                                    return (
-                                        <section>
-                                            <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                                <span className="bg-emerald-100 text-emerald-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">🛡️</span>
-                                                Upgrades
-                                            </h3>
-                                            <div className="space-y-3">
-                                                {withOpts.map(({ id, item }) => (
-                                                    <div key={id} className="bg-white border border-stone-100 rounded-2xl p-4 shadow-sm">
-                                                        <p className="text-xs font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {(item.options || []).map(o => {
-                                                                const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
-                                                                return (
-                                                                    <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
-                                                                        <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
-                                                                        {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </section>
-                                    );
-                                })()}
 
                                 {/* Notes */}
                                 <section>

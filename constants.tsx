@@ -23,6 +23,19 @@ export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] =
 export const itemOptionLabels = (item?: MenuItem | null, selectedIds: string[] = []): string[] =>
     (item?.options || []).filter(o => selectedIds.includes(o.id)).map(o => o.label);
 
+// Which of an item's upgrades are actually offered at a school certified to `schoolStandards`
+// (e.g. ['Halal']). Hides upgrades the standard already guarantees (the 'Halal' upgrade is
+// redundant at a Halal school — base price IS the halal price) and any the admin marked as
+// unavailable for that standard (e.g. Organic Grass Fed isn't sourceable as halal).
+export const availableItemOptions = (item?: MenuItem | null, schoolStandards: string[] = []) => {
+    const stds = (schoolStandards || []).map(slugifyOption);
+    return (item?.options || []).filter(o => {
+        if (stds.includes(o.id)) return false; // school is already certified for this standard
+        const ex = (o.excludeStandards || []).map(slugifyOption);
+        return !ex.some(s => stds.includes(s)); // admin: not offered at this standard
+    });
+};
+
 // --- ALLERGEN SAFETY ---
 // A child's `allergies` and an item's `nutrition.allergens` share the same vocabulary
 // (ALLERGEN_LIST), so a conflict is just a case-insensitive set overlap. A couple of

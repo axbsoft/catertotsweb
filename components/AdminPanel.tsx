@@ -1283,6 +1283,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const removeItemOption = (id: string) => setEditingItem(prev => ({ ...prev, options: (prev.options || []).filter(o => o.id !== id) }));
   const setItemOptionPrice = (id: string, price: number) =>
       setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, priceDelta: price } : o) }));
+  // Mark an upgrade as unavailable at schools certified to a given standard (e.g. hide
+  // 'Organic Grass Fed' from Halal schools where it can't be sourced).
+  const toggleItemOptionExclude = (id: string, standard: string) =>
+      setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => {
+          if (o.id !== id) return o;
+          const ex = o.excludeStandards || [];
+          return { ...o, excludeStandards: ex.includes(standard) ? ex.filter(s => s !== standard) : [...ex, standard] };
+      }) }));
 
   const toggleTag = (tag: string) => {
       const normalizedTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
@@ -1961,13 +1969,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <p className="text-emerald-700/70 text-xs mb-3">Optional add-ons a parent can choose for this item (e.g. Halal, Organic). Each adds its price on top.</p>
                                                 <div className="space-y-2 mb-3">
                                                     {(editingItem.options || []).map(o => (
-                                                        <div key={o.id} className="flex items-center gap-2 bg-white rounded-xl border border-emerald-100 p-2">
-                                                            <span className="flex-1 font-bold text-stone-700 text-sm pl-1">{o.label}</span>
-                                                            <div className="relative w-28">
-                                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-sm">+$</span>
-                                                                <input type="number" step="0.25" min="0" value={o.priceDelta} onChange={e => setItemOptionPrice(o.id, parseFloat(e.target.value) || 0)} className="w-full bg-stone-50 rounded-lg py-1.5 pl-7 pr-2 font-bold text-stone-800 text-sm border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                        <div key={o.id} className="bg-white rounded-xl border border-emerald-100 p-2">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="flex-1 font-bold text-stone-700 text-sm pl-1">{o.label}</span>
+                                                                <div className="relative w-28">
+                                                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-sm">+$</span>
+                                                                    <input type="number" step="0.25" min="0" value={o.priceDelta} onChange={e => setItemOptionPrice(o.id, parseFloat(e.target.value) || 0)} className="w-full bg-stone-50 rounded-lg py-1.5 pl-7 pr-2 font-bold text-stone-800 text-sm border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                                </div>
+                                                                <button type="button" onClick={() => removeItemOption(o.id)} className="w-7 h-7 rounded-lg bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red flex items-center justify-center shrink-0">✕</button>
                                                             </div>
-                                                            <button type="button" onClick={() => removeItemOption(o.id)} className="w-7 h-7 rounded-lg bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red flex items-center justify-center shrink-0">✕</button>
+                                                            {/* A standard-named upgrade (e.g. 'Halal') auto-hides at that standard's
+                                                                schools; this lets you hide OTHER upgrades (e.g. Organic Grass Fed)
+                                                                where they can't be sourced for a standard. */}
+                                                            {!MEAL_STANDARDS.some(s => slugifyOption(s) === slugifyOption(o.label)) && (
+                                                                <div className="flex items-center flex-wrap gap-1.5 mt-2 pl-1">
+                                                                    <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide">Hide at:</span>
+                                                                    {MEAL_STANDARDS.map(std => {
+                                                                        const on = (o.excludeStandards || []).includes(std);
+                                                                        return (
+                                                                            <button key={std} type="button" onClick={() => toggleItemOptionExclude(o.id, std)} className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wide border transition-colors ${on ? 'bg-rose-50 border-rose-200 text-brand-red' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>{std} schools</button>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     ))}
                                                     {(editingItem.options || []).length === 0 && <p className="text-xs text-stone-400 italic">No upgrades yet.</p>}
