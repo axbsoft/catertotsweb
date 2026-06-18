@@ -77,6 +77,7 @@ export interface User {
   schoolAddress?: string;
   schoolPhone?: string;
   createdAt?: string;
+  requestedRole?: string; // e.g. 'SCHOOL_ADMIN' — a pending school account awaiting approval
   address?: string;
   city?: string;
   state?: string;

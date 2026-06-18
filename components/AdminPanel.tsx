@@ -1098,6 +1098,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       try { await updateDoc(doc(db, 'users', userId), { role: newRole }); } catch (err) { console.error("Failed to update role", err); alert("Failed to update user role."); }
   };
 
+  // --- SCHOOL ONBOARDING: approve/reject requests + share an invite link ---
+  const [schoolInviteCopied, setSchoolInviteCopied] = useState(false);
+
+  const handleApproveSchool = async (u: User) => {
+      const base = (u.schoolName || 'SCH').replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'SCH';
+      const taken = new Set(users.filter(x => x.role === Role.SCHOOL_ADMIN).map(x => (x.schoolCode || '').toUpperCase()));
+      let code = `${base}${Math.floor(100 + Math.random() * 900)}`;
+      while (taken.has(code)) code = `${base}${Math.floor(100 + Math.random() * 900)}`;
+      if (!window.confirm(`Approve "${u.schoolName || u.name}" as a school?\n\nParent access code will be: ${code}`)) return;
+      try {
+          await updateDoc(doc(db, 'users', u.id), { role: Role.SCHOOL_ADMIN, schoolCode: code, requestedRole: null });
+          setSchools(prev => prev.some(s => s.id === u.id) ? prev : [...prev, { id: u.id, name: u.schoolName || u.name || 'School', code, address: u.address || '', phone: u.phone || '', minOrderRequirement: 0 }]);
+      } catch (e) { console.error('Approve school failed', e); alert('Failed to approve the school.'); }
+  };
+
+  const handleRejectSchool = async (u: User) => {
+      if (!window.confirm(`Decline the school request from "${u.schoolName || u.name}"?\n\nTheir account stays as a regular parent account.`)) return;
+      try { await updateDoc(doc(db, 'users', u.id), { requestedRole: null }); } catch (e) { console.error('Reject school failed', e); alert('Failed to update the request.'); }
+  };
+
+  const copySchoolInviteLink = () => {
+      try { navigator.clipboard.writeText(`${window.location.origin}/?school_invite=1`); } catch { /* ignore */ }
+      setSchoolInviteCopied(true);
+      setTimeout(() => setSchoolInviteCopied(false), 1600);
+  };
+
+  const pendingSchools = users.filter(u => u.requestedRole === 'SCHOOL_ADMIN' && u.role !== Role.SCHOOL_ADMIN);
+
   const openCreateModal = () => {
       const newId = Math.random().toString(36).substr(2, 9);
       setEditingItem({
@@ -1805,8 +1833,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="h-full bg-white rounded-[3rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
                     <div><h2 className="text-2xl font-black text-stone-800 font-display">Customer Management</h2><p className="text-stone-500 font-medium text-sm">{users.filter(u => u.role === Role.PARENT).length} Parents • {users.filter(u => u.role === Role.SCHOOL_ADMIN).length} Schools</p></div>
-                    <div className="flex gap-4"><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All Roles</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option><option value={Role.ADMIN}>Admins</option></select></div>
+                    <div className="flex gap-4 items-center"><button onClick={copySchoolInviteLink} title="Copy a signup link to send a school" className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{schoolInviteCopied ? 'Link copied!' : '🏫 Invite a school'}</button><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All Roles</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option><option value={Role.ADMIN}>Admins</option></select></div>
                 </div>
+                {pendingSchools.length > 0 && (
+                    <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-5">
+                        <div className="flex items-center gap-2 mb-3">
+                            <span className="text-lg">🏫</span>
+                            <h3 className="font-black text-stone-800 font-display">School requests</h3>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">{pendingSchools.length} pending</span>
+                        </div>
+                        <div className="space-y-2">
+                            {pendingSchools.map(u => (
+                                <div key={u.id} className="flex items-center justify-between gap-3 bg-white rounded-xl border border-amber-100 p-3">
+                                    <div className="min-w-0">
+                                        <p className="font-black text-stone-800 text-sm truncate">{u.schoolName || u.name || 'Unnamed school'}</p>
+                                        <p className="text-[11px] text-stone-500 font-medium truncate">{[u.name, u.email, u.phone].filter(Boolean).join(' · ') || 'No contact on file'}</p>
+                                    </div>
+                                    <div className="flex gap-2 shrink-0">
+                                        <button onClick={() => handleApproveSchool(u)} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors">Approve</button>
+                                        <button onClick={() => handleRejectSchool(u)} className="px-3 py-1.5 bg-white border border-stone-200 text-stone-500 rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors">Decline</button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                     <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
                 </div>

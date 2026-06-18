@@ -48,6 +48,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       setSignupType('PARENT'); // referrals are parents-only
       const from = params.get('from');
       if (from) setInviterName(from);
+    } else if (params.get('school_invite')) {
+      // Admin-shared school onboarding link.
+      setView('SIGNUP');
+      setSignupType('SCHOOL');
     }
   }, []);
 
