@@ -1,19 +1,31 @@
-// Looks up a parent-entered school code against real schools (server-side, no
-// auth needed). `configured: false` means the server isn't set up to validate,
-// so the caller should degrade gracefully (don't hard-block signup).
+// Validates a parent-entered school code against real schools using the CLIENT
+// Firestore SDK. This works even when logged-out (and with no server/Admin SDK)
+// because the security rules already allow reading SCHOOL_ADMIN user docs, and a
+// query constrained to role == 'SCHOOL_ADMIN' satisfies that rule.
+//
+// `configured: false` is returned only when the lookup itself fails (offline,
+// rules), so the caller degrades gracefully instead of blocking a real code.
+import { db } from '../lib/firebase';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+
 export const validateSchoolCode = async (
     code: string
 ): Promise<{ valid: boolean; schoolName?: string; schoolId?: string; configured: boolean }> => {
+    const target = code.trim().toUpperCase();
+    if (!target) return { valid: false, configured: true };
     try {
-        const resp = await fetch(`/api/schools/validate-code?code=${encodeURIComponent(code.trim())}`);
-        // Endpoint missing/unreachable/errored → we simply can't validate; never treat
-        // that as "invalid" (that would wrongly block a real code). Degrade gracefully.
-        if (!resp.ok) return { valid: false, configured: false };
-        const data = await resp.json();
-        if (data.configured === false) return { valid: false, configured: false };
-        return { valid: !!data.valid, schoolName: data.schoolName, schoolId: data.schoolId, configured: true };
+        const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'SCHOOL_ADMIN')));
+        let match: { schoolId: string; schoolName: string } | null = null;
+        snap.forEach(d => {
+            const u = d.data() as any;
+            if (!match && String(u.schoolCode || '').trim().toUpperCase() === target) {
+                match = { schoolId: d.id, schoolName: u.schoolName || 'School' };
+            }
+        });
+        if (match) return { valid: true, schoolName: match.schoolName, schoolId: match.schoolId, configured: true };
+        return { valid: false, configured: true };
     } catch (e) {
-        console.warn('School code validation unavailable:', e);
+        console.warn('School code validation failed:', e);
         return { valid: false, configured: false };
     }
 };
