@@ -420,7 +420,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'kitchen') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -626,6 +626,94 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return dir === 'asc' ? cmp : -cmp;
       });
   }, [orderRows, orderSearch, orderSort]);
+
+  // --- KITCHEN PRODUCTION SHEET ---
+  const [kitchenDate, setKitchenDate] = useState<string>(formatDateKey(new Date()));
+  const [kitchenSchool, setKitchenSchool] = useState<string>('all');
+  type KitchenChild = { id: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; allergies: string[]; notes: string; allergySafe: boolean };
+  const kitchenData = useMemo(() => {
+      const studentIdx: Record<string, { name: string; grade: string; allergies: string[]; schoolId: string; schoolName: string }> = {};
+      users.forEach(u => (u.students || []).forEach(s => {
+          studentIdx[s.id] = { name: s.name || 'Student', grade: s.grade || '', allergies: s.allergies || [], schoolId: s.schoolId, schoolName: s.schoolName || schools.find(x => x.id === s.schoolId)?.name || '' };
+      }));
+      const item = (id?: string) => (id ? menuItems.find(i => i.id === id) : undefined);
+      const schoolNameById = (id?: string) => schools.find(x => x.id === id)?.name || users.find(u => u.id === id)?.schoolName || (id || 'School');
+      const inScope = (schoolId?: string) => kitchenSchool === 'all' || schoolId === kitchenSchool;
+
+      const totals: Record<string, { name: string; category: string; regular: number; junior: number }> = {};
+      const addTotal = (id: string | undefined, portion: 'Regular' | 'Junior', qty: number) => {
+          const it = item(id); if (!it || !id) return;
+          if (!totals[id]) totals[id] = { name: it.name, category: it.category, regular: 0, junior: 0 };
+          if (portion === 'Junior') totals[id].junior += qty; else totals[id].regular += qty;
+      };
+      const upgrades: Record<string, number> = {};
+      const addUpgrades = (id: string | undefined, selIds?: string[]) => {
+          const it = item(id); if (!it) return;
+          (it.options || []).filter(o => (selIds || []).includes(o.id)).forEach(o => { upgrades[o.label] = (upgrades[o.label] || 0) + 1; });
+      };
+
+      const childOrders: KitchenChild[] = [];
+      orders.forEach(o => {
+          if (o.date !== kitchenDate || o.status !== 'confirmed') return;
+          const s = studentIdx[o.studentId];
+          const schoolId = s?.schoolId || o.schoolId;
+          if (!inScope(schoolId)) return;
+          const portion: 'Regular' | 'Junior' = o.portionSize === 'Junior' ? 'Junior' : 'Regular';
+          if (o.entreeId) addTotal(o.entreeId, portion, 1);
+          (o.sideIds || []).forEach(sid => addTotal(sid, portion, 1));
+          if (o.drinkId) addTotal(o.drinkId, portion, 1);
+          if (o.familyTrayId) addTotal(o.familyTrayId, 'Regular', 1);
+          const sel = o.selectedOptions || {};
+          [o.entreeId, ...(o.sideIds || []), o.drinkId, o.familyTrayId].forEach(id => addUpgrades(id || undefined, id ? sel[id] : undefined));
+          const upLabels = itemOptionLabels(item(o.entreeId), sel[o.entreeId || ''] || []);
+          childOrders.push({
+              id: o.id,
+              studentName: s?.name || 'Student',
+              grade: s?.grade || '',
+              schoolId, schoolName: s?.schoolName || schoolNameById(schoolId),
+              portion,
+              entree: `${o.entreeName || item(o.entreeId)?.name || (o.allergySafeRequest ? 'Allergy-safe meal' : 'Meal')}${upLabels.length ? ` · ${upLabels.join(', ')}` : ''}`,
+              sides: (o.sideIds || []).map(id => item(id)?.name || '').filter(Boolean),
+              drink: item(o.drinkId)?.name || '',
+              tray: item(o.familyTrayId)?.name || '',
+              allergies: s?.allergies || [],
+              notes: o.notes || '',
+              allergySafe: !!o.allergySafeRequest,
+          });
+      });
+
+      let bulkCount = 0;
+      (bulkOrders || []).forEach(b => {
+          if (b.date !== kitchenDate || b.status !== 'confirmed' || !inScope(b.schoolId)) return;
+          (b.items || []).forEach(bi => { addTotal(bi.itemId, bi.portionSize === 'Junior' ? 'Junior' : 'Regular', bi.quantity); bulkCount += bi.quantity; });
+      });
+
+      const cats: [string, string][] = [['entree', 'Entrées'], ['side', 'Sides'], ['snack', 'Snacks'], ['drink', 'Drinks'], ['family_tray', 'Family Trays'], ['condiment', 'Condiments']];
+      const totalsByCat = cats.map(([cat, label]) => ({
+          label,
+          rows: Object.entries(totals).filter(([, t]) => t.category === cat).map(([id, t]) => ({ id, ...t })).sort((a, b) => a.name.localeCompare(b.name)),
+      })).filter(g => g.rows.length > 0);
+
+      const bySchool: Record<string, KitchenChild[]> = {};
+      childOrders.forEach(c => { if (!bySchool[c.schoolName]) bySchool[c.schoolName] = []; bySchool[c.schoolName].push(c); });
+      Object.values(bySchool).forEach((list: KitchenChild[]) => list.sort((a, b) => a.studentName.localeCompare(b.studentName)));
+
+      const allergyKids = childOrders.filter(c => c.allergySafe || c.allergies.length > 0);
+      return { totalsByCat, upgrades, bySchool, bulkCount, allergyKids, childCount: childOrders.length };
+  }, [orders, bulkOrders, users, schools, menuItems, kitchenDate, kitchenSchool]);
+
+  const exportKitchenCSV = () => {
+      const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Allergies', 'Notes']];
+      (Object.entries(kitchenData.bySchool) as [string, KitchenChild[]][]).forEach(([school, list]) => list.forEach(c => {
+          rows.push([kitchenDate, school, c.studentName, c.grade, c.portion, c.entree, c.sides.join('; '), c.drink, c.tray, c.allergies.join('; '), c.notes]);
+      }));
+      const csv = rows.map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `kitchen-prep-${kitchenDate}.csv`; a.click();
+      URL.revokeObjectURL(url);
+  };
 
   const toggleOrderSort = (key: OrderSortKey) =>
       setOrderSort(prev => ({ key, dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc' }));
@@ -2617,6 +2705,139 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         )}
                     </div>
                 )}
+            </div>
+        )}
+
+        {activeTab === 'kitchen' && (
+            <div className="animate-in fade-in">
+                <style>{`@media print { body * { visibility: hidden !important; } #kitchen-sheet, #kitchen-sheet * { visibility: visible !important; } #kitchen-sheet { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; } .no-print { display: none !important; } }`}</style>
+
+                {/* Controls */}
+                <div className="no-print flex flex-wrap items-end gap-3 mb-6">
+                    <div>
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Service Date</label>
+                        <input type="date" value={kitchenDate} onChange={e => setKitchenDate(e.target.value)} className="bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-orange-200 outline-none" />
+                    </div>
+                    <div>
+                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">School</label>
+                        <select value={kitchenSchool} onChange={e => setKitchenSchool(e.target.value)} className="bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-orange-200 outline-none">
+                            <option value="all">All schools</option>
+                            {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                    </div>
+                    <div className="flex-1" />
+                    <button onClick={exportKitchenCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export CSV</button>
+                    <button onClick={() => window.print()} className="px-4 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-black uppercase tracking-wide hover:bg-black transition-colors">🖨 Print</button>
+                </div>
+
+                <div id="kitchen-sheet" className="space-y-8">
+                    {/* Title */}
+                    <div className="border-b-2 border-stone-100 pb-4">
+                        <h2 className="text-2xl font-black text-stone-800 font-display">Kitchen Production Sheet</h2>
+                        <p className="text-sm font-bold text-stone-500 mt-1">
+                            {new Date(kitchenDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                            {' · '}{kitchenSchool === 'all' ? 'All schools' : (schools.find(s => s.id === kitchenSchool)?.name || 'School')}
+                            {' · '}<span className="text-stone-700">{kitchenData.childCount} individual meals</span>
+                            {kitchenData.bulkCount > 0 && <span> + {kitchenData.bulkCount} bulk portions</span>}
+                        </p>
+                    </div>
+
+                    {kitchenData.childCount === 0 && kitchenData.bulkCount === 0 ? (
+                        <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200">
+                            <p className="text-stone-400 font-bold">No confirmed orders for this date.</p>
+                            <p className="text-stone-300 text-xs font-medium mt-1">Only paid/confirmed lunches appear here (bag items aren't counted until checkout).</p>
+                        </div>
+                    ) : (
+                        <>
+                            {/* PREP TOTALS */}
+                            <section>
+                                <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Prep Totals</h3>
+                                <div className="grid sm:grid-cols-2 gap-4">
+                                    {kitchenData.totalsByCat.map(group => (
+                                        <div key={group.label} className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
+                                            <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
+                                                <span className="text-[11px] font-black text-stone-600 uppercase tracking-wide">{group.label}</span>
+                                                <div className="flex gap-4 text-[9px] font-black text-stone-400 uppercase tracking-widest"><span className="w-10 text-center">Reg</span><span className="w-10 text-center">Jr</span><span className="w-10 text-center">Total</span></div>
+                                            </div>
+                                            {group.rows.map(r => (
+                                                <div key={r.id} className="px-4 py-2.5 flex items-center justify-between border-b border-stone-50 last:border-0">
+                                                    <span className="font-bold text-stone-700 text-sm truncate pr-2">{r.name}</span>
+                                                    <div className="flex gap-4 shrink-0">
+                                                        <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.regular || '—'}</span>
+                                                        <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.junior || '—'}</span>
+                                                        <span className="w-10 text-center font-black text-stone-900 text-sm">{r.regular + r.junior}</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+
+                            {/* UPGRADES */}
+                            {Object.keys(kitchenData.upgrades).length > 0 && (
+                                <section>
+                                    <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Upgrades To Prepare</h3>
+                                    <div className="flex flex-wrap gap-2">
+                                        {Object.entries(kitchenData.upgrades).map(([label, count]) => (
+                                            <span key={label} className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-black">{label} × {count}</span>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* ALLERGY ALERTS */}
+                            {kitchenData.allergyKids.length > 0 && (
+                                <section>
+                                    <h3 className="text-sm font-black text-brand-red uppercase tracking-widest mb-3">⚠ Allergy Alerts ({kitchenData.allergyKids.length})</h3>
+                                    <div className="bg-rose-50 border-2 border-rose-200 rounded-2xl p-4 space-y-1.5">
+                                        {kitchenData.allergyKids.map(c => (
+                                            <div key={c.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                                                <span className="font-black text-stone-800">{c.studentName}</span>
+                                                <span className="text-stone-400 text-xs">({c.schoolName})</span>
+                                                {c.allergySafe && <span className="bg-brand-red text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded">Custom safe meal</span>}
+                                                {c.allergies.length > 0 && <span className="text-brand-red font-bold text-xs">avoid: {c.allergies.join(', ')}</span>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* PACK LIST / LABELS */}
+                            <section>
+                                <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3">Pack List</h3>
+                                <div className="space-y-6">
+                                    {(Object.entries(kitchenData.bySchool) as [string, KitchenChild[]][]).map(([school, list]) => (
+                                        <div key={school}>
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <h4 className="text-base font-black text-stone-800 font-display">{school}</h4>
+                                                <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{list.length} meals</span>
+                                            </div>
+                                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                {list.map(c => (
+                                                    <div key={c.id} className={`rounded-2xl border p-3.5 break-inside-avoid ${c.allergies.length || c.allergySafe ? 'border-rose-200 bg-rose-50/40' : 'border-stone-100 bg-white'}`}>
+                                                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                                                            <span className="font-black text-stone-800 text-sm truncate">{c.studentName}{c.grade ? ` · ${c.grade}` : ''}</span>
+                                                            <span className="text-[9px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded shrink-0">{c.portion === 'Junior' ? 'Jr' : 'Reg'}</span>
+                                                        </div>
+                                                        <p className="text-sm font-bold text-stone-700 leading-snug">{c.entree}</p>
+                                                        {(c.sides.length > 0 || c.drink) && <p className="text-xs text-stone-500 font-medium mt-0.5">{[...c.sides, c.drink].filter(Boolean).join(' · ')}</p>}
+                                                        {c.tray && <p className="text-[11px] font-bold text-rose-600 mt-1">+ Family Tray: {c.tray}</p>}
+                                                        {c.allergies.length > 0 && <p className="text-[11px] font-black text-brand-red mt-1.5">⚠ Avoid: {c.allergies.join(', ')}</p>}
+                                                        {c.notes && <p className="text-[11px] text-stone-500 italic mt-1 leading-snug">“{c.notes}”</p>}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {Object.keys(kitchenData.bySchool).length === 0 && kitchenData.bulkCount > 0 && (
+                                        <p className="text-sm text-stone-400 font-medium italic">Only school bulk orders for this date — see Prep Totals above (no individual labels).</p>
+                                    )}
+                                </div>
+                            </section>
+                        </>
+                    )}
+                </div>
             </div>
         )}
 
