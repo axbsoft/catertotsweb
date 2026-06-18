@@ -3230,6 +3230,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
                         return total;
                     })();
+                    // Active members don't pay for regular lunches (emergency days still cost extra).
+                    // For them we flip the pricing language to highlight their membership savings.
+                    const mealCovered = activeStudent?.subscription?.status === 'active' && !isEmergencyOrder;
 
                     return (
                     <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
@@ -3307,8 +3310,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </div>
                                     {/* Running total (also shown in the footer button) */}
                                     <div className="text-right">
-                                        <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
-                                        <p className="text-base sm:text-xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
+                                        {mealCovered ? (
+                                            <>
+                                                <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest leading-none">You save</p>
+                                                <p className="text-base sm:text-xl font-black text-emerald-600 font-display leading-tight">${mealTotal.toFixed(2)}</p>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest leading-none">Total</p>
+                                                <p className="text-base sm:text-xl font-black text-stone-800 font-display leading-tight">${mealTotal.toFixed(2)}</p>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -3519,7 +3531,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
                                     >
                                         <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
-                                        <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>
+                                        {mealCovered
+                                            ? <span className="opacity-90">· You save ${mealTotal.toFixed(2)}</span>
+                                            : <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>}
                                     </button>
                                 </div>
                             </div>
