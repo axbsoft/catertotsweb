@@ -399,7 +399,7 @@ const Layout: React.FC<LayoutProps> = ({
                   <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-2xl p-6 text-white text-center">
                     <div className="text-4xl mb-2">🎁</div>
                     <h3 className="text-xl font-black font-display leading-tight">Give $5, get $10</h3>
-                    <p className="text-white/85 text-sm font-medium mt-1">Share your link. Your friend gets <b>$5 in lunch credit</b> when they sign up — and you get <b>$10 for every friend who joins</b>.</p>
+                    <p className="text-white/85 text-sm font-medium mt-1">Share your link. Your friend gets <b>$5 in lunch credit</b> once they place their first order — and you get <b>$10 for every friend who starts ordering</b>.</p>
                   </div>
                   <div>
                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Your invite link</label>

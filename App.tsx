@@ -50,13 +50,20 @@ const App: React.FC = () => {
            // which the Firestore security rules check on every order read/write.
            setUser({ ...docSnap.data(), id: firebaseUser.uid } as User);
         } else {
+           // Referral: just RECORD who invited them. No credit moves yet — the
+           // reward is paid out server-side once they become a paying customer.
+           const referrer = getPendingReferrer();
+           const referredBy = referrer && referrer !== firebaseUser.uid ? referrer : undefined;
+           clearPendingReferrer();
+
            const newUser: User = {
                id: firebaseUser.uid,
                email: firebaseUser.email || '',
                name: firebaseUser.displayName || 'New User',
                role: Role.PARENT,
                students: [],
-               creditBalance: 0
+               creditBalance: 0,
+               ...(referredBy ? { referredBy } : {}),
            };
            try {
                await setDoc(doc(db, 'users', firebaseUser.uid), {
@@ -66,23 +73,12 @@ const App: React.FC = () => {
                    role: 'PARENT',
                    students: [],
                    creditBalance: 0,
-                   createdAt: new Date().toISOString()
+                   createdAt: new Date().toISOString(),
+                   ...(referredBy ? { referredBy } : {}),
                });
            } catch (e) {
                console.error("Proactive user creation in Firestore failed:", e);
            }
-           // Referral: arrived via an invite link? Grant signup credits ($5 to the
-           // new friend, $10 to the referrer) once, via the secure server endpoint.
-           const referrer = getPendingReferrer();
-           if (referrer && referrer !== firebaseUser.uid) {
-               try {
-                   const credited = await redeemReferral(referrer);
-                   if (credited > 0) newUser.creditBalance = (newUser.creditBalance || 0) + credited;
-               } catch (e) {
-                   console.error("Referral redemption failed:", e);
-               }
-           }
-           clearPendingReferrer();
            setUser(newUser);
         }
       } else {
@@ -303,6 +299,8 @@ const App: React.FC = () => {
                       : s
               );
               handleUpdateUser({ students: updatedStudents });
+              // Subscribing is a real paid signal — pay out any pending referral.
+              redeemReferral().catch(() => {});
           }
 
           window.history.replaceState({}, document.title, window.location.pathname);

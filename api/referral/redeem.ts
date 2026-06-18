@@ -1,22 +1,12 @@
-// Authoritative referral-reward endpoint.
+// Triggers a referral payout for the calling user IF they qualify (their account
+// records a referrer AND they've become a paying customer). Safe to call from any
+// paid context — the eligibility + payment checks live in grantReferralReward, so
+// a direct call right after signup (before paying) does nothing.
 //
-// Crediting the *referrer's* wallet is a cross-user write, which the browser is
-// not allowed (and not trusted) to do — Firestore rules only let a user touch
-// their own doc. So the just-signed-up friend calls this with their Firebase ID
-// token and the referrer's user id, and the server (Admin SDK) atomically:
-//   1. verifies the caller (the new account),
-//   2. checks this account hasn't already been rewarded and is genuinely new,
-//   3. credits the new friend $5 and the referrer $10, once,
-//   4. logs both movements to the wallet ledger.
-//
-// Returns { configured: false } when the Admin SDK isn't set up yet, so the
-// client can no-op gracefully.
+// Used by the client after a subscription goes active. The first confirmed order
+// path triggers the same grant from api/orders/confirm.ts.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
-import { logTransaction } from "../_lib/ledger";
-
-const NEW_USER_CREDIT = 5;   // the friend who signed up via an invite
-const REFERRER_CREDIT = 10;  // the person who shared the invite, per signup
-const MAX_ACCOUNT_AGE_MS = 24 * 60 * 60 * 1000; // only reward brand-new accounts
+import { grantReferralReward } from "../_lib/referral";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -36,60 +26,7 @@ export default async function handler(req: any, res: any) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
-
-    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const referrerId = String(body.referrerId || "").trim();
-    if (!referrerId || referrerId === uid) {
-      res.status(200).json({ ok: true, rewarded: false }); // nothing to do / self-referral
-      return;
-    }
-
-    const db = adminSdk.firestore();
-    let rewarded = false;
-
-    await db.runTransaction(async (tx) => {
-      const callerRef = db.collection("users").doc(uid);
-      const referrerRef = db.collection("users").doc(referrerId);
-
-      // All reads before any writes.
-      const callerSnap = await tx.get(callerRef);
-      const referrerSnap = await tx.get(referrerRef);
-
-      if (!callerSnap.exists) throw new Error("No account.");
-      const caller = callerSnap.data() as any;
-
-      if (caller.referralRewarded) return;             // already granted — idempotent
-      if (!referrerSnap.exists) return;                // invalid/unknown referrer
-      // Only brand-new accounts qualify ("$10 for every new sign up").
-      if (caller.createdAt && Date.now() - new Date(caller.createdAt).getTime() > MAX_ACCOUNT_AGE_MS) return;
-
-      const callerBal = Number(caller.creditBalance || 0);
-      const referrerBal = Number((referrerSnap.data() as any).creditBalance || 0);
-
-      tx.update(callerRef, {
-        creditBalance: callerBal + NEW_USER_CREDIT,
-        referredBy: referrerId,
-        referralRewarded: true,
-      });
-      tx.update(referrerRef, { creditBalance: referrerBal + REFERRER_CREDIT });
-      rewarded = true;
-    });
-
-    if (rewarded) {
-      await logTransaction(db, {
-        userId: uid,
-        type: "CREDIT",
-        amount: NEW_USER_CREDIT,
-        description: "Welcome credit — joined via a friend's invite",
-      });
-      await logTransaction(db, {
-        userId: referrerId,
-        type: "CREDIT",
-        amount: REFERRER_CREDIT,
-        description: "Referral reward — a friend you invited signed up",
-      });
-    }
-
+    const rewarded = await grantReferralReward(adminSdk, uid);
     res.status(200).json({ ok: true, rewarded });
   } catch (err: any) {
     console.error("referral redeem error:", err);

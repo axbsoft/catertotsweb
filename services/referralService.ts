@@ -22,22 +22,23 @@ export const clearPendingReferrer = (): void => {
     try { localStorage.removeItem(REF_KEY); } catch { /* ignore */ }
 };
 
-// Returns the $ credited to the NEW user (0 if nothing happened), so the caller
-// can reflect it immediately in local state.
-export const redeemReferral = async (referrerId: string): Promise<number> => {
+// Asks the server to pay out a pending referral for the signed-in user (only
+// succeeds once they're a paying customer — the server enforces that). Returns
+// true if a reward was just granted. Safe to call after a subscription goes live.
+export const redeemReferral = async (): Promise<boolean> => {
     try {
         const token = await auth.currentUser?.getIdToken();
-        if (!token) return 0;
+        if (!token) return false;
         const resp = await fetch('/api/referral/redeem', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ referrerId }),
+            body: JSON.stringify({}),
         });
-        if (!resp.ok) return 0;
+        if (!resp.ok) return false;
         const data = await resp.json();
-        return data.configured !== false && data.rewarded ? 5 : 0;
+        return data.configured !== false && !!data.rewarded;
     } catch (e) {
         console.warn('Referral redeem unavailable:', e);
-        return 0;
+        return false;
     }
 };

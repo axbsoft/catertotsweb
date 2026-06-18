@@ -14,6 +14,7 @@ import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin";
 import { computeOrderTotal } from "../_lib/pricing";
 import { logTransaction } from "../_lib/ledger";
+import { grantReferralReward } from "../_lib/referral";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -168,6 +169,12 @@ export default async function handler(req: any, res: any) {
         amount: -(Math.round(creditUsed * 100) / 100),
         description: collectionName === "bulk_orders" ? "Wallet credit applied to delivery" : "Wallet credit applied to order",
       });
+    }
+
+    // A confirmed parent order is a real paid signal — grant any pending signup
+    // referral reward (idempotent; no-op for school/bulk or unreferred users).
+    if (collectionName === "orders" && confirmed > 0) {
+      try { await grantReferralReward(adminSdk, uid); } catch (e) { console.warn("referral reward failed:", e); }
     }
 
     res.status(200).json({ ok: true, confirmed });
