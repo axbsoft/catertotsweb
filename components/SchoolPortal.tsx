@@ -343,7 +343,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       key={o.v}
                       onClick={() => rateBulkMeal(order, o.v)}
                       title={o.label}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition-all ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-stone-200 grayscale opacity-60 hover:opacity-100 hover:grayscale-0'}`}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-base transition-all cursor-pointer ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-orange-100 hover:scale-110 active:scale-95'}`}
                   >
                       {o.emoji}
                   </button>
@@ -1567,9 +1567,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         // published menu isn't orderable, so it can't be clicked either.
                         const isClosed = isWeekend || (isPast && !existingOrder);
                         const clickable = hasMenu && !isPast && !isWeekend;
-                        // Show the meal only on days that are still actionable or already ordered —
-                        // never on a past, un-ordered day (that just reads "Closed").
-                        const showMeal = entree && !(isPast && !existingOrder);
+                        // Show the meal only on days that actually have an order — an un-ordered
+                        // day's menu preview made the calendar read as if it was already booked.
+                        const showMeal = !!existingOrder && !!entree;
 
                         return (
                             <div
@@ -1592,7 +1592,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             </div>
                                         </div>
                                     ) : (
-                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</p>
+                                        <p className={`font-bold text-xs uppercase tracking-widest ${clickable ? 'text-stone-400 group-hover:text-orange-500 transition-colors' : 'text-stone-300'}`}>{clickable ? 'Tap to order' : (isPast || isWeekend ? 'Closed' : 'Menu Coming Soon')}</p>
                                     )}
                                 </div>
 
@@ -1686,29 +1686,31 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     <p className={`text-5xl font-black font-display ${isClosed ? 'text-stone-300' : dateColor}`}>{day.getDate()}</p>
                                 </div>
 
-                                {/* Meal Preview — hidden on past, un-ordered days (they read "Closed") */}
+                                {/* Meal Preview — only shown when there's an order; un-ordered days
+                                    show a neutral 'Order' prompt so they don't look already booked. */}
                                 <div className="flex-1 flex flex-col items-center justify-center text-center">
-                                    {entree && !(isPast && !existingOrder) ? (
+                                    {existingOrder && entree ? (
                                         <>
                                             <img src={entree.image} className={`w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100 ${isPast ? 'grayscale opacity-60' : ''}`} />
                                             <p className="font-bold text-stone-800 text-sm leading-tight px-2">{entree.name}</p>
-                                            {existingOrder ? (
-                                                <div className="mt-4 flex flex-col items-center">
-                                                    <p className={`text-3xl font-black leading-none ${isPast ? 'text-slate-500' : 'text-emerald-600'}`}>{totalMeals}</p>
-                                                    <p className={`text-[10px] font-black uppercase tracking-widest ${isPast ? 'text-slate-400' : 'text-emerald-400'}`}>{isPast ? 'Delivered' : 'Ordered'}</p>
-                                                    {!isPast ? (
-                                                        <div className="flex flex-wrap justify-center gap-1.5 mt-3" onClick={(e) => e.stopPropagation()}>
-                                                            <button onClick={() => setSelectedDay(day)} className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
-                                                            <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-3 py-1.5 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors">Cancel</button>
-                                                        </div>
-                                                    ) : isMealOver(dateStr) ? (
-                                                        <div className="mt-3"><p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1.5">How was it?</p>{renderSchoolRating(existingOrder)}</div>
-                                                    ) : null}
-                                                </div>
-                                            ) : (
-                                                <span className="mt-4 px-4 py-1.5 bg-stone-100 text-stone-500 group-hover:bg-orange-100 group-hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
-                                            )}
+                                            <div className="mt-4 flex flex-col items-center">
+                                                <p className={`text-3xl font-black leading-none ${isPast ? 'text-slate-500' : 'text-emerald-600'}`}>{totalMeals}</p>
+                                                <p className={`text-[10px] font-black uppercase tracking-widest ${isPast ? 'text-slate-400' : 'text-emerald-400'}`}>{isPast ? 'Delivered' : 'Ordered'}</p>
+                                                {!isPast ? (
+                                                    <div className="flex flex-wrap justify-center gap-1.5 mt-3" onClick={(e) => e.stopPropagation()}>
+                                                        <button onClick={() => setSelectedDay(day)} className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                        <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-3 py-1.5 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[10px] font-black uppercase tracking-wider transition-colors">Cancel</button>
+                                                    </div>
+                                                ) : isMealOver(dateStr) ? (
+                                                    <div className="mt-3"><p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1.5">How was it?</p>{renderSchoolRating(existingOrder)}</div>
+                                                ) : null}
+                                            </div>
                                         </>
+                                    ) : clickable ? (
+                                        <div className="flex flex-col items-center text-center">
+                                            <span className="w-14 h-14 rounded-full bg-stone-100 group-hover:bg-orange-100 flex items-center justify-center text-3xl text-stone-400 group-hover:text-orange-500 transition-colors mb-3">+</span>
+                                            <span className="text-[11px] font-black uppercase tracking-widest text-stone-400 group-hover:text-orange-500 transition-colors">Tap to order</span>
+                                        </div>
                                     ) : (
                                         <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</p>
                                     )}
@@ -1718,11 +1720,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     }
 
                     // MONTHLY VIEW SPECIFIC RENDER
-                    // Separate sides and drinks
-                    const extras = dailyMenuIds
-                        .map(id => ITEMS.find(i => i.id === id))
-                        .filter(i => i && (i.category === 'side' || i.category === 'snack' || i.category === 'drink')) as MenuItem[];
-
                     return (
                         <div
                             key={idx}
@@ -1753,35 +1750,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             )}
 
                             {!isClosed && !existingOrder && (
-                                <div className="mt-auto self-start w-full">
+                                <div className="mt-auto self-center w-full">
                                     {hasMenu ? (
-                                        <div className="flex flex-col items-center">
-                                            {/* Entree Image & Name */}
-                                            {entree && (
-                                                <>
-                                                    <img src={entree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
-                                                    <p className="text-[10px] font-bold text-stone-800 leading-tight text-center line-clamp-2 px-1 mb-2 w-full">{entree.name}</p>
-                                                </>
-                                            )}
-                                            
-                                            {/* Sides List */}
-                                            {extras.length > 0 && (
-                                                <div className="flex flex-wrap justify-center gap-1 w-full px-1">
-                                                    {extras.slice(0, 3).map(extra => (
-                                                        <span key={extra.id} className="text-[8px] font-bold text-stone-500 bg-white border border-stone-100 px-1.5 py-0.5 rounded-md truncate max-w-full shadow-sm">
-                                                            {extra?.name || 'Unknown'}
-                                                        </span>
-                                                    ))}
-                                                    {extras.length > 3 && (
-                                                        <span className="text-[8px] font-bold text-stone-400 px-1 py-0.5">+ {extras.length - 3}</span>
-                                                    )}
-                                                </div>
-                                            )}
-                                            {!entree && (
-                                                <span className="w-8 h-8 rounded-full bg-stone-100 group-hover:bg-orange-100 flex items-center justify-center text-stone-400 group-hover:text-orange-500 transition-colors mt-2">
-                                                    +
-                                                </span>
-                                            )}
+                                        // Open, un-ordered day: neutral 'add' prompt — NOT the day's meal
+                                        // photo, which made the calendar read as already booked.
+                                        <div className="flex flex-col items-center text-center">
+                                            <span className="w-12 h-12 rounded-full bg-stone-100 group-hover:bg-orange-100 flex items-center justify-center text-2xl text-stone-400 group-hover:text-orange-500 transition-colors mb-2">+</span>
+                                            <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 group-hover:text-orange-500 transition-colors">Tap to order</span>
                                         </div>
                                     ) : (
                                         <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Menu Coming Soon</span>
