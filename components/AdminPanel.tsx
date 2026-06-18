@@ -1140,6 +1140,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } catch (e) { console.error('Edit school code failed', e); alert('Failed to update the code.'); }
   };
 
+  // --- FREE (comped) MEMBERSHIP ---
+  const [membershipUser, setMembershipUser] = useState<User | null>(null);
+
+  const setStudentMembership = async (u: User, studentId: string, grant: boolean) => {
+      const renews = new Date();
+      renews.setFullYear(renews.getFullYear() + 1);
+      const updated = (u.students || []).map(s => {
+          if (s.id !== studentId) return s;
+          if (grant) return { ...s, subscription: { status: 'active', plan: 'annual', renewsAt: renews.toISOString() } };
+          const { subscription, ...rest } = s; // remove the membership
+          return rest as typeof s;
+      });
+      try {
+          await updateDoc(doc(db, 'users', u.id), { students: updated });
+      } catch (e) { console.error('Membership update failed', e); alert('Failed to update membership.'); }
+  };
+
   const pendingSchools = users.filter(u => u.requestedRole === 'SCHOOL_ADMIN' && u.role !== Role.SCHOOL_ADMIN);
 
   const openCreateModal = () => {
@@ -1875,7 +1892,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
                 </div>
             </div>
         )}
@@ -3117,6 +3134,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     );
                                 });
                             })()}
+                        </div>
+                    </div>
+                </div>
+            );
+        })()}
+
+        {/* Free (comped) membership manager */}
+        {membershipUser && (() => {
+            const u = users.find(x => x.id === membershipUser.id) || membershipUser;
+            const fmt = (d?: string) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+            return (
+                <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[105] flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setMembershipUser(null)}>
+                    <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+                        <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
+                            <div>
+                                <h3 className="text-xl font-black text-stone-800 font-display">Tots Club Membership</h3>
+                                <p className="text-xs font-medium text-stone-400">{u.name || 'Customer'} — grant or remove a free membership per child</p>
+                            </div>
+                            <button onClick={() => setMembershipUser(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                        </div>
+                        <div className="p-5 overflow-y-auto custom-scrollbar min-h-0 space-y-2">
+                            {(u.students || []).length === 0 && <p className="text-center text-stone-400 font-medium py-8">This account has no children yet.</p>}
+                            {(u.students || []).map(s => {
+                                const active = s.subscription?.status === 'active';
+                                return (
+                                    <div key={s.id} className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-stone-100 bg-white">
+                                        <div className="min-w-0">
+                                            <p className="font-black text-stone-800 text-sm flex items-center gap-1.5">{active && <span className="text-amber-500">★</span>}{s.name || 'Student'}</p>
+                                            <p className="text-[11px] text-stone-400 font-bold uppercase tracking-wide">{active ? `Member${s.subscription?.renewsAt ? ' · renews ' + fmt(s.subscription.renewsAt) : ''}` : 'No membership'}</p>
+                                        </div>
+                                        {active ? (
+                                            <button onClick={() => setStudentMembership(u, s.id, false)} className="px-3 py-1.5 bg-white border border-stone-200 text-stone-500 rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors">Remove</button>
+                                        ) : (
+                                            <button onClick={() => setStudentMembership(u, s.id, true)} className="px-3 py-1.5 bg-brand-red text-white rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-red-600 transition-colors">Grant free</button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div className="px-7 py-4 border-t border-stone-100">
+                            <p className="text-[11px] text-stone-400 font-medium leading-snug">Comped membership — no Stripe billing. It covers every lunch; the parent still picks each meal and checks out, with covered meals totaling $0.</p>
                         </div>
                     </div>
                 </div>
