@@ -112,6 +112,7 @@ export interface OrderDetail {
   userId?: string;
   subscription?: boolean; // True when this meal is covered by an active Club subscription
   refundAmount?: number;  // Credit issued when this order was cancelled
+  allergySafeRequest?: boolean; // Parent asked the kitchen to prepare a custom allergen-safe meal
 }
 
 export interface BulkOrderItem {

@@ -3,6 +3,39 @@ import { School, MenuItem, Student, User, Role, OrderDetail } from './types';
 
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 
+// --- ALLERGEN SAFETY ---
+// A child's `allergies` and an item's `nutrition.allergens` share the same vocabulary
+// (ALLERGEN_LIST), so a conflict is just a case-insensitive set overlap. A couple of
+// common synonyms are mapped so "Milk"/"Dairy" and "Wheat"/"Gluten" still catch.
+const ALLERGEN_SYNONYMS: Record<string, string> = {
+    milk: 'dairy', lactose: 'dairy',
+    wheat: 'gluten',
+    peanut: 'peanuts',
+    'tree nut': 'tree nuts', nuts: 'tree nuts',
+};
+const normAllergen = (a: string): string => {
+    const k = String(a || '').toLowerCase().trim();
+    return ALLERGEN_SYNONYMS[k] || k;
+};
+
+// Which of the child's allergens a single item violates (returns the child's labels).
+export const allergenConflicts = (childAllergies: string[] = [], item?: MenuItem | null): string[] => {
+    if (!item) return [];
+    const have = new Set((item.nutrition?.allergens || []).map(normAllergen));
+    return (childAllergies || []).filter(a => have.has(normAllergen(a)));
+};
+
+// All distinct conflicts across a whole meal (entrée + sides + drink + tray).
+export const mealAllergenConflicts = (childAllergies: string[] = [], items: (MenuItem | null | undefined)[]): string[] => {
+    const set = new Set<string>();
+    items.forEach(it => allergenConflicts(childAllergies, it).forEach(a => set.add(a)));
+    return Array.from(set);
+};
+
+// Is this item safe for the child (no allergen overlap)?
+export const isItemSafe = (childAllergies: string[] = [], item?: MenuItem | null): boolean =>
+    allergenConflicts(childAllergies, item).length === 0;
+
 export const SCHOOLS: School[] = [
     // Dynamic data will be fetched from Firestore 'users' collection where role == 'SCHOOL_ADMIN'
 ];

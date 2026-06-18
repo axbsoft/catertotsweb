@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, isItemSafe } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -1649,9 +1649,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 const specificItems = (menuSchedule[schoolKey] || []) as string[];
                                                 const displayItems = menuContext === 'GLOBAL' ? globalItems : (menuContext === 'FAMILY_TRAY' || menuContext === 'EMERGENCY') ? specificItems : (specificItems.length > 0 ? specificItems : globalItems);
                                                 const isSelected = selectedDay && selectedDay.getTime() === day.getTime();
+                                                // Allergy coverage: warn if some allergic kid at THIS school has no safe
+                                                // entrée scheduled this day (school-specific contexts only).
+                                                const schoolScoped = !['GLOBAL', 'FAMILY_TRAY', 'EMERGENCY'].includes(menuContext);
+                                                let allergyGap = 0;
+                                                if (schoolScoped) {
+                                                    const dayEntrees = displayItems.map(id => menuItems.find(i => i.id === id)).filter(i => i && i.category === 'entree') as MenuItem[];
+                                                    if (dayEntrees.length > 0) {
+                                                        const kids = users.flatMap(u => u.students || []).filter(s => s.schoolId === menuContext && (s.allergies || []).length > 0);
+                                                        allergyGap = kids.filter(s => !dayEntrees.some(e => isItemSafe(s.allergies, e))).length;
+                                                    }
+                                                }
                                                 return (
                                                     <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
-                                                        <div className="flex justify-between items-start"><span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span></div>
+                                                        <div className="flex justify-between items-start">
+                                                            <span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span>
+                                                            {allergyGap > 0 && <span title={`${allergyGap} allergic ${allergyGap > 1 ? 'kids have' : 'kid has'} no safe entrée this day`} className="text-[8px] font-black uppercase tracking-wide bg-brand-red text-white px-1.5 py-0.5 rounded-full">⚠ {allergyGap}</span>}
+                                                        </div>
                                                         <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded truncate ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</div> })}</div>
                                                     </div>
                                                 );
@@ -1827,8 +1841,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg'].map(a => (
-                                                        <button 
+                                                    {ALLERGEN_LIST.map(a => (
+                                                        <button
                                                             key={a}
                                                             type="button"
                                                             onClick={() => {

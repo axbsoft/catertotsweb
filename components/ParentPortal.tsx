@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -246,6 +246,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [newStudentBirthday, setNewStudentBirthday] = useState('');
   const [newStudentPortion, setNewStudentPortion] = useState<PortionSize>('Regular');
   const [newStudentAllergies, setNewStudentAllergies] = useState<string[]>([]);
+  // Strict mode: block (vs warn) meals that contain one of this child's allergens.
+  const [newStudentStrict, setNewStudentStrict] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [onboardingError, setOnboardingError] = useState('');
   const [validatingCode, setValidatingCode] = useState(false);
@@ -274,6 +276,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
   // Customizer: dietary filter chips + which same-school siblings to also order for.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
+  // Acknowledgment that a parent has seen an allergen warning (non-strict children).
+  const [allergyAck, setAllergyAck] = useState(false);
   const [coOrderIds, setCoOrderIds] = useState<string[]>([]);
   const [coDropdownOpen, setCoDropdownOpen] = useState(false);
   const [mealSelection, setMealSelection] = useState<{
@@ -559,6 +563,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         setDietaryFilter([]);
         setCoOrderIds([]);
         setCoDropdownOpen(false);
+        setAllergyAck(false);
     }
   }, [selectedDay, activeStudent, orders]);
 
@@ -583,6 +588,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               setNewStudentBirthday(s.birthday || '');
               setNewStudentPortion(s.portionSize);
               setNewStudentAllergies(s.allergies);
+              setNewStudentStrict(!!s.strictMode);
               setAcceptedTerms(true);
           }
       } else if (viewMode === 'onboarding') {
@@ -591,7 +597,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
           setNewStudentGrade(''); setNewStudentBirthday('');
-          setNewStudentPortion('Regular'); setNewStudentAllergies([]);
+          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false);
           setAcceptedTerms(false);
           setOnboardingError('');
       }
@@ -810,7 +816,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               schoolCode: confirmedSchool.code,
               grade: newStudentGrade,
               allergies: newStudentAllergies,
-              strictMode: false,
+              strictMode: newStudentStrict,
               portionSize: newStudentPortion,
               birthday: newStudentBirthday
           };
@@ -1012,6 +1018,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       const isEmergency = orderWindow === 'emergency';
       const { entreeId, sideIds, drinkId, familyTrayId, notes } = mealSelection;
+
+      // Allergen guard (defense-in-depth): a strict-allergy child can never have a
+      // conflicting meal saved, even if the UI is bypassed.
+      if (activeStudent.strictMode && (activeStudent.allergies || []).length > 0) {
+          const ids = [entreeId, ...(isEmergency ? EMERGENCY_SIDE_IDS : sideIds), isEmergency ? EMERGENCY_DRINK_ID : drinkId, isEmergency ? null : familyTrayId].filter(Boolean) as string[];
+          const conflicts = mealAllergenConflicts(activeStudent.allergies, ids.map(id => menuItems.find(i => i.id === id)));
+          if (conflicts.length > 0) {
+              alert(`This meal contains ${conflicts.join(', ')}, which ${activeStudent.name?.split(' ')[0] || 'your child'} is allergic to. Strict allergy mode blocks it — please choose a safe option.`);
+              return;
+          }
+      }
 
       if (isEmergency) {
           if (!entreeId) { alert("Please choose an emergency entrée."); return; }
@@ -1595,6 +1612,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <button key={a} type="button" onClick={() => toggleAllergy(a)} className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all border ${newStudentAllergies.includes(a) ? 'bg-rose-50 border-rose-200 text-rose-600 shadow-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>{a}</button>
                             ))}
                         </div>
+                        {newStudentAllergies.length > 0 && (
+                            <label className="flex items-start gap-3 cursor-pointer mt-3 p-4 rounded-2xl bg-rose-50/60 border border-rose-100">
+                                <input type="checkbox" checked={newStudentStrict} onChange={e => setNewStudentStrict(e.target.checked)} className="w-5 h-5 rounded text-brand-red border-rose-300 focus:ring-brand-red mt-0.5" />
+                                <span className="text-xs font-medium text-rose-700 leading-snug">
+                                    <b className="font-black">Strict allergy mode</b> — block any meal that contains {newStudentAllergies.join(', ')}. Leave off to allow ordering with a warning (for mild intolerances or preferences).
+                                </span>
+                            </label>
+                        )}
                     </div>
 
                     <label className="flex items-center gap-3 cursor-pointer p-4 rounded-xl hover:bg-stone-50 transition-colors">
@@ -3353,6 +3378,46 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const memberSavings = mealCovered ? Math.max(0, mealTotal - mealTrayPrice) : 0;
                     const memberDue = mealCovered ? mealTrayPrice : mealTotal;
 
+                    // --- ALLERGEN SAFETY ---
+                    const childAllergies = activeStudent?.allergies || [];
+                    const childStrict = !!activeStudent?.strictMode;
+                    // Allergen conflicts across the currently-selected meal (entrée + sides + drink + tray).
+                    const selectedMealItems = (() => {
+                        const sideIds = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+                        const drinkId = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
+                        const ids = [mealSelection.entreeId, ...sideIds, drinkId, (!isEmergencyOrder ? mealSelection.familyTrayId : null)].filter(Boolean) as string[];
+                        return ids.map(id => findItem(id));
+                    })();
+                    const mealConflicts = mealAllergenConflicts(childAllergies, selectedMealItems);
+                    const hasConflict = mealConflicts.length > 0;
+                    // Does this child have NO safe entrée at all today? (drives the "request a safe meal" path)
+                    const noSafeEntree = childAllergies.length > 0 && allDayEntrees.length > 0 && allDayEntrees.every(e => !isItemSafe(childAllergies, e));
+                    // Can they add to bag? Strict blocks any conflict; standard needs an acknowledgment.
+                    const blockedByAllergy = hasConflict && (childStrict || !allergyAck);
+
+                    // Order a custom allergen-safe meal the kitchen prepares (no safe option today).
+                    const requestSafeMeal = () => {
+                        if (!activeStudent || !selectedDay) return;
+                        const dateStr = formatDateKey(selectedDay);
+                        onAddOrder({
+                            id: `ord_${activeStudent.id}_${dateStr}`,
+                            studentId: activeStudent.id,
+                            schoolId: activeStudent.schoolId,
+                            date: dateStr,
+                            createdAt: new Date().toISOString(),
+                            entreeId: '',
+                            entreeName: 'Allergy-safe meal (custom)',
+                            sideIds: [],
+                            status: 'pending',
+                            totalPrice: 0,
+                            portionSize: activeStudent.portionSize,
+                            notes: `⚠️ ALLERGY-SAFE MEAL NEEDED — avoid: ${childAllergies.join(', ')}. None of the day's meals are safe; please prepare a safe equivalent.`,
+                            userId: user.id,
+                            allergySafeRequest: true,
+                        } as OrderDetail);
+                        setSelectedDay(null);
+                    };
+
                     return (
                     <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
                         <div className="flex-1 flex flex-col h-full max-w-5xl mx-auto w-full relative">
@@ -3445,6 +3510,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </div>
 
                             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 sm:p-6 space-y-10 pb-8">
+                                {/* No allergen-safe entrée today → offer a custom safe meal */}
+                                {noSafeEntree && (
+                                    <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                                        <div className="text-3xl shrink-0">🥗</div>
+                                        <div className="flex-1">
+                                            <p className="font-black text-brand-red uppercase tracking-wide text-sm">No safe meal today for {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
+                                            <p className="text-xs text-rose-700 font-bold mt-1">Every entrée today contains {childAllergies.join(', ')}. We can prepare a custom allergy-safe meal instead.</p>
+                                        </div>
+                                        <button onClick={requestSafeMeal} className="shrink-0 px-5 py-3 rounded-xl bg-brand-red hover:bg-red-600 text-white text-[11px] font-black uppercase tracking-widest shadow-lg shadow-red-500/20 transition-colors">Request a safe meal</button>
+                                    </div>
+                                )}
+
                                 {/* Emergency lunch banner */}
                                 {isEmergencyOrder && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex items-start gap-4">
@@ -3485,18 +3562,25 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
                                         {dayEntrees.map(item => {
                                             const isSelected = mealSelection.entreeId === item.id;
+                                            const conf = allergenConflicts(childAllergies, item);
+                                            const unsafe = conf.length > 0;
                                             return (
                                             <div
                                                 key={item.id}
                                                 onClick={() => handleSelectEntree(item.id)}
-                                                className={`p-4 sm:p-6 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col items-center text-center gap-3 relative ${isSelected ? (isEmergencyOrder ? 'border-brand-red bg-rose-50 shadow-md' : 'border-orange-500 bg-orange-50 shadow-md') : 'border-stone-100 bg-white hover:border-orange-200 hover:shadow-sm'}`}
+                                                className={`p-4 sm:p-6 rounded-[1.75rem] border-2 cursor-pointer transition-all flex flex-col items-center text-center gap-3 relative ${isSelected ? (isEmergencyOrder ? 'border-brand-red bg-rose-50 shadow-md' : 'border-orange-500 bg-orange-50 shadow-md') : unsafe ? 'border-rose-200 bg-rose-50/30 hover:border-rose-300' : 'border-stone-100 bg-white hover:border-orange-200 hover:shadow-sm'}`}
                                             >
                                                 {isSelected && <span className={`absolute top-3 right-3 ${isEmergencyOrder ? 'bg-brand-red' : 'bg-orange-500'} text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow-sm`}>✓</span>}
-                                                <img src={item.image} className="w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white" />
+                                                <img src={item.image} className={`w-24 h-24 sm:w-32 sm:h-32 rounded-full object-cover bg-stone-100 shadow-sm border-4 border-white ${unsafe ? 'opacity-80' : ''}`} />
                                                 <div className="flex flex-col items-center">
                                                     <p className="font-black text-stone-800 text-sm sm:text-lg leading-tight mb-1">{item.name}</p>
                                                     <p className="text-xs font-bold text-stone-400 mb-2">${getPrice(item).toFixed(2)}</p>
-                                                    {(item.tags || []).length > 0 && (
+                                                    {unsafe && (
+                                                        <div className="flex items-center gap-1 bg-brand-red text-white text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mb-1.5">
+                                                            ⚠ Contains {conf.join(', ')}
+                                                        </div>
+                                                    )}
+                                                    {!unsafe && (item.tags || []).length > 0 && (
                                                         <div className="flex flex-wrap justify-center gap-1">
                                                             {item.tags.slice(0, 3).map(t => (
                                                                 <span key={t} className="bg-orange-50 text-orange-700 text-[8px] sm:text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full">{t}</span>
@@ -3644,10 +3728,27 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                             {/* Sticky footer */}
                             <div className="shrink-0 p-4 sm:p-5 bg-white border-t border-stone-100 z-20 shadow-[0_-10px_40px_rgba(0,0,0,0.06)]">
-                                <div className="max-w-5xl mx-auto">
+                                <div className="max-w-5xl mx-auto space-y-3">
+                                    {/* Allergen warning for the assembled meal */}
+                                    {hasConflict && (
+                                        <div className={`rounded-2xl p-3.5 border-2 ${childStrict ? 'bg-rose-50 border-brand-red' : 'bg-amber-50 border-amber-300'}`}>
+                                            <p className={`text-xs font-black flex items-center gap-1.5 ${childStrict ? 'text-brand-red' : 'text-amber-800'}`}>
+                                                ⚠ This meal contains {mealConflicts.join(', ')} — {activeStudent?.name?.split(' ')[0] || 'your child'} is allergic.
+                                            </p>
+                                            {childStrict ? (
+                                                <p className="text-[11px] text-rose-600 font-bold mt-1">Strict allergy mode is on, so this can't be added. Pick a safe option below.</p>
+                                            ) : (
+                                                <label className="flex items-start gap-2 cursor-pointer mt-2">
+                                                    <input type="checkbox" checked={allergyAck} onChange={e => setAllergyAck(e.target.checked)} className="w-4 h-4 rounded text-amber-600 border-amber-300 focus:ring-amber-500 mt-0.5" />
+                                                    <span className="text-[11px] font-bold text-amber-800 leading-snug">I understand this contains {mealConflicts.join(', ')} and want to order it anyway.</span>
+                                                </label>
+                                            )}
+                                        </div>
+                                    )}
                                     <button
                                         onClick={handleSaveOrder}
-                                        className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
+                                        disabled={blockedByAllergy}
+                                        className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 hover:-translate-y-0.5 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:bg-emerald-500"
                                     >
                                         <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
                                         {mealCovered
