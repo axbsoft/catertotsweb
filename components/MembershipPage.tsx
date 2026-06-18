@@ -12,6 +12,34 @@ interface MembershipPageProps {
   onCancel: () => void;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Annual-plan availability gate
+//
+// The Annual plan ($1,500 / school year) is only a better deal than paying
+// Monthly ($175/mo) when enough of the school year is still ahead. Annual beats
+// monthly only when ≥ 9 school months remain (Sep: 9 × $175 = $1,575 > $1,500;
+// Oct: 8 × $175 = $1,400 < $1,500). So we only offer Annual at the start of the
+// year (Aug–Sep) or over the summer for the upcoming year. Mid-year joiners see
+// Monthly only and can lock in the Annual rate next August.
+//
+// Tune MIN_MONTHS_FOR_ANNUAL to change how late in the year Annual stays offered.
+const MONTHLY_PRICE = 175;
+const ANNUAL_PRICE = 1500;
+// School year runs Aug → May (JS month indices, 0 = Jan). June/July are off-season.
+const SCHOOL_MONTHS = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4];
+const MIN_MONTHS_FOR_ANNUAL = Math.floor(ANNUAL_PRICE / MONTHLY_PRICE) + 1; // 9
+
+function schoolMonthsRemaining(date: Date = new Date()): number {
+  const idx = SCHOOL_MONTHS.indexOf(date.getMonth());
+  // Off-season (summer): a new annual covers the full upcoming school year.
+  if (idx === -1) return SCHOOL_MONTHS.length;
+  return SCHOOL_MONTHS.length - idx;
+}
+
+function isAnnualAvailable(date: Date = new Date()): boolean {
+  return schoolMonthsRemaining(date) >= MIN_MONTHS_FOR_ANNUAL;
+}
+
 const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email, userId, students = [], onSetAutopilot, onCancel }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
@@ -20,10 +48,18 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
   const activeStudent = students.find(s => s.id === activeStudentId);
   const isSubscribed = activeStudent?.subscription?.status === 'active';
   const subscribedKids = students.filter(s => s.subscription?.status === 'active');
+  const annualAvailable = isAnnualAvailable();
 
   const handleSubscribe = async (plan: 'monthly' | 'annual') => {
     if (!activeStudentId) {
         setError("Please select a student first.");
+        return;
+    }
+
+    // Annual is only offered near the start of the school year — guard against
+    // a stale/forged click selecting it once it's no longer a good deal.
+    if (plan === 'annual' && !annualAvailable) {
+        setError("The Annual plan opens at the start of the school year. Please choose Monthly for now.");
         return;
     }
 
@@ -220,7 +256,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 w-full items-stretch">
+      <div className={`grid grid-cols-1 ${annualAvailable ? 'md:grid-cols-2' : 'max-w-md mx-auto'} gap-6 md:gap-8 w-full items-stretch`}>
         {/* Monthly Plan */}
         <div className="bg-white rounded-[2.5rem] p-7 sm:p-10 flex flex-col border-2 border-stone-100 relative hover:border-orange-200 hover:shadow-xl transition-all">
           <h3 className="text-xl font-black text-stone-800 uppercase tracking-tighter mb-1 font-display">Monthly</h3>
@@ -257,7 +293,8 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
           </button>
         </div>
 
-        {/* Annual Plan (featured) */}
+        {/* Annual Plan (featured) — only shown near the start of the school year */}
+        {annualAvailable && (
         <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2.5rem] p-7 sm:p-10 flex flex-col relative md:scale-[1.04] shadow-2xl shadow-green-900/20 z-10 overflow-hidden text-white">
           <div className="absolute top-0 right-0 bg-brand-red text-white text-[10px] font-black px-5 py-2.5 rounded-bl-2xl rounded-tr-[2.5rem] uppercase tracking-widest shadow-md">
             Best Value
@@ -296,7 +333,14 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
             Select Annual
           </button>
         </div>
+        )}
       </div>
+
+      {!annualAvailable && (
+        <p className="mt-6 text-center text-xs text-stone-500 font-bold max-w-md leading-relaxed">
+          💡 Our <span className="text-brand-green">Annual plan</span> ($1,500 for the full school year) opens at the start of each year (Aug–Sep). Start Monthly now — cancel anytime — and lock in the annual rate next August.
+        </p>
+      )}
 
       {/* Secure note */}
       <p className="text-[10px] text-stone-400 font-bold text-center mt-8 flex items-center justify-center gap-1.5">
