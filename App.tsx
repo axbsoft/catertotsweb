@@ -409,25 +409,17 @@ const App: React.FC = () => {
   // Like-for-like edit to an already-paid meal: updates contents but keeps it paid
   // at the same price (the security rules enforce price-unchanged). A normal submit
   // would reset it to "pending", so paid edits route through here instead.
-  const handleUpdatePaidOrder = async (order: OrderDetail) => {
-      const original = [...orders];
-      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...order } : o));
-      try {
-          await orderService.updatePaidOrder(order);
-      } catch (error: any) {
-          console.error("Failed to update paid order:", error);
-          setOrders(original);
-          alert("Couldn't update your meal: " + (error instanceof Error ? error.message : String(error)));
-      }
-  };
-
-  // Price-changing edit to a paid meal. Cheaper/equal is applied server-side (with
-  // any savings refunded); a pricier swap returns { requiresPayment } so the portal
-  // sends the parent to Stripe for the difference.
-  const handleEditPaidOrder = async (order: OrderDetail) => {
-      const res = await orderService.editPaidOrder(order);
+  // Any edit to a paid (confirmed) meal — same-price swap, cheaper swap, or accepting
+  // a menu-change replacement — is applied SERVER-side (it reprices from the live menu
+  // and refunds any savings). A pricier swap returns { requiresPayment } so the portal
+  // sends the parent to Stripe for the difference. The browser never rewrites a paid
+  // order directly.
+  const handleEditPaidOrder = async (order: OrderDetail, opts?: { menuChange?: boolean }) => {
+      const res = await orderService.editPaidOrder(order, opts);
       if (res.ok) {
-          setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...order } : o));
+          // Trust the server's applied price (a menu-change swap is capped at what was paid).
+          const appliedTotal = typeof res.totalPrice === 'number' ? res.totalPrice : order.totalPrice;
+          setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...order, totalPrice: appliedTotal } : o));
           if (res.refund && res.refund > 0) {
               handleUpdateUser({ creditBalance: (user?.creditBalance || 0) + res.refund });
           }
@@ -724,7 +716,6 @@ const App: React.FC = () => {
                     orders={orders}
                     onAddOrder={handleAddOrder}
                     onAddMultipleOrders={handleAddMultipleOrders}
-                    onUpdatePaidOrder={handleUpdatePaidOrder}
                     onEditPaidOrder={handleEditPaidOrder}
                     onAutoFillSubscription={handleAutoFillSubscription}
                     onCancelOrder={handleCancelOrder}

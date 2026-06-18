@@ -69,7 +69,10 @@ service cloud.firestore {
       //   • revive a cancelled order back to pending
       //   • revert a confirmed COVERED ($0) meal to pending (e.g. to add a billable
       //     tray, which is then paid for at checkout)
-      //   • like-for-like swap on a paid meal (price unchanged)
+      //   • leave feedback on a PAID meal — change ONLY notes/rating/itemRatings, never
+      //     its contents/price/status (so a paid meal can't be swapped for a pricier
+      //     one at the old price). Real content swaps go through the server, which
+      //     reprices from the live menu (api/orders/edit).
       // An owner can NEVER flip an order to 'confirmed' themselves — confirmation
       // (paid OR membership-covered) is server-only, so free meals can't be minted.
       allow update: if isStaff()
@@ -87,9 +90,11 @@ service cloud.firestore {
                               || (resource.data.status == 'confirmed'
                                   && resource.data.totalPrice == 0
                                   && request.resource.data.status == 'pending')
-                              || (resource.data.status == 'confirmed'
-                                  && request.resource.data.status == 'confirmed'
-                                  && request.resource.data.totalPrice == resource.data.totalPrice)
+                              // Leave feedback on your own order: change ONLY the
+                              // notes/rating/itemRatings fields — never its contents,
+                              // price, or status (so a paid meal can't be swapped for a
+                              // pricier one). Works on any status (confirmed/delivered).
+                              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'rating', 'itemRatings'])
                             )
                        );
 

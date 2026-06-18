@@ -157,30 +157,18 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
 };
 
 // --- EDIT AN ALREADY-PAID MEAL (like-for-like swap) ---
-// Updates the contents of a confirmed (paid) order WITHOUT changing its status or
-// price. The security rules permit this only when totalPrice is unchanged, so it's
-// financially neutral — used for swapping an entrée/side before the cutoff.
-const updatePaidOrder = async (order: OrderDetail) => {
-    const ref = doc(db, 'orders', order.id);
-    const updates = cleanObject({
-        entreeId: order.entreeId,
-        entreeName: order.entreeName, // keep the name snapshot in sync on a swap
-        sideIds: order.sideIds || [],
-        drinkId: order.drinkId,
-        familyTrayId: order.familyTrayId,
-        portionSize: order.portionSize,
-        notes: order.notes,
-    });
-    await updateDoc(ref, updates);
-    return order;
-};
-
-// --- SECURE PAID-MEAL EDIT (same price or cheaper) ---
-// Asks the server to apply new contents to a paid meal and refund any savings.
-// Returns { requiresPayment, delta } when the new meal costs more (caller then
-// sends the parent to Stripe for the difference), or { configured:false } when
-// the server isn't set up.
-const editPaidOrder = async (order: OrderDetail): Promise<{ ok?: boolean; refund?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }> => {
+// --- SECURE PAID-MEAL EDIT (server-authoritative) ---
+// EVERY change to a confirmed (paid) order's contents goes through the server, which
+// reprices from the live menu — the browser can never rewrite a paid order directly.
+// Returns { requiresPayment, delta } when the new meal costs more (caller then sends
+// the parent to Stripe for the difference), { ok, refund } when applied (a cheaper
+// swap refunds the difference), or { configured:false } when the server isn't set up.
+//   • menuChange: when WE removed the order's entrée from the published menu, the
+//     parent may accept a scheduled replacement without paying more (server-verified).
+const editPaidOrder = async (
+    order: OrderDetail,
+    opts?: { menuChange?: boolean }
+): Promise<{ ok?: boolean; refund?: number; totalPrice?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }> => {
     try {
         const token = await auth.currentUser?.getIdToken();
         if (!token) return { error: "Not signed in." };
@@ -190,11 +178,13 @@ const editPaidOrder = async (order: OrderDetail): Promise<{ ok?: boolean; refund
             body: JSON.stringify({
                 orderId: order.id,
                 entreeId: order.entreeId,
+                entreeName: order.entreeName,
                 sideIds: order.sideIds || [],
                 drinkId: order.drinkId,
                 familyTrayId: order.familyTrayId,
                 portionSize: order.portionSize,
                 notes: order.notes,
+                menuChange: opts?.menuChange === true,
             }),
         });
         const text = await resp.text();
@@ -407,7 +397,6 @@ const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bu
 export const orderService = {
     submitOrder,
     submitMultipleOrders,
-    updatePaidOrder,
     editPaidOrder,
     confirmOrders,
     confirmPaidSession,

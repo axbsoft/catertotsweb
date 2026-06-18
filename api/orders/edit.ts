@@ -32,7 +32,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { orderId, entreeId, sideIds = [], drinkId, familyTrayId, portionSize, notes } = body;
+    const { orderId, entreeId, entreeName, sideIds = [], drinkId, familyTrayId, portionSize, notes, menuChange } = body;
     if (!orderId || !entreeId) {
       res.status(400).json({ error: "Missing orderId or entreeId" });
       return;
@@ -55,23 +55,45 @@ export default async function handler(req: any, res: any) {
       if (order.status !== "confirmed") throw new Error("Only a paid meal can be edited this way.");
 
       const oldTotal = Number(order.totalPrice) || 0;
-      // Upgrades that cost more must be paid for via Stripe — not handled here.
-      if (newTotal > oldTotal + 0.005) {
+
+      // Menu-change acceptance: when WE removed the order's entrée from the published
+      // menu, the parent may switch to a SCHEDULED replacement without paying more.
+      // Verified server-side (the order's current entrée must be off-menu and the
+      // requested one on-menu) so it can't be abused to dodge an upgrade charge.
+      let allowFreeSwap = false;
+      if (menuChange === true) {
+        const schoolKey = `${order.date}::${order.schoolId}`;
+        let sched = await tx.get(db.collection("daily_menus").doc(schoolKey));
+        if (!sched.exists) sched = await tx.get(db.collection("daily_menus").doc(String(order.date)));
+        const ids: string[] = sched.exists ? ((sched.data() as any).items || []) : [];
+        const currentOffMenu = ids.length > 0 && !ids.includes(order.entreeId);
+        const replacementOnMenu = ids.includes(String(entreeId));
+        allowFreeSwap = currentOffMenu && replacementOnMenu;
+      }
+
+      // A pricier swap normally requires paying the difference via Stripe — UNLESS
+      // this is an allowed menu-change swap, where we never charge more than was paid.
+      if (newTotal > oldTotal + 0.005 && !allowFreeSwap) {
         return { requiresPayment: true, delta: Math.round((newTotal - oldTotal) * 100) / 100 };
       }
 
-      const refund = Math.round((oldTotal - newTotal) * 100) / 100;
+      // Never charge more than already paid for a forced menu change; otherwise the
+      // recomputed total stands (a cheaper swap refunds the difference).
+      const appliedTotal = allowFreeSwap ? Math.min(newTotal, oldTotal) : newTotal;
+      const refund = Math.round((oldTotal - appliedTotal) * 100) / 100;
       const userSnap = refund > 0 ? await tx.get(userRef) : null;
 
       // Apply the swap; keep it confirmed (paid) at the recomputed price.
       tx.update(ref, {
         entreeId,
+        // Keep the display name snapshot in sync with the new entrée.
+        entreeName: entreeName || order.entreeName || null,
         sideIds: Array.isArray(sideIds) ? sideIds : [],
         drinkId: drinkId || null,
         familyTrayId: familyTrayId || null,
         portionSize: portionSize === "Junior" ? "Junior" : "Regular",
         notes: notes ?? order.notes ?? null,
-        totalPrice: newTotal,
+        totalPrice: appliedTotal,
         editedAt: new Date().toISOString(),
       });
 
@@ -80,7 +102,7 @@ export default async function handler(req: any, res: any) {
         const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
         tx.update(userRef, { creditBalance: Math.round((bal + refund) * 100) / 100 });
       }
-      return { ok: true, refund };
+      return { ok: true, refund, totalPrice: appliedTotal };
     });
 
     if ((result as any).ok && (result as any).refund > 0) {

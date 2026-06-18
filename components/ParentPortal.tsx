@@ -128,8 +128,7 @@ interface ParentPortalProps {
   orders: OrderDetail[];
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
-  onUpdatePaidOrder?: (order: OrderDetail) => void;
-  onEditPaidOrder?: (order: OrderDetail) => Promise<{ ok?: boolean; refund?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
+  onEditPaidOrder?: (order: OrderDetail, opts?: { menuChange?: boolean }) => Promise<{ ok?: boolean; refund?: number; totalPrice?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
   onAutoFillSubscription?: (orders: OrderDetail[]) => void;
   onCancelOrder: (orderId: string, fullCredit?: boolean) => void;
   onConfirmOrders: (creditUsed?: number) => void;
@@ -155,7 +154,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   orders,
   onAddOrder,
   onAddMultipleOrders,
-  onUpdatePaidOrder,
   onEditPaidOrder,
   onAutoFillSubscription,
   onCancelOrder,
@@ -977,14 +975,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       });
   }, [orders, menuSchedule, menuItems, todayKey]);
 
-  // Accept the day's new entrée for a menu-changed order (same paid price — a
-  // financially-neutral swap the security rules allow on a confirmed order).
-  const acceptMenuChange = (o: OrderDetail) => {
+  // Accept the day's new entrée for a menu-changed order. Applied SERVER-side
+  // (api/orders/edit with menuChange), which verifies the swap is a genuine
+  // menu-change replacement and never charges more than was already paid.
+  const acceptMenuChange = async (o: OrderDetail) => {
       const scheduled = scheduledEntreeIdsForOrder(o);
       const newEntree = scheduled.length > 0 ? menuItems.find(i => i.id === scheduled[0]) : undefined;
       if (!newEntree) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; }
       if (scheduled.length > 1) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; } // let them pick
-      if (onUpdatePaidOrder) onUpdatePaidOrder({ ...o, entreeId: newEntree.id, entreeName: newEntree.name });
+      if (!onEditPaidOrder) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; }
+      const res = await onEditPaidOrder({ ...o, entreeId: newEntree.id, entreeName: newEntree.name }, { menuChange: true });
+      if (res?.configured === false) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; }
+      if (res?.error) alert(res.error);
+      else if (res?.refund && res.refund > 0) alert(`Meal updated to ${newEntree.name}! $${res.refund.toFixed(2)} was credited to your wallet.`);
   };
 
   const getFamilyTraysForDay = (date: Date | null) => {
@@ -1197,27 +1200,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const infos = targets.map(buildOrderFor);
       const active = infos.find(i => i.student.id === activeStudent.id);
 
-      // Editing an ALREADY-PAID meal where the price changes is handled on its own
-      // (apply + refund if cheaper, or pay the difference via Stripe if pricier).
-      // We support this for the active student's order; co-ordering siblings here is
-      // for creating identical NEW meals, so a price-changing paid edit is single-kid.
-      if (active && active.isPaidEdit && Math.abs(active.delta) > 0.005) {
+      // Editing an ALREADY-PAID meal goes through the SERVER (it reprices from the
+      // live menu): a same-price/cheaper swap is applied (+refund), a pricier one
+      // sends the parent to Stripe for the difference. The browser never rewrites a
+      // paid order directly. We support this for the active student's order; for
+      // siblings, co-ordering is for creating identical NEW meals.
+      if (active && active.isPaidEdit) {
           runPaidEditDelta(active.order, active.oldTotal, active.newTotal);
           return;
       }
 
-      // Like-for-like paid edits keep their paid status (a normal submit would reset
-      // them to "pending"), so they go through a dedicated path.
-      const samewiseEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) <= 0.005).map(i => i.order);
-      // A sibling's paid edit that would change the price isn't supported inline.
-      const siblingPriceEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) > 0.005);
+      // A sibling that already has a paid meal that day is edited from their own day —
+      // not changed inline here (avoids surprise charges/refunds on the active flow).
+      const siblingPaidEdits = infos.filter(i => i.isPaidEdit);
       // Covered (subscription) meals are now pending too — they join the bag like any
       // other new order and confirm through the $0 no-cost checkout.
       const newOrders = infos.filter(i => !i.isPaidEdit).map(i => i.order);
 
-      if (samewiseEdits.length > 0 && onUpdatePaidOrder) {
-          samewiseEdits.forEach(onUpdatePaidOrder);
-      }
       if (newOrders.length > 0) {
           if (newOrders.length > 1 && onAddMultipleOrders) onAddMultipleOrders(newOrders);
           else newOrders.forEach(onAddOrder);
@@ -1227,9 +1226,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const names = skipped.map(s => s.name?.split(' ')[0]).join(', ');
           alert(`${names} ${skipped.length === 1 ? "isn't" : "aren't"} offered "${findItem(entreeId)?.name || 'this meal'}" at their school that day, so they were skipped — order for them from their own menu.`);
       }
-      if (siblingPriceEdits.length > 0) {
-          const names = siblingPriceEdits.map(i => i.student.name?.split(' ')[0]).join(', ');
-          alert(`${names} already ${siblingPriceEdits.length === 1 ? 'has a paid meal' : 'have paid meals'} that day at a different price — edit ${siblingPriceEdits.length === 1 ? 'that meal' : 'those meals'} from their own day to change it.`);
+      if (siblingPaidEdits.length > 0) {
+          const names = siblingPaidEdits.map(i => i.student.name?.split(' ')[0]).join(', ');
+          alert(`${names} already ${siblingPaidEdits.length === 1 ? 'has a paid meal' : 'have paid meals'} that day — edit ${siblingPaidEdits.length === 1 ? 'that meal' : 'those meals'} from their own day to change it.`);
       }
 
       setCoOrderIds([]);
