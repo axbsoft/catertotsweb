@@ -87,6 +87,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [editSchoolAddress, setEditSchoolAddress] = useState('');
   const [editSchoolPhone, setEditSchoolPhone] = useState('');
   const [editSchoolCode, setEditSchoolCode] = useState('');
+  // Contact = the person who manages this school account (separate from the school itself).
+  const [editContactName, setEditContactName] = useState('');
+  const [editContactPhone, setEditContactPhone] = useState('');
+  const [editContactAddress, setEditContactAddress] = useState('');
+  const [editContactCity, setEditContactCity] = useState('');
+  const [editContactState, setEditContactState] = useState('');
+  const [editContactZip, setEditContactZip] = useState('');
 
   // Day Detail State
   const [dayCart, setDayCart] = useState<Record<string, { regular: number, junior: number }>>({});
@@ -138,6 +145,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           setEditSchoolAddress(assignedSchool.address);
           setEditSchoolPhone(assignedSchool.phone || '');
           setEditSchoolCode(assignedSchool.code);
+          setEditContactName(user.name || '');
+          setEditContactPhone(user.phone || '');
+          setEditContactAddress(user.address || '');
+          setEditContactCity(user.city || '');
+          setEditContactState(user.state || '');
+          setEditContactZip(user.zip || '');
       }
   }, [showSchoolModal, assignedSchool]);
 
@@ -219,7 +232,14 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           schoolName: editSchoolName,
           schoolAddress: editSchoolAddress,
           schoolPhone: editSchoolPhone,
-          schoolCode: editSchoolCode.toUpperCase()
+          schoolCode: editSchoolCode.toUpperCase(),
+          // Account contact (person in charge)
+          name: editContactName,
+          phone: editContactPhone,
+          address: editContactAddress,
+          city: editContactCity,
+          state: editContactState.toUpperCase(),
+          zip: editContactZip,
       });
       setShowSchoolModal(false);
   };
@@ -1413,28 +1433,61 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Edit School Modal */}
         {showSchoolModal && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-sm animate-in fade-in">
-                <div className="bg-white w-full max-w-md rounded-[2rem] p-8 shadow-2xl animate-in zoom-in-95">
+                <div className="bg-white w-full max-w-md rounded-[2rem] p-8 shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto custom-scrollbar">
                     <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-2xl font-black text-stone-800 font-display">Edit School Profile</h2>
+                        <h2 className="text-2xl font-black text-stone-800 font-display">Edit Profile</h2>
                         <button onClick={() => setShowSchoolModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
                     </div>
-                    <form onSubmit={handleSaveSchoolProfile} className="space-y-4">
-                        <div>
-                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Name</label>
-                            <input required value={editSchoolName} onChange={(e) => setEditSchoolName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                    <form onSubmit={handleSaveSchoolProfile} className="space-y-5">
+                        {/* Account contact — the person who manages this account */}
+                        <div className="space-y-4">
+                            <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-[10px]">👤</span>Account Contact</p>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Full Name</label>
+                                <input required value={editContactName} onChange={(e) => setEditContactName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Email</label>
+                                <input value={user.email} disabled className="w-full bg-stone-100 border-none rounded-2xl py-3 px-4 font-bold text-stone-400 cursor-not-allowed" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Phone</label>
+                                <input value={editContactPhone} onChange={(e) => setEditContactPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Address</label>
+                                <input value={editContactAddress} onChange={(e) => setEditContactAddress(e.target.value)} placeholder="Street address" className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                                <input value={editContactCity} onChange={(e) => setEditContactCity(e.target.value)} placeholder="City" className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                                <input value={editContactState} onChange={(e) => setEditContactState(e.target.value.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase())} placeholder="ST" maxLength={2} className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase focus:ring-2 focus:ring-orange-200" />
+                                <input value={editContactZip} onChange={(e) => setEditContactZip(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="ZIP" inputMode="numeric" className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
                         </div>
-                        <div>
-                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Address</label>
-                            <input required value={editSchoolAddress} onChange={(e) => setEditSchoolAddress(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+
+                        <div className="h-px bg-stone-100" />
+
+                        {/* School details */}
+                        <div className="space-y-4">
+                            <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-lime-100 text-lime-700 flex items-center justify-center text-[10px]">🏫</span>School Details</p>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Name</label>
+                                <input required value={editSchoolName} onChange={(e) => setEditSchoolName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Address</label>
+                                <input required value={editSchoolAddress} onChange={(e) => setEditSchoolAddress(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Phone</label>
+                                <input value={editSchoolPhone} onChange={(e) => setEditSchoolPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Parent Access Code</label>
+                                <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 focus:ring-orange-200" />
+                            </div>
                         </div>
-                        <div>
-                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Phone</label>
-                            <input value={editSchoolPhone} onChange={(e) => setEditSchoolPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                        </div>
-                        <div>
-                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Parent Access Code</label>
-                            <input required value={editSchoolCode} onChange={(e) => setEditSchoolCode(e.target.value.toUpperCase())} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase tracking-widest focus:ring-2 focus:ring-orange-200" />
-                        </div>
+
                         <button type="submit" className="w-full py-4 mt-2 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20">Save Changes</button>
                     </form>
                 </div>
@@ -1505,46 +1558,56 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         const dateStr = formatDateKey(day);
                         const isPast = day < new Date(new Date().setHours(0,0,0,0));
                         const existingOrder = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
-                        const isClosed = isPast || (day.getDay() === 0 || day.getDay() === 6);
+                        const isWeekend = day.getDay() === 0 || day.getDay() === 6;
                         const menuIds = getDailyMenuIds(dateStr);
                         const entreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
                         const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
+                        const hasMenu = !!entree;
+                        // "Closed" = a weekend or a past day with nothing ordered. A day with no
+                        // published menu isn't orderable, so it can't be clicked either.
+                        const isClosed = isWeekend || (isPast && !existingOrder);
+                        const clickable = hasMenu && !isPast && !isWeekend;
+                        // Show the meal only on days that are still actionable or already ordered —
+                        // never on a past, un-ordered day (that just reads "Closed").
+                        const showMeal = entree && !(isPast && !existingOrder);
 
                         return (
-                            <div 
+                            <div
                                 key={idx}
-                                onClick={() => !isClosed && setSelectedDay(day)}
-                                className={`p-6 flex items-center gap-6 group transition-colors ${isClosed ? 'bg-stone-50/50' : 'hover:bg-orange-50 cursor-pointer'}`}
+                                onClick={() => clickable && setSelectedDay(day)}
+                                className={`p-6 flex items-center gap-6 group transition-colors ${clickable ? 'hover:bg-orange-50 cursor-pointer' : 'bg-stone-50/50 cursor-default'}`}
                             >
                                 <div className="w-16 text-center shrink-0">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</p>
                                     <p className={`text-2xl font-black font-display ${isClosed ? 'text-stone-300' : 'text-stone-800'}`}>{day.getDate()}</p>
                                 </div>
-                                
+
                                 <div className="flex-1">
-                                    {entree ? (
+                                    {showMeal ? (
                                         <div className="flex items-center gap-4">
-                                            <img src={entree.image} className={`w-12 h-12 rounded-xl object-cover shadow-sm ${isClosed ? 'grayscale opacity-50' : ''}`} />
+                                            <img src={entree!.image} className={`w-12 h-12 rounded-xl object-cover shadow-sm ${isPast ? 'grayscale opacity-50' : ''}`} />
                                             <div>
-                                                <p className={`font-bold text-sm ${isClosed ? 'text-stone-400' : 'text-stone-800'}`}>{entree.name}</p>
-                                                <p className="text-xs text-stone-400 line-clamp-1">{entree.description}</p>
+                                                <p className={`font-bold text-sm ${isPast ? 'text-stone-400' : 'text-stone-800'}`}>{entree!.name}</p>
+                                                <p className="text-xs text-stone-400 line-clamp-1">{entree!.description}</p>
                                             </div>
                                         </div>
                                     ) : (
-                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">No Menu</p>
+                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</p>
                                     )}
                                 </div>
 
                                 <div className="shrink-0 flex items-center gap-2">
                                     {existingOrder ? (
                                         <>
-                                            <div className="flex items-center gap-4 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+                                            {/* Past orders use a neutral slate badge so they don't read like a
+                                                fresh, upcoming order (which stays green). */}
+                                            <div className={`flex items-center gap-4 px-4 py-2 rounded-xl border ${isPast ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-emerald-50 text-emerald-600 border-emerald-100'}`}>
                                                 <div>
-                                                    <span className="text-[10px] font-bold uppercase tracking-wide block leading-none mb-1">Ordered</span>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wide block leading-none mb-1">{isPast ? 'Delivered' : 'Ordered'}</span>
                                                     <span className="text-lg font-black leading-none">{existingOrder.items.reduce((acc, i) => acc + i.quantity, 0)}</span>
                                                 </div>
                                             </div>
-                                            {!isPast && !isClosed && (
+                                            {!isPast && (
                                                 <div className="flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
                                                     <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
                                                     <button onClick={() => { if (window.confirm('Cancel this delivery?')) onRemoveBulkOrder(existingOrder.id); }} className="px-2.5 py-1 rounded-full bg-rose-50 text-brand-red hover:bg-brand-red hover:text-white text-[9px] font-black uppercase tracking-wider transition-colors">Cancel</button>
@@ -1552,12 +1615,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             )}
                                             {isPast && isMealOver(dateStr) && renderSchoolRating(existingOrder)}
                                         </>
-                                    ) : !isClosed ? (
+                                    ) : clickable ? (
                                         <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                             +
                                         </div>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Closed</span>
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</span>
                                     )}
                                 </div>
                             </div>
@@ -1575,9 +1638,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     const isToday = new Date().toISOString().split('T')[0] === dateStr;
                     const isPast = day < new Date(new Date().setHours(0,0,0,0));
                     const existingOrder = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
-                    const isClosed = day.getDay() === 0 || day.getDay() === 6; // Weekends
+                    const isWeekend = day.getDay() === 0 || day.getDay() === 6;
                     const dailyMenuIds = getDailyMenuIds(dateStr);
                     const hasMenu = dailyMenuIds.length > 0;
+                    // "Closed" = a weekend or a past day with nothing ordered. A day with no
+                    // published menu isn't orderable, so it can't be clicked.
+                    const isClosed = isWeekend || (isPast && !existingOrder);
+                    const clickable = hasMenu && !isPast && !isWeekend;
                     
                     // Get the main entree to show image in weekly view
                     const entreeId = dailyMenuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
@@ -1593,8 +1660,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         shadow = "shadow-none";
                         dateColor = "text-stone-400";
                     } else if (existingOrder) {
-                        cardBg = "bg-white border-emerald-400 ring-4 ring-emerald-50";
-                        shadow = "shadow-lg shadow-emerald-100";
+                        // Past (delivered) orders use a neutral slate outline so they don't
+                        // read like a fresh, upcoming order (which stays green).
+                        cardBg = isPast ? "bg-white border-slate-300 ring-4 ring-slate-50" : "bg-white border-emerald-400 ring-4 ring-emerald-50";
+                        shadow = isPast ? "shadow-lg shadow-slate-100" : "shadow-lg shadow-emerald-100";
                     } else if (isToday) {
                         cardBg = "bg-white border-sky-400 ring-4 ring-sky-100";
                     }
@@ -1609,24 +1678,24 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         return (
                             <div
                                 key={idx}
-                                onClick={() => !isClosed && !isPast && setSelectedDay(day)}
-                                className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${isClosed || isPast ? 'cursor-default' : 'cursor-pointer'}`}
+                                onClick={() => clickable && setSelectedDay(day)}
+                                className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
                             >
                                 <div className="text-center mb-6 mt-2">
                                     <p className="text-xs font-black uppercase tracking-widest text-stone-400 mb-1">{day.toLocaleDateString('en-US', { weekday: 'long' })}</p>
                                     <p className={`text-5xl font-black font-display ${isClosed ? 'text-stone-300' : dateColor}`}>{day.getDate()}</p>
                                 </div>
 
-                                {/* Meal Preview */}
+                                {/* Meal Preview — hidden on past, un-ordered days (they read "Closed") */}
                                 <div className="flex-1 flex flex-col items-center justify-center text-center">
-                                    {entree ? (
+                                    {entree && !(isPast && !existingOrder) ? (
                                         <>
-                                            <img src={entree.image} className="w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100" />
+                                            <img src={entree.image} className={`w-24 h-24 rounded-full object-cover shadow-md mb-4 bg-stone-100 ${isPast ? 'grayscale opacity-60' : ''}`} />
                                             <p className="font-bold text-stone-800 text-sm leading-tight px-2">{entree.name}</p>
                                             {existingOrder ? (
                                                 <div className="mt-4 flex flex-col items-center">
-                                                    <p className="text-3xl font-black text-emerald-600 leading-none">{totalMeals}</p>
-                                                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Ordered</p>
+                                                    <p className={`text-3xl font-black leading-none ${isPast ? 'text-slate-500' : 'text-emerald-600'}`}>{totalMeals}</p>
+                                                    <p className={`text-[10px] font-black uppercase tracking-widest ${isPast ? 'text-slate-400' : 'text-emerald-400'}`}>{isPast ? 'Delivered' : 'Ordered'}</p>
                                                     {!isPast ? (
                                                         <div className="flex flex-wrap justify-center gap-1.5 mt-3" onClick={(e) => e.stopPropagation()}>
                                                             <button onClick={() => setSelectedDay(day)} className="px-3 py-1.5 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
@@ -1641,7 +1710,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             )}
                                         </>
                                     ) : (
-                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">No Menu</p>
+                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</p>
                                     )}
                                 </div>
                             </div>
@@ -1657,8 +1726,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     return (
                         <div
                             key={idx}
-                            onClick={() => !isClosed && !isPast && setSelectedDay(day)}
-                            className={`min-h-[180px] rounded-[2rem] p-6 flex flex-col justify-between transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${isClosed || isPast ? 'cursor-default' : 'cursor-pointer'}`}
+                            onClick={() => clickable && setSelectedDay(day)}
+                            className={`min-h-[180px] rounded-[2rem] p-6 flex flex-col justify-between transition-all group relative overflow-hidden border-2 ${cardBg} ${shadow}${todayOutline} ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
                         >
                             <div className="flex justify-between items-start">
                                 <div className="flex flex-col">
@@ -1670,12 +1739,19 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     </span>
                                 </div>
                                 {existingOrder && (
-                                    <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 text-lg shadow-sm">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-lg shadow-sm ${isPast ? 'bg-slate-100 text-slate-500' : 'bg-emerald-100 text-emerald-600'}`}>
                                         ✓
                                     </div>
                                 )}
                             </div>
-                            
+
+                            {/* Weekend or past, un-ordered day → just reads "Closed" */}
+                            {isClosed && !existingOrder && (
+                                <div className="mt-auto self-center w-full text-center">
+                                    <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Closed</span>
+                                </div>
+                            )}
+
                             {!isClosed && !existingOrder && (
                                 <div className="mt-auto self-start w-full">
                                     {hasMenu ? (
@@ -1708,21 +1784,21 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             )}
                                         </div>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">No Menu</span>
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Menu Coming Soon</span>
                                     )}
                                 </div>
                             )}
-                            
+
                             {existingOrder && (
                                 <div className="mt-auto flex flex-col items-center text-center w-full">
                                     {entree && (
                                         <>
-                                            <img src={entree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
+                                            <img src={entree.image} className={`w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2 ${isPast ? 'grayscale opacity-60' : ''}`} />
                                             <p className="text-[10px] font-bold text-stone-800 leading-tight line-clamp-1 px-1 mb-1.5 w-full">{entree.name}</p>
                                         </>
                                     )}
-                                    <p className="text-2xl font-black text-emerald-600 leading-none">{totalMeals}</p>
-                                    <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest">Meals Ordered</p>
+                                    <p className={`text-2xl font-black leading-none ${isPast ? 'text-slate-500' : 'text-emerald-600'}`}>{totalMeals}</p>
+                                    <p className={`text-[10px] font-black uppercase tracking-widest ${isPast ? 'text-slate-400' : 'text-emerald-500'}`}>{isPast ? 'Meals Delivered' : 'Meals Ordered'}</p>
                                     {!isPast ? (
                                         <div className="flex flex-wrap justify-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
                                             <button onClick={() => setSelectedDay(day)} className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 hover:bg-orange-100 hover:text-orange-700 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
