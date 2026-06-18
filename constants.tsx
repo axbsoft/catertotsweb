@@ -115,6 +115,17 @@ export const getOrderWindow = (dateStr: string): OrderWindow => {
     return 'closed';
 };
 
+// A school is "on break" when today falls outside its configured school-year window
+// (summer, between years). Unknown dates => not on break (don't guess).
+export const isSchoolOnBreak = (start?: string, end?: string, now: Date = new Date()): boolean => {
+    if (!start || !end) return false;
+    const t = now.getTime();
+    const s = new Date(start).getTime();
+    const e = new Date(end).getTime();
+    if (isNaN(s) || isNaN(e)) return false;
+    return t < s || t > e;
+};
+
 export const MOCK_STUDENTS: Student[] = [
   { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },
   { id: 'st2', name: 'Liam Johnson', schoolId: '1', grade: 'Kinder', allergies: [], strictMode: false, portionSize: 'Junior', birthday: '2020-05-15', subscription: undefined },

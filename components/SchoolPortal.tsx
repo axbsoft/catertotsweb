@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
@@ -88,6 +88,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [editSchoolAddress, setEditSchoolAddress] = useState('');
   const [editSchoolPhone, setEditSchoolPhone] = useState('');
   const [editSchoolCode, setEditSchoolCode] = useState('');
+  const [editYearStart, setEditYearStart] = useState('');
+  const [editYearEnd, setEditYearEnd] = useState('');
   // Live availability of the parent access code (must be unique across schools).
   const [codeStatus, setCodeStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   // Contact = the person who manages this school account (separate from the school itself).
@@ -97,6 +99,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [editContactCity, setEditContactCity] = useState('');
   const [editContactState, setEditContactState] = useState('');
   const [editContactZip, setEditContactZip] = useState('');
+
+  // First-run onboarding (until the school year is set, we can't tell when they're on break).
+  const needsOnboarding = !user.schoolYearStart;
+  const [onbName, setOnbName] = useState(user.schoolName || '');
+  const [onbAddress, setOnbAddress] = useState(user.schoolAddress || '');
+  const [onbPhone, setOnbPhone] = useState(user.schoolPhone || '');
+  const [onbContactName, setOnbContactName] = useState(user.name || '');
+  const [onbContactPhone, setOnbContactPhone] = useState(user.phone || '');
+  const [onbYearStart, setOnbYearStart] = useState('');
+  const [onbYearEnd, setOnbYearEnd] = useState('');
+  const [onbError, setOnbError] = useState('');
 
   // Day Detail State
   const [dayCart, setDayCart] = useState<Record<string, { regular: number, junior: number }>>({});
@@ -156,6 +169,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           setEditContactCity(user.city || '');
           setEditContactState(user.state || '');
           setEditContactZip(user.zip || '');
+          setEditYearStart(user.schoolYearStart ? user.schoolYearStart.slice(0, 10) : '');
+          setEditYearEnd(user.schoolYearEnd ? user.schoolYearEnd.slice(0, 10) : '');
       }
   }, [showSchoolModal, assignedSchool]);
 
@@ -246,6 +261,23 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       setExpandedMonths(newSet);
   };
 
+  const handleSaveOnboarding = (e: React.FormEvent) => {
+      e.preventDefault();
+      setOnbError('');
+      if (!onbName.trim()) { setOnbError('Please enter your school name.'); return; }
+      if (!onbYearStart || !onbYearEnd) { setOnbError('Please set when your school year starts and ends.'); return; }
+      if (onbYearEnd <= onbYearStart) { setOnbError('The end date must be after the start date.'); return; }
+      onUpdateUser({
+          schoolName: onbName.trim(),
+          schoolAddress: onbAddress.trim(),
+          schoolPhone: onbPhone.trim(),
+          name: onbContactName.trim() || user.name,
+          phone: onbContactPhone,
+          schoolYearStart: new Date(onbYearStart + 'T00:00:00').toISOString(),
+          schoolYearEnd: new Date(onbYearEnd + 'T23:59:59').toISOString(),
+      });
+  };
+
   const handleSaveSchoolProfile = async (e: React.FormEvent) => {
       e.preventDefault();
       const code = editSchoolCode.trim().toUpperCase();
@@ -273,6 +305,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           city: editContactCity,
           state: editContactState.toUpperCase(),
           zip: editContactZip,
+          ...(editYearStart ? { schoolYearStart: new Date(editYearStart + 'T00:00:00').toISOString() } : {}),
+          ...(editYearEnd ? { schoolYearEnd: new Date(editYearEnd + 'T23:59:59').toISOString() } : {}),
       });
       setShowSchoolModal(false);
   };
@@ -708,6 +742,75 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   );
 
   // --- Render ---
+
+  // 0. First-run onboarding — collect the school profile + school-year dates so we
+  //    know when the school is on break (and the parent calendar can say so too).
+  if (needsOnboarding) {
+      const inputCls = "w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-800 outline-none focus:bg-white focus:ring-2 focus:ring-orange-200";
+      return (
+          <div className="max-w-2xl mx-auto py-10 px-4 animate-in fade-in slide-in-from-bottom-4">
+              <div className="text-center mb-8">
+                  <div className="w-16 h-16 rounded-2xl bg-orange-100 flex items-center justify-center text-3xl mx-auto mb-4 shadow-sm border border-orange-200">🏫</div>
+                  <h1 className="text-3xl font-black text-stone-800 font-display">Welcome to CaterTots!</h1>
+                  <p className="text-stone-500 font-medium text-sm mt-2 max-w-md mx-auto">Let's set up your school. This takes a minute and helps us know your calendar — including when you're on break.</p>
+              </div>
+              <form onSubmit={handleSaveOnboarding} className="bg-white rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50 p-8 space-y-6">
+                  <div className="space-y-4">
+                      <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-lime-100 text-lime-700 flex items-center justify-center text-[10px]">🏫</span>School Details</p>
+                      <div>
+                          <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Name</label>
+                          <input required value={onbName} onChange={e => setOnbName(e.target.value)} placeholder="Sunshine Elementary" className={inputCls} />
+                      </div>
+                      <div>
+                          <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Address</label>
+                          <input value={onbAddress} onChange={e => setOnbAddress(e.target.value)} placeholder="123 Main St, Los Angeles, CA" className={inputCls} />
+                      </div>
+                      <div>
+                          <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Phone</label>
+                          <input value={onbPhone} onChange={e => setOnbPhone(e.target.value)} placeholder="(555) 123-4567" className={inputCls} />
+                      </div>
+                  </div>
+
+                  <div className="h-px bg-stone-100" />
+
+                  <div className="space-y-4">
+                      <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-[10px]">📅</span>School Year</p>
+                      <p className="text-xs text-stone-400 font-medium -mt-1">When does your school year run? Outside these dates we'll show your calendar as "On break."</p>
+                      <div className="grid grid-cols-2 gap-3">
+                          <div>
+                              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">First day</label>
+                              <input required type="date" value={onbYearStart} onChange={e => setOnbYearStart(e.target.value)} className={inputCls} />
+                          </div>
+                          <div>
+                              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Last day</label>
+                              <input required type="date" value={onbYearEnd} onChange={e => setOnbYearEnd(e.target.value)} className={inputCls} />
+                          </div>
+                      </div>
+                  </div>
+
+                  <div className="h-px bg-stone-100" />
+
+                  <div className="space-y-4">
+                      <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-[10px]">👤</span>Your Contact Info</p>
+                      <div className="grid grid-cols-2 gap-3">
+                          <div>
+                              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Your Name</label>
+                              <input value={onbContactName} onChange={e => setOnbContactName(e.target.value)} placeholder="Jane Doe" className={inputCls} />
+                          </div>
+                          <div>
+                              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Your Phone</label>
+                              <input value={onbContactPhone} onChange={e => setOnbContactPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" placeholder="5551234567" className={inputCls} />
+                          </div>
+                      </div>
+                  </div>
+
+                  {onbError && <p className="text-brand-red text-xs font-bold text-center">{onbError}</p>}
+
+                  <button type="submit" className="w-full py-4 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 transition-colors">Finish Setup</button>
+              </form>
+          </div>
+      );
+  }
 
   // 1. Menu View — always the current month, like the parent portal.
   if (viewMode === 'menu-view') {
@@ -1490,6 +1593,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.id]} />
 
+        {/* On-break notice (outside the configured school year) */}
+        {isSchoolOnBreak(user.schoolYearStart, user.schoolYearEnd) && (
+            <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="text-4xl shrink-0">🌞</div>
+                <div className="flex-1">
+                    <p className="font-black text-stone-800 text-lg font-display">You're on break</p>
+                    <p className="text-sm text-stone-500 font-medium mt-0.5">Today is outside your school year, so lunch ordering is paused. We'll be back when the new year starts. Need to adjust your dates? <button onClick={() => setShowSchoolModal(true)} className="text-orange-600 font-bold hover:underline">Update school info</button>.</p>
+                </div>
+            </div>
+        )}
+
         {/* Edit School Modal */}
         {showSchoolModal && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-sm animate-in fade-in">
@@ -1553,6 +1667,16 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                     </p>
                                 )}
                                 <p className="text-[10px] text-stone-400 mt-1 ml-1">Parents enter this code to join your school. It must be unique.</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Year starts</label>
+                                    <input type="date" value={editYearStart} onChange={(e) => setEditYearStart(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Year ends</label>
+                                    <input type="date" value={editYearEnd} onChange={(e) => setEditYearEnd(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                                </div>
                             </div>
                         </div>
 

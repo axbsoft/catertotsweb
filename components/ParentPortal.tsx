@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -268,6 +268,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   
   // School Resolution State
   const [activeSchoolName, setActiveSchoolName] = useState('');
+  const [activeSchoolBreak, setActiveSchoolBreak] = useState(false);
 
   // NEW: Detail View State
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
@@ -516,6 +517,25 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       };
       fetchSchoolName();
   }, [activeStudent]);
+
+  // Is the active student's school on break (outside its school year)? If so we pause
+  // ordering and surface the early-bird membership nudge.
+  useEffect(() => {
+      let cancelled = false;
+      const loadBreak = async () => {
+          if (!activeStudent?.schoolId) { setActiveSchoolBreak(false); return; }
+          try {
+              const snap = await getDoc(doc(db, 'users', activeStudent.schoolId));
+              if (cancelled) return;
+              const s = snap.exists() ? (snap.data() as User) : null;
+              setActiveSchoolBreak(s ? isSchoolOnBreak(s.schoolYearStart, s.schoolYearEnd) : false);
+          } catch {
+              if (!cancelled) setActiveSchoolBreak(false);
+          }
+      };
+      loadBreak();
+      return () => { cancelled = true; };
+  }, [activeStudent?.schoolId]);
 
 
   useEffect(() => {
@@ -2516,6 +2536,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {renderViewSwitcher('flex')}
                     </div>
                  </div>
+
+                {/* ON-BREAK + EARLY-BIRD NUDGE — the school is outside its school year */}
+                {activeSchoolBreak && (
+                    <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+                        <div className="text-4xl shrink-0">🌞</div>
+                        <div className="flex-1">
+                            <p className="font-black text-stone-800 text-lg font-display">{activeSchoolName || 'Your school'} is on break</p>
+                            <p className="text-sm text-stone-500 font-medium mt-0.5">Lunch ordering is paused until the new school year. Get a head start — lock in next year's membership now.</p>
+                        </div>
+                        <button
+                            onClick={() => setViewMode('membership')}
+                            className="shrink-0 px-5 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black uppercase tracking-widest shadow-lg shadow-orange-500/20 transition-colors"
+                        >
+                            See membership
+                        </button>
+                    </div>
+                )}
 
                 {/* MENU-CHANGE ALERTS — a paid meal's dish was swapped off the menu */}
                 {menuChangedOrders.length > 0 && (

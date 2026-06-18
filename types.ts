@@ -76,6 +76,8 @@ export interface User {
   schoolCode?: string;
   schoolAddress?: string;
   schoolPhone?: string;
+  schoolYearStart?: string; // ISO date — first day of the school year (drives "On break")
+  schoolYearEnd?: string;   // ISO date — last day of the school year
   createdAt?: string;
   requestedRole?: string; // e.g. 'SCHOOL_ADMIN' — a pending school account awaiting approval
   address?: string;
