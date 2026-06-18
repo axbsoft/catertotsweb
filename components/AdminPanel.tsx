@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, isItemSafe, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, isItemSafe, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -1188,6 +1188,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } catch (e) { console.error('Edit school code failed', e); alert('Failed to update the code.'); }
   };
 
+  // --- SCHOOL MEAL STANDARD (Halal / Kosher certification) ---
+  const [dietSchool, setDietSchool] = useState<User | null>(null);
+  const [dietSel, setDietSel] = useState<string[]>([]);
+  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietSchool(u); };
+  const saveDietStandard = async () => {
+      if (!dietSchool) return;
+      try {
+          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel });
+          setDietSchool(null);
+      } catch (e) { console.error('Save meal standard failed', e); alert('Failed to save the meal standard.'); }
+  };
+
   // --- FREE (comped) MEMBERSHIP ---
   const [membershipUser, setMembershipUser] = useState<User | null>(null);
 
@@ -1973,7 +1985,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s => <span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => openDietModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Meal Standard</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
                 </div>
             </div>
         )}
@@ -3260,6 +3272,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
             );
         })()}
+
+        {/* School meal-standard (Halal / Kosher) manager */}
+        {dietSchool && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200">
+                    <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
+                        <div>
+                            <h3 className="text-xl font-black text-stone-800 font-display">Meal Standard</h3>
+                            <p className="text-xs text-stone-400 font-medium">{dietSchool.schoolName || dietSchool.name}</p>
+                        </div>
+                        <button onClick={() => setDietSchool(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    <div className="p-7 space-y-4">
+                        <p className="text-sm text-stone-500 font-medium">Certify that <b>every meal</b> served to this school meets a standard. Parents will see a trust badge throughout their portal. Leave both off if not certified.</p>
+                        <div className="flex flex-col gap-2">
+                            {MEAL_STANDARDS.map(std => {
+                                const on = dietSel.includes(std);
+                                return (
+                                    <label key={std} className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all ${on ? 'border-emerald-400 bg-emerald-50' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                                        <span className="font-black text-stone-800 flex items-center gap-2">🛡️ {std}</span>
+                                        <input type="checkbox" checked={on} onChange={() => setDietSel(prev => on ? prev.filter(x => x !== std) : [...prev, std])} className="w-5 h-5 accent-emerald-500" />
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
+                        <button onClick={() => setDietSchool(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
+                        <button onClick={saveDietStandard} className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg shadow-emerald-500/20 transition-colors">Save</button>
+                    </div>
+                </div>
+            </div>
+        )}
 
         {/* Free (comped) membership manager */}
         {membershipUser && (() => {

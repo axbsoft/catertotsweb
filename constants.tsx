@@ -3,6 +3,9 @@ import { School, MenuItem, Student, User, Role, OrderDetail } from './types';
 
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 
+// School-wide meal standards a kitchen can be certified to (set per school by admin).
+export const MEAL_STANDARDS = ['Halal', 'Kosher'];
+
 // --- ALLERGEN SAFETY ---
 // A child's `allergies` and an item's `nutrition.allergens` share the same vocabulary
 // (ALLERGEN_LIST), so a conflict is just a case-insensitive set overlap. A couple of

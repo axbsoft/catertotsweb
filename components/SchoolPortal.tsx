@@ -1593,6 +1593,14 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.id]} />
 
+        {/* Meal-standard certification (set by CaterTots admin) */}
+        {(user.dietaryCertifications || []).length > 0 && (
+            <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
+                <span className="text-2xl shrink-0">🛡️</span>
+                <p className="text-sm font-bold text-emerald-800">Every meal for your school is <b className="font-black">Certified {user.dietaryCertifications!.join(' & ')}</b> — your families see this too.</p>
+            </div>
+        )}
+
         {/* On-break notice (outside the configured school year) */}
         {isSchoolOnBreak(user.schoolYearStart, user.schoolYearEnd) && (
             <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">

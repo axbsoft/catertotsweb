@@ -63,6 +63,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   // Live school-code validation (parents).
   const [schoolCodeStatus, setSchoolCodeStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid' | 'unavailable'>('idle');
   const [resolvedSchoolName, setResolvedSchoolName] = useState('');
+  const [resolvedSchoolDiet, setResolvedSchoolDiet] = useState<string[]>([]);
 
   useEffect(() => {
     if (view !== 'SIGNUP' || signupType !== 'PARENT') { setSchoolCodeStatus('idle'); return; }
@@ -73,8 +74,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     const t = setTimeout(async () => {
       const r = await validateSchoolCode(code);
       if (cancelled) return;
-      if (!r.configured) { setSchoolCodeStatus('unavailable'); setResolvedSchoolName(''); }
-      else if (r.valid) { setSchoolCodeStatus('valid'); setResolvedSchoolName(r.schoolName || ''); }
+      if (!r.configured) { setSchoolCodeStatus('unavailable'); setResolvedSchoolName(''); setResolvedSchoolDiet([]); }
+      else if (r.valid) { setSchoolCodeStatus('valid'); setResolvedSchoolName(r.schoolName || ''); setResolvedSchoolDiet(r.dietaryCertifications || []); }
       else { setSchoolCodeStatus('invalid'); setResolvedSchoolName(''); }
     }, 450);
     return () => { cancelled = true; clearTimeout(t); };
@@ -399,6 +400,9 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                             {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
                                             {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
                                         </p>
+                                    )}
+                                    {schoolCodeStatus === 'valid' && resolvedSchoolDiet.length > 0 && (
+                                        <p className="text-[11px] font-black mt-1 ml-1 text-emerald-700">🛡️ Every meal is Certified {resolvedSchoolDiet.join(' & ')}</p>
                                     )}
                                 </div>
                             </>

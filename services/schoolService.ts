@@ -10,19 +10,19 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 
 export const validateSchoolCode = async (
     code: string
-): Promise<{ valid: boolean; schoolName?: string; schoolId?: string; configured: boolean }> => {
+): Promise<{ valid: boolean; schoolName?: string; schoolId?: string; dietaryCertifications?: string[]; configured: boolean }> => {
     const target = code.trim().toUpperCase();
     if (!target) return { valid: false, configured: true };
     try {
         const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'SCHOOL_ADMIN')));
-        let match: { schoolId: string; schoolName: string } | null = null;
+        let match: { schoolId: string; schoolName: string; dietaryCertifications: string[] } | null = null;
         snap.forEach(d => {
             const u = d.data() as any;
             if (!match && String(u.schoolCode || '').trim().toUpperCase() === target) {
-                match = { schoolId: d.id, schoolName: u.schoolName || 'School' };
+                match = { schoolId: d.id, schoolName: u.schoolName || 'School', dietaryCertifications: u.dietaryCertifications || [] };
             }
         });
-        if (match) return { valid: true, schoolName: match.schoolName, schoolId: match.schoolId, configured: true };
+        if (match) return { valid: true, schoolName: match.schoolName, schoolId: match.schoolId, dietaryCertifications: match.dietaryCertifications, configured: true };
         return { valid: false, configured: true };
     } catch (e) {
         console.warn('School code validation failed:', e);

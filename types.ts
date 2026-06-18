@@ -78,6 +78,7 @@ export interface User {
   schoolPhone?: string;
   schoolYearStart?: string; // ISO date — first day of the school year (drives "On break")
   schoolYearEnd?: string;   // ISO date — last day of the school year
+  dietaryCertifications?: string[]; // School-wide meal standard (e.g. ['Halal'] / ['Kosher'])
   createdAt?: string;
   requestedRole?: string; // e.g. 'SCHOOL_ADMIN' — a pending school account awaiting approval
   address?: string;

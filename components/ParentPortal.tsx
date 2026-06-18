@@ -271,6 +271,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // School Resolution State
   const [activeSchoolName, setActiveSchoolName] = useState('');
   const [activeSchoolBreak, setActiveSchoolBreak] = useState(false);
+  const [activeSchoolDiet, setActiveSchoolDiet] = useState<string[]>([]);
 
   // NEW: Detail View State
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
@@ -522,22 +523,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       fetchSchoolName();
   }, [activeStudent]);
 
-  // Is the active student's school on break (outside its school year)? If so we pause
-  // ordering and surface the early-bird membership nudge.
+  // Load the active student's school doc once: drives the on-break state AND the
+  // school-wide meal-standard (Halal/Kosher) trust badge.
   useEffect(() => {
       let cancelled = false;
-      const loadBreak = async () => {
-          if (!activeStudent?.schoolId) { setActiveSchoolBreak(false); return; }
+      const loadSchool = async () => {
+          if (!activeStudent?.schoolId) { setActiveSchoolBreak(false); setActiveSchoolDiet([]); return; }
           try {
               const snap = await getDoc(doc(db, 'users', activeStudent.schoolId));
               if (cancelled) return;
               const s = snap.exists() ? (snap.data() as User) : null;
               setActiveSchoolBreak(s ? isSchoolOnBreak(s.schoolYearStart, s.schoolYearEnd) : false);
+              setActiveSchoolDiet(s?.dietaryCertifications || []);
           } catch {
-              if (!cancelled) setActiveSchoolBreak(false);
+              if (!cancelled) { setActiveSchoolBreak(false); setActiveSchoolDiet([]); }
           }
       };
-      loadBreak();
+      loadSchool();
       return () => { cancelled = true; };
   }, [activeStudent?.schoolId]);
 
@@ -2562,6 +2564,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
                  </div>
 
+                {/* SCHOOL MEAL-STANDARD trust badge (e.g. all meals Halal/Kosher) */}
+                {activeSchoolDiet.length > 0 && (
+                    <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
+                        <span className="text-2xl shrink-0">🛡️</span>
+                        <p className="text-sm font-bold text-emerald-800">
+                            Every meal at {activeSchoolName || 'your school'} is <b className="font-black">Certified {activeSchoolDiet.join(' & ')}</b>.
+                        </p>
+                    </div>
+                )}
+
                 {/* ON-BREAK + EARLY-BIRD NUDGE — the school is outside its school year */}
                 {activeSchoolBreak && (
                     <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
@@ -3436,6 +3448,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <h2 className="text-lg sm:text-2xl font-black text-stone-800 font-display leading-tight truncate">
                                         {selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                                     </h2>
+                                    {activeSchoolDiet.length > 0 && (
+                                        <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">🛡️ Certified {activeSchoolDiet.join(' & ')}</span>
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                                     {/* Order for other (same-school) kids */}
