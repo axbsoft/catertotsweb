@@ -11,7 +11,7 @@
 // trusted for money.
 import Stripe from "stripe";
 import { computeOrderTotal } from "./pricing.js";
-import { priceParentOrder } from "./orderPricing.js";
+import { priceParentOrder, priceBulkOrder } from "./orderPricing.js";
 import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
@@ -129,7 +129,9 @@ export async function confirmCheckout(
       priceMap[s.id] = { total, covered };
       serverMealTotal += total;
     } else {
-      const total = Number(o.totalPrice || 0);
+      // School delivery: recompute from the live menu (items + boxed surcharge),
+      // never trusting the stored totalPrice.
+      const { total } = await priceBulkOrder(db, o);
       priceMap[s.id] = { total, covered: false };
       serverMealTotal += total;
     }
@@ -192,7 +194,10 @@ export async function confirmCheckout(
       tx.update(w.ref, {
         status: "confirmed",
         paidAt: new Date().toISOString(),
-        ...(isParent ? { totalPrice: w.total, subscription: !!w.covered } : {}),
+        // Persist the authoritative price so records/reports reflect reality (not the
+        // browser's claim). Parent meals also persist their coverage flag.
+        totalPrice: w.total,
+        ...(isParent ? { subscription: !!w.covered } : {}),
       });
       confirmed++;
     }

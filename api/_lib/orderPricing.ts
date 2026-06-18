@@ -15,6 +15,46 @@ export interface PricedLineItem {
   image?: string;
 }
 
+// Per-item packaging fee for "boxed" school deliveries (mirrors the client).
+export const BOXED_FEE_PER_ITEM = 0.10;
+
+// Authoritatively price a school BULK delivery from the live menu: sum each item
+// (junior/regular) × qty, plus the boxed packaging surcharge. Never trusts the
+// stored totalPrice. Returns the dollar total and the itemized line items.
+export async function priceBulkOrder(
+  db: any,
+  order: any
+): Promise<{ total: number; lineItems: PricedLineItem[]; totalQty: number }> {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  const cache: Record<string, any> = {};
+  const getItem = async (id: string) => {
+    if (id in cache) return cache[id];
+    let mi: any = null;
+    try { const s = await db.collection("menu_items").doc(String(id)).get(); mi = s.exists ? s.data() : null; } catch { mi = null; }
+    cache[id] = mi;
+    return mi;
+  };
+
+  const lineItems: PricedLineItem[] = [];
+  let itemTotal = 0;
+  let totalQty = 0;
+  for (const it of items) {
+    const id = String(it?.itemId || "");
+    if (!id) continue;
+    const mi = await getItem(id);
+    if (!mi) continue;
+    const qty = Math.max(0, Number(it.quantity) || 0);
+    const unit = it.portionSize === "Junior" && mi.juniorPrice ? Number(mi.juniorPrice) || 0 : Number(mi.price) || 0;
+    const amt = unit * qty;
+    itemTotal += amt;
+    totalQty += qty;
+    lineItems.push({ name: `${mi.name}${it.portionSize === "Junior" ? " (Jr)" : ""} ×${qty}`, amount: amt, image: mi.image });
+  }
+  const surcharge = order?.serviceStyle === "boxed" ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
+  const total = Math.round((itemTotal + surcharge) * 100) / 100;
+  return { total, lineItems, totalQty };
+}
+
 // The set of a parent's studentIds that currently have an active membership.
 export async function getActiveMemberStudentIds(db: any, parentUid: string): Promise<Set<string>> {
   const set = new Set<string>();

@@ -6,7 +6,7 @@
 import Stripe from "stripe";
 import { resolveCouponDiscount } from "../_lib/coupon.js";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { getActiveMemberStudentIds, priceParentOrder } from "../_lib/orderPricing.js";
+import { getActiveMemberStudentIds, priceParentOrder, priceBulkOrder } from "../_lib/orderPricing.js";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -60,14 +60,40 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    // SERVER-AUTHORITATIVE PRICING (parent meals): never trust the prices the
-    // browser sent. When the Admin SDK is available, rebuild the line items by
-    // reading each order from Firestore and pricing it from the live menu, applying
-    // membership coverage. Bulk (school) deliveries keep the client items for now.
+    // SERVER-AUTHORITATIVE PRICING: never trust the prices the browser sent. When the
+    // Admin SDK is available, rebuild the line items by reading each order from
+    // Firestore and pricing it from the live menu — parent meals (with membership
+    // coverage) AND school bulk deliveries (items + boxed surcharge).
     let effectiveLineItems: { name: string; amount: number; image?: string; description?: string }[] = lineItems;
     const isBulk = metadata && metadata.type === "bulk";
     const adminSdk = getAdmin();
-    if (adminSdk && !isBulk && Array.isArray(orderIds) && orderIds.length > 0) {
+    if (adminSdk && isBulk && Array.isArray(orderIds) && orderIds.length > 0) {
+      try {
+        const db = adminSdk.firestore();
+        const schoolUid = String((metadata && metadata.uid) || "");
+        let schoolName = "School";
+        if (schoolUid) {
+          try { const s = await db.collection("users").doc(schoolUid).get(); if (s.exists) schoolName = (s.data() as any).schoolName || "School"; } catch {}
+        }
+        const fmt = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+        const rebuilt: { name: string; amount: number; image?: string; description?: string }[] = [];
+        for (const oid of orderIds) {
+          const snap = await db.collection("bulk_orders").doc(String(oid)).get();
+          if (!snap.exists) continue;
+          const o = snap.data() as any;
+          const { lineItems: priced, total, totalQty } = await priceBulkOrder(db, o);
+          const desc = `${schoolName} · ${fmt(o.date)}`;
+          let itemsSum = 0;
+          for (const li of priced) { rebuilt.push({ ...li, description: desc }); itemsSum += li.amount; }
+          const surcharge = Math.round((total - itemsSum) * 100) / 100;
+          if (surcharge > 0) rebuilt.push({ name: `${schoolName} · ${fmt(o.date)} · Boxed service`, amount: surcharge, description: `${totalQty} meals` });
+        }
+        if (rebuilt.length > 0) effectiveLineItems = rebuilt;
+      } catch (e) {
+        console.warn("Authoritative bulk rebuild failed; using client items:", e);
+      }
+    } else if (adminSdk && !isBulk && Array.isArray(orderIds) && orderIds.length > 0) {
       try {
         const db = adminSdk.firestore();
         const parentUid = String((metadata && metadata.uid) || "");
