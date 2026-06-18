@@ -70,13 +70,15 @@ const submitOrder = async (order: OrderDetail, user: User | null) => {
         const sideIds = order.sideIds || [];
         const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
         for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+        // The family tray is an add-on that membership does NOT cover — it's always charged.
+        const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
 
         const rawOrder = {
             ...order,
             userId: resolvedUserId,
             sideIds,
-            // Membership-covered meals are $0; everything else is priced from live menu prices.
-            totalPrice: order.subscription ? 0 : total,
+            // Membership covers the meal but not the family tray; everyone pays the tray.
+            totalPrice: order.subscription ? trayTotal : total,
             status: 'pending' as const
         };
 
@@ -111,13 +113,15 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
             const sideIds = order.sideIds || [];
             const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
             for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+            // The family tray is an add-on that membership does NOT cover — it's always charged.
+            const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
 
             const rawOrder = {
                 ...order,
                 userId: resolvedUserId,
                 sideIds,
-                // Membership-covered meals are $0; everything else from live menu prices.
-                totalPrice: order.subscription ? 0 : total,
+                // Membership covers the meal but not the family tray; everyone pays the tray.
+                totalPrice: order.subscription ? trayTotal : total,
                 status: 'pending' as const
             };
 

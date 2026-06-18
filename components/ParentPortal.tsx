@@ -350,11 +350,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // so the bag and checkout reflect coverage without the parent re-adding the meal.
   useEffect(() => {
       orders.forEach(o => {
-          if (o.status !== 'pending' || o.subscription || o.totalPrice === 0) return;
+          if (o.status !== 'pending' || o.subscription) return;
           const stu = students.find(s => s.id === o.studentId);
           if (stu?.subscription?.status !== 'active') return;
           if (menuItems.find(i => i.id === o.entreeId)?.isEmergency) return; // emergency meals aren't covered
-          onAddOrder({ ...o, totalPrice: 0, subscription: true });
+          // Membership covers the meal but not the family tray — the tray stays billable.
+          const trayPrice = o.familyTrayId ? (menuItems.find(i => i.id === o.familyTrayId)?.price || 0) : 0;
+          onAddOrder({ ...o, totalPrice: trayPrice, subscription: true });
       });
   }, [orders, students, menuItems, onAddOrder]);
 
@@ -693,12 +695,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             const covered = !!o.subscription;
             const jr = o.portionSize === 'Junior';
             const priceOf = (it: MenuItem) => covered ? 0 : (jr && it.juniorPrice ? it.juniorPrice : it.price);
+            // `flat` items are the family tray — an add-on membership never covers, so it's
+            // always charged at full price even for members.
             const add = (it?: MenuItem, flat = false) => {
                 if (!it) return;
                 lineItems.push({
                     name: `${it.name}${jr && !flat ? ' (Jr)' : ''}`,
                     description: info,
-                    amount: covered ? 0 : (flat ? it.price : priceOf(it)),
+                    amount: flat ? it.price : (covered ? 0 : priceOf(it)),
                     image: it.image,
                 });
             };
@@ -983,10 +987,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const trayId = student.id === activeStudent.id ? finalFamilyTrayId : undefined;
 
           let total = 0;
+          let trayPrice = 0; // family tray is an add-on membership never covers
           if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
           finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
           if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
-          if (trayId) { const i = findItem(trayId); if(i) total += i.price; }
+          if (trayId) { const i = findItem(trayId); if(i) { trayPrice = i.price; total += i.price; } }
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
@@ -1011,7 +1016,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               status: isPaidEdit ? 'confirmed' : 'pending',
               // Like-for-like keeps the paid price; a real edit carries the new total
               // (applied server-side via the secure edit/pay flow).
-              totalPrice: subscribed ? 0 : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
+              // Members pay only the (uncovered) family tray; everyone else pays the full total.
+              totalPrice: subscribed ? trayPrice : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
               portionSize: portion,
               notes,
               rating: existing ? existing.rating : undefined,
@@ -3231,8 +3237,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         return total;
                     })();
                     // Active members don't pay for regular lunches (emergency days still cost extra).
-                    // For them we flip the pricing language to highlight their membership savings.
+                    // The family tray is an add-on membership never covers, so members still owe it.
                     const mealCovered = activeStudent?.subscription?.status === 'active' && !isEmergencyOrder;
+                    const mealTrayPrice = (!isEmergencyOrder && mealSelection.familyTrayId)
+                        ? (findItem(mealSelection.familyTrayId)?.price || 0) : 0;
+                    const memberSavings = mealCovered ? Math.max(0, mealTotal - mealTrayPrice) : 0;
+                    const memberDue = mealCovered ? mealTrayPrice : mealTotal;
 
                     return (
                     <div className="fixed inset-0 z-[100] bg-stone-50 overflow-hidden flex flex-col animate-in slide-in-from-bottom-4 duration-300">
@@ -3312,8 +3322,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="text-right">
                                         {mealCovered ? (
                                             <>
-                                                <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest leading-none">You save</p>
-                                                <p className="text-base sm:text-xl font-black text-emerald-600 font-display leading-tight">${mealTotal.toFixed(2)}</p>
+                                                <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest leading-none">{memberDue > 0 ? 'Tray' : 'You save'}</p>
+                                                <p className="text-base sm:text-xl font-black text-emerald-600 font-display leading-tight">{memberDue > 0 ? `$${memberDue.toFixed(2)}` : `$${memberSavings.toFixed(2)}`}</p>
                                             </>
                                         ) : (
                                             <>
@@ -3532,7 +3542,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     >
                                         <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
                                         {mealCovered
-                                            ? <span className="opacity-90">· You save ${mealTotal.toFixed(2)}</span>
+                                            ? <span className="opacity-90">{memberDue > 0 ? `· You save $${memberSavings.toFixed(2)} · Tray $${memberDue.toFixed(2)}` : `· You save $${memberSavings.toFixed(2)}`}</span>
                                             : <span className="opacity-90">· ${mealTotal.toFixed(2)}</span>}
                                     </button>
                                 </div>
