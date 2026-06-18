@@ -674,6 +674,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         pendingOrders.forEach(o => {
             const stu = students.find(s => s.id === o.studentId);
             const info = `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)}`;
+            // Membership-covered meal: a single $0 line so it shows on the Stripe page +
+            // receipt and rides the same no-cost checkout — without ever charging for it.
+            if (o.subscription) {
+                lineItems.push({ name: `Tots Club lunch — ${mealNameFor(o)}`, description: info, amount: 0, image: findItem(o.entreeId)?.image });
+                return;
+            }
             const jr = o.portionSize === 'Junior';
             const priceOf = (it: MenuItem) => jr && it.juniorPrice ? it.juniorPrice : it.price;
             const add = (it?: MenuItem, flat = false) => {
@@ -991,7 +997,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
               familyTrayId: trayId,
-              status: subscribed ? 'confirmed' : (isPaidEdit ? 'confirmed' : 'pending'),
+              // Covered meals are now PENDING too — they go to the bag and confirm via the
+              // same $0 no-cost Stripe checkout (so they get a record + receipt + Zapier).
+              status: isPaidEdit ? 'confirmed' : 'pending',
               // Like-for-like keeps the paid price; a real edit carries the new total
               // (applied server-side via the secure edit/pay flow).
               totalPrice: subscribed ? 0 : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
@@ -1030,17 +1038,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return;
       }
 
-      const subscriptionOrders = infos.filter(i => i.order.subscription).map(i => i.order);
       // Like-for-like paid edits keep their paid status (a normal submit would reset
       // them to "pending"), so they go through a dedicated path.
       const samewiseEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) <= 0.005).map(i => i.order);
       // A sibling's paid edit that would change the price isn't supported inline.
       const siblingPriceEdits = infos.filter(i => i.isPaidEdit && Math.abs(i.delta) > 0.005);
-      const newOrders = infos.filter(i => !i.order.subscription && !i.isPaidEdit).map(i => i.order);
+      // Covered (subscription) meals are now pending too — they join the bag like any
+      // other new order and confirm through the $0 no-cost checkout.
+      const newOrders = infos.filter(i => !i.isPaidEdit).map(i => i.order);
 
-      if (subscriptionOrders.length > 0 && onAutoFillSubscription) {
-          onAutoFillSubscription(subscriptionOrders);
-      }
       if (samewiseEdits.length > 0 && onUpdatePaidOrder) {
           samewiseEdits.forEach(onUpdatePaidOrder);
       }
@@ -1994,7 +2000,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             className="w-full mt-5 px-6 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-3"
                           >
                               {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                              {isProcessingPayment ? 'Processing...' : `Pay $${totalDue.toFixed(2)}`}
+                              {isProcessingPayment ? 'Processing...' : (totalDue <= 0 ? 'Confirm Order' : `Pay $${totalDue.toFixed(2)}`)}
                           </button>
 
                           <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
