@@ -81,6 +81,8 @@ export interface User {
   kidModePin?: string; // New field for security
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
+  referralRewardsThisWeek?: number; // referrer-side: payouts in the current rolling week
+  referralWeekStart?: string;       // referrer-side: ISO start of that rolling week
 }
 
 export interface OrderDetail {

@@ -8,6 +8,11 @@ import { logTransaction } from "./ledger";
 
 export const NEW_USER_CREDIT = 5;
 export const REFERRER_CREDIT = 10;
+// Abuse cap: a referrer can earn at most this many referral payouts per rolling
+// 7-day window. Beyond it, invited friends still get their $5 welcome credit, but
+// the referrer earns nothing more that week. Tune this single number to taste.
+export const MAX_REFERRAL_REWARDS_PER_WEEK = 10;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function grantReferralReward(adminSdk: any, uid: string): Promise<boolean> {
   const db = adminSdk.firestore();
@@ -29,6 +34,7 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
   if (!hasPaid) return false;
 
   let rewarded = false;
+  let referrerCredited = false;
   await db.runTransaction(async (tx: any) => {
     const callerRef = db.collection("users").doc(uid);
     const referrerRef = db.collection("users").doc(referrerId);
@@ -37,18 +43,33 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
     const referrerSnap = await tx.get(referrerRef);
     if (!callerSnap.exists || (callerSnap.data() as any).referralRewarded) return;
     if (!referrerSnap.exists) return;
+    const referrer = referrerSnap.data() as any;
 
+    // The invited friend always gets their welcome credit.
     const callerBal = Number((callerSnap.data() as any).creditBalance || 0);
-    const referrerBal = Number((referrerSnap.data() as any).creditBalance || 0);
-
     tx.update(callerRef, { creditBalance: callerBal + NEW_USER_CREDIT, referralRewarded: true });
-    tx.update(referrerRef, { creditBalance: referrerBal + REFERRER_CREDIT });
     rewarded = true;
+
+    // The referrer is paid only while under the rolling weekly cap.
+    const now = Date.now();
+    const weekStartMs = referrer.referralWeekStart ? Date.parse(referrer.referralWeekStart) : 0;
+    const windowActive = now - weekStartMs < WEEK_MS;
+    const countThisWeek = windowActive ? Number(referrer.referralRewardsThisWeek || 0) : 0;
+    if (countThisWeek < MAX_REFERRAL_REWARDS_PER_WEEK) {
+      tx.update(referrerRef, {
+        creditBalance: Number(referrer.creditBalance || 0) + REFERRER_CREDIT,
+        referralRewardsThisWeek: countThisWeek + 1,
+        referralWeekStart: windowActive ? (referrer.referralWeekStart || new Date(now).toISOString()) : new Date(now).toISOString(),
+      });
+      referrerCredited = true;
+    }
   });
 
   if (rewarded) {
     await logTransaction(db, { userId: uid, type: "CREDIT", amount: NEW_USER_CREDIT, description: "Welcome credit — invited by a friend" });
-    await logTransaction(db, { userId: referrerId, type: "CREDIT", amount: REFERRER_CREDIT, description: "Referral reward — a friend you invited started ordering" });
+    if (referrerCredited) {
+      await logTransaction(db, { userId: referrerId, type: "CREDIT", amount: REFERRER_CREDIT, description: "Referral reward — a friend you invited started ordering" });
+    }
   }
   return rewarded;
 }
