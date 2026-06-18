@@ -2495,7 +2495,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const isClosed = !order && dayWindow === 'closed';
                                 // The day's entrée(s) — used to preview the meal (centered image) on open, un-ordered days.
                                 const dayMenuEntrees = !order && !isClosed ? getDailyMenu(day).filter(i => i.category === 'entree') : [];
-                                const previewEntree = dayMenuEntrees[0];
 
                                 // Visual State
                                 let cardBg = "bg-white dark:bg-stone-850 border-transparent hover:border-orange-200 dark:hover:border-stone-750 hover:-translate-y-1";
@@ -2590,16 +2589,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <p className="text-[9px] font-black uppercase tracking-wider text-brand-red mt-1">Tap to order</p>
                                             </div>
                                         ) : (
+                                            // Open, un-ordered day: show a neutral "add" prompt — NOT the day's
+                                            // meal photo, which made the calendar read as if a lunch was already ordered.
                                             <div className="mt-auto flex flex-col items-center text-center w-full">
-                                                {previewEntree?.image ? (
-                                                    <>
-                                                        <img src={previewEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2 group-hover:scale-105 transition-transform" />
-                                                        <p className="text-[10px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{previewEntree.name}</p>
-                                                        {dayMenuEntrees.length > 1 && <p className="text-[8px] font-black uppercase tracking-wider text-orange-500 mt-0.5">Choose 1 of {dayMenuEntrees.length}</p>}
-                                                    </>
-                                                ) : (
-                                                    <span className="w-9 h-9 rounded-full bg-stone-100 dark:bg-stone-800 group-hover:bg-orange-100 flex items-center justify-center text-stone-400 group-hover:text-orange-500 transition-colors">+</span>
-                                                )}
+                                                <span className="w-12 h-12 rounded-full bg-stone-100 dark:bg-stone-800 group-hover:bg-orange-100 flex items-center justify-center text-2xl text-stone-400 group-hover:text-orange-500 transition-colors mb-2">+</span>
+                                                <p className="text-[10px] font-black uppercase tracking-wider text-stone-400 group-hover:text-orange-500 transition-colors">Tap to order</p>
+                                                {dayMenuEntrees.length > 1 && <p className="text-[8px] font-black uppercase tracking-wider text-stone-300 dark:text-stone-600 mt-0.5">{dayMenuEntrees.length} entrées</p>}
                                             </div>
                                         )}
                                     </div>
