@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement } from './types';
+import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement, AppNotification } from './types';
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
 import AuthPage from './components/AuthPage';
@@ -13,11 +13,20 @@ import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnap
 import { orderService } from './services/orderService';
 import { marketingService } from './services/marketingService';
 import { captureReferralFromUrl, getPendingReferrer, clearPendingReferrer, redeemReferral } from './services/referralService';
+import { subscribeNotifications, markNotificationRead, markAllNotificationsRead } from './services/notificationService';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [impersonatingAdmin, setImpersonatingAdmin] = useState<User | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+
+  // Live in-app notification feed (the 🔔 bell) for the current user.
+  useEffect(() => {
+      if (!user?.id) { setNotifications([]); return; }
+      const unsub = subscribeNotifications(user.id, setNotifications);
+      return () => unsub();
+  }, [user?.id]);
 
   // Stash any ?ref=<referrerId> from an invite link before the visitor signs up.
   useEffect(() => { captureReferralFromUrl(); }, []);
@@ -684,6 +693,9 @@ const App: React.FC = () => {
             isDarkMode={isDarkMode}
             onToggleTheme={() => setIsDarkMode(!isDarkMode)}
             onLogout={handleLogout}
+            notifications={notifications}
+            onMarkNotificationRead={markNotificationRead}
+            onMarkAllNotificationsRead={() => markAllNotificationsRead(notifications.filter(n => !n.read).map(n => n.id))}
         >
             {user.role === Role.PARENT && user.requestedRole === 'SCHOOL_ADMIN' && (
                 <div className="max-w-lg mx-auto mt-10 bg-white rounded-[2rem] border border-stone-100 shadow-xl p-8 sm:p-10 text-center animate-in fade-in slide-in-from-bottom-4">

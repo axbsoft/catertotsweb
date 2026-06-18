@@ -5,6 +5,7 @@
 //
 // Amounts: the new friend gets $5, the referrer gets $10, once per friend.
 import { logTransaction } from "./ledger.js";
+import { createNotification } from "./notify.js";
 
 export const NEW_USER_CREDIT = 5;
 export const REFERRER_CREDIT = 10;
@@ -70,8 +71,18 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
 
   if (rewarded) {
     await logTransaction(db, { userId: uid, type: "CREDIT", amount: NEW_USER_CREDIT, description: "Welcome credit — invited by a friend" });
+    await createNotification(adminSdk, {
+      userId: uid, type: "referral", icon: "🎁",
+      title: `You earned $${NEW_USER_CREDIT} 🎁`,
+      message: `Welcome credit from your friend's invite is in your wallet.`,
+    });
     if (referrerCredited) {
       await logTransaction(db, { userId: referrerId, type: "CREDIT", amount: REFERRER_CREDIT, description: "Referral reward — a friend you invited started ordering" });
+      await createNotification(adminSdk, {
+        userId: referrerId, type: "referral", icon: "🎉",
+        title: `You earned $${REFERRER_CREDIT}! 🎉`,
+        message: `A friend you invited started ordering — referral credit added to your wallet.`,
+      });
     }
   }
   return rewarded;

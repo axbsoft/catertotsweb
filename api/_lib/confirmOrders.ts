@@ -15,6 +15,7 @@ import { priceParentOrder } from "./orderPricing.js";
 import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
+import { createNotification } from "./notify.js";
 
 export class ConfirmError extends Error {
   status: number;
@@ -218,6 +219,18 @@ export async function confirmCheckout(
       type: "ADJUSTMENT",
       amount: -(Math.round(appliedCredit * 100) / 100),
       description: collectionName === "bulk_orders" ? "Wallet credit applied to delivery" : "Wallet credit applied to order",
+    });
+  }
+
+  if (confirmed > 0) {
+    await createNotification(adminSdk, {
+      userId: uid,
+      type: "order",
+      title: isParent ? "Order confirmed 🎉" : "Delivery confirmed 🎉",
+      message: isParent
+        ? `${confirmed} lunch${confirmed > 1 ? "es are" : " is"} confirmed and on the schedule.`
+        : `Your delivery (${confirmed} day${confirmed > 1 ? "s" : ""}) is confirmed.`,
+      icon: "🍽️",
     });
   }
 

@@ -4,6 +4,7 @@ import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, Bulk
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { createNotification } from '../services/notificationService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -1089,10 +1090,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               const when = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
               const ok = window.confirm(
                   `⚠️ ${affected.length} paid order${affected.length > 1 ? 's' : ''} on ${when} already include "${itemName}".\n\n` +
-                  `Removing it here will NOT automatically refund or notify those families — you'll need to handle that separately ` +
-                  `(e.g. message them about the swap, or cancel & credit those orders).\n\nRemove it anyway?`
+                  `The affected families will be notified in-app to keep the new dish or cancel for a full credit.\n\nRemove it anyway?`
               );
               if (!ok) return;
+              // Notify each affected parent (they'll see the keep/cancel banner + a bell alert).
+              const notified = new Set<string>();
+              affected.forEach(o => {
+                  if (!o.userId || notified.has(o.userId)) return;
+                  notified.add(o.userId);
+                  createNotification({
+                      userId: o.userId,
+                      type: 'menu_change',
+                      icon: '🍽️',
+                      title: 'Menu change for an upcoming lunch',
+                      message: `${when}'s lunch changed. Open the app to keep the new dish or cancel for a full credit.`,
+                  });
+              });
           }
           currentItems = currentItems.filter(id => id !== itemId);
       } else {

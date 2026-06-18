@@ -169,6 +169,18 @@ export interface Coupon {
 
 // A marketing message shown in the parent / school portals as a top banner or
 // a one-time popup. Managed from the admin Marketing tab.
+// In-app notification (the bell/feed). One doc per recipient per event.
+export interface AppNotification {
+  id: string;
+  userId: string;                               // recipient
+  type: 'order' | 'menu_change' | 'referral' | 'break' | 'general';
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;                            // ISO
+  icon?: string;                                // emoji shown in the feed
+}
+
 export interface Announcement {
   id: string;
   title?: string;

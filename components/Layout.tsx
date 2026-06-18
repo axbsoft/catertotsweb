@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Role, ViewMode, AdminTab, User } from '../types';
+import { Role, ViewMode, AdminTab, User, AppNotification } from '../types';
 import { auth } from '../lib/firebase';
 import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
 import { stripeService } from '../services/stripeService';
@@ -24,6 +24,9 @@ interface LayoutProps {
   isDarkMode: boolean;
   onToggleTheme: () => void;
   onLogout?: () => void;
+  notifications?: AppNotification[];
+  onMarkNotificationRead?: (id: string) => void;
+  onMarkAllNotificationsRead?: () => void;
 }
 
 type NavItem = { label: string; onClick: () => void; active: boolean };
@@ -45,10 +48,38 @@ const Layout: React.FC<LayoutProps> = ({
   isDarkMode,
   onToggleTheme,
   onLogout,
+  notifications = [],
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
 }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [isBellOpen, setIsBellOpen] = useState(false);
+  const bellRef = useRef<HTMLDivElement>(null);
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  // Close the notification dropdown on outside click.
+  useEffect(() => {
+    if (!isBellOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) setIsBellOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [isBellOpen]);
+
+  const timeAgo = (iso?: string): string => {
+    if (!iso) return '';
+    const diff = Date.now() - new Date(iso).getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? 'yesterday' : `${d}d ago`;
+  };
 
   const copyAccessCode = () => {
     const code = user?.schoolCode || '';
@@ -244,6 +275,57 @@ const Layout: React.FC<LayoutProps> = ({
                 {codeCopied ? 'Copied!' : `Code: ${user.schoolCode}`}
               </button>
             )}
+
+            {/* Notification bell */}
+            <div className="relative" ref={bellRef}>
+              <button
+                onClick={() => setIsBellOpen(o => !o)}
+                className="relative w-11 h-11 rounded-2xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-700 dark:hover:bg-stone-600 text-stone-600 dark:text-stone-200 flex items-center justify-center transition-colors"
+                title="Notifications"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-brand-red text-white text-[9px] font-black min-w-[20px] h-5 px-1 flex items-center justify-center rounded-full border-2 border-white shadow-sm">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                )}
+              </button>
+
+              {isBellOpen && (
+                <div className="absolute right-0 top-full mt-3 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-stone-800 rounded-3xl shadow-xl border border-stone-100 dark:border-stone-700 z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+                  <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100 dark:border-stone-700">
+                    <p className="font-black text-stone-800 dark:text-white font-display">Notifications</p>
+                    {unreadCount > 0 && (
+                      <button onClick={() => onMarkAllNotificationsRead?.()} className="text-[10px] font-black uppercase tracking-wide text-orange-500 hover:text-orange-600 transition-colors">Mark all read</button>
+                    )}
+                  </div>
+                  <div className="max-h-96 overflow-y-auto custom-scrollbar">
+                    {notifications.length === 0 ? (
+                      <div className="px-5 py-12 text-center">
+                        <div className="text-3xl mb-2">🔔</div>
+                        <p className="text-sm font-bold text-stone-400">You're all caught up</p>
+                      </div>
+                    ) : (
+                      notifications.map(n => (
+                        <button
+                          key={n.id}
+                          onClick={() => { if (!n.read) onMarkNotificationRead?.(n.id); }}
+                          className={`w-full text-left flex gap-3 px-5 py-3.5 border-b border-stone-50 dark:border-stone-700/50 transition-colors ${n.read ? 'hover:bg-stone-50 dark:hover:bg-stone-700/40' : 'bg-orange-50/60 dark:bg-orange-950/10 hover:bg-orange-50'}`}
+                        >
+                          <span className="text-xl shrink-0 leading-none mt-0.5">{n.icon || '📣'}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start gap-2">
+                              <p className={`text-sm leading-tight flex-1 ${n.read ? 'font-bold text-stone-600 dark:text-stone-300' : 'font-black text-stone-800 dark:text-white'}`}>{n.title}</p>
+                              {!n.read && <span className="w-2 h-2 rounded-full bg-brand-red shrink-0 mt-1.5" />}
+                            </div>
+                            <p className="text-xs text-stone-400 leading-snug mt-0.5">{n.message}</p>
+                            <p className="text-[10px] font-bold text-stone-300 dark:text-stone-500 uppercase tracking-wide mt-1">{timeAgo(n.createdAt)}</p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {showCart && (
               <button

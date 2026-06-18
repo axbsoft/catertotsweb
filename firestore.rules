@@ -167,6 +167,19 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // Notifications (in-app bell feed): a user reads their OWN; staff (and the server
+    // Admin SDK) create them for any user; the owner may only mark theirs read
+    // (without changing the recipient). The server creates order/referral alerts.
+    match /notifications/{id} {
+      allow read: if resource != null && (isOwner(resource.data.userId) || isStaff());
+      allow create: if isStaff() || isOwner(request.resource.data.userId);
+      allow update: if isStaff()
+                    || (resource != null
+                        && isOwner(resource.data.userId)
+                        && request.resource.data.userId == resource.data.userId);
+      allow delete: if isStaff() || (resource != null && isOwner(resource.data.userId));
+    }
+
     // --- CONFIG & TEMPLATES ---
     match /config/{docId} {
       allow read: if true;
