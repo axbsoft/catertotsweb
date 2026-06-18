@@ -6,6 +6,9 @@ import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, o
 import { db } from '../lib/firebase';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
+// One row in the per-dish "who voted" table.
+type DishVoter = { name: string; category: 'Parent' | 'School'; email: string; phone: string; rating: MealRating; date: string };
+
 interface AdminPanelProps {
   currentUser?: User;
   orders: OrderDetail[];
@@ -112,8 +115,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production'>('overview');
-  // Drill-down: who actually left feedback (parents + schools), for outreach.
-  const [showFeedbackContributors, setShowFeedbackContributors] = useState(false);
+  // Per-dish feedback drill-down: which dish's voter table is open, and how it's sorted.
+  const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
+  const [dishSort, setDishSort] = useState<{ key: 'name' | 'category' | 'email' | 'phone' | 'rating' | 'date'; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
   // Daily production sheet (kitchen counts) date — defaults to the next weekday.
   const [prodDate, setProdDate] = useState<string>(() => {
       const d = new Date();
@@ -726,45 +730,62 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return { happinessScore, itemPerformance, recentFeedback, totalRated: totalRated + bulkRatedCount, totalRatingsCount, mostLoved, needsWork };
   }, [orders, bulkOrders, menuItems]);
 
-  // Who left the feedback — parents (from rated parent orders) and schools (from rated
-  // bulk orders) — so we can reach out and ask how to make it better for them.
-  const feedbackContributors = useMemo(() => {
-      const ratingCountOf = (r?: Record<string, MealRating>, single?: MealRating) =>
-          r && Object.keys(r).length > 0 ? Object.keys(r).length : (single ? 1 : 0);
-      const newer = (a: string, b: string) => new Date(a).getTime() > new Date(b).getTime();
+  // Every individual rating left for the selected dish — one row per voter (parent or
+  // school) with their contact info, rating and the day they rated — for the detail table.
+  const dishVoters = useMemo<DishVoter[]>(() => {
+      if (!selectedDish) return [];
+      const id = selectedDish.id;
+      const rows: DishVoter[] = [];
 
-      // Parents
-      const parentMap = new Map<string, { name: string; email?: string; phone?: string; schoolName?: string; students: Set<string>; ratings: number; lastDate: string }>();
-      orders.filter(o => o.rating || (o.itemRatings && Object.keys(o.itemRatings).length > 0)).forEach(o => {
+      // Parent ratings — new per-item ratings, plus the legacy single rating on the entrée.
+      orders.forEach(o => {
+          const rating = o.itemRatings?.[id] || (o.rating && o.entreeId === id ? o.rating : undefined);
+          if (!rating) return;
           const parent = (o.userId && users.find(u => u.id === o.userId)) || users.find(u => u.students?.some(s => s.id === o.studentId));
           const student = parent?.students?.find(s => s.id === o.studentId);
-          const schoolName = student?.schoolName || schools.find(s => s.id === (student?.schoolId || o.schoolId))?.name;
-          const key = parent?.id || o.userId || o.studentId;
-          if (!parentMap.has(key)) parentMap.set(key, { name: parent?.name || 'Unknown parent', email: parent?.email, phone: parent?.phone, schoolName, students: new Set(), ratings: 0, lastDate: o.date });
-          const rec = parentMap.get(key)!;
-          rec.ratings += ratingCountOf(o.itemRatings, o.rating);
-          if (student?.name) rec.students.add(student.name);
-          if (!rec.schoolName && schoolName) rec.schoolName = schoolName;
-          if (newer(o.date, rec.lastDate)) rec.lastDate = o.date;
+          rows.push({
+              name: parent?.name || student?.name || 'Unknown parent',
+              category: 'Parent',
+              email: parent?.email || '',
+              phone: parent?.phone || '',
+              rating,
+              date: o.date,
+          });
       });
-      const parents = Array.from(parentMap.values())
-          .map(p => ({ ...p, students: Array.from(p.students) }))
-          .sort((a, b) => b.ratings - a.ratings);
 
-      // Schools (bulk-order feedback)
-      const schoolMap = new Map<string, { name: string; code?: string; phone?: string; ratings: number; lastDate: string }>();
-      bulkOrders.filter(o => o.itemRatings && Object.keys(o.itemRatings).length > 0).forEach(o => {
+      // School ratings — left on bulk orders, keyed by the day's item.
+      bulkOrders.forEach(o => {
+          const rating = o.itemRatings?.[id];
+          if (!rating) return;
           const school = schools.find(s => s.id === o.schoolId);
-          const key = o.schoolId;
-          if (!schoolMap.has(key)) schoolMap.set(key, { name: school?.name || 'Unknown school', code: school?.code, phone: school?.phone, ratings: 0, lastDate: o.date });
-          const rec = schoolMap.get(key)!;
-          rec.ratings += ratingCountOf(o.itemRatings);
-          if (newer(o.date, rec.lastDate)) rec.lastDate = o.date;
+          const admin = users.find(u => u.role === Role.SCHOOL_ADMIN && (u.schoolCode === school?.code || u.schoolName === school?.name));
+          rows.push({
+              name: school?.name || 'Unknown school',
+              category: 'School',
+              email: admin?.email || '',
+              phone: school?.phone || admin?.phone || '',
+              rating,
+              date: o.date,
+          });
       });
-      const schoolList = Array.from(schoolMap.values()).sort((a, b) => b.ratings - a.ratings);
 
-      return { parents, schools: schoolList };
-  }, [orders, bulkOrders, users, schools]);
+      return rows;
+  }, [selectedDish, orders, bulkOrders, users, schools]);
+
+  const sortedDishVoters = useMemo<DishVoter[]>(() => {
+      const rank: Record<MealRating, number> = { disliked: 0, neutral: 1, liked: 2 };
+      const { key, dir } = dishSort;
+      return [...dishVoters].sort((a, b) => {
+          let cmp: number;
+          if (key === 'rating') cmp = rank[a.rating] - rank[b.rating];
+          else if (key === 'date') cmp = new Date(a.date).getTime() - new Date(b.date).getTime();
+          else cmp = String(a[key] || '').localeCompare(String(b[key] || ''));
+          return dir === 'asc' ? cmp : -cmp;
+      });
+  }, [dishVoters, dishSort]);
+
+  const toggleDishSort = (key: typeof dishSort.key) =>
+      setDishSort(prev => ({ key, dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc' }));
 
   const creditLog = useMemo(() => {
       const logs = transactions.map(t => ({
@@ -1825,22 +1846,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <h2 className="text-5xl font-black font-display leading-none">{feedbackData.happinessScore}%</h2>
                                 <p className="text-emerald-100 font-medium text-xs mt-2">% of ratings that were 😋</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => feedbackData.totalRatingsCount > 0 && setShowFeedbackContributors(true)}
-                                disabled={feedbackData.totalRatingsCount === 0}
-                                className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm text-left transition-all enabled:cursor-pointer enabled:hover:border-emerald-300 enabled:hover:shadow-md disabled:cursor-default group"
-                                title={feedbackData.totalRatingsCount > 0 ? 'See who left feedback' : undefined}
-                            >
-                                <div className="flex items-center justify-between gap-2 mb-1">
-                                    <p className="text-stone-400 font-black uppercase tracking-widest text-[10px]">Ratings Collected</p>
-                                    {feedbackData.totalRatingsCount > 0 && (
-                                        <span className="text-emerald-600 font-black uppercase tracking-widest text-[10px] flex items-center gap-1 group-hover:gap-1.5 transition-all">View who <span aria-hidden>→</span></span>
-                                    )}
-                                </div>
+                            <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
+                                <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Ratings Collected</p>
                                 <h2 className="text-5xl font-black font-display leading-none text-stone-800">{feedbackData.totalRatingsCount}</h2>
-                                <p className="text-stone-400 font-medium text-xs mt-2">across {feedbackData.itemPerformance.length} dishes</p>
-                            </button>
+                                <p className="text-stone-400 font-medium text-xs mt-2">across {feedbackData.itemPerformance.length} dishes · tap a dish below to see who voted</p>
+                            </div>
                             <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm">
                                 <p className="text-stone-400 font-black uppercase tracking-widest text-[10px] mb-1">Top &amp; Bottom Dish</p>
                                 {feedbackData.mostLoved ? (
@@ -1854,81 +1864,79 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
 
-                        {/* Who left feedback — drill-down from the Ratings Collected card */}
-                        {showFeedbackContributors && (
-                            <div className="fixed inset-0 z-[120] bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 animate-in fade-in" onClick={() => setShowFeedbackContributors(false)}>
-                                <div className="bg-stone-50 w-full max-w-3xl max-h-[90vh] rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col animate-in slide-in-from-bottom-4" onClick={e => e.stopPropagation()}>
+                        {/* Per-dish voter table — opened by tapping a dish below */}
+                        {selectedDish && (() => {
+                            const ratingPill = (r: MealRating) => r === 'liked'
+                                ? <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">😋 Liked</span>
+                                : r === 'neutral'
+                                ? <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-700 text-[11px] font-black px-2.5 py-1 rounded-full">😐 Okay</span>
+                                : <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-600 text-[11px] font-black px-2.5 py-1 rounded-full">🤢 Disliked</span>;
+                            const columns: { key: typeof dishSort.key; label: string }[] = [
+                                { key: 'name', label: 'Name' },
+                                { key: 'category', label: 'Category' },
+                                { key: 'email', label: 'Email' },
+                                { key: 'phone', label: 'Phone' },
+                                { key: 'rating', label: 'Rating' },
+                                { key: 'date', label: 'Date' },
+                            ];
+                            return (
+                            <div className="fixed inset-0 z-[120] bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 animate-in fade-in" onClick={() => setSelectedDish(null)}>
+                                <div className="bg-stone-50 w-full max-w-4xl max-h-[92vh] rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col animate-in slide-in-from-bottom-4" onClick={e => e.stopPropagation()}>
                                     {/* Header */}
                                     <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-stone-100 bg-white rounded-t-[2.5rem] shrink-0">
-                                        <div>
-                                            <h3 className="text-xl font-black text-stone-800 font-display leading-none">Who left feedback</h3>
-                                            <p className="text-xs text-stone-400 font-medium mt-1">{feedbackContributors.parents.length} {feedbackContributors.parents.length === 1 ? 'parent' : 'parents'} · {feedbackContributors.schools.length} {feedbackContributors.schools.length === 1 ? 'school' : 'schools'} — reach out to learn how to make it better</p>
+                                        <div className="flex items-center gap-4 min-w-0">
+                                            {selectedDish.image && <img src={selectedDish.image} className="w-12 h-12 rounded-xl object-cover bg-stone-100 shrink-0" referrerPolicy="no-referrer" />}
+                                            <div className="min-w-0">
+                                                <h3 className="text-xl font-black text-stone-800 font-display leading-none truncate">{selectedDish.name}</h3>
+                                                <p className="text-xs text-stone-400 font-medium mt-1">{dishVoters.length} {dishVoters.length === 1 ? 'vote' : 'votes'} — who rated this dish and how</p>
+                                            </div>
                                         </div>
-                                        <button onClick={() => setShowFeedbackContributors(false)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0" title="Close">
+                                        <button onClick={() => setSelectedDish(null)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0" title="Close">
                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                                         </button>
                                     </div>
 
-                                    <div className="overflow-y-auto custom-scrollbar p-6 space-y-6">
-                                        {/* Parents */}
-                                        <div>
-                                            <h4 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-3">Parents ({feedbackContributors.parents.length})</h4>
-                                            {feedbackContributors.parents.length === 0 ? (
-                                                <p className="text-sm text-stone-400 font-medium">No parent ratings yet.</p>
-                                            ) : (
-                                                <div className="space-y-2">
-                                                    {feedbackContributors.parents.map((p, i) => (
-                                                        <div key={i} className="bg-white rounded-2xl border border-stone-100 shadow-sm p-4 flex items-start justify-between gap-3">
-                                                            <div className="min-w-0">
-                                                                <p className="font-black text-stone-800 text-sm truncate">{p.name}</p>
-                                                                <p className="text-xs text-stone-500 font-medium truncate">
-                                                                    {[p.email, p.phone].filter(Boolean).join(' · ') || 'No contact on file'}
-                                                                </p>
-                                                                <p className="text-[11px] text-stone-400 font-medium mt-0.5 truncate">
-                                                                    {[p.schoolName, p.students.length > 0 ? p.students.join(', ') : null].filter(Boolean).join(' · ')}
-                                                                </p>
-                                                            </div>
-                                                            <div className="text-right shrink-0">
-                                                                <span className="inline-block bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">{p.ratings} {p.ratings === 1 ? 'rating' : 'ratings'}</span>
-                                                                <p className="text-[10px] text-stone-400 font-bold mt-1">last {new Date(p.lastDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
-                                                                {p.email && (
-                                                                    <a href={`mailto:${p.email}`} className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 uppercase tracking-wide">Email →</a>
-                                                                )}
-                                                            </div>
-                                                        </div>
+                                    <div className="overflow-auto custom-scrollbar">
+                                        {sortedDishVoters.length === 0 ? (
+                                            <p className="text-sm text-stone-400 font-medium p-8 text-center">No votes recorded for this dish.</p>
+                                        ) : (
+                                            <table className="w-full text-left border-collapse">
+                                                <thead className="bg-stone-50 sticky top-0 z-10">
+                                                    <tr className="text-[10px] font-black uppercase tracking-widest text-stone-400">
+                                                        {columns.map(col => {
+                                                            const active = dishSort.key === col.key;
+                                                            return (
+                                                                <th key={col.key} className="px-5 py-3.5 whitespace-nowrap">
+                                                                    <button onClick={() => toggleDishSort(col.key)} className={`flex items-center gap-1 uppercase tracking-widest hover:text-stone-600 transition-colors ${active ? 'text-emerald-600' : ''}`}>
+                                                                        {col.label}
+                                                                        <span className="text-[9px]">{active ? (dishSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                                                                    </button>
+                                                                </th>
+                                                            );
+                                                        })}
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-stone-100 bg-white">
+                                                    {sortedDishVoters.map((v, i) => (
+                                                        <tr key={i} className="hover:bg-stone-50 transition-colors">
+                                                            <td className="px-5 py-3.5 font-black text-stone-800 text-sm whitespace-nowrap">{v.name}</td>
+                                                            <td className="px-5 py-3.5">
+                                                                <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${v.category === 'School' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'}`}>{v.category}</span>
+                                                            </td>
+                                                            <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.email ? <a href={`mailto:${v.email}`} className="text-emerald-600 hover:text-emerald-700 font-bold">{v.email}</a> : <span className="text-stone-300">—</span>}</td>
+                                                            <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.phone ? <a href={`tel:${v.phone}`} className="hover:text-stone-800 font-medium">{v.phone}</a> : <span className="text-stone-300">—</span>}</td>
+                                                            <td className="px-5 py-3.5 whitespace-nowrap">{ratingPill(v.rating)}</td>
+                                                            <td className="px-5 py-3.5 text-sm text-stone-500 font-medium whitespace-nowrap">{new Date(v.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                                                        </tr>
                                                     ))}
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {/* Schools */}
-                                        <div>
-                                            <h4 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-3">Schools ({feedbackContributors.schools.length})</h4>
-                                            {feedbackContributors.schools.length === 0 ? (
-                                                <p className="text-sm text-stone-400 font-medium">No school ratings yet.</p>
-                                            ) : (
-                                                <div className="space-y-2">
-                                                    {feedbackContributors.schools.map((s, i) => (
-                                                        <div key={i} className="bg-white rounded-2xl border border-stone-100 shadow-sm p-4 flex items-start justify-between gap-3">
-                                                            <div className="min-w-0">
-                                                                <p className="font-black text-stone-800 text-sm truncate">🏫 {s.name}</p>
-                                                                <p className="text-xs text-stone-500 font-medium truncate">
-                                                                    {[s.code ? `Code ${s.code}` : null, s.phone].filter(Boolean).join(' · ') || 'No contact on file'}
-                                                                </p>
-                                                            </div>
-                                                            <div className="text-right shrink-0">
-                                                                <span className="inline-block bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">{s.ratings} {s.ratings === 1 ? 'rating' : 'ratings'}</span>
-                                                                <p className="text-[10px] text-stone-400 font-bold mt-1">last {new Date(s.lastDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</p>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
+                                                </tbody>
+                                            </table>
+                                        )}
                                     </div>
                                 </div>
                             </div>
-                        )}
+                            );
+                        })()}
 
                         {/* Empty state */}
                         {feedbackData.itemPerformance.length === 0 ? (
@@ -1945,7 +1953,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         const t = item.stats.total || 1;
                                         const pct = (n: number) => `${(n / t) * 100}%`;
                                         return (
-                                            <div key={item.id} className="bg-white p-5 rounded-[1.75rem] border border-stone-100 shadow-sm">
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => setSelectedDish({ id: item.id, name: item.name, image: item.image })}
+                                                className="bg-white p-5 rounded-[1.75rem] border border-stone-100 shadow-sm text-left w-full cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all group"
+                                                title={`See who rated ${item.name}`}
+                                            >
                                                 <div className="flex items-center gap-4">
                                                     <div className="relative shrink-0">
                                                         <img src={item.image} className="w-14 h-14 rounded-xl object-cover bg-stone-100" referrerPolicy="no-referrer" />
@@ -1953,12 +1967,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                     <div className="flex-1 min-w-0">
                                                         <div className="flex justify-between items-center gap-2">
-                                                            <h4 className="font-black text-stone-800 truncate">{item.name}</h4>
+                                                            <h4 className="font-black text-stone-800 truncate group-hover:text-emerald-700 transition-colors">{item.name}</h4>
                                                             <span className={`text-[11px] font-black px-2 py-0.5 rounded-full shrink-0 ${item.net >= 50 ? 'bg-emerald-100 text-emerald-700' : item.net >= 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-rose-100 text-rose-700'}`}>
                                                                 {item.net >= 0 ? '+' : ''}{item.net.toFixed(0)}
                                                             </span>
                                                         </div>
-                                                        <p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{item.category} · {item.stats.total} {item.stats.total === 1 ? 'rating' : 'ratings'}</p>
+                                                        <p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{item.category} · {item.stats.total} {item.stats.total === 1 ? 'rating' : 'ratings'} · <span className="text-emerald-600">see who →</span></p>
                                                     </div>
                                                 </div>
                                                 {/* Distribution bar */}
@@ -1972,7 +1986,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <span className="text-yellow-600">😐 {item.stats.neutral}</span>
                                                     <span className="text-rose-500">🤢 {item.stats.disliked}</span>
                                                 </div>
-                                            </div>
+                                            </button>
                                         );
                                     })}
                                 </div>
