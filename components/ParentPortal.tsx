@@ -337,6 +337,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       }
   }, [students, selectedStudentId]);
 
+  // First-run onboarding: a parent with no child yet should land straight on the
+  // "add your child" form — nothing else in the portal makes sense without a student.
+  useEffect(() => {
+      if (students.length === 0 && viewMode !== 'onboarding') {
+          setViewMode('onboarding');
+      }
+  }, [students.length, viewMode, setViewMode]);
+
   const activeStudent = students.find(s => s.id === selectedStudentId) || students[0];
 
   // A service day is "open" only when a menu has actually been scheduled for it.
