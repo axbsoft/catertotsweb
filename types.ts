@@ -96,6 +96,8 @@ export interface OrderDetail {
   date: string; // The date the meal is served
   createdAt?: string; // The date the order was placed
   entreeId: string;
+  entreeName?: string; // Snapshot of the entrée's name at purchase time, so history &
+                       // labels stay correct even if the menu item is later edited/removed.
   sideIds: string[];
   drinkId?: string;
   familyTrayId?: string; // New: Selected Family Tray items for parents

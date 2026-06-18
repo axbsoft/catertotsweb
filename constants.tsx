@@ -23,7 +23,7 @@ export const formatDateKey = (date: Date): string => {
 // to THIS zone means the "is ordering still open" decision is identical for every
 // parent regardless of their device's timezone or clock setting. If the operating
 // region changes, update this one value.
-export const BUSINESS_TZ = 'America/New_York';
+export const BUSINESS_TZ = 'America/Los_Angeles';
 
 // Current wall-clock time in the business timezone, encoded as a comparable number
 // YYYYMMDDHHMM. Two such numbers compare chronologically, so cutoffs never depend

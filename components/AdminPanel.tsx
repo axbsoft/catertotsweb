@@ -599,7 +599,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               id: o.id, date: o.date,
               studentName: s?.name || 'Student', grade: s?.grade || '',
               schoolName: s?.schoolName || schools.find(x => x.id === o.schoolId)?.name || '',
-              entree: nameById(o.entreeId) || 'Meal',
+              entree: o.entreeName || nameById(o.entreeId) || 'Meal',
               sides: (o.sideIds || []).map(nameById).filter(Boolean).join(', '),
               drink: nameById(o.drinkId),
               portion: o.portionSize,
@@ -1035,8 +1035,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const applyTemplate = (template: MenuTemplate) => {
+      // Applying a template overwrites each day's menu — warn if paid orders already
+      // sit on any of those days so we don't silently change what families bought.
+      const schoolScoped = !['GLOBAL', 'FAMILY_TRAY', 'EMERGENCY'].includes(menuContext);
+      const targetDates = plannerDays.filter((_, i) => i < template.days.length).map(formatDateKey);
+      const affected = orders.filter(o =>
+          o.status === 'confirmed' &&
+          targetDates.includes(o.date) &&
+          (!schoolScoped || o.schoolId === menuContext)
+      );
+      if (affected.length > 0) {
+          const ok = window.confirm(
+              `⚠️ ${affected.length} paid order${affected.length > 1 ? 's' : ''} fall on days this template will overwrite.\n\n` +
+              `Changing those days' menus won't refund or notify the affected families automatically.\n\nApply the template anyway?`
+          );
+          if (!ok) return;
+      }
       plannerDays.forEach((day, index) => {
-          if (index >= template.days.length) return; 
+          if (index >= template.days.length) return;
           const itemsToApply = template.days[index].itemIds;
           const dateStr = formatDateKey(day);
           const key = menuContext === 'GLOBAL' ? dateStr : `${dateStr}::${menuContext}`;
@@ -1059,6 +1075,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           }
       }
       if (currentItems.includes(itemId)) {
+          // REMOVING an item — guard against silently stranding meals parents already
+          // paid for (e.g. swapping the day's entrée from cheeseburger to pizza).
+          const schoolScoped = !['GLOBAL', 'FAMILY_TRAY', 'EMERGENCY'].includes(menuContext);
+          const affected = orders.filter(o =>
+              o.status === 'confirmed' &&
+              o.date === dateStr &&
+              (!schoolScoped || o.schoolId === menuContext) &&
+              (o.entreeId === itemId || (o.sideIds || []).includes(itemId) || o.drinkId === itemId || o.familyTrayId === itemId)
+          );
+          if (affected.length > 0) {
+              const itemName = menuItems.find(i => i.id === itemId)?.name || 'this item';
+              const when = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+              const ok = window.confirm(
+                  `⚠️ ${affected.length} paid order${affected.length > 1 ? 's' : ''} on ${when} already include "${itemName}".\n\n` +
+                  `Removing it here will NOT automatically refund or notify those families — you'll need to handle that separately ` +
+                  `(e.g. message them about the swap, or cancel & credit those orders).\n\nRemove it anyway?`
+              );
+              if (!ok) return;
+          }
           currentItems = currentItems.filter(id => id !== itemId);
       } else {
           currentItems = [...currentItems, itemId];
@@ -3106,7 +3141,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 <div className="min-w-0 flex-1">
                                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                                         <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-orange-100 text-orange-600 uppercase">{studentName(o.studentId)}</span>
-                                                                        <span className={`font-bold text-sm truncate ${isCancelled ? 'line-through text-stone-400' : 'text-stone-800'}`}>{entree?.name || 'Meal'}</span>
+                                                                        <span className={`font-bold text-sm truncate ${isCancelled ? 'line-through text-stone-400' : 'text-stone-800'}`}>{o.entreeName || entree?.name || 'Meal'}</span>
                                                                     </div>
                                                                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-400 mt-0.5">
                                                                         <span>{o.portionSize}</span><span>•</span>

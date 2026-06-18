@@ -679,7 +679,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         const mealNameFor = (o: OrderDetail) => {
             const entree = findItem(o.entreeId);
             const diet = (entree?.tags || []).find(t => /vegan|vegetarian/i.test(t));
-            return `${entree?.name || 'Meal'}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${diet ? ` [${diet}]` : ''}`;
+            // Prefer the snapshot so a later menu change can't rewrite what was ordered.
+            const name = o.entreeName || entree?.name || 'Meal';
+            return `${name}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${diet ? ` [${diet}]` : ''}`;
         };
 
         // Send each component as its own line item (entrée + sides + drink + tray).
@@ -1008,6 +1010,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               date: dateStr,
               createdAt: existing ? existing.createdAt : new Date().toISOString(),
               entreeId: entreeId || '',
+              // Snapshot the entrée name now so the order reads correctly later even if
+              // the menu item is edited/removed (e.g. cheeseburger → pizza swap).
+              entreeName: entreeId ? (findItem(entreeId)?.name || undefined) : undefined,
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
               familyTrayId: trayId,
@@ -1841,7 +1846,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   ))}
                                               </div>
                                           </div>
-                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{entree?.name || 'Meal'}</p>
+                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{order.entreeName || entree?.name || 'Meal'}</p>
                                           <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
                                               {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
                                           </p>
@@ -2156,7 +2161,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                           <div>
                                                               <div className="flex items-center gap-2 mb-1">
                                                                   <span className={`text-[9px] font-black px-2 py-0.5 rounded uppercase ${isCancelled ? 'bg-stone-300 text-stone-500' : 'bg-orange-100 text-orange-600'}`}>{student?.name?.split(' ')[0] || 'Student'}</span>
-                                                                  <span className={`font-bold text-sm ${isCancelled ? 'text-stone-500 line-through' : 'text-stone-800'}`}>{item?.name || 'Meal'}</span>
+                                                                  <span className={`font-bold text-sm ${isCancelled ? 'text-stone-500 line-through' : 'text-stone-800'}`}>{o.entreeName || item?.name || 'Meal'}</span>
                                                               </div>
                                                               <div className="flex gap-2 text-[10px] font-bold text-stone-400 uppercase tracking-wide">
                                                                   <span>{o.portionSize}</span>
@@ -2211,7 +2216,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   const drink = menuItems.find(i => i.id === r.drinkId);
                   const tray = menuItems.find(i => i.id === r.familyTrayId);
                   const lines: { name: string; amount: number }[] = [];
-                  if (entree) lines.push({ name: `${entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) });
+                  if (entree) lines.push({ name: `${r.entreeName || entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) });
+                  else if (r.entreeName) lines.push({ name: `${r.entreeName}${jr ? ' (Jr)' : ''}`, amount: 0 });
                   sides.forEach(s => lines.push({ name: s.name, amount: priceOf(s) }));
                   if (drink) lines.push({ name: drink.name, amount: priceOf(drink) });
                   if (tray) lines.push({ name: `${tray.name} (Family Tray)`, amount: priceOf(tray, true) });
@@ -2553,7 +2559,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 {orderedEntree?.image && (
                                                     <img src={orderedEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
                                                 )}
-                                                <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{orderedEntree?.name || 'Meal Ordered'}</p>
+                                                <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{order.entreeName || orderedEntree?.name || 'Meal Ordered'}</p>
                                                 {isMealOver(order.date) && order.status !== 'cancelled' ? (
                                                     <div className="mt-2">{renderMealRating(order, true)}</div>
                                                 ) : isEditable ? (
