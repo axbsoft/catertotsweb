@@ -2504,8 +2504,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         })()}
         {/* We reuse the code from original file for the main calendar rendering, omitted here for brevity as no changes requested there except passing props to KidView which is handled in the kid-view check block above */}
         {/* The calendar/planner hides while a day is open, so Build-a-Lunch is a full page (nav stays). */}
-        {viewMode === 'planner' && !selectedDay && (
+        {viewMode === 'planner' && (
             <div className="mt-2">
+                 {/* Calendar hides while a day is open so Build-a-Lunch is a full page (nav stays). */}
+                 {!selectedDay && (<>
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
@@ -3435,6 +3437,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         </div>
                     </div>
                 )}
+                </>)}{/* /calendar (hidden while building) */}
 
                 {/* MEAL SELECTION OVERLAY */}
                 {selectedDay && (() => {
