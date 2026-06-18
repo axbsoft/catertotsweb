@@ -115,9 +115,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production'>('overview');
-  // Per-dish feedback drill-down: which dish's voter table is open, and how it's sorted.
+  // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
+  // sorted, and the search / rating filters applied to it.
   const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
   const [dishSort, setDishSort] = useState<{ key: 'name' | 'category' | 'email' | 'phone' | 'rating' | 'date'; dir: 'asc' | 'desc' }>({ key: 'date', dir: 'desc' });
+  const [dishVoterSearch, setDishVoterSearch] = useState('');
+  const [dishRatingFilter, setDishRatingFilter] = useState<'all' | MealRating>('all');
+
+  const openDishVoters = (item: { id: string; name: string; image?: string }) => {
+      setDishSort({ key: 'date', dir: 'desc' });
+      setDishVoterSearch('');
+      setDishRatingFilter('all');
+      setSelectedDish(item);
+  };
   // Daily production sheet (kitchen counts) date — defaults to the next weekday.
   const [prodDate, setProdDate] = useState<string>(() => {
       const d = new Date();
@@ -786,6 +796,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const toggleDishSort = (key: typeof dishSort.key) =>
       setDishSort(prev => ({ key, dir: prev.key === key && prev.dir === 'asc' ? 'desc' : 'asc' }));
+
+  // Search + rating filter applied on top of the sort, for the full-page table.
+  const visibleDishVoters = useMemo<DishVoter[]>(() => {
+      const q = dishVoterSearch.trim().toLowerCase();
+      return sortedDishVoters.filter(v =>
+          (dishRatingFilter === 'all' || v.rating === dishRatingFilter) &&
+          (!q || v.name.toLowerCase().includes(q) || v.email.toLowerCase().includes(q) || v.phone.toLowerCase().includes(q))
+      );
+  }, [sortedDishVoters, dishVoterSearch, dishRatingFilter]);
+
+  const exportDishVotersCSV = () => {
+      const esc = (s: string) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+      const header = ['Name', 'Category', 'Email', 'Phone', 'Rating', 'Date'];
+      const lines = visibleDishVoters.map(v => [v.name, v.category, v.email, v.phone, v.rating, v.date].map(esc).join(','));
+      const csv = [header.map(esc).join(','), ...lines].join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(selectedDish?.name || 'dish').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-feedback.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+  };
 
   const creditLog = useMemo(() => {
       const logs = transactions.map(t => ({
@@ -1837,7 +1869,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
 
-                {reportView === 'feedback' && (
+                {reportView === 'feedback' && !selectedDish && (
                     <div className="space-y-6">
                         {/* Summary stat cards */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1864,80 +1896,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
 
-                        {/* Per-dish voter table — opened by tapping a dish below */}
-                        {selectedDish && (() => {
-                            const ratingPill = (r: MealRating) => r === 'liked'
-                                ? <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">😋 Liked</span>
-                                : r === 'neutral'
-                                ? <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-700 text-[11px] font-black px-2.5 py-1 rounded-full">😐 Okay</span>
-                                : <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-600 text-[11px] font-black px-2.5 py-1 rounded-full">🤢 Disliked</span>;
-                            const columns: { key: typeof dishSort.key; label: string }[] = [
-                                { key: 'name', label: 'Name' },
-                                { key: 'category', label: 'Category' },
-                                { key: 'email', label: 'Email' },
-                                { key: 'phone', label: 'Phone' },
-                                { key: 'rating', label: 'Rating' },
-                                { key: 'date', label: 'Date' },
-                            ];
-                            return (
-                            <div className="fixed inset-0 z-[120] bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 animate-in fade-in" onClick={() => setSelectedDish(null)}>
-                                <div className="bg-stone-50 w-full max-w-4xl max-h-[92vh] rounded-t-[2.5rem] sm:rounded-[2.5rem] shadow-2xl flex flex-col animate-in slide-in-from-bottom-4" onClick={e => e.stopPropagation()}>
-                                    {/* Header */}
-                                    <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-stone-100 bg-white rounded-t-[2.5rem] shrink-0">
-                                        <div className="flex items-center gap-4 min-w-0">
-                                            {selectedDish.image && <img src={selectedDish.image} className="w-12 h-12 rounded-xl object-cover bg-stone-100 shrink-0" referrerPolicy="no-referrer" />}
-                                            <div className="min-w-0">
-                                                <h3 className="text-xl font-black text-stone-800 font-display leading-none truncate">{selectedDish.name}</h3>
-                                                <p className="text-xs text-stone-400 font-medium mt-1">{dishVoters.length} {dishVoters.length === 1 ? 'vote' : 'votes'} — who rated this dish and how</p>
-                                            </div>
-                                        </div>
-                                        <button onClick={() => setSelectedDish(null)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-500 transition-colors shrink-0" title="Close">
-                                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                                        </button>
-                                    </div>
-
-                                    <div className="overflow-auto custom-scrollbar">
-                                        {sortedDishVoters.length === 0 ? (
-                                            <p className="text-sm text-stone-400 font-medium p-8 text-center">No votes recorded for this dish.</p>
-                                        ) : (
-                                            <table className="w-full text-left border-collapse">
-                                                <thead className="bg-stone-50 sticky top-0 z-10">
-                                                    <tr className="text-[10px] font-black uppercase tracking-widest text-stone-400">
-                                                        {columns.map(col => {
-                                                            const active = dishSort.key === col.key;
-                                                            return (
-                                                                <th key={col.key} className="px-5 py-3.5 whitespace-nowrap">
-                                                                    <button onClick={() => toggleDishSort(col.key)} className={`flex items-center gap-1 uppercase tracking-widest hover:text-stone-600 transition-colors ${active ? 'text-emerald-600' : ''}`}>
-                                                                        {col.label}
-                                                                        <span className="text-[9px]">{active ? (dishSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
-                                                                    </button>
-                                                                </th>
-                                                            );
-                                                        })}
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-stone-100 bg-white">
-                                                    {sortedDishVoters.map((v, i) => (
-                                                        <tr key={i} className="hover:bg-stone-50 transition-colors">
-                                                            <td className="px-5 py-3.5 font-black text-stone-800 text-sm whitespace-nowrap">{v.name}</td>
-                                                            <td className="px-5 py-3.5">
-                                                                <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${v.category === 'School' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'}`}>{v.category}</span>
-                                                            </td>
-                                                            <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.email ? <a href={`mailto:${v.email}`} className="text-emerald-600 hover:text-emerald-700 font-bold">{v.email}</a> : <span className="text-stone-300">—</span>}</td>
-                                                            <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.phone ? <a href={`tel:${v.phone}`} className="hover:text-stone-800 font-medium">{v.phone}</a> : <span className="text-stone-300">—</span>}</td>
-                                                            <td className="px-5 py-3.5 whitespace-nowrap">{ratingPill(v.rating)}</td>
-                                                            <td className="px-5 py-3.5 text-sm text-stone-500 font-medium whitespace-nowrap">{new Date(v.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                            );
-                        })()}
-
                         {/* Empty state */}
                         {feedbackData.itemPerformance.length === 0 ? (
                             <div className="bg-white rounded-[2rem] p-12 text-center shadow-sm border border-stone-100">
@@ -1956,7 +1914,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <button
                                                 key={item.id}
                                                 type="button"
-                                                onClick={() => setSelectedDish({ id: item.id, name: item.name, image: item.image })}
+                                                onClick={() => openDishVoters({ id: item.id, name: item.name, image: item.image })}
                                                 className="bg-white p-5 rounded-[1.75rem] border border-stone-100 shadow-sm text-left w-full cursor-pointer hover:border-emerald-300 hover:shadow-md transition-all group"
                                                 title={`See who rated ${item.name}`}
                                             >
@@ -1994,6 +1952,118 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         )}
                     </div>
                 )}
+
+                {/* Per-dish voter table — full page, opened by tapping a dish */}
+                {reportView === 'feedback' && selectedDish && (() => {
+                    const ratingPill = (r: MealRating) => r === 'liked'
+                        ? <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 text-[11px] font-black px-2.5 py-1 rounded-full">😋 Liked</span>
+                        : r === 'neutral'
+                        ? <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-700 text-[11px] font-black px-2.5 py-1 rounded-full">😐 Okay</span>
+                        : <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-600 text-[11px] font-black px-2.5 py-1 rounded-full">🤢 Disliked</span>;
+                    const columns: { key: typeof dishSort.key; label: string }[] = [
+                        { key: 'name', label: 'Name' },
+                        { key: 'category', label: 'Category' },
+                        { key: 'email', label: 'Email' },
+                        { key: 'phone', label: 'Phone' },
+                        { key: 'rating', label: 'Rating' },
+                        { key: 'date', label: 'Date' },
+                    ];
+                    const ratingFilters: { key: 'all' | MealRating; label: string }[] = [
+                        { key: 'all', label: 'All' },
+                        { key: 'liked', label: '😋 Liked' },
+                        { key: 'neutral', label: '😐 Okay' },
+                        { key: 'disliked', label: '🤢 Disliked' },
+                    ];
+                    return (
+                    <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2">
+                        {/* Page header */}
+                        <div className="flex flex-wrap items-center gap-4">
+                            <button onClick={() => setSelectedDish(null)} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-emerald-600 hover:border-emerald-200 transition-colors shrink-0" title="Back to feedback">
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                            </button>
+                            {selectedDish.image && <img src={selectedDish.image} className="w-12 h-12 rounded-xl object-cover bg-stone-100 shrink-0" referrerPolicy="no-referrer" />}
+                            <div className="min-w-0">
+                                <h2 className="text-2xl font-black text-stone-800 font-display leading-none truncate">{selectedDish.name}</h2>
+                                <p className="text-xs text-stone-400 font-medium mt-1">{dishVoters.length} {dishVoters.length === 1 ? 'vote' : 'votes'} — who rated this dish and how</p>
+                            </div>
+                            <button
+                                onClick={exportDishVotersCSV}
+                                disabled={visibleDishVoters.length === 0}
+                                className="ml-auto px-5 py-3 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-[11px] hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 transition-all disabled:opacity-40 flex items-center gap-2"
+                            >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 6h16M4 6a2 2 0 012-2h12a2 2 0 012 2M4 6v12a2 2 0 002 2h12a2 2 0 002-2V6" /></svg>
+                                Export CSV
+                            </button>
+                        </div>
+
+                        {/* Toolbar: search + rating filter */}
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                            <div className="relative flex-1 max-w-md">
+                                <svg className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                                <input
+                                    value={dishVoterSearch}
+                                    onChange={e => setDishVoterSearch(e.target.value)}
+                                    placeholder="Search name, email or phone…"
+                                    className="w-full bg-white border border-stone-200 rounded-2xl py-3 pl-11 pr-4 font-medium text-sm text-stone-800 focus:ring-2 focus:ring-emerald-200 outline-none"
+                                />
+                            </div>
+                            <div className="flex items-center gap-1.5 bg-white border border-stone-200 rounded-2xl p-1">
+                                {ratingFilters.map(f => (
+                                    <button
+                                        key={f.key}
+                                        onClick={() => setDishRatingFilter(f.key)}
+                                        className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-all ${dishRatingFilter === f.key ? 'bg-stone-900 text-white shadow-sm' : 'text-stone-500 hover:text-stone-800'}`}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Table */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                            <div className="overflow-auto custom-scrollbar max-h-[62vh]">
+                                {visibleDishVoters.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-medium p-10 text-center">{dishVoters.length === 0 ? 'No votes recorded for this dish.' : 'No voters match your search/filter.'}</p>
+                                ) : (
+                                    <table className="w-full text-left border-collapse">
+                                        <thead className="bg-stone-50 sticky top-0 z-10">
+                                            <tr className="text-[10px] font-black uppercase tracking-widest text-stone-400">
+                                                {columns.map(col => {
+                                                    const active = dishSort.key === col.key;
+                                                    return (
+                                                        <th key={col.key} className="px-5 py-3.5 whitespace-nowrap border-b border-stone-100">
+                                                            <button onClick={() => toggleDishSort(col.key)} className={`flex items-center gap-1 uppercase tracking-widest hover:text-stone-600 transition-colors ${active ? 'text-emerald-600' : ''}`}>
+                                                                {col.label}
+                                                                <span className="text-[9px]">{active ? (dishSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                                                            </button>
+                                                        </th>
+                                                    );
+                                                })}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-stone-100">
+                                            {visibleDishVoters.map((v, i) => (
+                                                <tr key={i} className="hover:bg-stone-50 transition-colors">
+                                                    <td className="px-5 py-3.5 font-black text-stone-800 text-sm whitespace-nowrap">{v.name}</td>
+                                                    <td className="px-5 py-3.5">
+                                                        <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${v.category === 'School' ? 'bg-indigo-100 text-indigo-700' : 'bg-orange-100 text-orange-700'}`}>{v.category}</span>
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.email ? <a href={`mailto:${v.email}`} className="text-emerald-600 hover:text-emerald-700 font-bold">{v.email}</a> : <span className="text-stone-300">—</span>}</td>
+                                                    <td className="px-5 py-3.5 text-sm text-stone-600 whitespace-nowrap">{v.phone ? <a href={`tel:${v.phone}`} className="hover:text-stone-800 font-medium">{v.phone}</a> : <span className="text-stone-300">—</span>}</td>
+                                                    <td className="px-5 py-3.5 whitespace-nowrap">{ratingPill(v.rating)}</td>
+                                                    <td className="px-5 py-3.5 text-sm text-stone-500 font-medium whitespace-nowrap">{new Date(v.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+                        </div>
+                        <p className="text-[11px] text-stone-400 font-bold px-1">Showing {visibleDishVoters.length} of {dishVoters.length} {dishVoters.length === 1 ? 'vote' : 'votes'}</p>
+                    </div>
+                    );
+                })()}
 
                 {reportView === 'production' && (
                     <div className="space-y-6">
