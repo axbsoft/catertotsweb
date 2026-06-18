@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -248,6 +248,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [newStudentAllergies, setNewStudentAllergies] = useState<string[]>([]);
   // Strict mode: block (vs warn) meals that contain one of this child's allergens.
   const [newStudentStrict, setNewStudentStrict] = useState(false);
+  // Upgrade options this child always wants when offered (slugified ids, e.g. 'halal').
+  const [newStudentOptions, setNewStudentOptions] = useState<string[]>([]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [onboardingError, setOnboardingError] = useState('');
   const [validatingCode, setValidatingCode] = useState(false);
@@ -288,7 +290,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       familyTrayId: string | null;
       notes: string;
       portionSize: PortionSize;
-  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: 'Regular' });
+      selectedOptions: Record<string, string[]>; // itemId -> chosen upgrade option ids
+  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: 'Regular', selectedOptions: {} });
 
   // NEW: Quick Fill Grid State
   const [quickFillCart, setQuickFillCart] = useState<Record<string, QuickFillItem>>({});
@@ -556,10 +559,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 drinkId: existingOrder.drinkId || null,
                 familyTrayId: existingOrder.familyTrayId || null,
                 notes: existingOrder.notes || '',
-                portionSize: existingOrder.portionSize || activeStudent.portionSize
+                portionSize: existingOrder.portionSize || activeStudent.portionSize,
+                selectedOptions: existingOrder.selectedOptions || {}
             });
         } else {
-            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: activeStudent.portionSize });
+            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: activeStudent.portionSize, selectedOptions: {} });
         }
         setCategoryFilter('ALL');
         setDietaryFilter([]);
@@ -568,6 +572,30 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         setAllergyAck(false);
     }
   }, [selectedDay, activeStudent, orders]);
+
+  // Auto-apply the child's saved upgrade preferences (e.g. Halal) to any selected item
+  // that offers them. Runs when the meal's item set changes — a parent can still uncheck.
+  useEffect(() => {
+      if (!selectedDay || !activeStudent) return;
+      const defaults = activeStudent.defaultOptions || [];
+      if (defaults.length === 0) return;
+      const ids = [mealSelection.entreeId, ...mealSelection.sideIds, mealSelection.drinkId, mealSelection.familyTrayId].filter(Boolean) as string[];
+      setMealSelection(prev => {
+          const next = { ...(prev.selectedOptions || {}) };
+          let changed = false;
+          ids.forEach(id => {
+              const item = menuItems.find(i => i.id === id);
+              const matching = (item?.options || []).filter(o => defaults.includes(o.id)).map(o => o.id);
+              if (matching.length) {
+                  const cur = next[id] || [];
+                  const merged = Array.from(new Set([...cur, ...matching]));
+                  if (merged.length !== cur.length) { next[id] = merged; changed = true; }
+              }
+          });
+          return changed ? { ...prev, selectedOptions: next } : prev;
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDay, activeStudent, mealSelection.entreeId, mealSelection.sideIds, mealSelection.drinkId, mealSelection.familyTrayId, menuItems]);
 
   useEffect(() => {
       if (viewMode === 'edit-student' && selectedStudentId) {
@@ -591,6 +619,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               setNewStudentPortion(s.portionSize);
               setNewStudentAllergies(s.allergies);
               setNewStudentStrict(!!s.strictMode);
+              setNewStudentOptions(s.defaultOptions || []);
               setAcceptedTerms(true);
           }
       } else if (viewMode === 'onboarding') {
@@ -599,7 +628,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
           setNewStudentGrade(''); setNewStudentBirthday('');
-          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false);
+          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]);
           setAcceptedTerms(false);
           setOnboardingError('');
       }
@@ -709,7 +738,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             const diet = (entree?.tags || []).find(t => /vegan|vegetarian/i.test(t));
             // Prefer the snapshot so a later menu change can't rewrite what was ordered.
             const name = o.entreeName || entree?.name || 'Meal';
-            return `${name}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${diet ? ` [${diet}]` : ''}`;
+            const ups = itemOptionLabels(entree, (o.selectedOptions?.[o.entreeId]) || []);
+            return `${name}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${ups.length ? ` (${ups.join(', ')})` : ''}${diet ? ` [${diet}]` : ''}`;
         };
 
         // Send each component as its own line item (entrée + sides + drink + tray).
@@ -819,6 +849,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               grade: newStudentGrade,
               allergies: newStudentAllergies,
               strictMode: newStudentStrict,
+              defaultOptions: newStudentOptions,
               portionSize: newStudentPortion,
               birthday: newStudentBirthday
           };
@@ -844,6 +875,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   const handleSelectEntree = (id: string) => {
       setMealSelection(prev => ({ ...prev, entreeId: id === prev.entreeId ? null : id }));
+  };
+
+  // Toggle a paid upgrade (e.g. Halal) on a specific item in the meal.
+  const toggleMealOption = (itemId: string, optionId: string) => {
+      setMealSelection(prev => {
+          const cur = prev.selectedOptions[itemId] || [];
+          const next = cur.includes(optionId) ? cur.filter(x => x !== optionId) : [...cur, optionId];
+          return { ...prev, selectedOptions: { ...prev.selectedOptions, [itemId]: next } };
+      });
   };
 
   const handleUpdateSideQuantity = (id: string, change: number) => {
@@ -1062,10 +1102,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           let total = 0;
           let trayPrice = 0; // family tray is an add-on membership never covers
-          if (entreeId) { const i = findItem(entreeId); if(i) total += getPrice(i); }
-          finalSideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-          if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) total += getPrice(i); }
-          if (trayId) { const i = findItem(trayId); if(i) { trayPrice = i.price; total += i.price; } }
+          let optionsTotal = 0; // paid upgrades (Halal/Organic) — always billed, even for members
+          const selOpts = mealSelection.selectedOptions || {};
+          const optDelta = (id?: string) => id ? itemOptionsDelta(findItem(id), selOpts[id] || []) : 0;
+          if (entreeId) { const i = findItem(entreeId); if(i) { total += getPrice(i); optionsTotal += optDelta(entreeId); } }
+          finalSideIds.forEach(id => { const i = findItem(id); if(i) { total += getPrice(i); optionsTotal += optDelta(id); } });
+          if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) { total += getPrice(i); optionsTotal += optDelta(finalDrinkId); } }
+          if (trayId) { const i = findItem(trayId); if(i) { trayPrice = i.price; total += i.price; optionsTotal += optDelta(trayId); } }
+          total += optionsTotal;
+
+          // Persist only the options for items actually in this order.
+          const orderItemIds = [entreeId, ...finalSideIds, finalDrinkId, trayId].filter(Boolean) as string[];
+          const orderSelectedOptions: Record<string, string[]> = {};
+          orderItemIds.forEach(id => { if ((selOpts[id] || []).length) orderSelectedOptions[id] = selOpts[id]; });
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
@@ -1088,13 +1137,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
               familyTrayId: trayId,
+              selectedOptions: Object.keys(orderSelectedOptions).length ? orderSelectedOptions : undefined,
               // Covered meals are now PENDING too — they go to the bag and confirm via the
               // same $0 no-cost Stripe checkout (so they get a record + receipt + Zapier).
               status: isPaidEdit ? 'confirmed' : 'pending',
               // Like-for-like keeps the paid price; a real edit carries the new total
               // (applied server-side via the secure edit/pay flow).
-              // Members pay only the (uncovered) family tray; everyone else pays the full total.
-              totalPrice: subscribed ? trayPrice : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
+              // Members pay the (uncovered) family tray + any paid upgrades; others pay full.
+              totalPrice: subscribed ? (trayPrice + optionsTotal) : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
               portionSize: portion,
               notes,
               rating: existing ? existing.rating : undefined,
@@ -1622,6 +1672,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 </span>
                             </label>
                         )}
+                        <div className="mt-4">
+                            <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-2 block ml-1">Always prefer (auto-applied when offered)</label>
+                            <div className="flex flex-wrap gap-2">
+                                {UPGRADE_PRESETS.map(p => {
+                                    const id = slugifyOption(p);
+                                    const on = newStudentOptions.includes(id);
+                                    return (
+                                        <button key={id} type="button" onClick={() => setNewStudentOptions(prev => on ? prev.filter(x => x !== id) : [...prev, id])} className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all border ${on ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>🛡️ {p}</button>
+                                    );
+                                })}
+                            </div>
+                            <p className="text-[11px] text-stone-400 mt-1.5 ml-1">We'll auto-select these upgrades (e.g. Halal) on any meal that offers them — extra cost applies.</p>
+                        </div>
                     </div>
 
                     <label className="flex items-center gap-3 cursor-pointer p-4 rounded-xl hover:bg-stone-50 transition-colors">
@@ -1926,7 +1989,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   ))}
                                               </div>
                                           </div>
-                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{order.entreeName || entree?.name || 'Meal'}</p>
+                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
                                           <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
                                               {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
                                           </p>
@@ -2296,11 +2359,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   const drink = menuItems.find(i => i.id === r.drinkId);
                   const tray = menuItems.find(i => i.id === r.familyTrayId);
                   const lines: { name: string; amount: number }[] = [];
-                  if (entree) lines.push({ name: `${r.entreeName || entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) });
+                  // Add an item's selected upgrades as their own receipt lines (+$).
+                  const pushOpts = (it?: MenuItem | null) => {
+                      if (!it) return;
+                      (it.options || []).filter(o => (r.selectedOptions?.[it.id] || []).includes(o.id))
+                          .forEach(o => lines.push({ name: `  + ${o.label}`, amount: Number(o.priceDelta) || 0 }));
+                  };
+                  if (entree) { lines.push({ name: `${r.entreeName || entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) }); pushOpts(entree); }
                   else if (r.entreeName) lines.push({ name: `${r.entreeName}${jr ? ' (Jr)' : ''}`, amount: 0 });
-                  sides.forEach(s => lines.push({ name: s.name, amount: priceOf(s) }));
-                  if (drink) lines.push({ name: drink.name, amount: priceOf(drink) });
-                  if (tray) lines.push({ name: `${tray.name} (Family Tray)`, amount: priceOf(tray, true) });
+                  sides.forEach(s => { lines.push({ name: s.name, amount: priceOf(s) }); pushOpts(s); });
+                  if (drink) { lines.push({ name: drink.name, amount: priceOf(drink) }); pushOpts(drink); }
+                  if (tray) { lines.push({ name: `${tray.name} (Family Tray)`, amount: priceOf(tray, true) }); pushOpts(tray); }
                   const isCancelled = r.status === 'cancelled';
                   return (
                       <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setReceiptOrder(null)}>
@@ -3372,14 +3441,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const allCoSelected = sameSchoolSiblings.length > 0 && coOrderIds.length === sameSchoolSiblings.length;
                     const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
+                    const opt = (id?: string | null) => id ? itemOptionsDelta(findItem(id), mealSelection.selectedOptions[id] || []) : 0;
                     const mealTotal = (() => {
                         let total = 0;
                         const sideIds = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
                         const drinkId = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
-                        if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if(i) total += getPrice(i); }
-                        sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i); });
-                        if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i); }
-                        if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price; }
+                        if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if(i) total += getPrice(i) + opt(mealSelection.entreeId); }
+                        sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i) + opt(id); });
+                        if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i) + opt(drinkId); }
+                        if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price + opt(mealSelection.familyTrayId); }
                         return total;
                     })();
                     // Active members don't pay for regular lunches (emergency days still cost extra).
@@ -3725,6 +3795,39 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         )}
                                     </div>
                                 </section>
+
+                                {/* Paid upgrades for the selected items (Halal / Organic / …) */}
+                                {(() => {
+                                    const ids = [mealSelection.entreeId, ...(isEmergencyOrder ? [] : mealSelection.sideIds), isEmergencyOrder ? null : mealSelection.drinkId, isEmergencyOrder ? null : mealSelection.familyTrayId].filter(Boolean) as string[];
+                                    const withOpts = ids.map(id => ({ id, item: findItem(id) })).filter(x => x.item && (x.item.options || []).length > 0) as { id: string; item: MenuItem }[];
+                                    if (withOpts.length === 0) return null;
+                                    return (
+                                        <section>
+                                            <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                                <span className="bg-emerald-100 text-emerald-600 w-6 h-6 rounded-full flex items-center justify-center text-[10px]">🛡️</span>
+                                                Upgrades
+                                            </h3>
+                                            <div className="space-y-3">
+                                                {withOpts.map(({ id, item }) => (
+                                                    <div key={id} className="bg-white border border-stone-100 rounded-2xl p-4 shadow-sm">
+                                                        <p className="text-xs font-black text-stone-500 uppercase tracking-wide mb-2">{item.name}</p>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {(item.options || []).map(o => {
+                                                                const checked = (mealSelection.selectedOptions[id] || []).includes(o.id);
+                                                                return (
+                                                                    <button key={o.id} type="button" onClick={() => toggleMealOption(id, o.id)} className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${checked ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-500 hover:border-emerald-200'}`}>
+                                                                        <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${checked ? 'bg-emerald-500 text-white' : 'border border-stone-300'}`}>{checked ? '✓' : ''}</span>
+                                                                        {o.label} <span className="font-black">+${(Number(o.priceDelta) || 0).toFixed(2)}</span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </section>
+                                    );
+                                })()}
 
                                 {/* Notes */}
                                 <section>

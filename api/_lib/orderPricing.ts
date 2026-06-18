@@ -104,19 +104,26 @@ export async function priceParentOrder(
   const lineItems: PricedLineItem[] = [];
   let total = 0;
   const jr = portion === "Junior";
+  const selOpts: Record<string, string[]> = order?.selectedOptions || {};
 
-  const push = (it: any, flat = false) => {
+  const push = (id: string | undefined, it: any, flat = false) => {
     if (!it) return;
     // The family tray (flat) is ALWAYS billed; everything else is $0 when covered.
-    const price = flat ? (Number(it.price) || 0) : (covered ? 0 : unit(it));
-    total += price;
-    lineItems.push({ name: `${it.name}${jr && !flat ? " (Jr)" : ""}`, amount: price, image: it.image });
+    const base = flat ? (Number(it.price) || 0) : (covered ? 0 : unit(it));
+    // Paid upgrades (Halal/Organic/…) are add-ons membership never covers — always billed.
+    const sel = (id && selOpts[id]) || [];
+    const opts = (it.options || []).filter((o: any) => sel.includes(o.id));
+    const optDelta = opts.reduce((s: number, o: any) => s + (Number(o.priceDelta) || 0), 0);
+    const suffix = opts.length ? ` · ${opts.map((o: any) => o.label).join(", ")}` : "";
+    const amount = base + optDelta;
+    total += amount;
+    lineItems.push({ name: `${it.name}${jr && !flat ? " (Jr)" : ""}${suffix}`, amount, image: it.image });
   };
 
-  if (entree) push(entree);
-  for (const sid of order?.sideIds || []) push(await getItem(sid));
-  if (order?.drinkId) push(await getItem(order.drinkId));
-  if (order?.familyTrayId) push(await getItem(order.familyTrayId), true);
+  if (entree) push(order?.entreeId, entree);
+  for (const sid of order?.sideIds || []) push(sid, await getItem(sid));
+  if (order?.drinkId) push(order.drinkId, await getItem(order.drinkId));
+  if (order?.familyTrayId) push(order.familyTrayId, await getItem(order.familyTrayId), true);
 
   return { total: Math.round(total * 100) / 100, covered, lineItems };
 }

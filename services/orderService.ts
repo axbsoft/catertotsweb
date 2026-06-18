@@ -47,6 +47,19 @@ const getRealItemPrice = async (itemId: string, portionSize: 'Regular' | 'Junior
     return 0;
 };
 
+// Sum the price deltas for an item's selected paid upgrades (Halal/Organic/…).
+const getItemOptionsDelta = async (itemId: string, selectedIds: string[]): Promise<number> => {
+    if (!selectedIds || selectedIds.length === 0) return 0;
+    try {
+        const snap = await getDoc(doc(db, 'menu_items', itemId));
+        if (snap.exists()) {
+            const data = snap.data() as MenuItem;
+            return (data.options || []).filter(o => selectedIds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+        }
+    } catch (e) { console.error(e); }
+    return 0;
+};
+
 // --- SUBMIT SINGLE ORDER (Cart Add) ---
 const submitOrder = async (order: OrderDetail, user: User | null) => {
     if (USE_CLOUD_FUNCTIONS) {
@@ -70,6 +83,11 @@ const submitOrder = async (order: OrderDetail, user: User | null) => {
         const sideIds = order.sideIds || [];
         const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
         for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+        // Paid upgrades (Halal/Organic) — add-ons membership doesn't cover; always charged.
+        const sel = order.selectedOptions || {};
+        let optionsTotal = 0;
+        for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, sel[id as string] || []);
+        total += optionsTotal;
         // The family tray is an add-on that membership does NOT cover — it's always charged.
         const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
 
@@ -77,8 +95,8 @@ const submitOrder = async (order: OrderDetail, user: User | null) => {
             ...order,
             userId: resolvedUserId,
             sideIds,
-            // Membership covers the meal but not the family tray; everyone pays the tray.
-            totalPrice: order.subscription ? trayTotal : total,
+            // Members pay only the uncovered add-ons: family tray + any paid upgrades.
+            totalPrice: order.subscription ? (trayTotal + optionsTotal) : total,
             status: 'pending' as const
         };
 
@@ -113,6 +131,10 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
             const sideIds = order.sideIds || [];
             const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
             for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+            const sel = order.selectedOptions || {};
+            let optionsTotal = 0;
+            for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, sel[id as string] || []);
+            total += optionsTotal;
             // The family tray is an add-on that membership does NOT cover — it's always charged.
             const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
 
@@ -120,8 +142,8 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
                 ...order,
                 userId: resolvedUserId,
                 sideIds,
-                // Membership covers the meal but not the family tray; everyone pays the tray.
-                totalPrice: order.subscription ? trayTotal : total,
+                // Members pay only the uncovered add-ons: family tray + any paid upgrades.
+                totalPrice: order.subscription ? (trayTotal + optionsTotal) : total,
                 status: 'pending' as const
             };
 

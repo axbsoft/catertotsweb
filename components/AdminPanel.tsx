@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, isItemSafe, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -600,7 +600,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               id: o.id, date: o.date,
               studentName: s?.name || 'Student', grade: s?.grade || '',
               schoolName: s?.schoolName || schools.find(x => x.id === o.schoolId)?.name || '',
-              entree: o.entreeName || nameById(o.entreeId) || 'Meal',
+              entree: `${o.entreeName || nameById(o.entreeId) || 'Meal'}${(() => { const u = itemOptionLabels(menuItems.find(i => i.id === o.entreeId), (o.selectedOptions?.[o.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}`,
               sides: (o.sideIds || []).map(nameById).filter(Boolean).join(', '),
               drink: nameById(o.drinkId),
               portion: o.portionSize,
@@ -1267,6 +1267,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (exists) { onUpdateMenuItem(finalItem); } else { onAddMenuItem(finalItem); }
       setShowItemModal(false);
   };
+
+  // --- PAID ITEM UPGRADES (Halal/Organic/…) ---
+  const [newOptionLabel, setNewOptionLabel] = useState('');
+  const addItemOption = (label: string) => {
+      const id = slugifyOption(label);
+      if (!id) return;
+      setEditingItem(prev => {
+          const opts = prev.options || [];
+          if (opts.some(o => o.id === id)) return prev;
+          return { ...prev, options: [...opts, { id, label: label.trim(), priceDelta: 0 }] };
+      });
+      setNewOptionLabel('');
+  };
+  const removeItemOption = (id: string) => setEditingItem(prev => ({ ...prev, options: (prev.options || []).filter(o => o.id !== id) }));
+  const setItemOptionPrice = (id: string, price: number) =>
+      setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, priceDelta: price } : o) }));
 
   const toggleTag = (tag: string) => {
       const normalizedTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
@@ -1937,6 +1953,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 >
                                                     <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
                                                 </button>
+                                            </div>
+
+                                            {/* Paid upgrades (Halal / Organic / …) */}
+                                            <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-100">
+                                                <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Paid Upgrades</label>
+                                                <p className="text-emerald-700/70 text-xs mb-3">Optional add-ons a parent can choose for this item (e.g. Halal, Organic). Each adds its price on top.</p>
+                                                <div className="space-y-2 mb-3">
+                                                    {(editingItem.options || []).map(o => (
+                                                        <div key={o.id} className="flex items-center gap-2 bg-white rounded-xl border border-emerald-100 p-2">
+                                                            <span className="flex-1 font-bold text-stone-700 text-sm pl-1">{o.label}</span>
+                                                            <div className="relative w-28">
+                                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-sm">+$</span>
+                                                                <input type="number" step="0.25" min="0" value={o.priceDelta} onChange={e => setItemOptionPrice(o.id, parseFloat(e.target.value) || 0)} className="w-full bg-stone-50 rounded-lg py-1.5 pl-7 pr-2 font-bold text-stone-800 text-sm border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                            </div>
+                                                            <button type="button" onClick={() => removeItemOption(o.id)} className="w-7 h-7 rounded-lg bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red flex items-center justify-center shrink-0">✕</button>
+                                                        </div>
+                                                    ))}
+                                                    {(editingItem.options || []).length === 0 && <p className="text-xs text-stone-400 italic">No upgrades yet.</p>}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {UPGRADE_PRESETS.filter(p => !(editingItem.options || []).some(o => o.id === slugifyOption(p))).map(p => (
+                                                        <button key={p} type="button" onClick={() => addItemOption(p)} className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-emerald-200 text-emerald-600 hover:bg-emerald-100 transition-colors">+ {p}</button>
+                                                    ))}
+                                                    <div className="flex items-center gap-1">
+                                                        <input value={newOptionLabel} onChange={e => setNewOptionLabel(e.target.value)} placeholder="Custom…" className="w-28 bg-white rounded-lg py-1.5 px-2 text-xs font-bold border border-emerald-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                        <button type="button" onClick={() => addItemOption(newOptionLabel)} disabled={!newOptionLabel.trim()} className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase bg-emerald-500 text-white disabled:opacity-40">Add</button>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     )}

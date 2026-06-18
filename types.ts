@@ -28,6 +28,10 @@ export interface MenuItem {
   category: 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray';
   price: number;
   juniorPrice?: number;
+  // Optional paid upgrades a parent can add per order (e.g. Halal +$2, Organic +$1.50).
+  // `id` is a canonical slug (e.g. 'halal') shared across items so a child's saved
+  // preference can auto-apply the matching upgrade wherever it's offered.
+  options?: { id: string; label: string; priceDelta: number }[];
   tags: string[];
   isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
   image: string;
@@ -54,6 +58,8 @@ export interface Student {
   strictMode: boolean;
   portionSize: PortionSize;
   birthday: string;
+  // Upgrade option ids this child always wants when offered (e.g. ['halal']) — auto-applied.
+  defaultOptions?: string[];
   subscription?: {
     status: string;
     plan: string;
@@ -104,6 +110,8 @@ export interface OrderDetail {
   sideIds: string[];
   drinkId?: string;
   familyTrayId?: string; // New: Selected Family Tray items for parents
+  // Chosen paid upgrades per item: itemId -> [optionId,...] (e.g. burgerId -> ['halal']).
+  selectedOptions?: Record<string, string[]>;
   status: 'pending' | 'confirmed' | 'cancelled' | 'delivered';
   totalPrice: number;
   portionSize: PortionSize;

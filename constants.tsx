@@ -6,6 +6,23 @@ export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish'
 // School-wide meal standards a kitchen can be certified to (set per school by admin).
 export const MEAL_STANDARDS = ['Halal', 'Kosher'];
 
+// --- PAID ITEM UPGRADES (e.g. Halal +$2, Organic +$1.50) ---
+// Canonical slug for an upgrade label, so the same upgrade shares an id across items
+// (lets a child's saved preference auto-apply wherever that upgrade is offered).
+export const slugifyOption = (label: string): string =>
+    String(label || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+// Suggested upgrades for quick-add in the admin editor and child preferences.
+export const UPGRADE_PRESETS = ['Halal', 'Organic'];
+
+// Sum the price deltas for an item's selected upgrade options.
+export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] = []): number =>
+    (item?.options || []).filter(o => selectedIds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+
+// Labels of an item's selected upgrade options (for receipts / kitchen labels).
+export const itemOptionLabels = (item?: MenuItem | null, selectedIds: string[] = []): string[] =>
+    (item?.options || []).filter(o => selectedIds.includes(o.id)).map(o => o.label);
+
 // --- ALLERGEN SAFETY ---
 // A child's `allergies` and an item's `nutrition.allergens` share the same vocabulary
 // (ALLERGEN_LIST), so a conflict is just a case-insensitive set overlap. A couple of
