@@ -310,6 +310,22 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       return currentMonth.toLocaleDateString('en-US', { month: 'long' });
   }, [calendarView, currentMonth, daysInWeek]);
 
+  // Opening the Week view should land on the week that contains TODAY, not the
+  // first week of the month (currentMonth is pinned to the 1st for the month grid).
+  useEffect(() => {
+      if (calendarView === 'week') setCurrentMonth(new Date());
+  }, [calendarView]);
+
+  // Opening the List view should scroll today's row into view.
+  useEffect(() => {
+      if (calendarView !== 'list') return;
+      const todayStr = formatDateKey(new Date());
+      const t = setTimeout(() => {
+          document.getElementById(`school-list-day-${todayStr}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      return () => clearTimeout(t);
+  }, [calendarView, currentMonth]);
+
   // --- FEEDBACK (rate the day's meal once the service day is over, after 3pm) ---
   const isMealOver = (dateStr: string): boolean => {
       const [y, m, d] = dateStr.split('-').map(Number);
@@ -1574,8 +1590,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         return (
                             <div
                                 key={idx}
+                                id={`school-list-day-${dateStr}`}
                                 onClick={() => clickable && setSelectedDay(day)}
-                                className={`p-6 flex items-center gap-6 group transition-colors ${clickable ? 'hover:bg-orange-50 cursor-pointer' : 'bg-stone-50/50 cursor-default'}`}
+                                className={`p-6 flex items-center gap-6 group transition-colors ${clickable ? 'hover:bg-orange-50 cursor-pointer' : 'bg-stone-50/50 cursor-default'} ${new Date().toISOString().split('T')[0] === dateStr ? 'ring-2 ring-inset ring-sky-300 bg-sky-50/40' : ''}`}
                             >
                                 <div className="w-16 text-center shrink-0">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{day.toLocaleDateString('en-US', { weekday: 'short' })}</p>
