@@ -731,13 +731,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
         if (res.url) {
             window.location.href = res.url;
-        } else if (amountToCharge === 0) {
-            // Wallet credit covers the whole total — if a $0 Stripe session couldn't be
-            // created (e.g. server not configured), confirm directly so the order still goes through.
-            onConfirmOrders(creditToUse);
-            setIsProcessingPayment(false);
         } else {
-            setPaymentError(res.error || 'Could not start Stripe checkout. Please try again.');
+            // Surface the real reason instead of silently using credits — every order is
+            // meant to go through Stripe (so it gets a record + receipt + Zapier).
+            console.error('Checkout session error:', res.error);
+            setPaymentError(res.error || 'Could not start the Stripe checkout. Please try again.');
             setIsProcessingPayment(false);
         }
     }
