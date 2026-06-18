@@ -416,7 +416,7 @@ const App: React.FC = () => {
       return res;
   };
 
-  const handleCancelOrder = async (id: string) => {
+  const handleCancelOrder = async (id: string, fullCredit?: boolean) => {
       const orderToCancel = orders.find(o => o.id === id);
 
       if (orderToCancel && user) {
@@ -437,7 +437,7 @@ const App: React.FC = () => {
           try {
               // Call secure service which handles status update AND refund. Pass the order the
               // user was shown so the credit issued matches the credit previewed in the dialog.
-              const refundAmount = await orderService.cancelOrder(id, user, orderToCancel);
+              const refundAmount = await orderService.cancelOrder(id, user, orderToCancel, fullCredit);
 
               // Silently clear any duplicate documents for the same day (no extra credit).
               for (const dup of duplicates) {

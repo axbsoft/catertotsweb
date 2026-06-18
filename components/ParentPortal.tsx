@@ -131,7 +131,7 @@ interface ParentPortalProps {
   onUpdatePaidOrder?: (order: OrderDetail) => void;
   onEditPaidOrder?: (order: OrderDetail) => Promise<{ ok?: boolean; refund?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
   onAutoFillSubscription?: (orders: OrderDetail[]) => void;
-  onCancelOrder: (orderId: string) => void;
+  onCancelOrder: (orderId: string, fullCredit?: boolean) => void;
   onConfirmOrders: (creditUsed?: number) => void;
   onRateOrder: (orderId: string, ratings: Record<string, MealRating>) => void;
   viewMode: ViewMode;
@@ -861,6 +861,39 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const schoolKey = `${dateStr}::${activeStudent.schoolId}`;
       const itemIds = menuSchedule[schoolKey] || menuSchedule[globalKey] || [];
       return itemIds.map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+  };
+
+  // Scheduled ENTRÉE ids for a specific order's date + school (school-specific menu
+  // overrides the global one, matching getDailyMenu).
+  const scheduledEntreeIdsForOrder = (o: OrderDetail): string[] => {
+      const ids = menuSchedule[`${o.date}::${o.schoolId}`] || menuSchedule[o.date] || [];
+      return ids.filter(id => menuItems.find(i => i.id === id)?.category === 'entree');
+  };
+
+  // MENU-CHANGE ALERTS: upcoming PAID meals whose entrée we've since swapped off the
+  // day's menu (e.g. cheeseburger → pizza). The parent can accept the new dish or
+  // cancel for a full credit. Past (already-served) meals are left alone.
+  const todayKey = formatDateKey(new Date());
+  const menuChangedOrders = useMemo(() => {
+      return orders.filter(o => {
+          if (o.status !== 'confirmed' || !o.entreeId) return false;
+          if (o.date < todayKey) return false; // already served
+          const entree = menuItems.find(i => i.id === o.entreeId);
+          if (entree?.isEmergency) return false; // emergency bundles aren't day-menu items
+          const scheduled = scheduledEntreeIdsForOrder(o);
+          if (scheduled.length === 0) return false; // no menu published/loaded — don't false-alarm
+          return !scheduled.includes(o.entreeId);
+      });
+  }, [orders, menuSchedule, menuItems, todayKey]);
+
+  // Accept the day's new entrée for a menu-changed order (same paid price — a
+  // financially-neutral swap the security rules allow on a confirmed order).
+  const acceptMenuChange = (o: OrderDetail) => {
+      const scheduled = scheduledEntreeIdsForOrder(o);
+      const newEntree = scheduled.length > 0 ? menuItems.find(i => i.id === scheduled[0]) : undefined;
+      if (!newEntree) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; }
+      if (scheduled.length > 1) { setSelectedDay(new Date(o.date + 'T00:00:00')); return; } // let them pick
+      if (onUpdatePaidOrder) onUpdatePaidOrder({ ...o, entreeId: newEntree.id, entreeName: newEntree.name });
   };
 
   const getFamilyTraysForDay = (date: Date | null) => {
@@ -2483,6 +2516,44 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {renderViewSwitcher('flex')}
                     </div>
                  </div>
+
+                {/* MENU-CHANGE ALERTS — a paid meal's dish was swapped off the menu */}
+                {menuChangedOrders.length > 0 && (
+                    <div className="space-y-3">
+                        {menuChangedOrders.map(o => {
+                            const stu = students.find(s => s.id === o.studentId);
+                            const scheduled = scheduledEntreeIdsForOrder(o);
+                            const newEntrees = scheduled.map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+                            const single = newEntrees.length === 1 ? newEntrees[0] : null;
+                            const when = new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+                            return (
+                                <div key={o.id} className="bg-amber-50 border-2 border-amber-300 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                                    <div className="text-3xl shrink-0">🍽️</div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-black text-amber-800 text-sm">Menu change for {stu?.name?.split(' ')[0] || 'your child'} · {when}</p>
+                                        <p className="text-xs text-amber-700 font-medium mt-0.5">
+                                            We had to change this day's lunch{o.entreeName ? <> from <b>{o.entreeName}</b></> : ''}{single ? <> — it's now <b>{single.name}</b></> : (newEntrees.length > 1 ? ' — please pick a new lunch' : '')}. Keep it, or cancel for a <b>full credit</b>.
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            onClick={() => acceptMenuChange(o)}
+                                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black uppercase tracking-wide transition-colors"
+                                        >
+                                            {single ? `Switch to ${single.name}` : 'Choose new lunch'}
+                                        </button>
+                                        <button
+                                            onClick={() => { if (window.confirm('Cancel this meal and get a full credit to your wallet?')) onCancelOrder(o.id, true); }}
+                                            className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-700 hover:bg-amber-100 text-[11px] font-black uppercase tracking-wide transition-colors"
+                                        >
+                                            Cancel · Full credit
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
 
                 {/* Calendar Grid - Month View */}
                 {calendarView === 'month' && (

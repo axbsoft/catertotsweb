@@ -33,6 +33,7 @@ export default async function handler(req: any, res: any) {
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const orderId = body.orderId;
+    const requestFullCredit = body.fullCredit === true;
     if (!orderId) {
       res.status(400).json({ error: "Missing orderId" });
       return;
@@ -53,9 +54,23 @@ export default async function handler(req: any, res: any) {
       if (order.userId !== uid) throw new Error("Not your order.");
       if (order.status === "cancelled") return; // already cancelled, no double credit
 
-      // Credit only applies to paid (confirmed) orders, tiered by days-to-meal.
+      // Full credit (100%, ignoring the tiered policy) is granted ONLY when WE changed
+      // the menu out from under a paid order — verified server-side so it can't be
+      // abused to dodge the normal cancellation penalty. A genuine change = the day
+      // still has a published menu, but the order's entrée is no longer on it.
+      let rate = getRefundRate(order.date);
+      if (requestFullCredit && order.status === "confirmed") {
+        const schoolKey = `${order.date}::${order.schoolId}`;
+        let sched = await tx.get(db.collection("daily_menus").doc(schoolKey));
+        if (!sched.exists) sched = await tx.get(db.collection("daily_menus").doc(String(order.date)));
+        const ids: string[] = sched.exists ? ((sched.data() as any).items || []) : [];
+        const menuChanged = ids.length > 0 && !ids.includes(order.entreeId);
+        if (menuChanged) rate = 1;
+      }
+
+      // Credit only applies to paid (confirmed) orders.
       refund = order.status === "confirmed"
-        ? Number(order.totalPrice || 0) * getRefundRate(order.date)
+        ? Number(order.totalPrice || 0) * rate
         : 0;
 
       const userSnap = refund > 0 ? await tx.get(userRef) : null;

@@ -142,6 +142,7 @@ const updatePaidOrder = async (order: OrderDetail) => {
     const ref = doc(db, 'orders', order.id);
     const updates = cleanObject({
         entreeId: order.entreeId,
+        entreeName: order.entreeName, // keep the name snapshot in sync on a swap
         sideIds: order.sideIds || [],
         drinkId: order.drinkId,
         familyTrayId: order.familyTrayId,
@@ -224,7 +225,7 @@ const confirmOrders = async (orderIds: string[], user: User | null, creditUsed?:
 // `clientOrder` is the order object the user was actually shown (from app state). We base the
 // refund on it so the credit issued always matches the credit promised in the confirm dialog,
 // rather than re-deriving from a possibly out-of-sync re-read of the document.
-const cancelOrder = async (orderId: string, user: User | null, clientOrder?: OrderDetail) => {
+const cancelOrder = async (orderId: string, user: User | null, clientOrder?: OrderDetail, fullCredit?: boolean) => {
     if (USE_CLOUD_FUNCTIONS) {
         const functions = getFunctions();
         const fn = httpsCallable(functions, 'cancelOrder');
@@ -242,7 +243,7 @@ const cancelOrder = async (orderId: string, user: User | null, clientOrder?: Ord
                     const resp = await fetch('/api/orders/cancel', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                        body: JSON.stringify({ orderId }),
+                        body: JSON.stringify({ orderId, fullCredit: !!fullCredit }),
                     });
                     if (resp.ok) {
                         const data = await resp.json();
@@ -267,9 +268,10 @@ const cancelOrder = async (orderId: string, user: User | null, clientOrder?: Ord
         // Prefer the order the client was shown so the issued credit matches the preview.
         const src = clientOrder || orderData;
 
-        // Refund policy applies only to paid (confirmed) orders; tiered by days-to-meal.
+        // Refund policy applies only to paid (confirmed) orders; tiered by days-to-meal,
+        // except a menu-change cancellation (fullCredit) which refunds 100%.
         const refund = src.status === 'confirmed'
-            ? (src.totalPrice || 0) * getRefundRate(src.date)
+            ? (src.totalPrice || 0) * (fullCredit ? 1 : getRefundRate(src.date))
             : 0;
 
         await updateDoc(orderRef, { status: 'cancelled', refundAmount: refund });
