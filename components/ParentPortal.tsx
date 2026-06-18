@@ -674,20 +674,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         pendingOrders.forEach(o => {
             const stu = students.find(s => s.id === o.studentId);
             const info = `${stu?.name || 'Student'} · ${schoolNameFor(o)} · ${fmtDate(o.date)}`;
-            // Membership-covered meal: a single $0 line so it shows on the Stripe page +
-            // receipt and rides the same no-cost checkout — without ever charging for it.
-            if (o.subscription) {
-                lineItems.push({ name: `Tots Club lunch — ${mealNameFor(o)}`, description: info, amount: 0, image: findItem(o.entreeId)?.image });
-                return;
-            }
+            // A membership-covered meal is itemised exactly like a paid one — each
+            // component as its own line item — but every price is $0. This keeps Stripe's
+            // compact small-thumbnail list (multiple line items) instead of one big hero.
+            const covered = !!o.subscription;
             const jr = o.portionSize === 'Junior';
-            const priceOf = (it: MenuItem) => jr && it.juniorPrice ? it.juniorPrice : it.price;
+            const priceOf = (it: MenuItem) => covered ? 0 : (jr && it.juniorPrice ? it.juniorPrice : it.price);
             const add = (it?: MenuItem, flat = false) => {
                 if (!it) return;
                 lineItems.push({
                     name: `${it.name}${jr && !flat ? ' (Jr)' : ''}`,
                     description: info,
-                    amount: flat ? it.price : priceOf(it),
+                    amount: covered ? 0 : (flat ? it.price : priceOf(it)),
                     image: it.image,
                 });
             };
@@ -698,7 +696,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             if (o.familyTrayId) add(findItem(o.familyTrayId), true);
             // Fallback if the order somehow has no resolvable items.
             if (lineItems.length === before) {
-                lineItems.push({ name: mealNameFor(o), description: info, amount: o.totalPrice, image: findItem(o.entreeId)?.image });
+                lineItems.push({ name: mealNameFor(o), description: info, amount: covered ? 0 : o.totalPrice, image: findItem(o.entreeId)?.image });
             }
         });
 
@@ -1991,6 +1989,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
                               <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
                           </div>
+
+                          {totalDue <= 0 && pendingOrders.length > 0 && (
+                              <div className="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-center">
+                                  <p className="text-emerald-700 font-black text-sm">🎉 Nothing to pay — it's covered!</p>
+                                  <p className="text-emerald-600 text-[11px] font-bold mt-0.5">Just tap <b>Confirm Order</b> to schedule {pendingOrders.length === 1 ? 'this lunch' : 'these lunches'}.</p>
+                              </div>
+                          )}
 
                           <button
                             onClick={handlePaymentProcessing}
