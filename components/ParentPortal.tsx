@@ -3491,13 +3491,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price + opt(mealSelection.familyTrayId); }
                         return total;
                     })();
-                    // Active members don't pay for regular lunches (emergency days still cost extra).
-                    // The family tray is an add-on membership never covers, so members still owe it.
+                    // Active members don't pay for the base lunch (emergency days still cost
+                    // extra). Paid upgrades (Halal/Organic) AND the family tray are billed even
+                    // for members — membership covers ONLY the base meal.
                     const mealCovered = activeStudent?.subscription?.status === 'active' && !isEmergencyOrder;
                     const mealTrayPrice = (!isEmergencyOrder && mealSelection.familyTrayId)
                         ? (findItem(mealSelection.familyTrayId)?.price || 0) : 0;
-                    const memberSavings = mealCovered ? Math.max(0, mealTotal - mealTrayPrice) : 0;
-                    const memberDue = mealCovered ? mealTrayPrice : mealTotal;
                     // Breakdown for the Day Summary panel.
                     const upgradesSubtotal = (() => {
                         const sids = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
@@ -3506,6 +3505,31 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         return ids.reduce((s, id) => s + opt(id), 0);
                     })();
                     const mealBase = Math.max(0, mealTotal - upgradesSubtotal - mealTrayPrice);
+                    // Membership covers the base meal only; upgrades + tray are still owed.
+                    const memberSavings = mealCovered ? mealBase : 0;
+                    const memberDue = mealCovered ? (mealTrayPrice + upgradesSubtotal) : mealTotal;
+                    const activeDue = mealCovered ? memberDue : mealTotal;
+
+                    // Co-ordered siblings ("This Meal Is For") share the exact meal but are priced
+                    // on THEIR OWN portion + membership status, so the Day Summary total matches
+                    // what the bag actually charges. The family tray is family-level (active kid
+                    // only), so siblings are never charged for it.
+                    const sideIdsSel = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+                    const drinkIdSel = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
+                    const dueForSibling = (student: Student) => {
+                        const pr = (item: MenuItem) => student.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                        let base = 0;
+                        if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if (i) base += pr(i); }
+                        sideIdsSel.forEach(id => { const i = findItem(id); if (i) base += pr(i); });
+                        if (drinkIdSel) { const i = findItem(drinkIdSel); if (i) base += pr(i); }
+                        const subscribed = student.subscription?.status === 'active' && !isEmergencyOrder;
+                        return subscribed ? upgradesSubtotal : (base + upgradesSubtotal);
+                    };
+                    const coSiblings = students.filter(s => coOrderIds.includes(s.id));
+                    const coOrderDue = coSiblings.reduce((sum, s) => sum + dueForSibling(s), 0);
+                    const allCoCovered = coSiblings.every(s => s.subscription?.status === 'active' && !isEmergencyOrder);
+                    const totalDue = activeDue + coOrderDue;
+                    const totalLabel = (mealCovered && (coSiblings.length === 0 || allCoCovered)) ? 'Due Today' : 'Est. Total';
 
                     // --- ALLERGEN SAFETY ---
                     const childAllergies = activeStudent?.allergies || [];
@@ -3860,9 +3884,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     <span>−${memberSavings.toFixed(2)}</span>
                                                 </div>
                                             )}
+                                            {coSiblings.length > 0 && (
+                                                <div className="pt-2 mt-1 border-t border-dashed border-stone-100 space-y-1.5">
+                                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Also added for</p>
+                                                    {coSiblings.map(s => {
+                                                        const due = dueForSibling(s);
+                                                        const covered = s.subscription?.status === 'active' && !isEmergencyOrder;
+                                                        return (
+                                                            <div key={s.id} className="flex justify-between items-center text-xs font-bold text-stone-500">
+                                                                <span className="truncate flex items-center gap-1">{s.name?.split(' ')[0] || 'Sibling'}{covered && <span className="text-amber-500" title="Tots Club member">★</span>}</span>
+                                                                <span className={covered && due === 0 ? 'text-emerald-600' : ''}>{covered && due === 0 ? 'Covered' : `$${due.toFixed(2)}`}</span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
                                             <div className="flex justify-between items-end pt-2">
-                                                <span className="text-xs font-bold text-stone-400 uppercase tracking-widest">{mealCovered ? 'Due Today' : 'Est. Total'}</span>
-                                                <span className="text-3xl font-black text-stone-800 font-display">${(mealCovered ? memberDue : mealTotal).toFixed(2)}</span>
+                                                <span className="text-xs font-bold text-stone-400 uppercase tracking-widest">{totalLabel}</span>
+                                                <span className="text-3xl font-black text-stone-800 font-display">${totalDue.toFixed(2)}</span>
                                             </div>
                                         </div>
 
@@ -3902,7 +3941,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     className="w-full py-4 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-500/20 active:scale-95 transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
-                                    <span className="opacity-90">· ${(mealCovered ? memberDue : mealTotal).toFixed(2)}</span>
+                                    <span className="opacity-90">· ${totalDue.toFixed(2)}</span>
                                 </button>
                             </div>
                         </div>
