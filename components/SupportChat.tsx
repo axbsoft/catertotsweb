@@ -7,6 +7,7 @@ import {
   subscribeConversation,
   subscribeMessages,
   sendUserMessage,
+  notifyStaffNewMessage,
   markUserRead,
   hasUnreadForUser,
 } from '../services/chatService';
@@ -72,6 +73,13 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     };
   }, [open]);
 
+  // Open the chat when a notification deep-links to it ("New reply from support").
+  useEffect(() => {
+    const openIt = () => { setLoaded(true); setOpen(true); };
+    window.addEventListener('catertots:open-support-chat', openIt);
+    return () => window.removeEventListener('catertots:open-support-chat', openIt);
+  }, []);
+
   // When opened (or new messages arrive while open): scroll to bottom + mark read.
   useEffect(() => {
     if (!open) return;
@@ -88,7 +96,10 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     if (!body || sending) return;
     setSending(true);
     setText('');
-    try { await sendUserMessage(user, body); }
+    try {
+      await sendUserMessage(user, body);
+      notifyStaffNewMessage(body); // best-effort staff alert; don't block the UI
+    }
     catch (e) { console.warn('send failed', e); setText(body); }
     finally { setSending(false); }
   };

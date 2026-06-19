@@ -21,3 +21,29 @@ export async function createNotification(
     console.warn("createNotification failed:", e);
   }
 }
+
+// Fan a notification out to the whole support team (ADMIN / SUPER_ADMIN / STAFF).
+// Used for staff-facing alerts (e.g. a new support message) that a customer's
+// browser can't write itself — the Admin SDK does it server-side.
+export async function notifyStaff(
+  adminSdk: any,
+  n: { type?: string; title: string; message: string; icon?: string; link?: string }
+): Promise<void> {
+  if (!adminSdk) return;
+  try {
+    const db = adminSdk.firestore();
+    const snap = await db.collection("users").where("role", "in", ["ADMIN", "SUPER_ADMIN", "STAFF"]).get();
+    const jobs: Promise<void>[] = [];
+    snap.forEach((doc: any) => jobs.push(createNotification(adminSdk, {
+      userId: doc.id,
+      type: n.type || "general",
+      title: n.title,
+      message: n.message,
+      icon: n.icon,
+      link: n.link,
+    })));
+    await Promise.all(jobs);
+  } catch (e) {
+    console.warn("notifyStaff failed:", e);
+  }
+}

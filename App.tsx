@@ -535,7 +535,15 @@ const App: React.FC = () => {
   // parent we switch to the relevant portal view — the menu-change Keep/Cancel banner
   // lives on the planner, so they land right where they can act.
   const handleNotificationNavigate = (n: AppNotification) => {
-      if (!n.link || user?.role !== Role.PARENT) return;
+      if (!n.link) return;
+      // Staff/admin: deep-link to an admin tab (e.g. a new support message → Support).
+      if (user?.role === Role.ADMIN || user?.role === Role.SUPER_ADMIN || user?.role === Role.STAFF) {
+          const tabs = ['dashboard', 'menu', 'customers', 'reports', 'marketing', 'support'];
+          if (tabs.includes(n.link)) setAdminView(n.link as AdminTab);
+          return;
+      }
+      // Parents/schools.
+      if (n.link === 'support-chat') { window.dispatchEvent(new CustomEvent('catertots:open-support-chat')); return; }
       const allowed = ['planner', 'history', 'membership', 'menu-view'];
       setCurrentView((allowed.includes(n.link) ? n.link : 'planner') as ViewMode);
   };

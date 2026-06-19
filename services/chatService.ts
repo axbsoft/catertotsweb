@@ -4,7 +4,7 @@
 //   conversations/{uid}/messages/{messageId} — the messages
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { User } from '../types';
 
@@ -83,6 +83,20 @@ export const sendUserMessage = async (user: User, text: string) => {
     userReadAt: now,        // the sender has obviously seen up to their own message
     updatedAt: now,
   }, { merge: true });
+};
+
+// Best-effort: ping the server so the support team gets a bell alert for a new
+// customer message (a parent can't write to a staff feed directly). Never blocks send.
+export const notifyStaffNewMessage = async (preview: string) => {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch('/api/support/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ preview }),
+    });
+  } catch { /* best-effort */ }
 };
 
 // Mark the customer side caught up (clears the bubble's unread dot).

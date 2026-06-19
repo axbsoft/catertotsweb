@@ -185,7 +185,7 @@ export interface Coupon {
 export interface AppNotification {
   id: string;
   userId: string;                               // recipient
-  type: 'order' | 'menu_change' | 'referral' | 'break' | 'general';
+  type: 'order' | 'menu_change' | 'referral' | 'break' | 'general' | 'support';
   title: string;
   message: string;
   read: boolean;

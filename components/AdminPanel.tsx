@@ -483,7 +483,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!body || !selectedConvId || sendingReply) return;
       setSendingReply(true);
       setReplyText('');
-      try { await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body); }
+      try {
+          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body);
+          // Notify the customer (staff may write to any user's feed). Deep-links to the chat.
+          createNotification({ userId: selectedConvId, type: 'support', icon: '💬', title: 'New reply from support', message: body.slice(0, 140), link: 'support-chat' });
+      }
       catch (e) { console.warn('reply failed', e); setReplyText(body); }
       finally { setSendingReply(false); }
   };
