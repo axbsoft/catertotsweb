@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
 import MessageReactions from './MessageReactions';
+import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 import {
   ChatMessage,
   Conversation,
@@ -65,23 +66,19 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     return () => unsub();
   }, [enabled, loaded, user?.id, msgLimit]);
 
-  // Close on outside click / Escape + lock background scroll while open.
+  // Non-modal on desktop (the page stays usable, like Facebook chat) — so NO outside-
+  // click close and NO scroll lock there. On mobile the chat is full-screen, so lock
+  // background scroll. Escape closes either way.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (panelRef.current?.contains(t) || btnRef.current?.contains(t)) return;
-      setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
     const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    if (isMobile) document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      if (isMobile) document.body.style.overflow = prevOverflow;
     };
   }, [open]);
 
@@ -155,7 +152,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
         onClick={toggle}
         title="Chat with us"
         aria-label="Chat with support"
-        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-colors ${open ? 'bg-emerald-500 text-white' : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-700 dark:hover:bg-stone-600 text-stone-600 dark:text-stone-200'}`}
+        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-colors ${open ? 'bg-brand-green text-white' : 'bg-stone-100 hover:bg-stone-200 dark:bg-stone-700 dark:hover:bg-stone-600 text-stone-600 dark:text-stone-200'}`}
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.86 9.86 0 01-4-.84L3 20l1.05-3.15A7.6 7.6 0 013 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
@@ -165,24 +162,24 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
         )}
       </button>
 
-      {/* Rendered through a PORTAL to document.body so the fixed full-screen overlay
-          isn't clipped by the header's backdrop-blur (a filtered ancestor becomes the
-          containing block for `fixed`). Full-screen on mobile, centered card on desktop. */}
+      {/* Rendered through a PORTAL to document.body so the fixed panel isn't clipped by
+          the header's backdrop-blur. NON-MODAL on desktop: the wrapper is click-through
+          (pointer-events-none) so the page stays usable beside the docked chat; the panel
+          re-enables pointer events. Full-screen on mobile, right-side drawer on desktop. */}
       {loaded && createPortal(
-        <div className={`fixed inset-0 z-[2000] ${open ? 'block' : 'hidden'}`}>
-          <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm hidden sm:block" onClick={() => setOpen(false)} />
-
+        <div className={`fixed inset-0 z-[2000] pointer-events-none ${open ? 'block' : 'hidden'}`}>
           <div
             ref={panelRef}
-            className="absolute inset-0 sm:inset-y-4 sm:right-4 sm:left-auto sm:w-[384px] sm:max-w-[92vw] bg-white dark:bg-stone-800 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in sm:slide-in-from-right-6 duration-200"
+            className="pointer-events-auto absolute inset-0 sm:inset-y-4 sm:right-4 sm:left-auto sm:w-[384px] sm:max-w-[92vw] bg-[#FFFCF4] dark:bg-stone-800 sm:rounded-[1.75rem] shadow-2xl ring-1 ring-black/5 overflow-hidden flex flex-col animate-in fade-in sm:slide-in-from-right-6 duration-200"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 bg-emerald-500 text-white shrink-0">
-              <div className="min-w-0">
-                <p className="font-black text-sm font-display flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-white/90" /> Chat with us
-                </p>
-                <p className="text-[11px] text-white/80 font-medium leading-tight">We usually reply within a few hours</p>
+            {/* Header — branded */}
+            <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-brand-greenDark to-brand-green text-white shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img src={logo} alt="CaterTots" className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0" referrerPolicy="no-referrer" />
+                <div className="min-w-0">
+                  <p className="font-black text-sm font-display leading-tight">CaterTots Support</p>
+                  <p className="text-[11px] text-brand-limeLight font-bold leading-tight">Healthy school lunches, sorted 🍎</p>
+                </div>
               </div>
               <button onClick={() => setOpen(false)} aria-label="Close chat" className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors shrink-0">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -190,7 +187,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
             </div>
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50 dark:bg-stone-900/40">
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-transparent dark:bg-stone-900/40">
               {messages.length >= msgLimit && (
                 <div className="text-center">
                   <button onClick={() => setMsgLimit(l => l + 30)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 px-3 py-1.5">Load earlier</button>
@@ -208,7 +205,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                   return (
                     <div key={m.id} className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       {!mine && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Support'}</span>}
-                      <div className={`max-w-[80%] overflow-hidden rounded-2xl ${mine ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
+                      <div className={`max-w-[80%] overflow-hidden rounded-2xl shadow-sm ${mine ? 'bg-brand-green text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
                         {m.imageUrl && (
                           <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block">
                             <img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" />
@@ -216,7 +213,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                         )}
                         {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
                       </div>
-                      <div className="max-w-[80%] w-full"><MessageReactions reactions={m.reactions} myId={user.id} align={mine ? 'right' : 'left'} onToggle={(emoji, has) => toggleReaction(user.id, m.id, emoji, user.id, has)} /></div>
+                      <div className="max-w-[80%]"><MessageReactions reactions={m.reactions} myId={user.id} align={mine ? 'right' : 'left'} onToggle={(emoji, has) => toggleReaction(user.id, m.id, emoji, user.id, has)} /></div>
                       <span className="text-[10px] text-stone-300 dark:text-stone-500 font-bold mt-1 mx-1">{timeOf(m.createdAt)}</span>
                     </div>
                   );
@@ -261,13 +258,13 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                   onKeyDown={onKeyDown}
                   rows={1}
                   placeholder="Type a message…"
-                  className="flex-1 resize-none max-h-28 bg-stone-100 dark:bg-stone-700 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none"
+                  className="flex-1 resize-none max-h-28 bg-stone-100 dark:bg-stone-700 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-lime outline-none"
                 />
                 <button
                   onClick={send}
                   disabled={!text.trim() || sending}
                   aria-label="Send"
-                  className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-11 h-11 shrink-0 rounded-2xl bg-brand-green text-white flex items-center justify-center hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
                 </button>
