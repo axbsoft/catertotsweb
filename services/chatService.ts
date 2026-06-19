@@ -5,7 +5,7 @@
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
 import { db, auth, storage } from '../lib/firebase';
-import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
+import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User } from '../types';
 
@@ -18,8 +18,11 @@ export interface ChatMessage {
   imageUrl?: string;
   editedAt?: string;
   editHistory?: string[];
+  reactions?: Record<string, string[]>; // emoji → list of uids who reacted
   createdAt: string;
 }
+
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏', '👎'];
 
 // Staff-only internal note on a conversation (never visible to the customer — stored
 // in a separate subcollection that only staff can read).
@@ -44,6 +47,8 @@ export interface Conversation {
   status?: 'open' | 'closed';
   userReadAt?: string;
   staffReadAt?: string;
+  csat?: 'up' | 'down';      // customer satisfaction after a conversation is resolved
+  csatAt?: string;
   updatedAt?: string;
 }
 
@@ -249,6 +254,22 @@ export const addNote = async (convId: string, staff: { id: string; name?: string
 export const deleteNote = async (convId: string, id: string) => {
   try { await deleteDoc(doc(db, 'conversations', convId, 'notes', id)); }
   catch (e) { console.warn('deleteNote failed:', e); }
+};
+
+// Toggle an emoji reaction on a message for the given user (both sides may react —
+// the rules permit a customer to touch only the `reactions` field of their messages).
+export const toggleReaction = async (convId: string, messageId: string, emoji: string, uid: string, has: boolean) => {
+  try {
+    await updateDoc(doc(db, 'conversations', convId, 'messages', messageId), {
+      [`reactions.${emoji}`]: has ? arrayRemove(uid) : arrayUnion(uid),
+    });
+  } catch (e) { console.warn('toggleReaction failed:', e); }
+};
+
+// Customer satisfaction rating, set by the customer once their chat is resolved.
+export const setCsat = async (uid: string, rating: 'up' | 'down') => {
+  try { await updateDoc(convRef(uid), { csat: rating, csatAt: new Date().toISOString() }); }
+  catch (e) { console.warn('setCsat failed:', e); }
 };
 
 // Open/close (resolve) a conversation.

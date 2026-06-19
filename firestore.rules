@@ -187,7 +187,11 @@ service cloud.firestore {
                            (isOwner(convId) && request.resource.data.senderRole == 'user')
                            || (isStaff() && request.resource.data.senderRole == 'staff')
                          );
-        allow update, delete: if isStaff();
+        // Staff may edit/delete; the customer may only add/remove a reaction.
+        allow update: if isStaff()
+                      || (isOwner(convId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']));
+        allow delete: if isStaff();
       }
 
       // Internal team notes — staff only, never readable by the customer.

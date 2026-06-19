@@ -5,7 +5,8 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote } from '../services/chatService';
+import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction } from '../services/chatService';
+import MessageReactions from './MessageReactions';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -463,6 +464,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [newCanBody, setNewCanBody] = useState('');
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [historyMsgId, setHistoryMsgId] = useState<string | null>(null);
   const [notes, setNotes] = useState<ChatNote[]>([]);
   const [noteText, setNoteText] = useState('');
   const [showNotes, setShowNotes] = useState(false);
@@ -480,6 +482,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Live internal notes for the open conversation.
   useEffect(() => {
       setEditingMsgId(null);
+      setHistoryMsgId(null);
       if (!selectedConvId) { setNotes([]); return; }
       const unsub = subscribeNotes(selectedConvId, setNotes);
       return () => unsub();
@@ -2930,6 +2933,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {isMember && <span title="Tots Club member" className="text-amber-500 text-sm">★</span>}
                                             {su && <span className="text-[11px] font-black text-emerald-600">Wallet ${(su.creditBalance || 0).toFixed(2)}</span>}
                                             {selectedConv?.status === 'closed' && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Resolved</span>}
+                                            {selectedConv?.csat && <span title="Customer rating" className="text-sm">{selectedConv.csat === 'up' ? '👍' : '👎'}</span>}
                                         </div>
                                         <p className="text-xs text-stone-400 font-medium truncate">{selectedConv?.userEmail || su?.email}{su?.phone ? ` · ${su.phone}` : ''}{(su?.schoolName || selectedConv?.schoolName) ? ` · ${su?.schoolName || selectedConv?.schoolName}` : ''}</p>
                                         {/* Students + allergies */}
@@ -2950,6 +2954,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {uConfirmed > 0 && <span className="text-emerald-600">{uConfirmed} confirmed</span>}
                                             {su && <button onClick={() => onImpersonate(su.id)} className="text-indigo-500 hover:text-indigo-600 uppercase tracking-wide">View as →</button>}
                                         </div>
+                                        {/* Recent orders — click to jump to the customer's orders */}
+                                        {su && uOrders.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                                {[...uOrders].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 4).map(o => (
+                                                    <button key={o.id} onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(su); }} title="Open in Orders" className="text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-lg px-2 py-0.5 hover:bg-indigo-100 transition-colors flex items-center gap-1">
+                                                        📦 {new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {(o.entreeName || 'Meal').slice(0, 18)}{o.status === 'pending' ? ' · pending' : o.status === 'cancelled' ? ' · cancelled' : ''}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                         {/* Quick actions — act without leaving the chat */}
                                         <div className="flex flex-wrap gap-1.5 mt-2">
                                             {su && <button onClick={() => openCreditModal(su)} className="text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors">＋ Credit</button>}
@@ -3015,7 +3029,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                 </div>
                                             )}
-                                            <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">{fmtTime(m.createdAt)}{m.editedAt ? ' · edited' : ''}</span>
+                                            {!editing && <div className="max-w-[75%] w-full"><MessageReactions reactions={m.reactions} myId={currentUser?.id || ''} align={staff ? 'right' : 'left'} onToggle={(emoji, has) => selectedConvId && toggleReaction(selectedConvId, m.id, emoji, currentUser?.id || '', has)} /></div>}
+                                            <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">
+                                                {fmtTime(m.createdAt)}
+                                                {m.editedAt && <button onClick={() => setHistoryMsgId(h => h === m.id ? null : m.id)} className="ml-1 text-stone-400 hover:text-stone-600 underline">edited</button>}
+                                            </span>
+                                            {historyMsgId === m.id && (m.editHistory || []).length > 0 && (
+                                                <div className={`mt-1 max-w-[75%] bg-stone-100 rounded-xl p-2.5 ${staff ? 'self-end' : 'self-start'}`}>
+                                                    <p className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1">Previous versions</p>
+                                                    {m.editHistory!.map((h, i) => <p key={i} className="text-[11px] text-stone-500 line-through mb-0.5 whitespace-pre-wrap break-words">{h}</p>)}
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
+import MessageReactions from './MessageReactions';
 import {
   ChatMessage,
   Conversation,
@@ -11,6 +12,8 @@ import {
   markUserRead,
   hasUnreadForUser,
   uploadChatImage,
+  toggleReaction,
+  setCsat,
 } from '../services/chatService';
 
 interface SupportChatProps {
@@ -177,7 +180,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                 messages.map(m => {
                   const mine = m.senderRole === 'user';
                   return (
-                    <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    <div key={m.id} className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       {!mine && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Support'}</span>}
                       <div className={`max-w-[80%] overflow-hidden rounded-2xl ${mine ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
                         {m.imageUrl && (
@@ -187,11 +190,22 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                         )}
                         {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
                       </div>
+                      <div className="max-w-[80%] w-full"><MessageReactions reactions={m.reactions} myId={user.id} align={mine ? 'right' : 'left'} onToggle={(emoji, has) => toggleReaction(user.id, m.id, emoji, user.id, has)} /></div>
                       <span className="text-[10px] text-stone-300 dark:text-stone-500 font-bold mt-1 mx-1">{timeOf(m.createdAt)}</span>
                     </div>
                   );
                 })
               )}
+              {conv?.status === 'closed' && !conv?.csat && messages.length > 0 && (
+                <div className="bg-white dark:bg-stone-700 border border-stone-200 dark:border-stone-600 rounded-2xl p-4 text-center">
+                  <p className="text-xs font-bold text-stone-600 dark:text-stone-200 mb-2.5">How was our support?</p>
+                  <div className="flex justify-center gap-3">
+                    <button onClick={() => setCsat(user.id, 'up')} className="w-12 h-12 rounded-full bg-stone-100 dark:bg-stone-600 hover:bg-emerald-100 text-2xl transition-colors">👍</button>
+                    <button onClick={() => setCsat(user.id, 'down')} className="w-12 h-12 rounded-full bg-stone-100 dark:bg-stone-600 hover:bg-rose-100 text-2xl transition-colors">👎</button>
+                  </div>
+                </div>
+              )}
+              {conv?.csat && <p className="text-center text-xs text-stone-400 font-bold">Thanks for the feedback! {conv.csat === 'up' ? '👍' : '👎'}</p>}
               <div ref={endRef} />
             </div>
 
