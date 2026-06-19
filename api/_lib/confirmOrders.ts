@@ -125,6 +125,9 @@ export async function confirmCheckout(
     if (o[ownerField] !== uid) continue; // only the payer's own orders
     if (o.status === "confirmed") continue; // already settled — don't recharge
     if (isParent) {
+      // A real parent meal always has an entrée. Reject empty-entrée orders so a crafted
+      // $0 "allergy-safe" order can't confirm for free — those requests go via support chat.
+      if (!o.entreeId) continue;
       if (o.allergySafeRequest) allergyAlerts.push({ studentId: String(o.studentId || ""), date: String(o.date || ""), notes: String(o.notes || "") });
       const isMember = memberStudentIds.has(String(o.studentId));
       const { total, covered } = await priceParentOrder(db, o, isMember);

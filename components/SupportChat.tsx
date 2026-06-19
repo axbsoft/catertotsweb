@@ -82,12 +82,20 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     };
   }, [open]);
 
-  // Open the chat when a notification deep-links to it ("New reply from support").
+  // Open the chat when a notification deep-links to it; if the event carries a message
+  // (e.g. an allergy-safe meal request), open and auto-send it.
   useEffect(() => {
-    const openIt = () => { setLoaded(true); setOpen(true); };
+    const openIt = (e: Event) => {
+      setLoaded(true); setOpen(true);
+      if (!enabled) return;
+      const msg = (e as CustomEvent)?.detail?.message;
+      if (msg && typeof msg === 'string') {
+        sendUserMessage(user, msg).then(() => notifyStaffNewMessage(msg)).catch(() => {});
+      }
+    };
     window.addEventListener('catertots:open-support-chat', openIt);
     return () => window.removeEventListener('catertots:open-support-chat', openIt);
-  }, []);
+  }, [enabled, user]);
 
   // Tick while open so the "typing…" indicator self-clears.
   useEffect(() => {

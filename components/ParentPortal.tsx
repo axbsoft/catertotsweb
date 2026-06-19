@@ -3547,26 +3547,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     // Can they add to bag? Strict blocks any conflict; standard needs an acknowledgment.
                     const blockedByAllergy = hasConflict && (childStrict || !allergyAck);
 
-                    // Order a custom allergen-safe meal the kitchen prepares (no safe option today).
+                    // No safe option today → ask the kitchen via support chat (NOT a $0
+                    // order). This both fixes the UX and closes the free-meal hole: no
+                    // order is ever created, so there's nothing to exploit.
                     const requestSafeMeal = () => {
                         if (!activeStudent || !selectedDay) return;
                         const dateStr = formatDateKey(selectedDay);
-                        onAddOrder({
-                            id: `ord_${activeStudent.id}_${dateStr}`,
-                            studentId: activeStudent.id,
-                            schoolId: activeStudent.schoolId,
-                            date: dateStr,
-                            createdAt: new Date().toISOString(),
-                            entreeId: '',
-                            entreeName: 'Allergy-safe meal (custom)',
-                            sideIds: [],
-                            status: 'pending',
-                            totalPrice: 0,
-                            portionSize: activeStudent.portionSize,
-                            notes: `⚠️ ALLERGY-SAFE MEAL NEEDED — avoid: ${childAllergies.join(', ')}. None of the day's meals are safe; please prepare a safe equivalent.`,
-                            userId: user.id,
-                            allergySafeRequest: true,
-                        } as OrderDetail);
+                        const when = new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+                        const message = `Hi! I'd like to request a safe meal for ${activeStudent.name || 'my child'} on ${when}.${childAllergies.length ? ` Allergies to avoid: ${childAllergies.join(', ')}.` : ''} None of today's menu options are safe for them — could you please prepare a safe option? Thank you!`;
+                        window.dispatchEvent(new CustomEvent('catertots:open-support-chat', { detail: { message } }));
                         setSelectedDay(null);
                     };
 
