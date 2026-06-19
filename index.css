@@ -1,1 +1,12 @@
 /* Global styles for Cater Tots. Most styling is handled by Tailwind (loaded in index.html). */
+
+/* Prevent horizontal overflow from forcing the page to render wider than the
+   viewport (which on mobile shows up as "everything is zoomed in / I have to
+   zoom out"). Clamp the document to the screen width and block sideways scroll. */
+html, body, #root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+* {
+  box-sizing: border-box;
+}

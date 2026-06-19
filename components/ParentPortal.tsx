@@ -260,6 +260,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
+  // Opening a day's build-a-lunch should start at the top of the page (not wherever
+  // the calendar was scrolled). Same when switching major views.
+  useEffect(() => { if (selectedDay) window.scrollTo({ top: 0, behavior: 'auto' }); }, [selectedDay]);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'auto' }); }, [viewMode]);
+
   // A bell notification ("Prepared for … · date") deep-links here: open that student's
   // day so the build-a-lunch (restricted to the curated options) shows.
   useEffect(() => {

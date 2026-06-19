@@ -33,6 +33,16 @@ const App: React.FC = () => {
       return () => unsub();
   }, [user?.id]);
 
+  // Show the unread count as a red badge on the installed app icon (PWA Badging API;
+  // supported on installed PWAs incl. iOS 16.4+). No-op where unsupported.
+  useEffect(() => {
+      const nav = navigator as any;
+      if (!('setAppBadge' in nav)) return;
+      const unread = notifications.filter(n => !n.read).length;
+      if (unread > 0) nav.setAppBadge(unread).catch(() => {});
+      else nav.clearAppBadge?.().catch(() => {});
+  }, [notifications]);
+
   // Stash any ?ref=<referrerId> from an invite link before the visitor signs up.
   useEffect(() => { captureReferralFromUrl(); }, []);
 
