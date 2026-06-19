@@ -19,6 +19,7 @@ import { awardLoyaltyPoints } from "./loyalty.js";
 import { birthdayClaimId, birthdayTreatEligible } from "./birthday.js";
 import { addToLunchFund } from "./lunchFund.js";
 import { createNotification, notifyStaff } from "./notify.js";
+import { sendEmail, emailLayout, escapeHtml } from "./email.js";
 
 export class ConfirmError extends Error {
   status: number;
@@ -124,6 +125,7 @@ export async function confirmCheckout(
   const birthdayCompMap: Record<string, boolean> = {}; // orderId → comp the treat?
   const birthdayCompedStudents = new Set<string>();    // at most one comp per student per run
   const allergyAlerts: { studentId: string; date: string; notes: string }[] = [];
+  const receiptItems: { date: string; name: string; total: number; covered: boolean }[] = [];
   let serverMealTotal = 0;
   for (const s of snapsA) {
     if (!s.exists) continue;
@@ -147,6 +149,7 @@ export async function confirmCheckout(
       birthdayCompMap[s.id] = bdayComp;
       const { total, covered } = await priceParentOrder(db, o, isMember, { birthdayTreatComp: bdayComp });
       priceMap[s.id] = { total, covered };
+      receiptItems.push({ date: String(o.date || ""), name: String(o.entreeName || "Lunch"), total, covered });
       serverMealTotal += total;
     } else {
       // School delivery: recompute from the live menu (items + boxed surcharge),
@@ -275,7 +278,28 @@ export async function confirmCheckout(
     });
   }
 
+  // Emailed receipt (best-effort; no-op if SES isn't configured).
   if (isParent && confirmed > 0) {
+    try {
+      const email = callerSnapA.exists ? String((callerSnapA.data() as any).email || "") : "";
+      if (email && receiptItems.length > 0) {
+        const fmtDate = (d: string) => d ? new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
+        const rows = receiptItems.map((r) =>
+          `<tr><td style="padding:6px 0;color:#57534e">${escapeHtml(r.name)}<br><span style="color:#a8a29e;font-size:12px">${escapeHtml(fmtDate(r.date))}</span></td><td style="padding:6px 0;text-align:right;font-weight:800;color:#292524">${r.covered ? "Covered" : "$" + r.total.toFixed(2)}</td></tr>`
+        ).join("");
+        const body = `<p style="margin:0 0 14px">Thanks! Your ${confirmed} lunch${confirmed > 1 ? "es are" : " is"} confirmed and on the schedule.</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f5f5f4;border-bottom:1px solid #f5f5f4;margin:6px 0 12px">${rows}</table>
+          <table role="presentation" width="100%"><tr><td style="font-weight:800;color:#292524">Meal total</td><td style="text-align:right;font-weight:900;color:#1E6B39">$${serverMealTotal.toFixed(2)}</td></tr>
+          ${donation > 0 ? `<tr><td style="color:#57534e">Donation — Lunch Fund 🧡</td><td style="text-align:right;color:#57534e">$${donation.toFixed(2)}</td></tr>` : ""}
+          ${appliedCredit > 0 ? `<tr><td style="color:#57534e">Wallet credit applied</td><td style="text-align:right;color:#57534e">-$${appliedCredit.toFixed(2)}</td></tr>` : ""}</table>`;
+        await sendEmail({
+          to: email,
+          subject: `Your CaterTots order is confirmed 🎉`,
+          html: emailLayout({ heading: "Order confirmed 🎉", bodyHtml: body, cta: { label: "View your orders", url: "https://app.catertots.com" } }),
+          text: `Your ${confirmed} lunch(es) are confirmed. Meal total $${serverMealTotal.toFixed(2)}.`,
+        });
+      }
+    } catch (e) { console.warn("receipt email failed:", e); }
     try { await grantReferralReward(adminSdk, uid); } catch (e) { console.warn("referral reward failed:", e); }
     // Loyalty: 10 pts per confirmed lunch + a weekly streak bonus.
     try { await awardLoyaltyPoints(adminSdk, uid, confirmed); } catch (e) { console.warn("loyalty award failed:", e); }

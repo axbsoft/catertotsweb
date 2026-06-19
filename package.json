@@ -9,6 +9,7 @@
     "start": "node dist/server.cjs"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1072.0",
     "@stripe/stripe-js": "^9.6.0",
     "express": "^5.2.1",
     "firebase": "^12.8.0",

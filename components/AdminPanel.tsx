@@ -3,7 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
 import { marketingService } from '../services/marketingService';
@@ -714,17 +714,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       finally { setUploadingReplyImg(false); }
   };
 
-  // Open the customer's email with the conversation transcript prefilled. (A proper
-  // server-side send can replace this later — the button stays the same.)
-  const emailTranscript = () => {
+  // Email the conversation transcript to the customer via the server (SES).
+  const emailTranscript = async () => {
       const conv = conversations.find(c => c.id === selectedConvId) || null;
       const u = selectedConvId ? users.find(x => x.id === selectedConvId) : null;
       const email = conv?.userEmail || u?.email;
       if (!email) { alert('No email on file for this customer.'); return; }
       const fmt = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
       const lines = convMessages.map(m => `[${fmt(m.createdAt)}] ${m.senderRole === 'staff' ? 'CaterTots' : (m.senderName || 'You')}: ${m.imageUrl ? '[photo] ' : ''}${m.text || ''}`);
-      const body = `Hi ${conv?.userName || ''},\n\nHere's a copy of our conversation:\n\n${lines.join('\n')}\n\n— CaterTots Support`;
-      window.location.href = `mailto:${email}?subject=${encodeURIComponent('Your CaterTots support conversation')}&body=${encodeURIComponent(body)}`;
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const resp = await fetch('/api/support/transcript', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              body: JSON.stringify({ to: email, name: conv?.userName || '', lines }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (data.configured === false) { alert('Email isn’t configured on the server yet.'); return; }
+          if (resp.ok && data.ok) alert(`Transcript emailed to ${email}.`);
+          else alert(data.error || 'Could not send the transcript.');
+      } catch (e) { alert('Could not send the transcript.'); }
   };
 
   const insertCanned = (body: string) => { setReplyText(prev => (prev.trim() ? `${prev.trim()} ${body}` : body)); setShowCanned(false); };

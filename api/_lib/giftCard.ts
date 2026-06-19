@@ -5,6 +5,7 @@
 import { randomBytes } from "crypto";
 import { logTransaction } from "./ledger.js";
 import { createNotification } from "./notify.js";
+import { sendEmail, emailLayout, escapeHtml } from "./email.js";
 
 // Unambiguous charset (no 0/O/1/I/L). Doc id is the plain core (e.g. "CT7K9M2QX4");
 // we display it grouped as "CT-7K9M-2QX4".
@@ -34,10 +35,12 @@ export async function mintGiftCard(
   const amount = Math.round((Number(params.amount) || 0) * 100) / 100;
   const markRef = db.collection("gift_card_sessions").doc(params.sessionId);
   let core = "";
+  let created = false;
   await db.runTransaction(async (tx: any) => {
     const mark = await tx.get(markRef);
     if (mark.exists) { core = String((mark.data() as any).code); return; }
     core = newCore();
+    created = true;
     tx.set(db.collection("gift_cards").doc(core), {
       code: core,
       amount,
@@ -50,6 +53,30 @@ export async function mintGiftCard(
     });
     tx.set(markRef, { code: core, at: new Date().toISOString() });
   });
+
+  // Email the code on first mint (best-effort). Recipient if provided, else buyer.
+  if (created) {
+    const dest = params.recipientEmail || params.purchaserEmail;
+    if (dest) {
+      const pretty = formatCode(core);
+      await sendEmail({
+        to: dest,
+        subject: `Your $${amount.toFixed(2)} CaterTots gift card 🎁`,
+        html: emailLayout({
+          heading: "A CaterTots gift card is yours! 🎁",
+          bodyHtml: `${params.message ? `<p style="margin:0 0 14px;font-style:italic">“${escapeHtml(params.message)}”</p>` : ""}
+            <p style="margin:0 0 14px">Here's your gift card worth <b>$${amount.toFixed(2)}</b> of healthy school lunches.</p>
+            <div style="text-align:center;border:2px dashed #2F8F4F;border-radius:16px;padding:18px;margin:8px 0 16px">
+              <div style="font-size:30px;font-weight:900;letter-spacing:3px;color:#1E6B39;font-family:monospace">${pretty}</div>
+            </div>
+            <p style="margin:0 0 6px"><b>How to use it:</b></p>
+            <p style="margin:0">Open the CaterTots app, sign in (or sign up free), then go to <b>Wallet → Redeem a gift card</b> and enter the code. The credit applies automatically at checkout.</p>`,
+          cta: { label: "Open CaterTots", url: "https://app.catertots.com" },
+        }),
+        text: `Your CaterTots gift card worth $${amount.toFixed(2)}. Code: ${pretty}. Redeem at app.catertots.com → Wallet → Redeem a gift card.`,
+      });
+    }
+  }
   return core;
 }
 
