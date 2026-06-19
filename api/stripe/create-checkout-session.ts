@@ -7,6 +7,7 @@ import Stripe from "stripe";
 import { resolveCouponDiscount } from "../_lib/coupon.js";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { getActiveMemberStudentIds, priceParentOrder, priceBulkOrder } from "../_lib/orderPricing.js";
+import { birthdayClaimId, birthdayTreatEligible } from "../_lib/birthday.js";
 
 let stripeInstance: Stripe | null = null;
 function getStripe(): Stripe | null {
@@ -113,13 +114,21 @@ export default async function handler(req: any, res: any) {
           return n;
         };
 
+        const birthdayCompedStudents = new Set<string>();
         const rebuilt: { name: string; amount: number; image?: string; description?: string }[] = [];
         for (const oid of orderIds) {
           const snap = await db.collection("orders").doc(String(oid)).get();
           if (!snap.exists) continue;
           const o = snap.data() as any;
           const isMember = memberStudentIds.has(String(o.studentId));
-          const { lineItems: priced } = await priceParentOrder(db, o, isMember);
+          // Mirror confirm's birthday-treat comp so the card is charged correctly.
+          let bdayComp = false;
+          const student = students.find((st: any) => String(st.id) === String(o.studentId));
+          if (birthdayTreatEligible(student, o, isMember) && !birthdayCompedStudents.has(String(o.studentId))) {
+            const claimSnap = await db.collection("birthday_claims").doc(birthdayClaimId(String(o.studentId))).get();
+            if (!claimSnap.exists) { bdayComp = true; birthdayCompedStudents.add(String(o.studentId)); }
+          }
+          const { lineItems: priced } = await priceParentOrder(db, o, isMember, { birthdayTreatComp: bdayComp });
           const desc = `${nameOfStudent(o.studentId)} · ${await nameOfSchool(o.schoolId)} · ${o.date}`;
           for (const li of priced) rebuilt.push({ ...li, description: desc });
         }

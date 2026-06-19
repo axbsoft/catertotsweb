@@ -16,6 +16,7 @@ import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
 import { awardLoyaltyPoints } from "./loyalty.js";
+import { birthdayClaimId, birthdayTreatEligible } from "./birthday.js";
 import { createNotification, notifyStaff } from "./notify.js";
 
 export class ConfirmError extends Error {
@@ -109,8 +110,9 @@ export async function confirmCheckout(
 
   // --- Phase A: authoritative pricing (non-transactional menu/user reads) ---
   const callerSnapA = await db.collection("users").doc(uid).get();
+  const studentsA: any[] = isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [];
   const memberStudentIds = new Set<string>(
-    (isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [])
+    studentsA
       .filter((s: any) => s?.subscription?.status === "active")
       .map((s: any) => String(s.id))
   );
@@ -118,6 +120,8 @@ export async function confirmCheckout(
   const orderRefsA = orderIds.map((id) => db.collection(collectionName).doc(id));
   const snapsA = orderRefsA.length ? await db.getAll(...orderRefsA) : [];
   const priceMap: Record<string, { total: number; covered: boolean }> = {};
+  const birthdayCompMap: Record<string, boolean> = {}; // orderId → comp the treat?
+  const birthdayCompedStudents = new Set<string>();    // at most one comp per student per run
   const allergyAlerts: { studentId: string; date: string; notes: string }[] = [];
   let serverMealTotal = 0;
   for (const s of snapsA) {
@@ -131,7 +135,16 @@ export async function confirmCheckout(
       if (!o.entreeId) continue;
       if (o.allergySafeRequest) allergyAlerts.push({ studentId: String(o.studentId || ""), date: String(o.date || ""), notes: String(o.notes || "") });
       const isMember = memberStudentIds.has(String(o.studentId));
-      const { total, covered } = await priceParentOrder(db, o, isMember);
+      // Birthday treat comp: eligible (member + in window) AND not already claimed this
+      // year AND not already comped earlier in this same checkout for the same child.
+      let bdayComp = false;
+      const student = studentsA.find((st: any) => String(st.id) === String(o.studentId));
+      if (birthdayTreatEligible(student, o, isMember) && !birthdayCompedStudents.has(String(o.studentId))) {
+        const claimSnap = await db.collection("birthday_claims").doc(birthdayClaimId(String(o.studentId))).get();
+        if (!claimSnap.exists) { bdayComp = true; birthdayCompedStudents.add(String(o.studentId)); }
+      }
+      birthdayCompMap[s.id] = bdayComp;
+      const { total, covered } = await priceParentOrder(db, o, isMember, { birthdayTreatComp: bdayComp });
       priceMap[s.id] = { total, covered };
       serverMealTotal += total;
     } else {
@@ -171,7 +184,7 @@ export async function confirmCheckout(
     const snaps = refs.length ? await tx.getAll(...refs) : [];
     const userSnap = await tx.get(userRef);
 
-    const writes: { ref: any; total: number; covered: boolean }[] = [];
+    const writes: { ref: any; total: number; covered: boolean; studentId: string; hasTreat: boolean; bdayComp: boolean }[] = [];
     let owed = 0;
     for (const snap of snaps) {
       if (!snap.exists) continue;
@@ -181,7 +194,7 @@ export async function confirmCheckout(
       const pm = priceMap[snap.id];
       if (!pm) continue;
       owed += pm.total;
-      writes.push({ ref: snap.ref, total: pm.total, covered: pm.covered });
+      writes.push({ ref: snap.ref, total: pm.total, covered: pm.covered, studentId: String(o.studentId || ""), hasTreat: !!o.birthdayTreatId, bdayComp: !!birthdayCompMap[snap.id] });
     }
 
     if (writes.length === 0) return; // nothing to confirm — idempotent no-op
@@ -204,7 +217,17 @@ export async function confirmCheckout(
         // browser's claim). Parent meals also persist their coverage flag.
         totalPrice: w.total,
         ...(isParent ? { subscription: !!w.covered } : {}),
+        // Snapshot whether the birthday treat was free, for kitchen + records.
+        ...(isParent && w.hasTreat ? { birthdayTreatComped: w.bdayComp } : {}),
       });
+      // Burn the once-per-year birthday-treat claim so it can't be comped again.
+      if (isParent && w.hasTreat && w.bdayComp && w.studentId) {
+        tx.set(db.collection("birthday_claims").doc(birthdayClaimId(w.studentId)), {
+          studentId: w.studentId,
+          year: new Date().getUTCFullYear(),
+          claimedAt: new Date().toISOString(),
+        });
+      }
       confirmed++;
     }
     if (creditToDeduct > 0) {

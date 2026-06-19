@@ -218,5 +218,14 @@ service cloud.firestore {
         allow read: if isStaff();
         allow write: if isStaff();
     }
+
+    // --- BIRTHDAY TREAT CLAIMS ---
+    // One doc per child per year, marking that the free birthday treat was used. Written
+    // ONLY by the server (Admin SDK) at confirm — clients can never create/reset it, so
+    // the once-per-year comp can't be farmed. Readable so the UI can reflect "claimed".
+    match /birthday_claims/{id} {
+      allow read: if isSignedIn();
+      allow write: if isStaff();
+    }
   }
 }

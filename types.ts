@@ -36,6 +36,8 @@ export interface MenuItem {
   options?: { id: string; label: string; priceDelta: number; excludeStandards?: string[] }[];
   tags: string[];
   isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
+  isBirthdayTreat?: boolean; // Eligible as a "happy birthday" treat (free for members near
+                             // the child's birthday; addable for a fee otherwise)
   image: string;
   nutrition?: {
     calories: number;
@@ -118,6 +120,10 @@ export interface OrderDetail {
   sideIds: string[];
   drinkId?: string;
   familyTrayId?: string; // New: Selected Family Tray items for parents
+  // A "happy birthday" treat added near the child's birthday. Comped for active
+  // members (once per birthday, enforced server-side); billed otherwise.
+  birthdayTreatId?: string;
+  birthdayTreatComped?: boolean; // server-set at confirm — true when it was free
   // Chosen paid upgrades per item: itemId -> [optionId,...] (e.g. burgerId -> ['halal']).
   selectedOptions?: Record<string, string[]>;
   status: 'pending' | 'confirmed' | 'cancelled' | 'delivered';

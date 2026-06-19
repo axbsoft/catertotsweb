@@ -18,7 +18,7 @@ type OrderRow = {
     id: string; date: string; studentName: string; grade: string; schoolName: string;
     entree: string; sides: string; drink: string; portion: string; allergies: string;
     notes: string; parentName: string; parentEmail: string; parentPhone: string;
-    status: string; totalPrice: number;
+    status: string; totalPrice: number; treat?: string;
 };
 type OrderSortKey = 'date' | 'student' | 'school' | 'entree' | 'portion' | 'status';
 
@@ -820,6 +820,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               entree: `${o.entreeName || nameById(o.entreeId) || 'Meal'}${(() => { const u = itemOptionLabels(menuItems.find(i => i.id === o.entreeId), (o.selectedOptions?.[o.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}`,
               sides: (o.sideIds || []).map(nameById).filter(Boolean).join(', '),
               drink: nameById(o.drinkId),
+              treat: o.birthdayTreatId ? nameById(o.birthdayTreatId) : '',
               portion: o.portionSize,
               allergies: (s?.allergies || []).join(', '),
               notes: o.notes || '',
@@ -847,7 +848,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- KITCHEN PRODUCTION SHEET (Reports → Production) ---
   // Uses the shared Reports date range (orderStart/orderEnd) + school filter. Totals are
   // aggregated across the range; the pack list is grouped by service date.
-  type KitchenChild = { id: string; date: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; allergies: string[]; notes: string; allergySafe: boolean };
+  type KitchenChild = { id: string; date: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; treat: string; allergies: string[]; notes: string; allergySafe: boolean };
   const kitchenData = useMemo(() => {
       const studentIdx: Record<string, { name: string; grade: string; allergies: string[]; schoolId: string; schoolName: string }> = {};
       users.forEach(u => (u.students || []).forEach(s => {
@@ -881,6 +882,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           (o.sideIds || []).forEach(sid => addTotal(sid, portion, 1));
           if (o.drinkId) addTotal(o.drinkId, portion, 1);
           if (o.familyTrayId) addTotal(o.familyTrayId, 'Regular', 1);
+          if (o.birthdayTreatId) addTotal(o.birthdayTreatId, portion, 1);
           const sel = o.selectedOptions || {};
           [o.entreeId, ...(o.sideIds || []), o.drinkId, o.familyTrayId].forEach(id => addUpgrades(id || undefined, id ? sel[id] : undefined));
           const upLabels = itemOptionLabels(item(o.entreeId), sel[o.entreeId || ''] || []);
@@ -895,6 +897,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               sides: (o.sideIds || []).map(id => item(id)?.name || '').filter(Boolean),
               drink: item(o.drinkId)?.name || '',
               tray: item(o.familyTrayId)?.name || '',
+              treat: item(o.birthdayTreatId)?.name || '',
               allergies: s?.allergies || [],
               notes: o.notes || '',
               allergySafe: !!o.allergySafeRequest,
@@ -924,9 +927,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [orders, bulkOrders, users, schools, menuItems, orderStart, orderEnd, orderSchoolFilter]);
 
   const exportKitchenCSV = () => {
-      const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Allergies', 'Notes']];
+      const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Birthday Treat', 'Allergies', 'Notes']];
       kitchenData.dates.forEach(date => kitchenData.byDate[date].forEach(c => {
-          rows.push([date, c.schoolName, c.studentName, c.grade, c.portion, c.entree, c.sides.join('; '), c.drink, c.tray, c.allergies.join('; '), c.notes]);
+          rows.push([date, c.schoolName, c.studentName, c.grade, c.portion, c.entree, c.sides.join('; '), c.drink, c.tray, c.treat, c.allergies.join('; '), c.notes]);
       }));
       const csv = rows.map(r => r.map(f => `"${String(f).replace(/"/g, '""')}"`).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -963,6 +966,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div class="sub">${he(r.schoolName)}${r.grade ? ' · ' + he(r.grade) : ''} · ${he(dateStr)}</div>
               <div class="meal">${he(r.entree)}</div>
               ${extras ? `<div class="extras">${he(extras)}</div>` : ''}
+              ${r.treat ? `<div class="treat">🎂 ${he(r.treat)}</div>` : ''}
               ${r.allergies ? `<div class="allergy">⚠ Contains: ${he(r.allergies)}</div>` : ''}
               ${r.notes ? `<div class="notes">Note: ${he(r.notes)}</div>` : ''}
           </div>`;
@@ -981,6 +985,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               .sub { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #555; margin-top: 2px; }
               .meal { font-size: 15px; font-weight: 700; margin-top: 8px; }
               .extras { font-size: 12px; color: #444; margin-top: 2px; }
+              .treat { font-size: 12px; font-weight: 800; color: #be185d; margin-top: 4px; }
               .allergy { font-size: 12px; font-weight: 800; color: #b91c1c; margin-top: auto; padding-top: 6px; }
               .notes { font-size: 11px; color: #444; margin-top: 4px; font-style: italic; }
               @media print { @page { margin: 0.3in; } }
@@ -1547,6 +1552,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           portionJunior: Number(item.portionJunior) || 1,
           // Carry these through so reopening the editor doesn't silently wipe them on save.
           isEmergency: !!item.isEmergency,
+          isBirthdayTreat: !!item.isBirthdayTreat,
           options: Array.isArray(item.options) ? item.options.map(o => ({
               id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0,
               ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {})
@@ -2066,7 +2072,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {filteredDatabaseItems.map(item => (
                                                 <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
                                                     <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
-                                                    <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}</div></td>
+                                                    <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}{item.isBirthdayTreat && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-pink-100 text-pink-600">🎂 Birthday</span>}</div></td>
                                                     <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice && <span className="text-stone-400 text-xs ml-1">/ ${item.juniorPrice.toFixed(2)}</span>}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
                                                     <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
@@ -2291,6 +2297,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isEmergency ? 'bg-rose-500' : 'bg-stone-200'}`}
                                                 >
                                                     <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
+                                                </button>
+                                            </div>
+
+                                            {/* Birthday Treat toggle */}
+                                            <div className="p-4 rounded-2xl bg-pink-50 border border-pink-100 flex items-center justify-between gap-3">
+                                                <div className="flex items-start gap-3">
+                                                    <div className="text-xl">🎂</div>
+                                                    <div>
+                                                        <p className="text-pink-800 font-bold text-sm">Birthday Treat</p>
+                                                        <p className="text-pink-700 text-xs mt-1">Eligible as a "happy birthday" treat. Free for members near their child's birthday (once a year), or addable for the listed price otherwise.</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingItem({ ...editingItem, isBirthdayTreat: !editingItem.isBirthdayTreat })}
+                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isBirthdayTreat ? 'bg-pink-500' : 'bg-stone-200'}`}
+                                                >
+                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isBirthdayTreat ? 'translate-x-6' : ''}`}></div>
                                                 </button>
                                             </div>
 
@@ -2985,6 +3009,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 <p className="text-sm font-bold text-stone-700 leading-snug">{c.entree}</p>
                                                                 {(c.sides.length > 0 || c.drink) && <p className="text-xs text-stone-500 font-medium mt-0.5">{[...c.sides, c.drink].filter(Boolean).join(' · ')}</p>}
                                                                 {c.tray && <p className="text-[11px] font-bold text-rose-600 mt-1">+ Family Tray: {c.tray}</p>}
+                                                                {c.treat && <p className="text-[11px] font-black text-pink-600 mt-1">🎂 Birthday treat: {c.treat}</p>}
                                                                 {c.allergies.length > 0 && <p className="text-[11px] font-black text-brand-red mt-1.5">⚠ Avoid: {c.allergies.join(', ')}</p>}
                                                                 {c.notes && <p className="text-[11px] text-stone-500 italic mt-1 leading-snug">“{c.notes}”</p>}
                                                             </div>

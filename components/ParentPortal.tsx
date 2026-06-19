@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -306,10 +306,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       sideIds: string[];
       drinkId: string | null;
       familyTrayId: string | null;
+      birthdayTreatId: string | null;
       notes: string;
       portionSize: PortionSize;
       selectedOptions: Record<string, string[]>; // itemId -> chosen upgrade option ids
-  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: 'Regular', selectedOptions: {} });
+  }>({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, birthdayTreatId: null, notes: '', portionSize: 'Regular', selectedOptions: {} });
 
   // NEW: Quick Fill Grid State
   const [quickFillCart, setQuickFillCart] = useState<Record<string, QuickFillItem>>({});
@@ -396,6 +397,35 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const schoolKey = `${dateStr}::${activeStudent.schoolId}`;
       return (menuSchedule[schoolKey]?.length || 0) > 0 || (menuSchedule[dateStr]?.length || 0) > 0;
   };
+
+  // --- BIRTHDAY TREATS ---
+  const birthdayTreatItems = useMemo(() => menuItems.filter(i => i.isBirthdayTreat), [menuItems]);
+  // For each child: the nearest scheduled, non-past ordering day to this year's birthday
+  // (the "celebration day"). Drives the planner prompt + the treat section in build-a-lunch.
+  const birthdayCelebrations = useMemo(() => {
+      const out: { studentId: string; studentName: string; date: string }[] = [];
+      if (birthdayTreatItems.length === 0) return out;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const scheduledFor = (ds: string, schoolId: string) =>
+          (menuSchedule[`${ds}::${schoolId}`]?.length || 0) > 0 || (menuSchedule[ds]?.length || 0) > 0;
+      students.forEach(s => {
+          const bday = birthdayThisYear(s.birthday);
+          if (!bday) return;
+          let best: { date: string; dist: number } | null = null;
+          for (let off = -BIRTHDAY_TREAT_WINDOW_DAYS; off <= BIRTHDAY_TREAT_WINDOW_DAYS; off++) {
+              const d = new Date(bday); d.setDate(d.getDate() + off);
+              if (d < today) continue;
+              const ds = formatDateKey(d);
+              if (!scheduledFor(ds, s.schoolId)) continue;
+              const dist = Math.abs(off);
+              if (!best || dist < best.dist) best = { date: ds, dist };
+          }
+          if (best) out.push({ studentId: s.id, studentName: s.name, date: best.date });
+      });
+      return out;
+  }, [students, birthdayTreatItems, menuSchedule]);
+  const celebrationFor = (studentId?: string, dateStr?: string) =>
+      birthdayCelebrations.find(c => c.studentId === studentId && c.date === dateStr);
 
   // Effective ordering window: a day with no scheduled menu is always closed (day off);
   // otherwise fall back to the time-based window (normal / emergency / closed).
@@ -591,12 +621,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 sideIds: existingOrder.sideIds || [],
                 drinkId: existingOrder.drinkId || null,
                 familyTrayId: existingOrder.familyTrayId || null,
+                birthdayTreatId: existingOrder.birthdayTreatId || null,
                 notes: existingOrder.notes || '',
                 portionSize: existingOrder.portionSize || activeStudent.portionSize,
                 selectedOptions: existingOrder.selectedOptions || {}
             });
         } else {
-            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, notes: '', portionSize: activeStudent.portionSize, selectedOptions: {} });
+            setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, birthdayTreatId: null, notes: '', portionSize: activeStudent.portionSize, selectedOptions: {} });
         }
         setCategoryFilter('ALL');
         setDietaryFilter([]);
@@ -1098,7 +1129,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       }
 
       const isEmergency = orderWindow === 'emergency';
-      const { entreeId, sideIds, drinkId, familyTrayId, notes } = mealSelection;
+      const { entreeId, sideIds, drinkId, familyTrayId, birthdayTreatId, notes } = mealSelection;
 
       // Allergen guard (defense-in-depth): a strict-allergy child can never have a
       // conflicting meal saved, even if the UI is bypassed.
@@ -1127,6 +1158,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const finalSideIds = isEmergency ? [...EMERGENCY_SIDE_IDS] : sideIds;
       const finalDrinkId = isEmergency ? EMERGENCY_DRINK_ID : (drinkId || undefined);
       const finalFamilyTrayId = isEmergency ? undefined : (familyTrayId || undefined);
+      // Birthday treat: only on a non-emergency order, and only for the birthday child
+      // (attached to the active student, like the family tray).
+      const finalBirthdayTreatId = isEmergency ? undefined : (birthdayTreatId || undefined);
 
       // Build the identical meal for one student (used for the active kid, and — when
       // "order the same for all my kids" is on — every other eligible student too).
@@ -1151,6 +1185,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           finalSideIds.forEach(id => { const i = findItem(id); if(i) { total += getPrice(i); optionsTotal += optDelta(id); } });
           if (finalDrinkId) { const i = findItem(finalDrinkId); if(i) { total += getPrice(i); optionsTotal += optDelta(finalDrinkId); } }
           if (trayId) { const i = findItem(trayId); if(i) { trayPrice = i.price; total += i.price; optionsTotal += optDelta(trayId); } }
+          // Birthday treat (active/birthday child only). Free for members in their birthday
+          // window; billed otherwise. The SERVER re-decides the comp authoritatively.
+          const treatId = student.id === activeStudent.id ? finalBirthdayTreatId : undefined;
+          let treatPrice = 0;
+          if (treatId) {
+              const t = findItem(treatId);
+              if (t) {
+                  const treatComped = (student.subscription?.status === 'active' && !isEmergency) && isWithinBirthdayWindow(student.birthday, dateStr);
+                  treatPrice = treatComped ? 0 : getPrice(t);
+                  total += treatPrice;
+              }
+          }
           total += optionsTotal;
 
           // Persist only the options for items actually in this order.
@@ -1179,6 +1225,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               sideIds: finalSideIds,
               drinkId: finalDrinkId,
               familyTrayId: trayId,
+              birthdayTreatId: treatId,
               selectedOptions: Object.keys(orderSelectedOptions).length ? orderSelectedOptions : undefined,
               // Covered meals are now PENDING too — they go to the bag and confirm via the
               // same $0 no-cost Stripe checkout (so they get a record + receipt + Zapier).
@@ -1186,7 +1233,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               // Like-for-like keeps the paid price; a real edit carries the new total
               // (applied server-side via the secure edit/pay flow).
               // Members pay the (uncovered) family tray + any paid upgrades; others pay full.
-              totalPrice: subscribed ? (trayPrice + optionsTotal) : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
+              totalPrice: subscribed ? (trayPrice + optionsTotal + treatPrice) : (isPaidEdit && Math.abs(delta) <= 0.005 ? oldTotal : total),
               portionSize: portion,
               notes,
               rating: existing ? existing.rating : undefined,
@@ -2554,6 +2601,41 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                          <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
                      </div>
                  )}
+                 {/* BIRTHDAY TREATS — a child's birthday is coming up; nudge to add their treat */}
+                 {(() => {
+                     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+                     const upcoming = birthdayCelebrations.filter(c => {
+                         const d = new Date(c.date + 'T00:00:00');
+                         const days = (d.getTime() - todayStart.getTime()) / 86400000;
+                         if (days < 0 || days > 14) return false;
+                         const ord = orders.find(o => o.studentId === c.studentId && o.date === c.date && o.status !== 'cancelled');
+                         return !(ord && ord.birthdayTreatId); // hide once the treat is added
+                     });
+                     if (upcoming.length === 0) return null;
+                     return (
+                         <div className="space-y-3 mb-6">
+                             {upcoming.map(c => {
+                                 const when = new Date(c.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+                                 const first = c.studentName?.split(' ')[0] || 'your child';
+                                 return (
+                                     <div key={c.studentId} className="bg-gradient-to-r from-pink-50 to-rose-50 border-2 border-pink-200 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                                         <div className="text-3xl shrink-0">🎂</div>
+                                         <div className="flex-1 min-w-0">
+                                             <p className="font-black text-pink-700 text-sm">{first}'s birthday is coming up!</p>
+                                             <p className="text-xs text-pink-700/80 font-medium mt-0.5">Add a birthday treat for {when}{(user.students?.find(s => s.id === c.studentId)?.subscription?.status === 'active') ? ' — free with your membership 🎉' : '.'}</p>
+                                         </div>
+                                         <button
+                                             onClick={() => { setSelectedStudentId(c.studentId); setSelectedDay(new Date(c.date + 'T00:00:00')); }}
+                                             className="shrink-0 px-5 py-3 rounded-xl bg-pink-500 hover:bg-pink-600 text-white text-[11px] font-black uppercase tracking-widest shadow-lg shadow-pink-500/20 transition-colors"
+                                         >
+                                             Add treat
+                                         </button>
+                                     </div>
+                                 );
+                             })}
+                         </div>
+                     );
+                 })()}
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
@@ -3532,6 +3614,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         sideIds.forEach(id => { const i = findItem(id); if(i) total += getPrice(i) + opt(id); });
                         if (drinkId) { const i = findItem(drinkId); if(i) total += getPrice(i) + opt(drinkId); }
                         if (!isEmergencyOrder && mealSelection.familyTrayId) { const i = findItem(mealSelection.familyTrayId); if(i) total += i.price + opt(mealSelection.familyTrayId); }
+                        // Birthday treat at full price — the member/non-member split below makes it
+                        // free for members (it lands in the covered "meal base") and billed otherwise.
+                        if (!isEmergencyOrder && mealSelection.birthdayTreatId) { const i = findItem(mealSelection.birthdayTreatId); if(i) total += getPrice(i); }
                         return total;
                     })();
                     // Active members don't pay for the base lunch (emergency days still cost
@@ -3822,6 +3907,50 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         )}
                                     </div>
                                 </section>
+
+                                {/* Birthday Treat — only on the child's celebration day */}
+                                {!isEmergencyOrder && celebrationFor(activeStudent?.id, formatDateKey(selectedDay)) && birthdayTreatItems.length > 0 && (() => {
+                                    const memberComp = activeStudent?.subscription?.status === 'active';
+                                    return (
+                                        <section className="pt-2">
+                                            <div className="rounded-[2rem] bg-gradient-to-br from-pink-50 to-rose-50 border-2 border-pink-200 p-5">
+                                                <div className="flex items-center gap-2 mb-1">
+                                                    <span className="text-2xl">🎂</span>
+                                                    <h3 className="text-sm font-black text-pink-700 uppercase tracking-widest">Happy Birthday, {activeStudent?.name?.split(' ')[0] || 'friend'}!</h3>
+                                                </div>
+                                                <p className="text-xs text-pink-700/80 font-semibold mb-4 leading-relaxed">
+                                                    {memberComp
+                                                        ? 'Add a birthday treat on us — free with your membership. 🎉'
+                                                        : 'Make their day with a birthday treat (added to your order).'}
+                                                </p>
+                                                <div className="space-y-3">
+                                                    {birthdayTreatItems.map(item => {
+                                                        const selected = mealSelection.birthdayTreatId === item.id;
+                                                        const price = mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                                                        const unsafe = allergenConflicts(activeStudent?.allergies || [], item).length > 0;
+                                                        return (
+                                                            <button
+                                                                key={item.id}
+                                                                type="button"
+                                                                disabled={unsafe}
+                                                                onClick={() => setMealSelection(prev => ({ ...prev, birthdayTreatId: prev.birthdayTreatId === item.id ? null : item.id }))}
+                                                                className={`w-full text-left flex items-center gap-3 p-3 rounded-2xl border-2 transition-all bg-white ${selected ? 'border-pink-500 ring-2 ring-pink-200' : 'border-stone-100 hover:border-pink-300'} ${unsafe ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                            >
+                                                                {item.image && <img src={item.image} className="w-12 h-12 rounded-xl object-cover shrink-0" />}
+                                                                <div className="flex-1 min-w-0">
+                                                                    <p className="font-black text-stone-800 truncate">{item.name}</p>
+                                                                    {unsafe && <p className="text-[10px] font-black text-brand-red uppercase tracking-wide">Allergen — not safe</p>}
+                                                                </div>
+                                                                <span className={`text-sm font-black shrink-0 ${memberComp ? 'text-pink-600' : 'text-stone-600'}`}>{memberComp ? 'FREE' : `$${price.toFixed(2)}`}</span>
+                                                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 ${selected ? 'bg-pink-500 text-white' : 'bg-stone-100 text-stone-300'}`}>{selected ? '✓' : '+'}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </section>
+                                    );
+                                })()}
 
                                 </div>{/* /left column */}
 

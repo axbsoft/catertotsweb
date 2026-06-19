@@ -100,6 +100,32 @@ export const formatDateKey = (date: Date): string => {
     return `${year}-${month}-${day}`;
 };
 
+// --- BIRTHDAY TREATS ---
+// A child's birthday treat is free (for members) when added on a day within this many
+// days of their birthday — a window wide enough to land on the nearest ordering day
+// even when the birthday itself is a weekend/holiday. The SERVER enforces the comp.
+export const BIRTHDAY_TREAT_WINDOW_DAYS = 7;
+
+// This calendar year's occurrence of a stored MM-DD birthday, as a local Date (or null).
+export const birthdayThisYear = (birthdayIso?: string): Date | null => {
+    if (!birthdayIso) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(birthdayIso);
+    if (!m) return null;
+    const month = Number(m[2]) - 1;
+    const day = Number(m[3]);
+    if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+    return new Date(new Date().getFullYear(), month, day);
+};
+
+// Is `dateStr` (YYYY-MM-DD) within the birthday window for this child this year?
+export const isWithinBirthdayWindow = (birthdayIso?: string, dateStr?: string, days = BIRTHDAY_TREAT_WINDOW_DAYS): boolean => {
+    const bday = birthdayThisYear(birthdayIso);
+    if (!bday || !dateStr) return false;
+    const target = new Date(dateStr + 'T00:00:00');
+    const diffDays = Math.abs((target.getTime() - bday.getTime()) / 86400000);
+    return diffDays <= days;
+};
+
 // Check if an order can be edited/cancelled based on cutoff rules
 // Rule: Cutoff is 9:01 AM the day prior.
 // Exception: For Monday orders, cutoff is 9:01 AM Friday.

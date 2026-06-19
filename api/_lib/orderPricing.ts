@@ -79,7 +79,8 @@ export async function getActiveMemberStudentIds(db: any, parentUid: string): Pro
 export async function priceParentOrder(
   db: any,
   order: any,
-  isMember: boolean
+  isMember: boolean,
+  opts?: { birthdayTreatComp?: boolean }
 ): Promise<{ total: number; covered: boolean; lineItems: PricedLineItem[] }> {
   const portion = order?.portionSize === "Junior" ? "Junior" : "Regular";
 
@@ -124,6 +125,17 @@ export async function priceParentOrder(
   for (const sid of order?.sideIds || []) push(sid, await getItem(sid));
   if (order?.drinkId) push(order.drinkId, await getItem(order.drinkId));
   if (order?.familyTrayId) push(order.familyTrayId, await getItem(order.familyTrayId), true);
+
+  // Birthday treat: a designated treat item. Free ONLY when the caller decided to comp
+  // it (member, in window, not already claimed this year); otherwise billed at price.
+  if (order?.birthdayTreatId) {
+    const treat = await getItem(order.birthdayTreatId);
+    if (treat && treat.isBirthdayTreat) {
+      const amount = opts?.birthdayTreatComp ? 0 : unit(treat);
+      total += amount;
+      lineItems.push({ name: `🎂 ${treat.name}${jr ? " (Jr)" : ""}`, amount, image: treat.image });
+    }
+  }
 
   return { total: Math.round(total * 100) / 100, covered, lineItems };
 }
