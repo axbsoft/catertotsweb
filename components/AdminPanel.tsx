@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -1720,6 +1720,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {})
           })) : [],
           nutrition: item.nutrition ? {
+              ...item.nutrition, // keep structured numeric fields (proteinG, fiberG, …)
               calories: Number(item.nutrition.calories) || 0, protein: item.nutrition.protein || '0g', carbs: item.nutrition.carbs || '0g',
               fat: item.nutrition.fat || '0g', allergens: Array.isArray(item.nutrition.allergens) ? [...item.nutrition.allergens] : []
           } : { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
@@ -1751,13 +1752,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               if (Array.isArray(o.excludeStandards) && o.excludeStandards.length) base.excludeStandards = o.excludeStandards;
               return base;
           });
+      // Build a clean nutrition object — Firestore rejects `undefined`, so only write
+      // numeric fields that actually have a value.
+      const rawN = editingItem.nutrition || { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] };
+      const cleanNutrition: any = {
+          calories: Number(rawN.calories) || 0,
+          protein: rawN.protein || '0g', carbs: rawN.carbs || '0g', fat: rawN.fat || '0g',
+          allergens: Array.isArray(rawN.allergens) ? rawN.allergens : [],
+      };
+      (['proteinG','carbsG','fatG','fiberG','sugarG','sodiumMg'] as const).forEach(k => {
+          const v = (rawN as any)[k];
+          if (typeof v === 'number' && isFinite(v)) cleanNutrition[k] = v;
+      });
       const finalItem = {
           ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
           tags: (editingItem.tags || []).filter(t => !tagConflictsWithAllergens(t, allergensSel)),
-          nutrition: editingItem.nutrition || { calories: 0, protein: '0g', carbs: '10g', fat: '0g', allergens: [] }
+          nutrition: cleanNutrition,
       } as MenuItem;
       const exists = menuItems.find(i => i.id === finalItem.id);
       if (exists) { onUpdateMenuItem(finalItem); } else { onAddMenuItem(finalItem); }
@@ -2408,24 +2421,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {/* Nutrition */}
                                             <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
                                                 <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-4 block">Nutrition Facts</label>
-                                                <div className="grid grid-cols-4 gap-2 mb-4">
-                                                    <div className="text-center">
-                                                        <input placeholder="0" type="number" value={editingItem.nutrition?.calories} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, calories: parseInt(e.target.value)}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Cal</span>
-                                                    </div>
-                                                    <div className="text-center">
-                                                        <input placeholder="0g" value={editingItem.nutrition?.protein} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, protein: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Prot</span>
-                                                    </div>
-                                                    <div className="text-center">
-                                                        <input placeholder="0g" value={editingItem.nutrition?.carbs} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, carbs: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Carb</span>
-                                                    </div>
-                                                    <div className="text-center">
-                                                        <input placeholder="0g" value={editingItem.nutrition?.fat} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, fat: e.target.value}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                                        <span className="text-[9px] font-bold text-emerald-400 uppercase">Fat</span>
-                                                    </div>
-                                                </div>
+                                                {(() => {
+                                                    const n = editingItem.nutrition;
+                                                    // Numeric macro field: shows the structured value, falling back to the
+                                                    // parsed legacy string so existing items display their current number.
+                                                    // For protein/carbs/fat we also keep the legacy "Ng" string in sync so
+                                                    // the menu badges / detail cards keep rendering with no migration.
+                                                    const macro = (key: 'proteinG'|'carbsG'|'fatG'|'fiberG'|'sugarG'|'sodiumMg', legacy: 'protein'|'carbs'|'fat'|null, label: string, unit: string) => {
+                                                        const numVal = (n as any)?.[key];
+                                                        const display = (numVal ?? (legacy && (n as any)?.[legacy] ? parseNutrientNumber((n as any)[legacy]) : '')) as number | '';
+                                                        return (
+                                                            <div className="text-center">
+                                                                <input
+                                                                    type="number" step="0.1" min="0" placeholder="0"
+                                                                    value={display}
+                                                                    onChange={e => {
+                                                                        const v = e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0);
+                                                                        const next: any = { ...editingItem.nutrition!, [key]: v };
+                                                                        if (legacy) next[legacy] = v == null ? '' : `${v}${unit}`;
+                                                                        setEditingItem({ ...editingItem, nutrition: next });
+                                                                    }}
+                                                                    className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none"
+                                                                />
+                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">{label}</span>
+                                                            </div>
+                                                        );
+                                                    };
+                                                    return (
+                                                        <div className="grid grid-cols-4 gap-2 mb-4">
+                                                            <div className="text-center">
+                                                                <input placeholder="0" type="number" min="0" value={n?.calories ?? ''} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, calories: parseInt(e.target.value) || 0}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">Cal</span>
+                                                            </div>
+                                                            {macro('proteinG', 'protein', 'Prot (g)', 'g')}
+                                                            {macro('carbsG', 'carbs', 'Carb (g)', 'g')}
+                                                            {macro('fatG', 'fat', 'Fat (g)', 'g')}
+                                                            {macro('fiberG', null, 'Fiber (g)', 'g')}
+                                                            {macro('sugarG', null, 'Sugar (g)', 'g')}
+                                                            {macro('sodiumMg', null, 'Sodium (mg)', 'mg')}
+                                                        </div>
+                                                    );
+                                                })()}
                                                 <div className="flex flex-wrap gap-2">
                                                     {ALLERGEN_LIST.map(a => {
                                                         const selected = editingItem.nutrition?.allergens?.includes(a);

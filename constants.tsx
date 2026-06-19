@@ -69,6 +69,48 @@ export const mealAllergenConflicts = (childAllergies: string[] = [], items: (Men
 export const isItemSafe = (childAllergies: string[] = [], item?: MenuItem | null): boolean =>
     allergenConflicts(childAllergies, item).length === 0;
 
+// --- NUTRITION ---
+// The nutrients we track and report on. `key` is the structured numeric field on
+// MenuItem.nutrition; `legacy` is the old free-text field we parse as a fallback so
+// existing items (which only have "24g" strings) still report without a migration.
+export const NUTRIENTS = [
+    { key: 'calories', label: 'Calories', short: 'Cal',   unit: '',    legacy: 'calories' },
+    { key: 'proteinG', label: 'Protein',  short: 'Prot',  unit: 'g',   legacy: 'protein'  },
+    { key: 'carbsG',   label: 'Carbs',    short: 'Carb',  unit: 'g',   legacy: 'carbs'    },
+    { key: 'fatG',     label: 'Fat',      short: 'Fat',   unit: 'g',   legacy: 'fat'      },
+    { key: 'fiberG',   label: 'Fiber',    short: 'Fiber', unit: 'g',   legacy: null       },
+    { key: 'sugarG',   label: 'Sugar',    short: 'Sugar', unit: 'g',   legacy: null       },
+    { key: 'sodiumMg', label: 'Sodium',   short: 'Sodium',unit: 'mg',  legacy: null       },
+] as const;
+
+export type NutrientKey = typeof NUTRIENTS[number]['key'];
+
+// Pull the first number out of a string like "24g" / "1.5 g" / "120mg" → 24, 1.5, 120.
+export const parseNutrientNumber = (v: unknown): number => {
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    if (typeof v !== 'string') return 0;
+    const m = v.match(/-?\d*\.?\d+/);
+    return m ? (parseFloat(m[0]) || 0) : 0;
+};
+
+// One nutrient's numeric value for an item: prefer the structured field, else parse
+// the legacy string. Returns 0 when there's nothing to read.
+export const itemNutrient = (item: MenuItem | null | undefined, key: NutrientKey): number => {
+    const n = item?.nutrition as Record<string, unknown> | undefined;
+    if (!n) return 0;
+    if (key === 'calories') return parseNutrientNumber(n.calories);
+    if (typeof n[key] === 'number') return parseNutrientNumber(n[key]);
+    const def = NUTRIENTS.find(d => d.key === key);
+    return def?.legacy ? parseNutrientNumber(n[def.legacy]) : 0;
+};
+
+// Sum every tracked nutrient across a list of items (an assembled meal).
+export const sumMealNutrition = (items: (MenuItem | null | undefined)[]): Record<NutrientKey, number> => {
+    const out = Object.fromEntries(NUTRIENTS.map(d => [d.key, 0])) as Record<NutrientKey, number>;
+    items.forEach(it => { if (it) NUTRIENTS.forEach(d => { out[d.key] += itemNutrient(it, d.key); }); });
+    return out;
+};
+
 // --- DIETARY-TAG ↔ ALLERGEN CONTRADICTIONS ---
 // A dietary "claim" can't coexist with an allergen it rules out (e.g. an item with
 // Peanuts can't be tagged Nut Free). Keys are the Title-Cased tag values we store.

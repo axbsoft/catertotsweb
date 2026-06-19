@@ -156,36 +156,55 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
   const today = dateStrInTz(new Date());
   const weekAgo = addDays(today, -7);
 
-  // Nutrition lookup.
-  const items = await db.collection("menu_items").get();
+  // Nutrition lookup. Prefer the structured numeric fields admins enter; fall back to
+  // parsing the legacy "24g" strings so older items still count.
+  const num = (v: any): number => {
+    if (typeof v === "number") return isFinite(v) ? v : 0;
+    if (typeof v !== "string") return 0;
+    const m = v.match(/-?\d*\.?\d+/);
+    return m ? (parseFloat(m[0]) || 0) : 0;
+  };
   const cal: Record<string, number> = {};
-  items.forEach((doc: any) => { const it = doc.data() as any; cal[doc.id] = Number(it?.nutrition?.calories) || 0; });
+  const prot: Record<string, number> = {};
+  const fiber: Record<string, number> = {};
+  const items = await db.collection("menu_items").get();
+  items.forEach((doc: any) => {
+    const n = (doc.data() as any)?.nutrition || {};
+    cal[doc.id] = num(n.calories);
+    prot[doc.id] = typeof n.proteinG === "number" ? n.proteinG : num(n.protein);
+    fiber[doc.id] = typeof n.fiberG === "number" ? n.fiberG : 0;
+  });
 
   const snap = await db.collection("orders").where("date", ">=", weekAgo).where("date", "<", today).get();
   // Aggregate per family.
-  const agg: Record<string, { meals: number; calTotal: number }> = {};
+  const agg: Record<string, { meals: number; calTotal: number; protTotal: number; fiberTotal: number }> = {};
   snap.forEach((doc: any) => {
     const o = doc.data() as any;
     if (o.status !== "confirmed" && o.status !== "delivered") return;
     if (!o.userId) return;
-    const a = (agg[o.userId] = agg[o.userId] || { meals: 0, calTotal: 0 });
+    const a = (agg[o.userId] = agg[o.userId] || { meals: 0, calTotal: 0, protTotal: 0, fiberTotal: 0 });
     a.meals++;
-    let c = cal[o.entreeId] || 0;
-    (o.sideIds || []).forEach((id: string) => { c += cal[id] || 0; });
-    if (o.drinkId) c += cal[o.drinkId] || 0;
-    a.calTotal += c;
+    const ids = [o.entreeId, ...(o.sideIds || []), o.drinkId].filter(Boolean) as string[];
+    ids.forEach((id) => { a.calTotal += cal[id] || 0; a.protTotal += prot[id] || 0; a.fiberTotal += fiber[id] || 0; });
   });
 
   let sent = 0;
   for (const [uid, a] of Object.entries(agg)) {
     if (a.meals === 0) continue;
-    const avg = Math.round(a.calTotal / a.meals);
+    const avgCal = Math.round(a.calTotal / a.meals);
+    const protTotal = Math.round(a.protTotal);
+    const fiberTotal = Math.round(a.fiberTotal);
+    const extras = [
+      avgCal > 0 ? `~${avgCal} cal avg` : "",
+      protTotal > 0 ? `${protTotal}g protein` : "",
+      fiberTotal > 0 ? `${fiberTotal}g fiber` : "",
+    ].filter(Boolean).join(" · ");
     await createNotification(adminSdk, {
       userId: uid,
       type: "general",
       icon: "🥦",
       title: "Your child's lunch week 🥦",
-      message: `${a.meals} healthy lunch${a.meals > 1 ? "es" : ""} this week${avg > 0 ? ` · ~${avg} cal avg` : ""}. Nice work — tap to plan next week!`,
+      message: `${a.meals} healthy lunch${a.meals > 1 ? "es" : ""} this week${extras ? ` · ${extras}` : ""}. Tap for the full nutrition breakdown!`,
       link: "planner",
     });
     sent++;

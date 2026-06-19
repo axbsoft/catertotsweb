@@ -45,6 +45,15 @@ export interface MenuItem {
     carbs: string;
     fat: string;
     allergens: string[];
+    // Structured numeric values (grams, sodium in mg) used for the per-child
+    // nutrition report. Optional & additive — when absent we parse the strings
+    // above (e.g. "24g" → 24) so existing items keep working with no migration.
+    proteinG?: number;
+    carbsG?: number;
+    fatG?: number;
+    fiberG?: number;
+    sugarG?: number;
+    sodiumMg?: number;
   };
   portionUnit: 'count' | 'oz' | 'cup' | 'slice' | 'bag' | 'tbsp';
   portionRegular: number;
