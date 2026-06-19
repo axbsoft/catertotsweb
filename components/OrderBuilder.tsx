@@ -3,6 +3,7 @@ import { User, MenuItem, Role } from '../types';
 import { formatDateKey, isItemSafe } from '../constants';
 import { orderService } from '../services/orderService';
 import { ensureConversation, sendStaffMessage } from '../services/chatService';
+import { createNotification } from '../services/notificationService';
 
 // Staff tool: assemble a small, locked "prepared for you" menu for one customer's
 // student on a date (1–3 entrées, up to 2 sides, 1 drink, optional family tray). The
@@ -71,8 +72,26 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
         staff: { id: currentUser?.id || '', name: currentUser?.name },
       });
       const when = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-      const msg = `Hi! We've prepared a lunch for ${student.name || 'your child'} on ${when}. Open the app to pick the entrée and check out. 🍎`;
-      try { await ensureConversation(customer); await sendStaffMessage(customer.id, { id: currentUser?.id || '', name: currentUser?.name, avatar: currentUser?.photoURL }, msg); } catch (e) { console.warn('prepared-order chat note failed', e); }
+      // Bell notification — tapping it deep-links into the curated day's add-to-bag page.
+      try {
+        await createNotification({
+          userId: customer.id,
+          type: 'order',
+          title: `Prepared for ${student.name?.split(' ')[0] || 'your child'} · ${when}`,
+          message: 'Our team set up a lunch for this day. Tap to pick the entrée and check out.',
+          icon: '🍎',
+          link: `prepared:${date}:${student.id}`,
+        });
+      } catch (e) { console.warn('prepared-order notification failed', e); }
+      const msg = `Hi! We've prepared a lunch for ${student.name || 'your child'} on ${when}. Tap the card below to pick the entrée and check out. 🍎`;
+      const card = {
+        kind: 'prepared' as const,
+        date,
+        studentId: student.id,
+        title: `Prepared for ${student.name?.split(' ')[0] || 'your child'}`,
+        subtitle: when,
+      };
+      try { await ensureConversation(customer); await sendStaffMessage(customer.id, { id: currentUser?.id || '', name: currentUser?.name, avatar: currentUser?.photoURL }, msg, undefined, card); } catch (e) { console.warn('prepared-order chat note failed', e); }
       setDone(`Sent to ${customer.name || 'the customer'} for ${when}.`);
       reset();
     } catch (e) {

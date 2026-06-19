@@ -20,6 +20,9 @@ export interface ChatMessage {
   editedAt?: string;
   editHistory?: string[];
   reactions?: Record<string, string[]>; // emoji → list of uids who reacted
+  // A tappable structured card (e.g. a "Prepared for you" day). Renders as a card in
+  // the chat that deep-links into the relevant flow when clicked.
+  card?: { kind: 'prepared'; date: string; studentId: string; title: string; subtitle?: string };
   createdAt: string;
 }
 
@@ -212,9 +215,9 @@ export const subscribeAllConversations = (cb: (c: Conversation[]) => void) => on
 );
 
 // Staff reply: append the message and update the conversation preview/unread.
-export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string; avatar?: string }, text: string, imageUrl?: string) => {
+export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string; avatar?: string }, text: string, imageUrl?: string, card?: ChatMessage['card']) => {
   const body = text.trim();
-  if ((!body && !imageUrl) || !convId || !staff?.id) return;
+  if ((!body && !imageUrl && !card) || !convId || !staff?.id) return;
   const now = new Date().toISOString();
   await addDoc(messagesRef(convId), {
     senderId: staff.id,
@@ -223,6 +226,7 @@ export const sendStaffMessage = async (convId: string, staff: { id: string; name
     ...(staff.avatar ? { senderAvatar: staff.avatar } : {}),
     text: body,
     ...(imageUrl ? { imageUrl } : {}),
+    ...(card ? { card } : {}),
     createdAt: now,
   });
   // setDoc(merge) so a staff-initiated (proactive) first message creates the conversation.

@@ -544,6 +544,14 @@ const App: React.FC = () => {
       }
       // Parents/schools.
       if (n.link === 'support-chat') { window.dispatchEvent(new CustomEvent('catertots:open-support-chat')); return; }
+      // "Prepared for you" deep-link: prepared:<date>:<studentId> → open that student's
+      // curated day so the restricted build-a-lunch (add-to-bag) page shows.
+      if (n.link.startsWith('prepared:')) {
+          const [, date, studentId] = n.link.split(':');
+          setCurrentView('planner');
+          setTimeout(() => window.dispatchEvent(new CustomEvent('catertots:open-prepared-day', { detail: { date, studentId } })), 0);
+          return;
+      }
       const allowed = ['planner', 'history', 'membership', 'menu-view'];
       setCurrentView((allowed.includes(n.link) ? n.link : 'planner') as ViewMode);
   };

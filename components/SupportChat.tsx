@@ -227,6 +227,19 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                           </a>
                         )}
                         {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
+                        {m.card?.kind === 'prepared' && (
+                          <button
+                            onClick={() => { window.dispatchEvent(new CustomEvent('catertots:open-prepared-day', { detail: { date: m.card!.date, studentId: m.card!.studentId } })); setOpen(false); }}
+                            className="m-2 mt-0 flex items-center gap-3 rounded-2xl bg-emerald-50 border-2 border-brand-green px-3.5 py-3 text-left hover:bg-emerald-100 transition-colors w-[calc(100%-1rem)]"
+                          >
+                            <span className="text-2xl shrink-0">🍎</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-black text-brand-greenDark text-sm leading-tight truncate">{m.card.title}</span>
+                              <span className="block text-[11px] font-bold text-emerald-700">{m.card.subtitle} · tap to choose &amp; check out</span>
+                            </span>
+                            <span className="text-brand-green text-lg shrink-0">→</span>
+                          </button>
+                        )}
                       </div>
                       <div className="max-w-[80%]"><MessageReactions reactions={m.reactions} myId={user.id} align={mine ? 'right' : 'left'} onToggle={(emoji, has) => toggleReaction(user.id, m.id, emoji, user.id, has)} /></div>
                       <span className="text-[10px] text-stone-300 dark:text-stone-500 font-bold mt-1 mx-1">{timeOf(m.createdAt)}</span>

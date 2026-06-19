@@ -258,29 +258,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
-  const [pickingOffer, setPickingOffer] = useState<OrderDetail | null>(null);
 
-  // Staff-built "prepared for you" offers awaiting the parent's entrée choice.
-  const preparedOffers = useMemo(
-    () => orders.filter(o => o.staffBuilt && (o.offerEntreeIds || []).length > 0 && !o.entreeId && o.status === 'pending' && students.some(s => s.id === o.studentId)),
-    [orders, students]
-  );
-
-  // Parent picks one of the curated entrées → fills the order's entreeId + price, turning
-  // it into a normal pending meal in the bag (then they check out as usual).
-  const pickOfferEntree = async (order: OrderDetail, entree: MenuItem) => {
-    const portion = order.portionSize === 'Junior' ? 'Junior' : 'Regular';
-    const priceOf = (id?: string) => { const i = id ? menuItems.find(x => x.id === id) : undefined; return i ? (portion === 'Junior' && i.juniorPrice ? i.juniorPrice : i.price) : 0; };
-    const eVal = portion === 'Junior' && entree.juniorPrice ? entree.juniorPrice : entree.price;
-    const sides = (order.sideIds || []).reduce((s, id) => s + priceOf(id), 0);
-    const drink = order.drinkId ? priceOf(order.drinkId) : 0;
-    const tray = order.familyTrayId ? (menuItems.find(x => x.id === order.familyTrayId)?.price || 0) : 0;
-    const total = Math.round((eVal + sides + drink + tray) * 100) / 100;
-    try {
-      await updateDoc(doc(db, 'orders', order.id), { entreeId: entree.id, entreeName: entree.name, totalPrice: total });
-      setPickingOffer(null);
-    } catch (e) { console.warn('pick offer failed', e); alert('Could not add that meal. Please try again.'); }
-  };
+  // A bell notification ("Prepared for … · date") deep-links here: open that student's
+  // day so the build-a-lunch (restricted to the curated options) shows.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const d = (e as CustomEvent)?.detail || {};
+      if (d.studentId) setSelectedStudentId(d.studentId);
+      if (d.date) { setViewMode('planner'); setTimeout(() => setSelectedDay(new Date(d.date + 'T00:00:00')), 0); }
+    };
+    window.addEventListener('catertots:open-prepared-day', handler);
+    return () => window.removeEventListener('catertots:open-prepared-day', handler);
+  }, [setViewMode]);
   // Tapping the logo / Order Menu (homeSignal bump) returns to the calendar home, closing
   // any open day — even when already on the planner view.
   useEffect(() => { setSelectedDay(null); }, [homeSignal]);
@@ -595,9 +584,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         const dateStr = formatDateKey(selectedDay);
         // Only load if NOT cancelled
         const existingOrder = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
-        // A staff-built (locked) meal isn't freely editable — route any attempt to open it
-        // into the picker so the parent can only choose among the curated entrées.
-        if (existingOrder?.staffBuilt && existingOrder.status === 'pending') { setPickingOffer(existingOrder); setSelectedDay(null); return; }
         if (existingOrder) {
             setMealSelection({
                 entreeId: existingOrder.entreeId || null,
@@ -1206,6 +1192,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               itemRatings: existing ? existing.itemRatings : undefined,
               userId: user.id,
               subscription: subscribed || undefined,
+              // Preserve "prepared for you" provenance + lock when the parent finalizes
+              // a staff-built day — the entrée is now chosen, but it stays traceable.
+              staffBuilt: existing?.staffBuilt || undefined,
+              locked: existing?.locked || undefined,
+              offerEntreeIds: existing?.offerEntreeIds || undefined,
+              preparedBy: existing?.preparedBy || undefined,
+              preparedByName: existing?.preparedByName || undefined,
+              preparedAt: existing?.preparedAt || undefined,
           };
           return { order, student, subscribed, isPaidEdit, oldTotal, newTotal: total, delta };
       };
@@ -2486,44 +2480,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="parent" viewerSchoolIds={students.map(s => s.schoolId)} />
 
-        {/* PREPARED-FOR-YOU picker — choose one of the curated safe entrées, then check out */}
-        {pickingOffer && (() => {
-            const o = pickingOffer;
-            const stu = students.find(s => s.id === o.studentId);
-            const when = new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-            const item = (id?: string) => id ? menuItems.find(i => i.id === id) : undefined;
-            const portion = o.portionSize === 'Junior' ? 'Junior' : 'Regular';
-            const priceOf = (it?: MenuItem) => it ? (portion === 'Junior' && it.juniorPrice ? it.juniorPrice : it.price) : 0;
-            const offerEntrees = (o.offerEntreeIds || []).map(id => item(id)).filter(Boolean) as MenuItem[];
-            const fixedSides = (o.sideIds || []).map(id => item(id)).filter(Boolean) as MenuItem[];
-            const drink = item(o.drinkId);
-            const tray = item(o.familyTrayId);
-            return (
-                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setPickingOffer(null)}>
-                    <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md max-h-[88vh] overflow-hidden flex flex-col animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                        <div className="px-6 py-4 bg-gradient-to-r from-brand-greenDark to-brand-green text-white shrink-0">
-                            <p className="font-black font-display text-lg leading-tight">Prepared for {stu?.name?.split(' ')[0] || 'your child'}</p>
-                            <p className="text-[12px] text-brand-limeLight font-bold">{when} · pick an entrée</p>
-                        </div>
-                        <div className="px-6 py-5 overflow-y-auto space-y-2">
-                            {offerEntrees.map(e => (
-                                <button key={e.id} onClick={() => pickOfferEntree(o, e)} className="w-full text-left flex items-center gap-3 p-3 rounded-2xl border border-stone-200 hover:border-brand-green hover:bg-emerald-50 transition-all">
-                                    {e.image && <img src={e.image} className="w-12 h-12 rounded-xl object-cover shrink-0" />}
-                                    <div className="flex-1 min-w-0">
-                                        <p className="font-black text-stone-800 truncate">{e.name}</p>
-                                        <p className="text-xs text-stone-400 font-medium">with {fixedSides.map(s => s.name).join(', ') || 'your sides'}{drink ? ` · ${drink.name}` : ''}</p>
-                                    </div>
-                                    <span className="text-sm font-black text-brand-green shrink-0">${(priceOf(e) + fixedSides.reduce((s, x) => s + priceOf(x), 0) + (drink ? priceOf(drink) : 0) + (tray ? (tray.price || 0) : 0)).toFixed(2)}</span>
-                                </button>
-                            ))}
-                            {tray && <p className="text-[11px] font-bold text-stone-400 text-center mt-1">Includes family tray: {tray.name}</p>}
-                            <p className="text-[11px] text-stone-400 font-medium text-center pt-1">Pick an entrée to add it to your bag, then check out as usual.</p>
-                        </div>
-                    </div>
-                </div>
-            );
-        })()}
-
         {/* Locked-order explainer — shown when a parent taps a past-cutoff meal */}
         {lockedOrder && (() => {
             const rate = getRefundRate(lockedOrder.date);
@@ -2757,26 +2713,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
                 )}
 
-                {/* PREPARED FOR YOU — a lunch our team set up; pick the entrée & check out */}
-                {preparedOffers.length > 0 && (
-                    <div className="space-y-3">
-                        {preparedOffers.map(o => {
-                            const stu = students.find(s => s.id === o.studentId);
-                            const when = new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-                            return (
-                                <div key={o.id} className="bg-emerald-50 border-2 border-brand-green rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                                    <div className="text-3xl shrink-0">🍎</div>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="font-black text-brand-greenDark text-sm">Prepared for {stu?.name?.split(' ')[0] || 'your child'} · {when}</p>
-                                        <p className="text-xs text-emerald-700 font-medium mt-0.5">Our team set up a lunch for this day. Pick an entrée and check out.</p>
-                                    </div>
-                                    <button onClick={() => setPickingOffer(o)} className="shrink-0 px-5 py-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-[11px] font-black uppercase tracking-widest shadow-lg shadow-brand-green/20 transition-colors">Choose meal</button>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
-
                 {/* MENU-CHANGE ALERTS — a paid meal's dish was swapped off the menu */}
                 {menuChangedOrders.length > 0 && (
                     <div className="space-y-3">
@@ -2873,7 +2809,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <span className={`text-[10px] font-black uppercase tracking-widest mb-0.5 ${isClosed && !order ? 'text-stone-300 dark:text-stone-650' : 'text-stone-400 dark:text-stone-500'}`}>{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                                 <span className={`text-3xl font-black font-display tracking-tighter ${dateColor}`}>{day.getDate()}</span>
                                             </div>
-                                            {order && (
+                                            {order && order.staffBuilt && !order.entreeId ? (
+                                                <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400 flex items-center justify-center shadow-sm shrink-0 text-sm" title="Prepared for you">🍎</div>
+                                            ) : order && (
                                                 <div className={`w-7 h-7 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-300' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'} flex items-center justify-center shadow-sm shrink-0`} title={order.status === 'pending' ? 'In your bag' : 'Confirmed'}>
                                                     {order.status === 'pending'
                                                         ? <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 10-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
@@ -2883,7 +2821,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         </div>
 
                                         {/* Middle: centered meal image (school style) */}
-                                        {order ? (() => {
+                                        {order && order.staffBuilt && !order.entreeId ? (
+                                            // PREPARED FOR YOU — our team set up this day; tap to pick the entrée & check out
+                                            <div className="mt-auto flex flex-col items-center text-center w-full">
+                                                <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-2xl mb-2">🍎</div>
+                                                <p className="text-[11px] font-black text-brand-greenDark dark:text-emerald-300 leading-tight w-full px-1">Prepared for you</p>
+                                                <p className="text-[9px] font-bold uppercase tracking-wider text-brand-green mt-1">Tap to choose</p>
+                                            </div>
+                                        ) : order ? (() => {
                                             const orderedEntree = menuItems.find(i => i.id === order.entreeId);
                                             return (
                                             <div className="mt-auto flex flex-col items-center text-center w-full">
@@ -3548,7 +3493,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     // fresh post-cut-off order — so don't force emergency mode or show its 🚨 tag.
                     const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
                     const isEmergencyOrder = selectedDayWindow === 'emergency' && !editingExisting;
-                    const allDayEntrees = isEmergencyOrder ? emergencyEntrees : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
+                    // PREPARED FOR YOU: our team curated this day. The parent is locked to the
+                    // offered entrées (pick one) + the fixed sides/drink/tray, then pays as usual.
+                    const preparedOrder = orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status === 'pending' && o.staffBuilt && (o.offerEntreeIds?.length || 0) > 0);
+                    const allDayEntrees = isEmergencyOrder ? emergencyEntrees
+                        : preparedOrder ? ((preparedOrder.offerEntreeIds || []).map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[])
+                        : getDailyMenu(selectedDay).filter(i => i.category === 'entree');
+                    const preparedSides = preparedOrder ? ((preparedOrder.sideIds || []).map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[]) : null;
+                    const preparedDrinks = preparedOrder ? ((preparedOrder.drinkId ? [menuItems.find(i => i.id === preparedOrder.drinkId)] : []).filter(Boolean) as MenuItem[]) : null;
+                    const preparedTrays = preparedOrder ? ((preparedOrder.familyTrayId ? [menuItems.find(i => i.id === preparedOrder.familyTrayId)] : []).filter(Boolean) as MenuItem[]) : null;
                     // Dietary filter: only show chips for tags that actually appear on the day's entrees.
                     const dietaryOptions = DIETARY_FILTERS.filter(f => allDayEntrees.some(e => (e.tags || []).some(t => t.toLowerCase() === f.toLowerCase())));
                     const dayEntrees = dietaryFilter.length === 0
@@ -3763,6 +3716,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </div>
                                 )}
 
+                                {/* Prepared-for-you banner — our team curated this day's options */}
+                                {preparedOrder && (
+                                    <div className="bg-emerald-50 border-2 border-brand-green rounded-[2rem] p-5 flex items-start gap-4">
+                                        <div className="text-2xl">🍎</div>
+                                        <div>
+                                            <p className="font-black text-brand-greenDark uppercase tracking-wide text-sm">Prepared for {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
+                                            <p className="text-xs text-emerald-700 font-bold mt-1">Our team set up this day's lunch. Pick one entrée below — the sides &amp; drink are ready to go — then check out as usual.</p>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Emergency lunch banner */}
                                 {isEmergencyOrder && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex items-start gap-4">
@@ -3817,7 +3781,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         Add Sides <span className="text-stone-300 normal-case tracking-normal font-bold">· up to 2</span>
                                     </h3>
                                     <div className="space-y-4">
-                                        {menuItems.filter(i => i.category === 'side' || i.category === 'snack').map(item => renderRow(item, 'side'))}
+                                        {(preparedSides || menuItems.filter(i => i.category === 'side' || i.category === 'snack')).map(item => renderRow(item, 'side'))}
                                     </div>
                                 </section>
 
@@ -3828,7 +3792,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         Add a Drink
                                     </h3>
                                     <div className="space-y-4">
-                                        {menuItems.filter(i => i.category === 'drink').map(item => renderRow(item, 'drink'))}
+                                        {(preparedDrinks || menuItems.filter(i => i.category === 'drink')).map(item => renderRow(item, 'drink'))}
                                     </div>
                                 </section>
 
@@ -3843,8 +3807,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     </div>
                                     <p className="text-xs text-stone-500 font-semibold mb-4 leading-relaxed">Pick up a full catering-style meal (feeds 4-6) when you grab your child! Dinner, solved.</p>
                                     <div className="space-y-4">
-                                        {getFamilyTraysForDay(selectedDay).map(item => renderRow(item, 'tray'))}
-                                        {getFamilyTraysForDay(selectedDay).length === 0 && (
+                                        {(preparedTrays || getFamilyTraysForDay(selectedDay)).map(item => renderRow(item, 'tray'))}
+                                        {(preparedTrays || getFamilyTraysForDay(selectedDay)).length === 0 && (
                                             <div className="w-full py-6 text-center bg-white rounded-2xl border border-dashed border-stone-200">
                                                 <p className="text-xs text-stone-400 font-bold italic">No Family Trays scheduled for today.</p>
                                             </div>
