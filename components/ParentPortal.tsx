@@ -1039,6 +1039,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       else if (res?.refund && res.refund > 0) alert(`Meal updated to ${newEntree.name}! $${res.refund.toFixed(2)} was credited to your wallet.`);
   };
 
+  // Open the day's detail for a menu-changed order so the parent can see every
+  // option (some days have two or three entrées) before keeping or cancelling.
+  const viewMenuChangeDay = (o: OrderDetail) => {
+      setSelectedStudentId(o.studentId);
+      setSelectedDay(new Date(o.date + 'T00:00:00'));
+  };
+
   const getFamilyTraysForDay = (date: Date | null) => {
       if (!date) return [];
       const dateStr = formatDateKey(date);
@@ -2821,29 +2828,49 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             const scheduled = scheduledEntreeIdsForOrder(o);
                             const newEntrees = scheduled.map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[];
                             const single = newEntrees.length === 1 ? newEntrees[0] : null;
+                            const multiple = newEntrees.length > 1;
                             const when = new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
                             return (
-                                <div key={o.id} className="bg-amber-50 border-2 border-amber-300 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                                    <div className="text-3xl shrink-0">🍽️</div>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="font-black text-amber-800 text-sm">Menu change for {stu?.name?.split(' ')[0] || 'your child'} · {when}</p>
-                                        <p className="text-xs text-amber-700 font-medium mt-0.5">
-                                            We had to change this day's lunch{o.entreeName ? <> from <b>{o.entreeName}</b></> : ''}{single ? <> — it's now <b>{single.name}</b></> : (newEntrees.length > 1 ? ' — please pick a new lunch' : '')}. Keep it, or cancel for a <b>full credit</b>.
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <button
-                                            onClick={() => acceptMenuChange(o)}
-                                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black uppercase tracking-wide transition-colors"
-                                        >
-                                            {single ? `Switch to ${single.name}` : 'Choose new lunch'}
-                                        </button>
-                                        <button
-                                            onClick={() => { if (window.confirm('Cancel this meal and get a full credit to your wallet?')) onCancelOrder(o.id, true); }}
-                                            className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-700 hover:bg-amber-100 text-[11px] font-black uppercase tracking-wide transition-colors"
-                                        >
-                                            Cancel · Full credit
-                                        </button>
+                                <div key={o.id} className="relative overflow-hidden bg-white border border-amber-200 rounded-3xl shadow-sm shadow-amber-100/50">
+                                    {/* Left accent strip */}
+                                    <div className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-amber-400 to-orange-400" />
+                                    <div className="p-5 pl-7 flex flex-col gap-4 lg:flex-row lg:items-center">
+                                        <div className="flex items-start gap-3.5 flex-1 min-w-0">
+                                            <div className="w-11 h-11 rounded-2xl bg-amber-100 flex items-center justify-center text-xl shrink-0">🍽️</div>
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                    <span className="text-[10px] font-black uppercase tracking-widest text-amber-600">Menu change</span>
+                                                    <span className="text-[10px] font-black uppercase tracking-wide text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">{stu?.name?.split(' ')[0] || 'Your child'}</span>
+                                                    <span className="text-[11px] font-bold text-stone-400">{when}</span>
+                                                </div>
+                                                <p className="text-sm text-stone-600 font-medium leading-snug break-words">
+                                                    We had to change this day's lunch{o.entreeName ? <> from <b className="text-stone-800">{o.entreeName}</b></> : ''}{single ? <> — it's now <b className="text-stone-800">{single.name}</b></> : (multiple ? <> — there are <b className="text-stone-800">{newEntrees.length} options</b> to choose from</> : '')}. Keep it, view the day's choices, or cancel for a <b className="text-stone-800">full credit</b>.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0 lg:justify-end">
+                                            {single && (
+                                                <button
+                                                    onClick={() => acceptMenuChange(o)}
+                                                    className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-black uppercase tracking-wide transition-colors shadow-sm shadow-emerald-500/20"
+                                                >
+                                                    Switch to {single.name}
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => viewMenuChangeDay(o)}
+                                                className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-[11px] font-black uppercase tracking-wide transition-colors inline-flex items-center gap-1.5"
+                                            >
+                                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                                {multiple ? `View ${newEntrees.length} options` : 'View day'}
+                                            </button>
+                                            <button
+                                                onClick={() => { if (window.confirm('Cancel this meal and get a full credit to your wallet?')) onCancelOrder(o.id, true); }}
+                                                className="px-4 py-2.5 rounded-xl bg-white border border-stone-200 text-stone-500 hover:border-rose-200 hover:text-rose-600 text-[11px] font-black uppercase tracking-wide transition-colors"
+                                            >
+                                                Cancel · Full credit
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             );
