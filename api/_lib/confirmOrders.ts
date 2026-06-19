@@ -15,6 +15,7 @@ import { priceParentOrder, priceBulkOrder } from "./orderPricing.js";
 import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
+import { awardLoyaltyPoints } from "./loyalty.js";
 import { createNotification, notifyStaff } from "./notify.js";
 
 export class ConfirmError extends Error {
@@ -246,6 +247,8 @@ export async function confirmCheckout(
 
   if (isParent && confirmed > 0) {
     try { await grantReferralReward(adminSdk, uid); } catch (e) { console.warn("referral reward failed:", e); }
+    // Loyalty: 10 pts per confirmed lunch + a weekly streak bonus.
+    try { await awardLoyaltyPoints(adminSdk, uid, confirmed); } catch (e) { console.warn("loyalty award failed:", e); }
   }
 
   // --- Operational staff alerts (only when something actually confirmed) ---

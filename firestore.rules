@@ -35,14 +35,21 @@ service cloud.firestore {
 
       allow create: if (isOwner(userId)
                         && request.resource.data.role == 'PARENT'
-                        && request.resource.data.creditBalance == 0)
+                        && request.resource.data.creditBalance == 0
+                        && request.resource.data.get('points', 0) == 0
+                        && request.resource.data.get('pointsLifetime', 0) == 0)
                     || isStaff();
 
-      // Owners may edit their profile but NOT their role or creditBalance.
-      // Wallet credit is changed only by the server (Admin SDK) on confirm/refund.
+      // Owners may edit their profile but NOT their role, wallet credit, or loyalty
+      // points. Credit + points are value-bearing and are changed only by the server
+      // (Admin SDK) on confirm/refund/redeem — the rules freeze them for the owner.
       allow update: if (isOwner(userId)
                         && request.resource.data.role == resource.data.role
-                        && request.resource.data.creditBalance == resource.data.creditBalance)
+                        && request.resource.data.creditBalance == resource.data.creditBalance
+                        && request.resource.data.get('points', 0) == resource.data.get('points', 0)
+                        && request.resource.data.get('pointsLifetime', 0) == resource.data.get('pointsLifetime', 0)
+                        && request.resource.data.get('streakCount', 0) == resource.data.get('streakCount', 0)
+                        && request.resource.data.get('lastEarnMonday', '') == resource.data.get('lastEarnMonday', ''))
                     || isStaff();
 
       allow delete: if isStaff();

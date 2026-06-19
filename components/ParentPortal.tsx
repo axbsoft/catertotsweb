@@ -6,6 +6,7 @@ import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, 
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
+import RewardsCard from './RewardsCard';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -2547,6 +2548,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             <div className="mt-2">
                  {/* Calendar hides while a day is open so Build-a-Lunch is a full page (nav stays). */}
                  {!selectedDay && (<>
+                 {/* Loyalty / rewards — points earned per confirmed lunch, redeemable for credit */}
+                 {(user.points || 0) > 0 && (
+                     <div className="mb-6">
+                         <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
+                     </div>
+                 )}
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">

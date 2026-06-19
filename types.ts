@@ -99,6 +99,11 @@ export interface User {
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
   referralRewardsThisWeek?: number; // referrer-side: payouts in the current rolling week
   referralWeekStart?: string;       // referrer-side: ISO start of that rolling week
+  // --- Loyalty / rewards (all server-written only; frozen for owners in the rules) ---
+  points?: number;          // redeemable balance (100 pts = $1)
+  pointsLifetime?: number;  // total ever earned (drives a "lifetime" stat / tiers later)
+  streakCount?: number;     // consecutive weeks with at least one confirmed order
+  lastEarnMonday?: string;  // ISO date (Mon) of the last week a streak bonus was counted
 }
 
 export interface OrderDetail {
