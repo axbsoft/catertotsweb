@@ -1,31 +1,58 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
-
-// AnyChat "unified widget" embed (Settings → Widgets → Unified widget embed link).
-// We host it inside our OWN toggle panel rather than loading AnyChat's floating
-// launcher, so the chat bubble lives in the header next to the 🔔 and we control
-// when it opens. To rotate widgets, just swap this URL.
-const ANYCHAT_EMBED_URL = 'https://api.anychat.one/embed/856fabaa-7fdb-396c-a65a-7c73b6d6accb';
+import {
+  ChatMessage,
+  Conversation,
+  subscribeConversation,
+  subscribeMessages,
+  sendUserMessage,
+  markUserRead,
+  hasUnreadForUser,
+} from '../services/chatService';
 
 interface SupportChatProps {
   user: User;
   userRole: Role;
 }
 
-// Live-support chat bubble. Only parents and schools get it; staff/admin handle
-// support from the AnyChat dashboard, not the in-app widget.
-const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
+const timeOf = (iso?: string) => {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+  catch { return ''; }
+};
+
+// Native, in-app support chat (Firestore-backed). Only parents and schools get the
+// bubble; staff reply from the Admin Panel's Support inbox.
+const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [open, setOpen] = useState(false);
-  // Lazy: the iframe mounts on first open and then STAYS mounted (just hidden when
-  // closed) so the conversation/history survives reopening and SPA navigation.
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);   // lazy: subscribe to messages after first open
+  const [conv, setConv] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
-  const enabled = userRole === Role.PARENT || userRole === Role.SCHOOL_ADMIN;
+  const enabled = (userRole === Role.PARENT || userRole === Role.SCHOOL_ADMIN) && !!user?.id;
+  const unread = hasUnreadForUser(conv);
 
-  // Close on outside click or Escape.
+  // Lightweight: always watch the conversation doc so the unread dot stays live.
+  useEffect(() => {
+    if (!enabled) return;
+    const unsub = subscribeConversation(user.id, setConv);
+    return () => unsub();
+  }, [enabled, user?.id]);
+
+  // The full message list only loads once the chat has been opened.
+  useEffect(() => {
+    if (!enabled || !loaded) return;
+    const unsub = subscribeMessages(user.id, setMessages);
+    return () => unsub();
+  }, [enabled, loaded, user?.id]);
+
+  // Close on outside click / Escape + lock background scroll while open.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -36,7 +63,6 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
-    // Lock background scroll while the full-screen chat is open.
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
@@ -46,9 +72,30 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
     };
   }, [open]);
 
+  // When opened (or new messages arrive while open): scroll to bottom + mark read.
+  useEffect(() => {
+    if (!open) return;
+    endRef.current?.scrollIntoView({ block: 'end' });
+    if (unread) markUserRead(user.id);
+  }, [open, messages.length, unread, user?.id]);
+
   if (!enabled) return null;
 
   const toggle = () => { setLoaded(true); setOpen(o => !o); };
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setText('');
+    try { await sendUserMessage(user, body); }
+    catch (e) { console.warn('send failed', e); setText(body); }
+    finally { setSending(false); }
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  };
 
   return (
     <>
@@ -62,36 +109,81 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.86 9.86 0 01-4-.84L3 20l1.05-3.15A7.6 7.6 0 013 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
         </svg>
+        {!open && unread && (
+          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-brand-red rounded-full border-2 border-white dark:border-stone-800 shadow-sm" />
+        )}
       </button>
 
-      {/* Chat — full-screen on mobile (so it's usable with the keyboard), a tall
-          centered modal on desktop. Rendered through a PORTAL to document.body so a
-          fixed full-screen overlay isn't clipped by the header's backdrop-blur/transform
-          (a filtered/transformed ancestor becomes the containing block for `fixed`).
-          Mounted once opened, hidden (not unmounted) when closed so the session persists. */}
+      {/* Rendered through a PORTAL to document.body so the fixed full-screen overlay
+          isn't clipped by the header's backdrop-blur (a filtered ancestor becomes the
+          containing block for `fixed`). Full-screen on mobile, centered card on desktop. */}
       {loaded && createPortal(
         <div className={`fixed inset-0 z-[2000] ${open ? 'block' : 'hidden'}`}>
-          {/* Dimmed backdrop (desktop only — mobile is full-bleed) */}
           <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm hidden sm:block" onClick={() => setOpen(false)} />
 
           <div
             ref={panelRef}
             className="absolute inset-0 sm:inset-y-8 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] sm:max-w-[92vw] bg-white dark:bg-stone-800 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in sm:zoom-in-95 duration-200"
           >
+            {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 bg-emerald-500 text-white shrink-0">
-              <span className="font-black text-sm font-display flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-white/90" /> Chat with us
-              </span>
-              <button onClick={() => setOpen(false)} aria-label="Close chat" className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors">
+              <div className="min-w-0">
+                <p className="font-black text-sm font-display flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-white/90" /> Chat with us
+                </p>
+                <p className="text-[11px] text-white/80 font-medium leading-tight">We usually reply within a few hours</p>
+              </div>
+              <button onClick={() => setOpen(false)} aria-label="Close chat" className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors shrink-0">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
-            <iframe
-              src={ANYCHAT_EMBED_URL}
-              title="Support chat"
-              className="w-full flex-1 border-0"
-              allow="microphone; camera; clipboard-write; autoplay; fullscreen"
-            />
+
+            {/* Messages */}
+            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50 dark:bg-stone-900/40">
+              {messages.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center px-6">
+                  <div className="text-4xl mb-3">👋</div>
+                  <p className="font-black text-stone-700 dark:text-stone-200">How can we help?</p>
+                  <p className="text-sm text-stone-400 font-medium mt-1">Ask about an order, a menu item, allergies, billing — anything. Send a message and our team will get back to you.</p>
+                </div>
+              ) : (
+                messages.map(m => {
+                  const mine = m.senderRole === 'user';
+                  return (
+                    <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                      {!mine && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Support'}</span>}
+                      <div className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm font-medium leading-snug whitespace-pre-wrap break-words ${mine ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
+                        {m.text}
+                      </div>
+                      <span className="text-[10px] text-stone-300 dark:text-stone-500 font-bold mt-1 mx-1">{timeOf(m.createdAt)}</span>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={endRef} />
+            </div>
+
+            {/* Composer */}
+            <div className="border-t border-stone-100 dark:border-stone-700 p-3 bg-white dark:bg-stone-800 shrink-0">
+              <div className="flex items-end gap-2">
+                <textarea
+                  value={text}
+                  onChange={e => setText(e.target.value)}
+                  onKeyDown={onKeyDown}
+                  rows={1}
+                  placeholder="Type a message…"
+                  className="flex-1 resize-none max-h-28 bg-stone-100 dark:bg-stone-700 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none"
+                />
+                <button
+                  onClick={send}
+                  disabled={!text.trim() || sending}
+                  aria-label="Send"
+                  className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
+                </button>
+              </div>
+            </div>
           </div>
         </div>,
         document.body

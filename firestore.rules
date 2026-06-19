@@ -165,6 +165,27 @@ service cloud.firestore {
       allow delete: if isStaff() || (resource != null && isOwner(resource.data.userId));
     }
 
+    // --- SUPPORT CHAT ---
+    // One conversation per customer, keyed by their uid. The customer reads/writes
+    // their OWN conversation; staff (the support team) read/write all. Messages carry
+    // a senderRole that must match who's writing (a customer can't post as 'staff').
+    match /conversations/{convId} {
+      allow read: if isOwner(convId) || isStaff();
+      allow create: if (isOwner(convId) && request.resource.data.userId == convId) || isStaff();
+      allow update: if isOwner(convId) || isStaff();
+      allow delete: if isStaff();
+
+      match /messages/{messageId} {
+        allow read: if isOwner(convId) || isStaff();
+        allow create: if request.resource.data.senderId == request.auth.uid
+                      && (
+                           (isOwner(convId) && request.resource.data.senderRole == 'user')
+                           || (isStaff() && request.resource.data.senderRole == 'staff')
+                         );
+        allow update, delete: if isStaff();
+      }
+    }
+
     // --- CONFIG & TEMPLATES ---
     // NOTE: config docs are world-readable (the public menu/pricing pages need them
     // before sign-in). Keep ONLY non-sensitive settings here — never secrets.
