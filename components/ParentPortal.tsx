@@ -3620,6 +3620,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     // fresh post-cut-off order — so don't force emergency mode or show its 🚨 tag.
                     const editingExisting = !!orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status !== 'cancelled');
                     const isEmergencyOrder = selectedDayWindow === 'emergency' && !editingExisting;
+                    // A past / closed day opens read-only: the parent can review what was
+                    // ordered, but can't change a meal that's already locked in or served.
+                    const dayLocked = !isOrderEditable(formatDateKey(selectedDay));
+                    const dayServed = isMealOver(formatDateKey(selectedDay));
                     // PREPARED FOR YOU: our team curated this day. The parent is locked to the
                     // offered entrées (pick one) + the fixed sides/drink/tray, then pays as usual.
                     const preparedOrder = orders.find(o => o.studentId === activeStudent?.id && o.date === formatDateKey(selectedDay) && o.status === 'pending' && o.staffBuilt && (o.offerEntreeIds?.length || 0) > 0);
@@ -3823,11 +3827,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <span className="group-hover:-translate-x-1 transition-transform">←</span> Back to Calendar
                                 </button>
                                 <div className="text-right">
-                                    <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{isEmergencyOrder ? '🚨 Emergency Lunch · Ordering for' : 'Ordering for'}</p>
+                                    <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{dayLocked ? (dayServed ? '✓ Served · Viewing' : '🔒 Locked · Viewing') : isEmergencyOrder ? '🚨 Emergency Lunch · Ordering for' : 'Ordering for'}</p>
                                     <p className="text-lg sm:text-2xl font-black text-stone-800 font-display leading-tight">{selectedDay.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-                                    {activeSchoolDiet.length > 0 && (
-                                        <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">🛡️ Certified {activeSchoolDiet.join(' & ')}</span>
-                                    )}
+                                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                        {dayLocked && (
+                                            <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-black uppercase tracking-wide text-stone-500 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full">{dayServed ? 'This meal has been served' : 'Changes are closed'}</span>
+                                        )}
+                                        {activeSchoolDiet.length > 0 && (
+                                            <span className="inline-flex items-center gap-1 mt-1 text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">🛡️ Certified {activeSchoolDiet.join(' & ')}</span>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
@@ -4132,6 +4141,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         )}
 
+                                        {dayLocked ? (
+                                            <div className="w-full py-4 bg-stone-100 text-stone-500 font-black uppercase tracking-widest rounded-2xl flex items-center justify-center gap-2 text-sm">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                                {dayServed ? 'Already served' : 'Ordering closed'}
+                                            </div>
+                                        ) : (
                                         <button
                                             onClick={handleSaveOrder}
                                             disabled={blockedByAllergy}
@@ -4139,12 +4154,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         >
                                             {coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}
                                         </button>
+                                        )}
                                     </div>
                                 </aside>
                               </div>{/* /grid */}
 
                             {/* Mobile-only sticky Add-to-Bag bar (desktop uses the Day Summary button) */}
                             <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 p-3 bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
+                                {dayLocked ? (
+                                    <div className="w-full py-4 bg-stone-100 text-stone-500 font-black uppercase tracking-widest rounded-2xl flex items-center justify-center gap-2 text-sm">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                        {dayServed ? 'Already served' : 'Ordering closed'}
+                                    </div>
+                                ) : (
                                 <button
                                     onClick={handleSaveOrder}
                                     disabled={blockedByAllergy}
@@ -4153,6 +4175,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <span>{coOrderIds.length > 0 ? `Add for ${coOrderIds.length + 1} kids` : (editingExisting ? 'Update Lunch' : 'Add to Bag')}</span>
                                     <span className="opacity-90">· ${totalDue.toFixed(2)}</span>
                                 </button>
+                                )}
                             </div>
                         </div>
                     </div>
