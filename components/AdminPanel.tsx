@@ -183,7 +183,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns'>('coupons');
   // Notification campaign composer (bell + push blast).
-  const [campaign, setCampaign] = useState<{ icon: string; title: string; message: string; audience: MarketingAudience; link: string }>({ icon: '🎉', title: '', message: '', audience: 'all', link: '' });
+  const [campaign, setCampaign] = useState<{ icon: string; title: string; message: string; audience: MarketingAudience; link: string; schoolIds: string[] }>({ icon: '🎉', title: '', message: '', audience: 'all', link: '', schoolIds: [] });
   const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
   const [campaignBusy, setCampaignBusy] = useState(false);
   const [campaignMsg, setCampaignMsg] = useState<string | null>(null);
@@ -192,14 +192,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
       if (!confirm(`Send this to ${who}? It sends a real in-app notification + push.`)) return;
       setCampaignBusy(true); setCampaignMsg(null);
-      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined });
+      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined, schoolIds: campaign.schoolIds });
       if (res.ok && campaignAlsoBanner) {
-          onSaveAnnouncement?.({ id: '', message: campaign.message, title: campaign.title || undefined, style: 'sale', display: 'banner', audience: campaign.audience, active: true, dismissible: true } as Announcement);
+          onSaveAnnouncement?.({ id: '', message: campaign.message, title: campaign.title || undefined, style: 'sale', display: 'banner', audience: campaign.audience, active: true, dismissible: true, ...(campaign.schoolIds.length ? { schoolIds: campaign.schoolIds } : {}) } as Announcement);
       }
       setCampaignBusy(false);
       if (res.ok) {
           setCampaignMsg(`✓ Sent to ${res.sent ?? 0} ${res.sent === 1 ? 'person' : 'people'}.${campaignAlsoBanner ? ' Banner posted.' : ''}`);
-          setCampaign({ icon: '🎉', title: '', message: '', audience: 'all', link: '' });
+          setCampaign({ icon: '🎉', title: '', message: '', audience: 'all', link: '', schoolIds: [] });
           setCampaignAlsoBanner(false);
       } else {
           setCampaignMsg(res.error || 'Could not send the campaign.');
@@ -3684,6 +3684,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </select>
                                 </div>
                             </div>
+
+                            {/* Per-school targeting (leave empty = all schools) */}
+                            {campaign.audience !== 'school' && schools.length > 0 && (
+                                <div>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Schools <span className="normal-case tracking-normal text-stone-300">· empty = all</span></label>
+                                        {campaign.schoolIds.length > 0 && (
+                                            <button onClick={() => setCampaign(c => ({ ...c, schoolIds: [] }))} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red">Clear ({campaign.schoolIds.length})</button>
+                                        )}
+                                    </div>
+                                    <div className="max-h-36 overflow-y-auto border border-stone-200 rounded-xl p-1.5 bg-stone-50 grid sm:grid-cols-2 gap-1">
+                                        {schools.map(s => {
+                                            const on = campaign.schoolIds.includes(s.id);
+                                            return (
+                                                <button
+                                                    key={s.id}
+                                                    onClick={() => setCampaign(c => ({ ...c, schoolIds: on ? c.schoolIds.filter(id => id !== s.id) : [...c.schoolIds, s.id] }))}
+                                                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-bold transition-colors ${on ? 'bg-brand-green text-white' : 'bg-white text-stone-600 hover:bg-stone-100'}`}
+                                                >
+                                                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${on ? 'bg-white text-brand-green border-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                    <span className="truncate">{s.name}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
 
                             <label className="flex items-center gap-2.5 cursor-pointer">
                                 <input type="checkbox" checked={campaignAlsoBanner} onChange={e => setCampaignAlsoBanner(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />

@@ -23,6 +23,11 @@ export default async function handler(req: any, res: any) {
     const audience = String(body.audience || "all");
     const icon = String(body.icon || "📣").slice(0, 8);
     const link = body.link ? String(body.link) : undefined;
+    // Optional per-school targeting. A student's schoolId is the school's user-doc id,
+    // and a SCHOOL_ADMIN's own uid IS that school id — so we match parents by their
+    // students' schoolId and school admins by their uid.
+    const schoolIds: string[] = Array.isArray(body.schoolIds) ? body.schoolIds.map((s: any) => String(s)) : [];
+    const schoolSet = new Set(schoolIds);
     if (!message) { res.status(400).json({ error: "Enter a message." }); return; }
 
     const roles = audience === "parent" ? ["PARENT"] : audience === "school" ? ["SCHOOL_ADMIN"] : ["PARENT", "SCHOOL_ADMIN"];
@@ -30,7 +35,16 @@ export default async function handler(req: any, res: any) {
 
     // Fan out in small batches so a big list doesn't overwhelm the function.
     const ids: string[] = [];
-    snap.forEach((d: any) => ids.push(d.id));
+    snap.forEach((d: any) => {
+      const u = d.data() as any;
+      if (schoolSet.size > 0) {
+        const matches = u.role === "SCHOOL_ADMIN"
+          ? schoolSet.has(d.id)
+          : (u.students || []).some((s: any) => schoolSet.has(String(s.schoolId)));
+        if (!matches) return;
+      }
+      ids.push(d.id);
+    });
     let sent = 0;
     const BATCH = 25;
     for (let i = 0; i < ids.length; i += BATCH) {

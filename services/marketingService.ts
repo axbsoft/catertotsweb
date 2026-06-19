@@ -117,6 +117,7 @@ export const marketingService = {
     audience: MarketingAudience;
     icon?: string;
     link?: string;
+    schoolIds?: string[];
   }): Promise<{ ok: boolean; sent?: number; error?: string }> {
     try {
       const token = await auth.currentUser?.getIdToken();
