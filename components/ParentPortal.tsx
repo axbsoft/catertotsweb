@@ -2044,9 +2044,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-brand-red text-white rounded-xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors">Start Ordering</button>
                   </div>
               ) : (
-                  <div className="grid lg:grid-cols-[1fr_22rem] gap-6 items-start">
+                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-6 items-start">
                       {/* LEFT: items + donation */}
-                      <div className="space-y-4">
+                      <div className="space-y-4 min-w-0">
                           {pendingOrders.map(order => {
                               const student = user.students?.find(s => s.id === order.studentId);
                               const entree = menuItems.find(i => i.id === order.entreeId);
@@ -2141,7 +2141,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       </div>
 
                       {/* RIGHT: order summary (sticky on desktop) */}
-                      <div className="bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
+                      <div className="min-w-0 bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
                           <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
 
                           {/* Pay It Forward — compact, so parents with long lists still see it */}
