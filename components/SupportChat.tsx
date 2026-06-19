@@ -14,6 +14,8 @@ import {
   uploadChatImage,
   toggleReaction,
   setCsat,
+  setTyping,
+  isTyping,
 } from '../services/chatService';
 
 interface SupportChatProps {
@@ -37,10 +39,12 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [now, setNow] = useState(Date.now());
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const lastTypeRef = useRef(0);
 
   const enabled = (userRole === Role.PARENT || userRole === Role.SCHOOL_ADMIN) && !!user?.id;
   const unread = hasUnreadForUser(conv);
@@ -85,6 +89,19 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     window.addEventListener('catertots:open-support-chat', openIt);
     return () => window.removeEventListener('catertots:open-support-chat', openIt);
   }, []);
+
+  // Tick while open so the "typing…" indicator self-clears.
+  useEffect(() => {
+    if (!open) return;
+    const id = setInterval(() => setNow(Date.now()), 2000);
+    return () => clearInterval(id);
+  }, [open]);
+
+  const onChangeText = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setText(e.target.value);
+    const t = Date.now();
+    if (t - lastTypeRef.current > 2500) { lastTypeRef.current = t; setTyping(user.id, 'user'); }
+  };
 
   // When opened (or new messages arrive while open): scroll to bottom + mark read.
   useEffect(() => {
@@ -206,6 +223,11 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                 </div>
               )}
               {conv?.csat && <p className="text-center text-xs text-stone-400 font-bold">Thanks for the feedback! {conv.csat === 'up' ? '👍' : '👎'}</p>}
+              {isTyping(conv?.staffTypingAt, now) && (
+                <div className="flex items-start">
+                  <div className="bg-white dark:bg-stone-700 border border-stone-100 dark:border-stone-600 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-sm font-medium text-stone-400">Support is typing…</div>
+                </div>
+              )}
               <div ref={endRef} />
             </div>
 
@@ -226,7 +248,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                 </button>
                 <textarea
                   value={text}
-                  onChange={e => setText(e.target.value)}
+                  onChange={onChangeText}
                   onKeyDown={onKeyDown}
                   rows={1}
                   placeholder="Type a message…"

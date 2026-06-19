@@ -5,7 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction } from '../services/chatService';
+import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
@@ -468,8 +468,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [notes, setNotes] = useState<ChatNote[]>([]);
   const [noteText, setNoteText] = useState('');
   const [showNotes, setShowNotes] = useState(false);
+  const [chatNow, setChatNow] = useState(Date.now());
+  const [showSnooze, setShowSnooze] = useState(false);
+  const [showNewChat, setShowNewChat] = useState(false);
+  const [newChatSearch, setNewChatSearch] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
   const replyFileRef = useRef<HTMLInputElement>(null);
+  const staffTypeRef = useRef(0);
+
+  // Tick while a conversation is open so the customer's "typing…" indicator self-clears.
+  useEffect(() => {
+      if (activeTab !== 'support' || !selectedConvId) return;
+      const id = setInterval(() => setChatNow(Date.now()), 2000);
+      return () => clearInterval(id);
+  }, [activeTab, selectedConvId]);
+
+  const onReplyChange = (v: string) => {
+      setReplyText(v);
+      const t = Date.now();
+      if (selectedConvId && t - staffTypeRef.current > 2500) { staffTypeRef.current = t; setTyping(selectedConvId, 'staff'); }
+  };
+
+  const snoozeFor = (hours: number | 'tomorrow') => {
+      if (!selectedConvId) return;
+      let until: Date;
+      if (hours === 'tomorrow') { until = new Date(); until.setDate(until.getDate() + 1); until.setHours(8, 0, 0, 0); }
+      else { until = new Date(Date.now() + hours * 3600000); }
+      setSnooze(selectedConvId, until.toISOString());
+      setShowSnooze(false);
+  };
+
+  const startProactiveChat = async (u: User) => {
+      await ensureConversation(u);
+      setSelectedConvId(u.id);
+      setShowNewChat(false);
+      setNewChatSearch('');
+  };
 
   // Live list of all conversations + canned replies while on the Support tab.
   useEffect(() => {
@@ -2844,7 +2878,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const fmtTime = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
             const fmtWhen = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); const today = new Date(); return d.toDateString() === today.toDateString() ? fmtTime(iso) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
             const q = convSearch.trim().toLowerCase();
-            const needsReply = (c: Conversation) => c.lastSenderRole === 'user' && c.status !== 'closed';
+            const isSnoozed = (c: Conversation) => !!c.snoozedUntil && c.snoozedUntil > new Date().toISOString();
+            const needsReply = (c: Conversation) => c.lastSenderRole === 'user' && c.status !== 'closed' && !isSnoozed(c);
             const hoursSince = (iso?: string) => iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : 0;
             const passesFilter = (c: Conversation) =>
                 convFilter === 'all' ? true
@@ -2866,8 +2901,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-6">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Support</h1>
-                    <span className="text-xs font-bold text-stone-400">{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</span>
+                    <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-stone-400">{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</span>
+                        <button onClick={() => setShowNewChat(true)} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">＋ New chat</button>
+                    </div>
                 </div>
+
+                {/* Proactive: start a conversation with any customer */}
+                {showNewChat && (
+                    <div className="fixed inset-0 z-[120] flex items-start justify-center p-4 pt-24">
+                        <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" onClick={() => setShowNewChat(false)} />
+                        <div className="relative bg-white rounded-[2rem] shadow-2xl border border-stone-100 w-full max-w-md max-h-[70vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
+                            <div className="p-4 border-b border-stone-100">
+                                <p className="font-black text-stone-800 font-display mb-2">Start a conversation</p>
+                                <input autoFocus value={newChatSearch} onChange={e => setNewChatSearch(e.target.value)} placeholder="Search a customer by name or email…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 text-sm font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200" />
+                            </div>
+                            <div className="flex-1 overflow-y-auto">
+                                {users.filter(u => (u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && (!newChatSearch.trim() || (u.name || '').toLowerCase().includes(newChatSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(newChatSearch.toLowerCase()))).slice(0, 40).map(u => (
+                                    <button key={u.id} onClick={() => startProactiveChat(u)} className="w-full text-left px-4 py-3 border-b border-stone-50 hover:bg-stone-50 flex items-center gap-3 transition-colors">
+                                        <div className="w-9 h-9 rounded-full bg-stone-100 text-stone-500 font-black flex items-center justify-center uppercase shrink-0">{(u.name || '?').charAt(0)}</div>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-stone-700 truncate">{u.name || 'Customer'}</p>
+                                            <p className="text-xs text-stone-400 font-medium truncate">{u.email}{u.schoolName ? ` · ${u.schoolName}` : ''}</p>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <div className="flex-1 min-h-0 flex gap-4">
                     {/* Conversation list */}
@@ -2933,6 +2995,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {isMember && <span title="Tots Club member" className="text-amber-500 text-sm">★</span>}
                                             {su && <span className="text-[11px] font-black text-emerald-600">Wallet ${(su.creditBalance || 0).toFixed(2)}</span>}
                                             {selectedConv?.status === 'closed' && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Resolved</span>}
+                                            {selectedConv?.snoozedUntil && selectedConv.snoozedUntil > new Date().toISOString() && <span className="text-[9px] font-black uppercase tracking-wide bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">💤 {new Date(selectedConv.snoozedUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' })}</span>}
                                             {selectedConv?.csat && <span title="Customer rating" className="text-sm">{selectedConv.csat === 'up' ? '👍' : '👎'}</span>}
                                         </div>
                                         <p className="text-xs text-stone-400 font-medium truncate">{selectedConv?.userEmail || su?.email}{su?.phone ? ` · ${su.phone}` : ''}{(su?.schoolName || selectedConv?.schoolName) ? ` · ${su?.schoolName || selectedConv?.schoolName}` : ''}</p>
@@ -2975,6 +3038,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         <button onClick={emailTranscript} title="Email transcript" aria-label="Email transcript" className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-stone-500 hover:text-indigo-600 hover:border-indigo-200 flex items-center justify-center transition-colors">
                                             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l9 6 9-6M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z" /></svg>
                                         </button>
+                                        <div className="relative">
+                                            <button onClick={() => setShowSnooze(s => !s)} title="Snooze" aria-label="Snooze" className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-stone-500 hover:text-amber-600 hover:border-amber-200 flex items-center justify-center transition-colors">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                            </button>
+                                            {showSnooze && (
+                                                <>
+                                                    <div className="fixed inset-0 z-20" onClick={() => setShowSnooze(false)} />
+                                                    <div className="absolute right-0 top-full mt-1 bg-white rounded-xl shadow-xl border border-stone-100 z-30 py-1 w-32">
+                                                        <button onClick={() => snoozeFor(1)} className="w-full text-left px-3 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50">1 hour</button>
+                                                        <button onClick={() => snoozeFor(4)} className="w-full text-left px-3 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50">4 hours</button>
+                                                        <button onClick={() => snoozeFor('tomorrow')} className="w-full text-left px-3 py-2 text-xs font-bold text-stone-600 hover:bg-stone-50">Tomorrow 8am</button>
+                                                        {selectedConv?.snoozedUntil && <button onClick={() => { setSnooze(selectedConvId!, null); setShowSnooze(false); }} className="w-full text-left px-3 py-2 text-xs font-bold text-brand-red hover:bg-stone-50 border-t border-stone-50">Un-snooze</button>}
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
                                         <button onClick={() => setConversationStatus(selectedConvId!, selectedConv?.status === 'closed' ? 'open' : 'closed')} className={`text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg border transition-colors ${selectedConv?.status === 'closed' ? 'bg-stone-100 border-stone-200 text-stone-500' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
                                             {selectedConv?.status === 'closed' ? 'Reopen' : 'Resolve'}
                                         </button>
@@ -3043,7 +3122,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     );
                                 })}
-                                {convMessages.length === 0 && <div className="h-full flex items-center justify-center text-stone-300 font-bold text-sm">No messages yet</div>}
+                                {convMessages.length === 0 && <div className="h-full flex items-center justify-center text-stone-300 font-bold text-sm">No messages yet — say hello to start.</div>}
+                                {isTyping(selectedConv?.userTypingAt, chatNow) && (
+                                    <div className="flex items-start"><div className="bg-white border border-stone-100 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-sm font-medium text-stone-400">typing…</div></div>
+                                )}
                                 {(() => {
                                     const last = convMessages[convMessages.length - 1];
                                     if (last && last.senderRole === 'staff' && selectedConv?.userReadAt && selectedConv.userReadAt >= last.createdAt) {
@@ -3098,7 +3180,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             ? <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
                                             : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M4 6h16v12H4V6z" /></svg>}
                                     </button>
-                                    <textarea value={replyText} onChange={e => setReplyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                    <textarea value={replyText} onChange={e => onReplyChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
                                     <button onClick={sendReply} disabled={!replyText.trim() || sendingReply} aria-label="Send reply" className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
                                     </button>

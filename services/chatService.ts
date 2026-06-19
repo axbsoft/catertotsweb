@@ -49,8 +49,15 @@ export interface Conversation {
   staffReadAt?: string;
   csat?: 'up' | 'down';      // customer satisfaction after a conversation is resolved
   csatAt?: string;
+  userTypingAt?: string;     // last keystroke timestamps (drive the "typing…" indicator)
+  staffTypingAt?: string;
+  snoozedUntil?: string;     // hide from the Needs queue until this time
   updatedAt?: string;
 }
+
+// Is a typing timestamp recent enough to show "typing…"? (kept short so it self-clears)
+export const isTyping = (ts?: string, now: number = Date.now()): boolean =>
+  !!ts && (now - new Date(ts).getTime()) < 4000;
 
 const convRef = (uid: string) => doc(db, 'conversations', uid);
 const messagesRef = (uid: string) => collection(db, 'conversations', uid, 'messages');
@@ -203,14 +210,42 @@ export const sendStaffMessage = async (convId: string, staff: { id: string; name
     ...(imageUrl ? { imageUrl } : {}),
     createdAt: now,
   });
-  await updateDoc(convRef(convId), {
+  // setDoc(merge) so a staff-initiated (proactive) first message creates the conversation.
+  await setDoc(convRef(convId), {
     lastMessage: (body || '📷 Photo').slice(0, 140),
     lastMessageAt: now,
     lastSenderRole: 'staff',
     status: 'open',
     staffReadAt: now,
+    snoozedUntil: null,
     updatedAt: now,
-  });
+  }, { merge: true });
+};
+
+// Create (or top up) a conversation doc with the customer's context — used when staff
+// start a chat proactively, before any message exists.
+export const ensureConversation = async (customer: User) => {
+  await setDoc(convRef(customer.id), {
+    userId: customer.id,
+    userName: customer.name || '',
+    userEmail: customer.email || '',
+    userRole: customer.role,
+    schoolName: customer.schoolName || (customer.students || [])[0]?.schoolName || '',
+    status: 'open',
+    updatedAt: new Date().toISOString(),
+  }, { merge: true });
+};
+
+// Update a typing timestamp (debounced by the caller).
+export const setTyping = async (convId: string, who: 'user' | 'staff') => {
+  try { await updateDoc(convRef(convId), { [`${who}TypingAt`]: new Date().toISOString() }); }
+  catch { /* conversation may not exist yet */ }
+};
+
+// Snooze (or, with null, un-snooze) a conversation.
+export const setSnooze = async (convId: string, untilIso: string | null) => {
+  try { await updateDoc(convRef(convId), { snoozedUntil: untilIso }); }
+  catch (e) { console.warn('setSnooze failed:', e); }
 };
 
 // Mark the staff side caught up on a conversation.
