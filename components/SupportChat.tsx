@@ -174,7 +174,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
 
           <div
             ref={panelRef}
-            className="absolute inset-0 sm:inset-y-8 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] sm:max-w-[92vw] bg-white dark:bg-stone-800 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in sm:zoom-in-95 duration-200"
+            className="absolute inset-0 sm:inset-y-4 sm:right-4 sm:left-auto sm:w-[384px] sm:max-w-[92vw] bg-white dark:bg-stone-800 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in sm:slide-in-from-right-6 duration-200"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 bg-emerald-500 text-white shrink-0">

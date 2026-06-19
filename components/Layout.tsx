@@ -147,7 +147,7 @@ const Layout: React.FC<LayoutProps> = ({
     { id: 'dashboard', label: 'Dashboard', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
     { id: 'menu', label: 'Menu', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
     { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
-    { id: 'support', label: 'Support', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
+    // Support has no nav tab — the message bubble's count opens it.
     { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
     { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
   ];

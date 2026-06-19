@@ -1,9 +1,9 @@
-// Notifies the support team that a customer sent a chat message, and — when the team
-// is outside configured business hours — posts a one-off "away" auto-reply. A parent's
-// browser can't write to a staff feed or post as staff, so the server (Admin SDK) does
-// both: the customer calls this with their Firebase ID token after sending a message.
+// Posts a one-off "away" auto-reply when a customer messages outside configured
+// business hours. (New-message awareness for the team is the Support inbox bubble's
+// unread count, not a bell notification.) A parent's browser can't post as staff, so
+// the server (Admin SDK) does it: the customer calls this with their ID token after
+// sending a message.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
-import { notifyStaff } from "../_lib/notify.js";
 
 // Are we currently OUTSIDE the configured open hours (in the configured timezone)?
 function isOutsideHours(cfg: any): boolean {
@@ -44,23 +44,6 @@ export default async function handler(req: any, res: any) {
     }
 
     const db = adminSdk.firestore();
-    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const preview = String(body.preview || "").slice(0, 140);
-
-    // Name the sender from their own user doc (don't trust the client).
-    let name = "A customer";
-    try {
-      const snap = await db.collection("users").doc(uid).get();
-      if (snap.exists) name = (snap.data() as any).name || name;
-    } catch { /* fall back to generic name */ }
-
-    await notifyStaff(adminSdk, {
-      type: "support",
-      icon: "💬",
-      title: "New support message",
-      message: preview ? `${name}: ${preview}` : `${name} sent a message`,
-      link: "support",
-    });
 
     // Away auto-reply (off-hours), de-duped to at most once every 4h per conversation.
     try {

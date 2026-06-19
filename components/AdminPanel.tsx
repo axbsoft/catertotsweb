@@ -562,8 +562,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setReplyText('');
       try {
           await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body);
-          // Notify the customer (staff may write to any user's feed). Deep-links to the chat.
-          createNotification({ userId: selectedConvId, type: 'support', icon: '💬', title: 'New reply from support', message: body.slice(0, 140), link: 'support-chat' });
       }
       catch (e) { console.warn('reply failed', e); setReplyText(body); }
       finally { setSendingReply(false); }
@@ -577,7 +575,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       try {
           const url = await uploadChatImage(selectedConvId, file);
           await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, '', url);
-          createNotification({ userId: selectedConvId, type: 'support', icon: '💬', title: 'New reply from support', message: '📷 Photo', link: 'support-chat' });
       } catch (err) { console.warn('reply image failed', err); alert('Could not send that image. Please try again.'); }
       finally { setUploadingReplyImg(false); }
   };
