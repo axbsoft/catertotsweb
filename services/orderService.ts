@@ -7,6 +7,50 @@ import { getRefundRate } from '../constants';
 
 const USE_CLOUD_FUNCTIONS = false; // Toggle this when ready to deploy
 
+// Staff publishes a "prepared for you" order for a customer's student on a date. The
+// parent picks one of the curated entrée options, then pays. entreeId stays empty until
+// they choose (so it can't be confirmed/paid until they do). Deterministic id fills that
+// day's slot. Written by staff (allowed by the security rules).
+const publishPreparedOrder = async (params: {
+    customerId: string;
+    studentId: string;
+    schoolId: string;
+    date: string;
+    offerEntreeIds: string[];
+    sideIds: string[];
+    drinkId?: string;
+    familyTrayId?: string;
+    portionSize: string;
+    estTotal: number;
+    staff: { id: string; name?: string };
+}): Promise<string> => {
+    const orderId = `ord_${params.studentId}_${params.date}`;
+    const now = new Date().toISOString();
+    const data: any = cleanObject({
+        id: orderId,
+        userId: params.customerId,
+        studentId: params.studentId,
+        schoolId: params.schoolId,
+        date: params.date,
+        status: 'pending',
+        staffBuilt: true,
+        locked: true,
+        offerEntreeIds: params.offerEntreeIds,
+        entreeId: '',
+        sideIds: params.sideIds || [],
+        drinkId: params.drinkId || null,
+        familyTrayId: params.familyTrayId || null,
+        portionSize: params.portionSize,
+        totalPrice: params.estTotal,
+        preparedBy: params.staff.id,
+        preparedByName: params.staff.name || 'Support',
+        preparedAt: now,
+        createdAt: now,
+    });
+    await setDoc(doc(db, 'orders', orderId), data, { merge: true });
+    return orderId;
+};
+
 // Recursive deep clean helper to strip out any undefined fields for Firebase compatibility
 const cleanObject = (obj: any): any => {
     if (obj === null || obj === undefined) return undefined;
@@ -395,6 +439,7 @@ const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bu
 };
 
 export const orderService = {
+    publishPreparedOrder,
     submitOrder,
     submitMultipleOrders,
     editPaidOrder,

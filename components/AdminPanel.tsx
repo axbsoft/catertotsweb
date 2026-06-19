@@ -5,6 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
+import OrderBuilder from './OrderBuilder';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
@@ -80,7 +81,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onSaveAnnouncement,
   onDeleteAnnouncement
 }) => {
-  const [menuViewMode, setMenuViewMode] = useState<'planner' | 'database'>('planner');
+  const [menuViewMode, setMenuViewMode] = useState<'planner' | 'builder' | 'database'>('planner');
 
   const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
   const [libraryViewMode, setLibraryViewMode] = useState<'grid' | 'list'>('grid');
@@ -422,7 +423,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'support') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'support' || activeTab === 'menu') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -1804,6 +1805,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="flex justify-between items-center mb-8">
                             <div className="flex gap-2 p-1 bg-stone-100 rounded-2xl">
                                 <button onClick={() => setMenuViewMode('planner')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'planner' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Planner</button>
+                                <button onClick={() => setMenuViewMode('builder')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'builder' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Order Builder</button>
                                 <button onClick={() => setMenuViewMode('database')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'database' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Database</button>
                             </div>
                             <div className="flex gap-2">
@@ -1817,7 +1819,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 )}
                             </div>
                         </div>
-                        {menuViewMode === 'planner' ? (
+                        {menuViewMode === 'builder' ? (
+                            <OrderBuilder users={users} menuItems={menuItems} currentUser={currentUser} />
+                        ) : menuViewMode === 'planner' ? (
                             showTemplateLibrary ? renderTemplateLibrary() : (
                                 <div className="flex-1 flex gap-8 min-h-0">
                                 {/* ... (Planner UI) ... */}

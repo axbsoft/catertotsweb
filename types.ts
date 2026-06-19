@@ -125,6 +125,14 @@ export interface OrderDetail {
   subscription?: boolean; // True when this meal is covered by an active Club subscription
   refundAmount?: number;  // Credit issued when this order was cancelled
   allergySafeRequest?: boolean; // Parent asked the kitchen to prepare a custom allergen-safe meal
+  // Staff-built "prepared for you" order: the parent picks one of offerEntreeIds, then
+  // pays. Locked to these options (no free editing). entreeId is empty until they choose.
+  staffBuilt?: boolean;
+  locked?: boolean;
+  offerEntreeIds?: string[];
+  preparedBy?: string;
+  preparedByName?: string;
+  preparedAt?: string;
 }
 
 export interface BulkOrderItem {
