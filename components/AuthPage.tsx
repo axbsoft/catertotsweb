@@ -6,7 +6,7 @@ import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firesto
 import { Role } from '../types';
 import { getPendingReferrer, clearPendingReferrer } from '../services/referralService';
 import { validateSchoolCode } from '../services/schoolService';
-import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
+import logo from '../src/assets/images/Webp.svg';
 
 interface AuthPageProps {
   onLogin: () => void;

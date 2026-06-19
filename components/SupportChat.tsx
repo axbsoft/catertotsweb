@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
 import MessageReactions from './MessageReactions';
-import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
+import logo from '../src/assets/images/Webp.svg';
 import {
   ChatMessage,
   Conversation,

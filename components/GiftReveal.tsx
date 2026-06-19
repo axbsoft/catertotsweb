@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { revealGiftCard, GiftReveal as Reveal } from '../services/giftCardService';
-import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
+import logo from '../src/assets/images/Webp.svg';
 
 // Public success page after a gift-card purchase (works logged-out). Reads the Stripe
 // session id from the URL, shows the code to copy/share, and explains redemption.

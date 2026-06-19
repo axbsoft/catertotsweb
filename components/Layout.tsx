@@ -9,7 +9,7 @@ import SupportChat from './SupportChat';
 import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
-import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
+import logo from '../src/assets/images/Webp.svg';
 
 interface LayoutProps {
   children: React.ReactNode;
