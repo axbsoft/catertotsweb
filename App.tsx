@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement, AppNotification } from './types';
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
+import InstallPrompt from './components/InstallPrompt';
 import AuthPage from './components/AuthPage';
 import { AdminPanel } from './components/AdminPanel';
 import ParentPortal from './components/ParentPortal';
@@ -703,6 +704,7 @@ const App: React.FC = () => {
                 </button>
             </div>
         )}
+        <InstallPrompt />
         <Layout
             userRole={user.role}
             setUserRole={(role) => handleUpdateUser({ role })}
