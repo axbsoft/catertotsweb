@@ -7,7 +7,7 @@
 import {
   collection, doc, getDoc, setDoc, deleteDoc,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { Coupon, Announcement, MarketingAudience } from '../types';
 
 // Normalize a code to its canonical (uppercase, trimmed, no spaces) form.
@@ -106,6 +106,33 @@ export const marketingService = {
 
   async deleteAnnouncement(id: string): Promise<void> {
     await deleteDoc(doc(db, 'announcements', id));
+  },
+
+  // --- NOTIFICATION CAMPAIGNS ---
+  // Blast a one-off notification (bell + web push) to a customer audience. The
+  // secure server endpoint verifies the caller is an admin and fans it out.
+  async sendCampaign(params: {
+    title: string;
+    message: string;
+    audience: MarketingAudience;
+    icon?: string;
+    link?: string;
+  }): Promise<{ ok: boolean; sent?: number; error?: string }> {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return { ok: false, error: 'Please sign in again.' };
+      const resp = await fetch('/api/marketing/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(params),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (data.configured === false) return { ok: false, error: 'Campaigns aren’t available yet.' };
+      if (!resp.ok) return { ok: false, error: data.error || 'Could not send the campaign.' };
+      return { ok: true, sent: data.sent };
+    } catch (e: any) {
+      return { ok: false, error: e?.message || 'Could not send the campaign.' };
+    }
   },
 };
 

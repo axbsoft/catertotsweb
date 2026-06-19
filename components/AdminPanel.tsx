@@ -6,6 +6,7 @@ import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, o
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
+import { marketingService } from '../services/marketingService';
 import OrderBuilder from './OrderBuilder';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
@@ -180,7 +181,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [expandedOrderMonths, setExpandedOrderMonths] = useState<Set<string>>(new Set());
 
   // --- MARKETING TAB STATE ---
-  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements'>('coupons');
+  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns'>('coupons');
+  // Notification campaign composer (bell + push blast).
+  const [campaign, setCampaign] = useState<{ icon: string; title: string; message: string; audience: MarketingAudience; link: string }>({ icon: '🎉', title: '', message: '', audience: 'all', link: '' });
+  const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
+  const [campaignBusy, setCampaignBusy] = useState(false);
+  const [campaignMsg, setCampaignMsg] = useState<string | null>(null);
+  const sendCampaign = async () => {
+      if (!campaign.message.trim()) { setCampaignMsg('Enter a message.'); return; }
+      const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
+      if (!confirm(`Send this to ${who}? It sends a real in-app notification + push.`)) return;
+      setCampaignBusy(true); setCampaignMsg(null);
+      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined });
+      if (res.ok && campaignAlsoBanner) {
+          onSaveAnnouncement?.({ id: '', message: campaign.message, title: campaign.title || undefined, style: 'sale', display: 'banner', audience: campaign.audience, active: true, dismissible: true } as Announcement);
+      }
+      setCampaignBusy(false);
+      if (res.ok) {
+          setCampaignMsg(`✓ Sent to ${res.sent ?? 0} ${res.sent === 1 ? 'person' : 'people'}.${campaignAlsoBanner ? ' Banner posted.' : ''}`);
+          setCampaign({ icon: '🎉', title: '', message: '', audience: 'all', link: '' });
+          setCampaignAlsoBanner(false);
+      } else {
+          setCampaignMsg(res.error || 'Could not send the campaign.');
+      }
+  };
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
 
@@ -3503,13 +3527,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
                     </div>
                     <div className="flex p-1 bg-stone-100 rounded-2xl w-fit">
-                        {(['coupons', 'announcements'] as const).map(view => (
+                        {(['coupons', 'announcements', 'campaigns'] as const).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setMarketingView(view)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${marketingView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'coupons' ? 'Promo Codes' : 'Announcements'}
+                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : 'Notifications'}
                             </button>
                         ))}
                     </div>
@@ -3614,6 +3638,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 })}
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* NOTIFICATION CAMPAIGNS — blast a promo to the bell + push */}
+                {marketingView === 'campaigns' && (
+                    <div className="max-w-2xl space-y-5 animate-in fade-in">
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
+                            <div>
+                                <h3 className="font-black text-stone-800 text-lg font-display">Send a notification</h3>
+                                <p className="text-sm text-stone-500 font-medium mt-0.5">Blast a promo or announcement straight to customers' notification bell and their phone (web push). Great for "🎉 10% off for July 4th."</p>
+                            </div>
+
+                            <div className="flex gap-3">
+                                <div className="w-20">
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Emoji</label>
+                                    <input value={campaign.icon} onChange={e => setCampaign(c => ({ ...c, icon: e.target.value.slice(0, 4) }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-3 text-center text-xl outline-none focus:ring-2 focus:ring-brand-green" />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Title</label>
+                                    <input value={campaign.title} onChange={e => setCampaign(c => ({ ...c, title: e.target.value }))} placeholder="July 4th Sale" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message</label>
+                                <textarea value={campaign.message} onChange={e => setCampaign(c => ({ ...c, message: e.target.value }))} placeholder="Get 10% off lunches all week with code JULY4 🎆" rows={3} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none" />
+                            </div>
+
+                            <div className="grid sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Audience</label>
+                                    <select value={campaign.audience} onChange={e => setCampaign(c => ({ ...c, audience: e.target.value as MarketingAudience }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                                        <option value="all">Everyone</option>
+                                        <option value="parent">Parents only</option>
+                                        <option value="school">Schools only</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">When tapped</label>
+                                    <select value={campaign.link} onChange={e => setCampaign(c => ({ ...c, link: e.target.value }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                                        <option value="">No link</option>
+                                        <option value="planner">Open ordering page</option>
+                                        <option value="membership">Open membership page</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <label className="flex items-center gap-2.5 cursor-pointer">
+                                <input type="checkbox" checked={campaignAlsoBanner} onChange={e => setCampaignAlsoBanner(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
+                                <span className="text-sm font-bold text-stone-600">Also post it as a banner in the app</span>
+                            </label>
+
+                            {/* Live preview */}
+                            <div className="bg-stone-50 rounded-2xl p-3 border border-stone-100">
+                                <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-2">Preview</p>
+                                <div className="bg-white rounded-xl p-3 flex gap-3 shadow-sm">
+                                    <span className="text-xl">{campaign.icon || '📣'}</span>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-black text-stone-800 leading-tight">{campaign.title || 'CaterTots'}</p>
+                                        <p className="text-xs text-stone-500 font-medium leading-snug mt-0.5">{campaign.message || 'Your message will appear here…'}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {campaignMsg && <p className={`text-sm font-bold ${campaignMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{campaignMsg}</p>}
+
+                            <button onClick={sendCampaign} disabled={campaignBusy || !campaign.message.trim()} className="w-full py-3.5 bg-brand-red text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                {campaignBusy ? 'Sending…' : 'Send notification'}
+                            </button>
+                            <p className="text-[11px] text-stone-400 font-medium text-center">Sends a real notification + push to the selected audience. Customers only get a push if they've enabled notifications.</p>
+                        </div>
                     </div>
                 )}
             </div>
