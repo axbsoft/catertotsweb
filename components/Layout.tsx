@@ -4,6 +4,7 @@ import { Role, ViewMode, AdminTab, User, AppNotification } from '../types';
 import { auth } from '../lib/firebase';
 import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
 import { stripeService } from '../services/stripeService';
+import SupportChat from './SupportChat';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
@@ -277,6 +278,9 @@ const Layout: React.FC<LayoutProps> = ({
                 {codeCopied ? 'Copied!' : `Code: ${user.schoolCode}`}
               </button>
             )}
+
+            {/* Live-support chat (parents & schools) — our bubble, AnyChat inside */}
+            <SupportChat user={user} userRole={userRole} />
 
             {/* Notification bell */}
             <div className="relative" ref={bellRef}>
