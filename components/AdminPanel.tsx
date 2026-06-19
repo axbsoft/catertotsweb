@@ -3041,17 +3041,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <span className="text-[11px] font-black uppercase tracking-widest text-stone-400">Canned Replies</span>
                                             </div>
                                             {cannedReplies.length === 0 && <p className="px-4 py-3 text-xs text-stone-400 font-medium">No saved replies yet — add one below.</p>}
-                                            {cannedReplies.map(cr => (
-                                                <div key={cr.id} className="group flex items-start gap-2 px-4 py-2.5 hover:bg-stone-50 border-b border-stone-50">
-                                                    <button onClick={() => insertCanned(cr.body)} className="text-left flex-1 min-w-0">
-                                                        <p className="text-sm font-bold text-stone-700 truncate">{cr.title}</p>
-                                                        <p className="text-xs text-stone-400 font-medium truncate">{cr.body}</p>
-                                                    </button>
-                                                    <button onClick={() => deleteCannedReply(cr.id)} aria-label="Delete" className="opacity-0 group-hover:opacity-100 text-stone-300 hover:text-brand-red shrink-0 transition-opacity">
-                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                                                    </button>
+                                            {cannedReplies.length > 0 && (
+                                                <div className="p-2 grid grid-cols-2 gap-2">
+                                                    {cannedReplies.map(cr => (
+                                                        <div key={cr.id} className="group relative">
+                                                            <button onClick={() => insertCanned(cr.body)} className="w-full h-full text-left bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-xl p-2.5 transition-colors">
+                                                                <p className="text-xs font-black text-stone-700 truncate pr-4">{cr.title}</p>
+                                                                <p className="text-[11px] text-stone-400 font-medium mt-0.5 leading-snug" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{cr.body}</p>
+                                                            </button>
+                                                            <button onClick={() => deleteCannedReply(cr.id)} aria-label="Delete" className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 w-5 h-5 rounded-md bg-white/90 border border-stone-200 text-stone-400 hover:text-brand-red flex items-center justify-center transition-opacity">
+                                                                <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                            </button>
+                                                        </div>
+                                                    ))}
                                                 </div>
-                                            ))}
+                                            )}
                                             <div className="p-3 bg-stone-50 space-y-2 sticky bottom-0">
                                                 <input value={newCanTitle} onChange={e => setNewCanTitle(e.target.value)} placeholder="Title (e.g. Refund policy)" className="w-full bg-white border border-stone-200 rounded-lg py-2 px-3 text-xs font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200" />
                                                 <textarea value={newCanBody} onChange={e => setNewCanBody(e.target.value)} placeholder="Reply text…" rows={2} className="w-full bg-white border border-stone-200 rounded-lg py-2 px-3 text-xs font-medium text-stone-700 resize-none outline-none focus:ring-2 focus:ring-emerald-200" />
