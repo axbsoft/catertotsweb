@@ -6,7 +6,7 @@ import { Role, User } from '../types';
 // We host it inside our OWN toggle panel rather than loading AnyChat's floating
 // launcher, so the chat bubble lives in the header next to the 🔔 and we control
 // when it opens. To rotate widgets, just swap this URL.
-const ANYCHAT_EMBED_URL = 'https://api.anychat.one/uw/embed/856fabaa-7fdb-396c-a65a-7c73b6d6accb';
+const ANYCHAT_EMBED_URL = 'https://api.anychat.one/embed/856fabaa-7fdb-396c-a65a-7c73b6d6accb';
 
 interface SupportChatProps {
   user: User;
