@@ -453,7 +453,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [convMessages, setConvMessages] = useState<ChatMessage[]>([]);
-  const [chatLimit, setChatLimit] = useState(40);
+  const [chatLimit, setChatLimit] = useState(12);
   const [supportConfig, setSupportConfig] = useState<SupportConfig>({});
   const [showSupportSettings, setShowSupportSettings] = useState(false);
   const [cfgDraft, setCfgDraft] = useState<SupportConfig>({});
@@ -534,7 +534,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   useEffect(() => {
       setEditingMsgId(null);
       setHistoryMsgId(null);
-      setChatLimit(40);
+      setChatLimit(12);
       if (!selectedConvId) { setNotes([]); return; }
       const unsub = subscribeNotes(selectedConvId, setNotes);
       return () => unsub();
@@ -3083,16 +3083,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {uConfirmed > 0 && <span className="text-emerald-600">{uConfirmed} confirmed</span>}
                                             {su && <button onClick={() => onImpersonate(su.id)} className="text-indigo-500 hover:text-indigo-600 uppercase tracking-wide">View as →</button>}
                                         </div>
-                                        {/* Recent orders — click to jump to the customer's orders */}
-                                        {su && uOrders.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 mt-2">
-                                                {[...uOrders].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 4).map(o => (
-                                                    <button key={o.id} onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(su); }} title="Open in Orders" className="text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-lg px-2 py-0.5 hover:bg-indigo-100 transition-colors flex items-center gap-1">
-                                                        📦 {new Date(o.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {(o.entreeName || 'Meal').slice(0, 18)}{o.status === 'pending' ? ' · pending' : o.status === 'cancelled' ? ' · cancelled' : ''}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        )}
                                         {/* Quick actions — act without leaving the chat */}
                                         <div className="flex flex-wrap gap-1.5 mt-2">
                                             {su && <button onClick={() => openCreditModal(su)} className="text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors">＋ Credit</button>}
@@ -3135,7 +3125,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         {notes.length === 0 && <p className="text-xs text-amber-600/70 font-medium">No notes yet.</p>}
                                         {notes.map(n => (
                                             <div key={n.id} className="group flex items-start gap-2 text-xs">
-                                                <span className="font-bold text-amber-800 whitespace-pre-wrap break-words flex-1"><span className="text-amber-500">{n.authorName}:</span> {n.text}</span>
+                                                <div className="flex-1 min-w-0">
+                                                    <span className="font-bold text-amber-800 whitespace-pre-wrap break-words"><span className="text-amber-500">{n.authorName}:</span> {n.text}</span>
+                                                    <span className="block text-[10px] font-bold text-amber-500/80 mt-0.5">{(() => { try { return new Date(n.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } })()}</span>
+                                                </div>
                                                 <button onClick={() => deleteNote(selectedConvId!, n.id)} aria-label="Delete note" className="opacity-0 group-hover:opacity-100 text-amber-400 hover:text-brand-red shrink-0 transition-opacity">
                                                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                                                 </button>
@@ -3153,7 +3146,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-stone-50/40">
                                 {convMessages.length >= chatLimit && (
                                     <div className="text-center">
-                                        <button onClick={() => setChatLimit(l => l + 40)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 px-3 py-1.5">Load earlier</button>
+                                        <button onClick={() => setChatLimit(l => l + 20)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 px-3 py-1.5">Load earlier</button>
                                     </div>
                                 )}
                                 {convMessages.map(m => {
