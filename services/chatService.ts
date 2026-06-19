@@ -94,3 +94,55 @@ export const markUserRead = async (uid: string) => {
 // Is there a staff reply the customer hasn't seen?
 export const hasUnreadForUser = (c: Conversation | null): boolean =>
   !!c && c.lastSenderRole === 'staff' && (!c.userReadAt || (c.lastMessageAt || '') > c.userReadAt);
+
+// ── Staff side (Admin Panel Support inbox) ──────────────────────────────────
+
+// Live list of ALL conversations (newest first; sorted client-side to avoid an index).
+export const subscribeAllConversations = (cb: (c: Conversation[]) => void) => onSnapshot(
+  collection(db, 'conversations'),
+  (snap) => {
+    const list = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) as Conversation[];
+    list.sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''));
+    cb(list);
+  },
+  (e) => { console.warn('conversations subscribe failed:', e); cb([]); }
+);
+
+// Staff reply: append the message and update the conversation preview/unread.
+export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string }, text: string) => {
+  const body = text.trim();
+  if (!body || !convId || !staff?.id) return;
+  const now = new Date().toISOString();
+  await addDoc(messagesRef(convId), {
+    senderId: staff.id,
+    senderRole: 'staff',
+    senderName: staff.name || 'Support',
+    text: body,
+    createdAt: now,
+  });
+  await updateDoc(convRef(convId), {
+    lastMessage: body.slice(0, 140),
+    lastMessageAt: now,
+    lastSenderRole: 'staff',
+    status: 'open',
+    staffReadAt: now,
+    updatedAt: now,
+  });
+};
+
+// Mark the staff side caught up on a conversation.
+export const markStaffRead = async (convId: string) => {
+  try { await updateDoc(convRef(convId), { staffReadAt: new Date().toISOString() }); }
+  catch { /* nothing to mark */ }
+};
+
+// Open/close (resolve) a conversation.
+export const setConversationStatus = async (convId: string, status: 'open' | 'closed') => {
+  try { await updateDoc(convRef(convId), { status, updatedAt: new Date().toISOString() }); }
+  catch (e) { console.warn('setConversationStatus failed:', e); }
+};
+
+// Is there a customer message staff hasn't seen?
+export const hasUnreadForStaff = (c: Conversation | null): boolean =>
+  !!c && c.lastSenderRole === 'user' && (!c.staffReadAt || (c.lastMessageAt || '') > c.staffReadAt);
+

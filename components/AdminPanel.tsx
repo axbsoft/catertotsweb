@@ -5,6 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
+import { Conversation, ChatMessage, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff } from '../services/chatService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -420,7 +421,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'support') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -446,6 +447,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return () => unsubscribe();
       }
   }, [activeTab]);
+
+  // --- SUPPORT INBOX ---
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [convMessages, setConvMessages] = useState<ChatMessage[]>([]);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [convSearch, setConvSearch] = useState('');
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Live list of all conversations while on the Support tab.
+  useEffect(() => {
+      if (activeTab !== 'support') return;
+      const unsub = subscribeAllConversations(setConversations);
+      return () => unsub();
+  }, [activeTab]);
+
+  // Live messages for the open conversation; mark it read for staff on open.
+  useEffect(() => {
+      if (!selectedConvId) { setConvMessages([]); return; }
+      const unsub = subscribeMessages(selectedConvId, setConvMessages);
+      markStaffRead(selectedConvId);
+      return () => unsub();
+  }, [selectedConvId]);
+
+  // Keep the staff read-marker current as new customer messages stream in.
+  useEffect(() => {
+      if (selectedConvId && convMessages.length) markStaffRead(selectedConvId);
+      chatEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [convMessages.length, selectedConvId]);
+
+  const sendReply = async () => {
+      const body = replyText.trim();
+      if (!body || !selectedConvId || sendingReply) return;
+      setSendingReply(true);
+      setReplyText('');
+      try { await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body); }
+      catch (e) { console.warn('reply failed', e); setReplyText(body); }
+      finally { setSendingReply(false); }
+  };
 
   const dashboardStats = useMemo(() => {
       // Stats Logic
@@ -2727,6 +2768,131 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
             </div>
         )}
+
+        {activeTab === 'support' && (() => {
+            const fmtTime = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+            const fmtWhen = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); const today = new Date(); return d.toDateString() === today.toDateString() ? fmtTime(iso) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
+            const q = convSearch.trim().toLowerCase();
+            const list = conversations.filter(c => !q || (c.userName || '').toLowerCase().includes(q) || (c.userEmail || '').toLowerCase().includes(q));
+            const selectedConv = conversations.find(c => c.id === selectedConvId) || null;
+            const su = selectedConvId ? users.find(u => u.id === selectedConvId) : null;
+            const uOrders = selectedConvId ? orders.filter(o => o.userId === selectedConvId) : [];
+            const uPending = uOrders.filter(o => o.status === 'pending').length;
+            const uConfirmed = uOrders.filter(o => o.status === 'confirmed').length;
+            const isMember = !!su?.students?.some(s => s.subscription?.status === 'active');
+            return (
+            <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex justify-between items-center mb-6">
+                    <h1 className="text-3xl font-black text-stone-800 font-display">Support</h1>
+                    <span className="text-xs font-bold text-stone-400">{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</span>
+                </div>
+
+                <div className="flex-1 min-h-0 flex gap-4">
+                    {/* Conversation list */}
+                    <div className={`${selectedConvId ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-80 shrink-0 bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden`}>
+                        <div className="p-3 border-b border-stone-100">
+                            <input value={convSearch} onChange={e => setConvSearch(e.target.value)} placeholder="Search name or email…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 text-sm font-bold text-stone-700 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                        </div>
+                        <div className="flex-1 overflow-y-auto">
+                            {list.length === 0 ? (
+                                <div className="py-16 text-center text-stone-400 font-bold text-sm">No conversations yet</div>
+                            ) : list.map(c => {
+                                const unread = hasUnreadForStaff(c);
+                                const active = c.id === selectedConvId;
+                                return (
+                                    <button key={c.id} onClick={() => setSelectedConvId(c.id)} className={`w-full text-left px-4 py-3 border-b border-stone-50 flex gap-3 items-center transition-colors ${active ? 'bg-emerald-50' : 'hover:bg-stone-50'}`}>
+                                        <div className="w-10 h-10 rounded-full bg-stone-100 text-stone-500 font-black flex items-center justify-center shrink-0 uppercase">{(c.userName || '?').charAt(0)}</div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={`truncate text-sm ${unread ? 'font-black text-stone-900' : 'font-bold text-stone-700'}`}>{c.userName || 'Customer'}</span>
+                                                <span className="text-[10px] font-bold text-stone-300 shrink-0">{fmtWhen(c.lastMessageAt)}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className={`truncate text-xs ${unread ? 'text-stone-600 font-bold' : 'text-stone-400 font-medium'}`}>{c.lastSenderRole === 'staff' ? 'You: ' : ''}{c.lastMessage || '…'}</span>
+                                                {unread && <span className="w-2.5 h-2.5 rounded-full bg-brand-red shrink-0" />}
+                                            </div>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Thread + context */}
+                    {!selectedConvId ? (
+                        <div className="hidden lg:flex flex-1 items-center justify-center bg-white rounded-[2rem] border border-stone-100 shadow-sm text-stone-300 font-bold">
+                            Select a conversation
+                        </div>
+                    ) : (
+                        <div className="flex-1 min-w-0 flex flex-col bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                            {/* Customer context card */}
+                            <div className="px-5 py-3.5 border-b border-stone-100 bg-stone-50/60">
+                                <div className="flex items-start gap-3">
+                                    <button onClick={() => setSelectedConvId(null)} className="lg:hidden w-8 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center text-stone-500 shrink-0" aria-label="Back">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                                    </button>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="font-black text-stone-800">{selectedConv?.userName || su?.name || 'Customer'}</span>
+                                            <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'School' : 'Parent'}</span>
+                                            {isMember && <span title="Tots Club member" className="text-amber-500 text-sm">★</span>}
+                                            {su && <span className="text-[11px] font-black text-emerald-600">Wallet ${(su.creditBalance || 0).toFixed(2)}</span>}
+                                        </div>
+                                        <p className="text-xs text-stone-400 font-medium truncate">{selectedConv?.userEmail || su?.email}{su?.phone ? ` · ${su.phone}` : ''}{(su?.schoolName || selectedConv?.schoolName) ? ` · ${su?.schoolName || selectedConv?.schoolName}` : ''}</p>
+                                        {/* Students + allergies */}
+                                        {(su?.students || []).length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 mt-2">
+                                                {su!.students.map(s => (
+                                                    <span key={s.id} className="text-[10px] font-bold bg-white border border-stone-200 rounded-lg px-2 py-0.5 text-stone-600 flex items-center gap-1">
+                                                        {s.subscription?.status === 'active' && <span className="text-amber-500">★</span>}
+                                                        {s.name}{s.grade ? ` · ${s.grade}` : ''}
+                                                        {(s.allergies || []).length > 0 && <span className="text-brand-red font-black">⚠ {s.allergies!.join(', ')}</span>}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <div className="flex items-center gap-3 mt-2 text-[11px] font-bold text-stone-500">
+                                            <span>{uOrders.length} orders</span>
+                                            {uPending > 0 && <span className="text-orange-600">{uPending} pending</span>}
+                                            {uConfirmed > 0 && <span className="text-emerald-600">{uConfirmed} confirmed</span>}
+                                            {su && <button onClick={() => onImpersonate(su.id)} className="text-indigo-500 hover:text-indigo-600 uppercase tracking-wide">View as →</button>}
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setConversationStatus(selectedConvId!, selectedConv?.status === 'closed' ? 'open' : 'closed')} className={`shrink-0 text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg border transition-colors ${selectedConv?.status === 'closed' ? 'bg-stone-100 border-stone-200 text-stone-500' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
+                                        {selectedConv?.status === 'closed' ? 'Reopen' : 'Resolve'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Messages */}
+                            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-stone-50/40">
+                                {convMessages.map(m => {
+                                    const staff = m.senderRole === 'staff';
+                                    return (
+                                        <div key={m.id} className={`flex flex-col ${staff ? 'items-end' : 'items-start'}`}>
+                                            {!staff && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Customer'}</span>}
+                                            <div className={`max-w-[75%] px-3.5 py-2.5 rounded-2xl text-sm font-medium leading-snug whitespace-pre-wrap break-words ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>{m.text}</div>
+                                            <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">{fmtTime(m.createdAt)}</span>
+                                        </div>
+                                    );
+                                })}
+                                {convMessages.length === 0 && <div className="h-full flex items-center justify-center text-stone-300 font-bold text-sm">No messages yet</div>}
+                                <div ref={chatEndRef} />
+                            </div>
+
+                            {/* Reply composer */}
+                            <div className="border-t border-stone-100 p-3 flex items-end gap-2">
+                                <textarea value={replyText} onChange={e => setReplyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                <button onClick={sendReply} disabled={!replyText.trim() || sendingReply} aria-label="Send reply" className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+            );
+        })()}
 
         {activeTab === 'marketing' && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">

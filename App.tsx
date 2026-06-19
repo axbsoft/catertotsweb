@@ -49,7 +49,7 @@ const App: React.FC = () => {
   // Staff are limited to menu/customers/marketing — keep them off admin-only tabs
   // (dashboard/reports) even on first load, where adminView defaults to 'dashboard'.
   useEffect(() => {
-      if (user?.role === Role.STAFF && !['menu', 'customers', 'marketing'].includes(adminView)) {
+      if (user?.role === Role.STAFF && !['menu', 'customers', 'marketing', 'support'].includes(adminView)) {
           setAdminView('menu');
       }
   }, [user?.role, adminView]);
