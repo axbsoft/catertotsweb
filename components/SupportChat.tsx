@@ -35,9 +35,13 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    // Lock background scroll while the full-screen chat is open.
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
     };
   }, [open]);
 
@@ -59,27 +63,33 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
         </svg>
       </button>
 
-      {/* Chat panel — hosts the AnyChat embed. Mounted once opened, hidden (not
-          unmounted) when closed so the session persists. */}
+      {/* Chat — full-screen on mobile (so it's usable with the keyboard), a tall
+          centered modal on desktop. Mounted once opened, hidden (not unmounted) when
+          closed so the session persists. */}
       {loaded && (
-        <div
-          ref={panelRef}
-          className={`absolute right-0 top-full mt-3 w-[min(92vw,384px)] h-[min(72vh,580px)] bg-white dark:bg-stone-800 rounded-3xl shadow-2xl border border-stone-200 dark:border-stone-700 z-[60] overflow-hidden flex flex-col ${open ? 'block animate-in fade-in zoom-in-95 duration-200' : 'hidden'}`}
-        >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-500 text-white shrink-0">
-            <span className="font-black text-sm font-display flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-white/90" /> Chat with us
-            </span>
-            <button onClick={() => setOpen(false)} aria-label="Close chat" className="w-7 h-7 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
+        <div className={`fixed inset-0 z-[100] ${open ? 'block' : 'hidden'}`}>
+          {/* Dimmed backdrop (desktop only — mobile is full-bleed) */}
+          <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm hidden sm:block" onClick={() => setOpen(false)} />
+
+          <div
+            ref={panelRef}
+            className="absolute inset-0 sm:inset-y-8 sm:left-1/2 sm:-translate-x-1/2 sm:w-[440px] sm:max-w-[92vw] bg-white dark:bg-stone-800 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in sm:zoom-in-95 duration-200"
+          >
+            <div className="flex items-center justify-between px-4 py-3 bg-emerald-500 text-white shrink-0">
+              <span className="font-black text-sm font-display flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-white/90" /> Chat with us
+              </span>
+              <button onClick={() => setOpen(false)} aria-label="Close chat" className="w-8 h-8 rounded-lg hover:bg-white/20 flex items-center justify-center transition-colors">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <iframe
+              src={ANYCHAT_EMBED_URL}
+              title="Support chat"
+              className="w-full flex-1 border-0"
+              allow="microphone; camera; clipboard-write; autoplay; fullscreen"
+            />
           </div>
-          <iframe
-            src={ANYCHAT_EMBED_URL}
-            title="Support chat"
-            className="w-full flex-1 border-0"
-            allow="microphone; camera; clipboard-write; autoplay; fullscreen"
-          />
         </div>
       )}
     </div>
