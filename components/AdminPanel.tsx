@@ -60,6 +60,8 @@ type OrderSortKey = 'date' | 'student' | 'school' | 'entree' | 'portion' | 'stat
 interface AdminPanelProps {
   currentUser?: User;
   orders: OrderDetail[];
+  // Ask the app to widen the live orders window when a report needs older data.
+  onNeedOrdersSince?: (dateStr: string) => void;
   bulkOrders: BulkOrder[];
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
@@ -98,6 +100,7 @@ interface Transaction {
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   currentUser,
   orders,
+  onNeedOrdersSince,
   bulkOrders,
   menuItems,
   menuSchedule,
@@ -206,6 +209,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- ORDERS REPORT (Plan-B label printing / big order database) ---
   const [orderStart, setOrderStart] = useState<string>(() => formatDateKey(new Date()));
   const [orderEnd, setOrderEnd] = useState<string>(() => formatDateKey(new Date()));
+  // When a report's date range reaches before the live window, ask the app to load
+  // those older orders (it only ever widens — already-loaded data stays).
+  useEffect(() => {
+      const earliest = [reportStartDate, orderStart].filter(Boolean).sort()[0];
+      if (earliest) onNeedOrdersSince?.(earliest);
+  }, [reportStartDate, orderStart, onNeedOrdersSince]);
   const [orderSchoolFilter, setOrderSchoolFilter] = useState<string>('all');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'active' | 'confirmed' | 'pending' | 'delivered' | 'cancelled' | 'all'>('confirmed');
   const [orderSearch, setOrderSearch] = useState('');

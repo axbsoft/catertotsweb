@@ -14,7 +14,7 @@ const ParentPortal = lazy(() => import('./components/ParentPortal'));
 const SchoolPortal = lazy(() => import('./components/SchoolPortal'));
 import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where, limit } from 'firebase/firestore';
 import { orderService } from './services/orderService';
 import { marketingService } from './services/marketingService';
 import { captureReferralFromUrl, getPendingReferrer, clearPendingReferrer, redeemReferral } from './services/referralService';
@@ -41,6 +41,12 @@ const App: React.FC = () => {
   const [bulkOrders, setBulkOrders] = useState<BulkOrder[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [menuSchedule, setMenuSchedule] = useState<Record<string, string[]>>({});
+  // Admin/staff stream only recent orders live (date >= ordersSince) so the listener
+  // doesn't load the whole collection. Reports widen this window on demand when an
+  // older date range is picked (onNeedOrdersSince below). Default: last 120 days.
+  const [ordersSince, setOrdersSince] = useState<string>(() => {
+      const d = new Date(); d.setDate(d.getDate() - 120); return d.toISOString().slice(0, 10);
+  });
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   
@@ -150,35 +156,48 @@ const App: React.FC = () => {
       return () => unsubscribe();
   }, [user]);
 
+  // One-time seed of demo orders (admins only) — kept out of the live listener so a
+  // bounded/empty recent window can never re-seed mock data over real orders.
+  useEffect(() => {
+      if (!user || (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF)) return;
+      (async () => {
+          try {
+              const probe = await getDocs(query(collection(db, "orders"), limit(1)));
+              if (probe.empty) {
+                  const batch = writeBatch(db);
+                  MOCK_ORDERS_SEED.forEach(o => batch.set(doc(db, "orders", o.id), o));
+                  await batch.commit();
+              }
+          } catch (e) { console.warn("orders seed check failed", e); }
+      })();
+  }, [user]);
+
   useEffect(() => {
       if (!user) return;
       let q;
       if (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF) {
-          q = collection(db, "orders");
-      } else if (user.role === Role.SCHOOL_ADMIN) {
-          q = collection(db, "orders"); // Assuming school admins can read all orders, or we should use where("schoolId", "==", user.id) if the rule enforced it. The rule says `hasRole('SCHOOL_ADMIN')` so they can read all.
-      } else {
+          // Recent orders only — widened on demand by reports (ordersSince).
+          q = query(collection(db, "orders"), where("date", ">=", ordersSince));
+      } else if (user.role === Role.PARENT) {
           q = query(collection(db, "orders"), where("userId", "==", user.id));
+      } else {
+          // School admins use bulk_orders, not parent orders — don't stream them.
+          setOrders([]);
+          return;
       }
 
-      const unsubscribe = onSnapshot(q, async (snapshot) => {
-          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
-              const batch = writeBatch(db);
-              MOCK_ORDERS_SEED.forEach(o => batch.set(doc(db, "orders", o.id), o));
-              await batch.commit();
-          } else {
-              setOrders(snapshot.docs.map(d => d.data() as OrderDetail));
-          }
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+          setOrders(snapshot.docs.map(d => d.data() as OrderDetail));
       });
       return () => unsubscribe();
-  }, [user]);
+  }, [user, ordersSince]);
 
   useEffect(() => {
       if (!user) return;
       if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF) return;
       const seedUsersIfNeeded = async () => {
-          const snapshot = await getDocs(collection(db, "users"));
-          if (snapshot.size <= 1) { 
+          const snapshot = await getDocs(query(collection(db, "users"), limit(2)));
+          if (snapshot.size <= 1) {
               const batch = writeBatch(db);
               MOCK_USERS_SEED.forEach(u => batch.set(doc(db, "users", u.id), u));
               await batch.commit();
@@ -786,6 +805,7 @@ const App: React.FC = () => {
                     activeTab={adminView}
                     onIssueCredit={handleIssueCredit}
                     onImpersonate={handleImpersonate}
+                    onNeedOrdersSince={(d) => setOrdersSince(prev => (d && d < prev ? d : prev))}
                     onSetActiveTab={setAdminView}
                     coupons={coupons}
                     announcements={announcements}
