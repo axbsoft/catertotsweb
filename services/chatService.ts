@@ -4,8 +4,9 @@
 //   conversations/{uid}/messages/{messageId} — the messages
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
-import { db, auth } from '../lib/firebase';
+import { db, auth, storage } from '../lib/firebase';
 import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User } from '../types';
 
 export interface ChatMessage {
@@ -14,6 +15,7 @@ export interface ChatMessage {
   senderRole: 'user' | 'staff';
   senderName: string;
   text: string;
+  imageUrl?: string;
   createdAt: string;
 }
 
@@ -56,11 +58,42 @@ export const subscribeMessages = (
   (e) => { console.warn('messages subscribe failed:', e); cb([]); }
 );
 
+// Resize/compress an image in the browser before upload (phone photos are huge).
+// Caps the longest edge at maxDim and re-encodes as JPEG, so uploads stay fast/cheap.
+const compressImage = (file: File, maxDim = 1600, quality = 0.8): Promise<Blob> =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      width = Math.round(width * scale); height = Math.round(height * scale);
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { reject(new Error('canvas unavailable')); return; }
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('compress failed')), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')); };
+    img.src = url;
+  });
+
+// Compress + upload a chat image to Storage under the conversation; returns its URL.
+export const uploadChatImage = async (convId: string, file: File): Promise<string> => {
+  const blob = await compressImage(file);
+  const safe = (file.name || 'image').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const r = ref(storage, `chat/${convId}/${Date.now()}_${safe}.jpg`);
+  await uploadBytes(r, blob, { contentType: 'image/jpeg' });
+  return getDownloadURL(r);
+};
+
 // Customer sends a message: append it and upsert the conversation with a preview +
 // context snapshot so the agent inbox can list/prioritise it.
-export const sendUserMessage = async (user: User, text: string) => {
+export const sendUserMessage = async (user: User, text: string, imageUrl?: string) => {
   const body = text.trim();
-  if (!body || !user?.id) return;
+  if ((!body && !imageUrl) || !user?.id) return;
   const uid = user.id;
   const now = new Date().toISOString();
   await addDoc(messagesRef(uid), {
@@ -68,6 +101,7 @@ export const sendUserMessage = async (user: User, text: string) => {
     senderRole: 'user',
     senderName: user.name || 'Customer',
     text: body,
+    ...(imageUrl ? { imageUrl } : {}),
     createdAt: now,
   });
   await setDoc(convRef(uid), {
@@ -76,7 +110,7 @@ export const sendUserMessage = async (user: User, text: string) => {
     userEmail: user.email || '',
     userRole: user.role,
     schoolName: user.schoolName || (user.students || [])[0]?.schoolName || '',
-    lastMessage: body.slice(0, 140),
+    lastMessage: (body || '📷 Photo').slice(0, 140),
     lastMessageAt: now,
     lastSenderRole: 'user',
     status: 'open',
@@ -123,19 +157,20 @@ export const subscribeAllConversations = (cb: (c: Conversation[]) => void) => on
 );
 
 // Staff reply: append the message and update the conversation preview/unread.
-export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string }, text: string) => {
+export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string }, text: string, imageUrl?: string) => {
   const body = text.trim();
-  if (!body || !convId || !staff?.id) return;
+  if ((!body && !imageUrl) || !convId || !staff?.id) return;
   const now = new Date().toISOString();
   await addDoc(messagesRef(convId), {
     senderId: staff.id,
     senderRole: 'staff',
     senderName: staff.name || 'Support',
     text: body,
+    ...(imageUrl ? { imageUrl } : {}),
     createdAt: now,
   });
   await updateDoc(convRef(convId), {
-    lastMessage: body.slice(0, 140),
+    lastMessage: (body || '📷 Photo').slice(0, 140),
     lastMessageAt: now,
     lastSenderRole: 'staff',
     status: 'open',

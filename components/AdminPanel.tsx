@@ -5,7 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff } from '../services/chatService';
+import { Conversation, ChatMessage, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage } from '../services/chatService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -454,8 +454,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [convMessages, setConvMessages] = useState<ChatMessage[]>([]);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const [uploadingReplyImg, setUploadingReplyImg] = useState(false);
   const [convSearch, setConvSearch] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const replyFileRef = useRef<HTMLInputElement>(null);
 
   // Live list of all conversations while on the Support tab.
   useEffect(() => {
@@ -490,6 +492,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
       catch (e) { console.warn('reply failed', e); setReplyText(body); }
       finally { setSendingReply(false); }
+  };
+
+  const onPickReplyImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file || !file.type.startsWith('image/') || !selectedConvId || uploadingReplyImg) return;
+      setUploadingReplyImg(true);
+      try {
+          const url = await uploadChatImage(selectedConvId, file);
+          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, '', url);
+          createNotification({ userId: selectedConvId, type: 'support', icon: '💬', title: 'New reply from support', message: '📷 Photo', link: 'support-chat' });
+      } catch (err) { console.warn('reply image failed', err); alert('Could not send that image. Please try again.'); }
+      finally { setUploadingReplyImg(false); }
   };
 
   const dashboardStats = useMemo(() => {
@@ -2875,7 +2890,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     return (
                                         <div key={m.id} className={`flex flex-col ${staff ? 'items-end' : 'items-start'}`}>
                                             {!staff && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Customer'}</span>}
-                                            <div className={`max-w-[75%] px-3.5 py-2.5 rounded-2xl text-sm font-medium leading-snug whitespace-pre-wrap break-words ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>{m.text}</div>
+                                            <div className={`max-w-[75%] overflow-hidden rounded-2xl ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>
+                                                {m.imageUrl && <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block"><img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" /></a>}
+                                                {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
+                                            </div>
                                             <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">{fmtTime(m.createdAt)}</span>
                                         </div>
                                     );
@@ -2886,6 +2904,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                             {/* Reply composer */}
                             <div className="border-t border-stone-100 p-3 flex items-end gap-2">
+                                <input ref={replyFileRef} type="file" accept="image/*" className="hidden" onChange={onPickReplyImage} />
+                                <button onClick={() => replyFileRef.current?.click()} disabled={uploadingReplyImg} aria-label="Attach image" title="Attach image" className="w-11 h-11 shrink-0 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center hover:bg-stone-200 transition-colors disabled:opacity-40">
+                                    {uploadingReplyImg
+                                        ? <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                                        : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M4 6h16v12H4V6z" /></svg>}
+                                </button>
                                 <textarea value={replyText} onChange={e => setReplyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
                                 <button onClick={sendReply} disabled={!replyText.trim() || sendingReply} aria-label="Send reply" className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>

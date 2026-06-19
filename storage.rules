@@ -1,0 +1,31 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Reads the caller's role from their Firestore user doc (cross-service lookup).
+    function isStaff() {
+      return isSignedIn()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role
+           in ['ADMIN', 'SUPER_ADMIN', 'STAFF'];
+    }
+
+    // Support-chat images live under chat/{conversationId}/...  The conversationId is
+    // the customer's uid, so only that customer (or staff) may read/write its images.
+    match /chat/{convId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == convId || isStaff());
+      allow write: if isSignedIn()
+                   && (request.auth.uid == convId || isStaff())
+                   && request.resource.size < 8 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+
+    // Everything else: locked down by default.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

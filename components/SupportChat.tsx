@@ -10,6 +10,7 @@ import {
   notifyStaffNewMessage,
   markUserRead,
   hasUnreadForUser,
+  uploadChatImage,
 } from '../services/chatService';
 
 interface SupportChatProps {
@@ -32,9 +33,11 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const enabled = (userRole === Role.PARENT || userRole === Role.SCHOOL_ADMIN) && !!user?.id;
   const unread = hasUnreadForUser(conv);
@@ -108,6 +111,19 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
   };
 
+  const onPickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/') || uploadingImg) return;
+    setUploadingImg(true);
+    try {
+      const url = await uploadChatImage(user.id, file);
+      await sendUserMessage(user, '', url);
+      notifyStaffNewMessage('📷 Photo');
+    } catch (err) { console.warn('image upload failed', err); alert('Could not send that image. Please try again.'); }
+    finally { setUploadingImg(false); }
+  };
+
   return (
     <>
       <button
@@ -163,8 +179,13 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                   return (
                     <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                       {!mine && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Support'}</span>}
-                      <div className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm font-medium leading-snug whitespace-pre-wrap break-words ${mine ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
-                        {m.text}
+                      <div className={`max-w-[80%] overflow-hidden rounded-2xl ${mine ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
+                        {m.imageUrl && (
+                          <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block">
+                            <img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" />
+                          </a>
+                        )}
+                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
                       </div>
                       <span className="text-[10px] text-stone-300 dark:text-stone-500 font-bold mt-1 mx-1">{timeOf(m.createdAt)}</span>
                     </div>
@@ -177,6 +198,18 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
             {/* Composer */}
             <div className="border-t border-stone-100 dark:border-stone-700 p-3 bg-white dark:bg-stone-800 shrink-0">
               <div className="flex items-end gap-2">
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
+                <button
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploadingImg}
+                  aria-label="Attach image"
+                  title="Attach image"
+                  className="w-11 h-11 shrink-0 rounded-2xl bg-stone-100 dark:bg-stone-700 text-stone-500 dark:text-stone-300 flex items-center justify-center hover:bg-stone-200 dark:hover:bg-stone-600 transition-colors disabled:opacity-40"
+                >
+                  {uploadingImg
+                    ? <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                    : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M4 6h16v12H4V6z" /></svg>}
+                </button>
                 <textarea
                   value={text}
                   onChange={e => setText(e.target.value)}
