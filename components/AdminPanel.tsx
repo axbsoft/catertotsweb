@@ -5,6 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
+import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
 import OrderBuilder from './OrderBuilder';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
@@ -127,7 +128,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support'>('overview');
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('overview');
+  // Lunch Fund ("pay it forward") — totals + the grant tool.
+  const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
+  const [fundRecipient, setFundRecipient] = useState<User | null>(null);
+  const [fundRecipientSearch, setFundRecipientSearch] = useState('');
+  const [fundAmount, setFundAmount] = useState('');
+  const [fundBusy, setFundBusy] = useState(false);
+  const [fundMsg, setFundMsg] = useState<string | null>(null);
+  useEffect(() => subscribeLunchFund(setLunchFund), []);
+  const doFundGrant = async () => {
+      if (!fundRecipient || fundBusy) return;
+      const amt = parseFloat(fundAmount);
+      if (!amt || amt <= 0) { setFundMsg('Enter an amount greater than $0.'); return; }
+      setFundBusy(true); setFundMsg(null);
+      const res = await grantFromFund(fundRecipient.id, amt);
+      setFundBusy(false);
+      if (res.ok) {
+          setFundMsg(`✓ Granted $${amt.toFixed(2)} to ${fundRecipient.name || 'the family'}.`);
+          setFundRecipient(null); setFundRecipientSearch(''); setFundAmount('');
+      } else {
+          setFundMsg(res.error || 'Could not complete the grant.');
+      }
+  };
   const [supportStats, setSupportStats] = useState<any>(null);
   const [supportStatsLoading, setSupportStatsLoading] = useState(false);
   // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
@@ -2418,17 +2441,84 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'orders', 'support', 'production', 'feedback', 'activity'].map(view => (
+                        {['overview', 'orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
                             <button 
                                 key={view}
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view}
+                                {view === 'fund' ? '🧡 Fund' : view}
                             </button>
                         ))}
                     </div>
                 </div>
+
+                {/* LUNCH FUND ("pay it forward") — donations raised, granted, and the grant tool */}
+                {reportView === 'fund' && (() => {
+                    const available = Math.max(0, Math.round((lunchFund.totalRaised - lunchFund.totalGranted) * 100) / 100);
+                    const lunchesFunded = Math.floor(lunchFund.totalGranted / AVG_LUNCH_PRICE);
+                    const parents = users
+                        .filter(u => u.role === Role.PARENT)
+                        .filter(u => { const q = fundRecipientSearch.trim().toLowerCase(); return !q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q); })
+                        .slice(0, 12);
+                    return (
+                        <div className="space-y-6 animate-in fade-in max-w-3xl">
+                            {/* Stat cards */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                {[
+                                    { label: 'Raised', value: `$${lunchFund.totalRaised.toFixed(2)}`, sub: 'from donations', color: 'text-rose-600' },
+                                    { label: 'Granted', value: `$${lunchFund.totalGranted.toFixed(2)}`, sub: `${lunchFund.grantsCount} grant${lunchFund.grantsCount === 1 ? '' : 's'}`, color: 'text-orange-600' },
+                                    { label: 'Available', value: `$${available.toFixed(2)}`, sub: 'to grant', color: 'text-emerald-600' },
+                                    { label: 'Lunches funded', value: `~${lunchesFunded}`, sub: `at ~$${AVG_LUNCH_PRICE}/lunch`, color: 'text-pink-600' },
+                                ].map(s => (
+                                    <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                                        <p className={`text-2xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.sub}</p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Grant tool */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="font-black text-stone-800 text-lg font-display flex items-center gap-2">🧡 Sponsor a family</h3>
+                                <p className="text-sm text-stone-500 font-medium mt-1 mb-4">Grant fund money as wallet credit to a family in need. It draws from the available balance and lands in their wallet right away.</p>
+
+                                {fundRecipient ? (
+                                    <div className="flex items-center justify-between bg-stone-50 border border-stone-200 rounded-2xl px-4 py-3 mb-3">
+                                        <div><p className="font-black text-stone-800">{fundRecipient.name}</p><p className="text-xs text-stone-400 font-medium">{fundRecipient.email}</p></div>
+                                        <button onClick={() => setFundRecipient(null)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red">Change</button>
+                                    </div>
+                                ) : (
+                                    <div className="mb-3">
+                                        <input value={fundRecipientSearch} onChange={e => setFundRecipientSearch(e.target.value)} placeholder="Search a family by name or email…" className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-rose-200 outline-none" />
+                                        {fundRecipientSearch.trim() && (
+                                            <div className="mt-2 bg-white border border-stone-100 rounded-2xl overflow-hidden max-h-56 overflow-y-auto">
+                                                {parents.length === 0 && <p className="px-4 py-3 text-sm text-stone-400 font-medium">No families found.</p>}
+                                                {parents.map(u => (
+                                                    <button key={u.id} onClick={() => { setFundRecipient(u); setFundRecipientSearch(''); }} className="w-full text-left px-4 py-2.5 hover:bg-stone-50 border-b border-stone-50">
+                                                        <p className="text-sm font-bold text-stone-700 truncate">{u.name || 'Parent'}</p><p className="text-xs text-stone-400 font-medium truncate">{u.email}</p>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                <div className="flex items-center gap-3">
+                                    <div className="relative w-40">
+                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-black">$</span>
+                                        <input type="number" step="0.50" min="0" value={fundAmount} onChange={e => setFundAmount(e.target.value)} placeholder="0.00" className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 pl-8 pr-3 font-bold text-stone-800 focus:ring-2 focus:ring-rose-200 outline-none" />
+                                    </div>
+                                    <button onClick={doFundGrant} disabled={!fundRecipient || fundBusy} className="px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white font-black uppercase tracking-widest rounded-2xl text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-rose-500/20">{fundBusy ? 'Granting…' : 'Grant credit'}</button>
+                                </div>
+                                {fundMsg && <p className={`text-sm font-bold mt-3 ${fundMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{fundMsg}</p>}
+                            </div>
+
+                            <p className="text-xs text-stone-400 font-medium">Donations are collected when parents check out (a “Lunch Fund” add-on). They accrue here automatically once the order is confirmed.</p>
+                        </div>
+                    );
+                })()}
 
                 {reportView === 'support' && (() => {
                     const fmtDur = (ms: number) => { if (!ms) return '—'; const m = Math.round(ms / 60000); if (m < 1) return '<1m'; if (m < 60) return `${m}m`; const h = Math.floor(m / 60); return `${h}h ${m % 60}m`; };

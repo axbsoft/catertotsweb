@@ -7,6 +7,7 @@ import { stripeService } from '../services/stripeService'; // Import Stripe Serv
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
 import RewardsCard from './RewardsCard';
+import LunchFundCard from './LunchFundCard';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -2601,6 +2602,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                          <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
                      </div>
                  )}
+                 {/* Pay it forward — community Lunch Fund impact (hidden until the fund has money) */}
+                 <LunchFundCard />
                  {/* BIRTHDAY TREATS — a child's birthday is coming up; nudge to add their treat */}
                  {(() => {
                      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);

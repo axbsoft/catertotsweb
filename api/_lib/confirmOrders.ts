@@ -17,6 +17,7 @@ import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
 import { awardLoyaltyPoints } from "./loyalty.js";
 import { birthdayClaimId, birthdayTreatEligible } from "./birthday.js";
+import { addToLunchFund } from "./lunchFund.js";
 import { createNotification, notifyStaff } from "./notify.js";
 
 export class ConfirmError extends Error {
@@ -245,6 +246,12 @@ export async function confirmCheckout(
     } catch (e) {
       console.warn("Could not increment coupon usage for", couponCode, e);
     }
+  }
+
+  // "Pay it forward": a checkout donation accrues to the Lunch Fund (once, on the run
+  // that actually confirmed — so the webhook/browser race can't double-count it).
+  if (donation > 0 && confirmed > 0) {
+    try { await addToLunchFund(adminSdk, donation); } catch (e) { console.warn("lunch fund add failed:", e); }
   }
 
   if (appliedCredit > 0 && confirmed > 0) {
