@@ -1,0 +1,38 @@
+// Daily cron entry (configured in vercel.json). Runs the scheduled notification
+// jobs; the weekly ones fire only on their weekday so a single cron covers all four.
+//
+// Security: if CRON_SECRET is set, the caller must present it (Vercel automatically
+// sends `Authorization: Bearer <CRON_SECRET>` for cron invocations). Without the env
+// var the endpoint still runs — set CRON_SECRET in production to lock it down.
+import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { runOrderReminders, runPostMealFeedback, runWinBack, runNutritionRecap } from "../_lib/scheduledJobs.js";
+
+export default async function handler(req: any, res: any) {
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const auth = req.headers?.authorization || req.headers?.Authorization || "";
+    const qs = req.query?.key || "";
+    if (auth !== `Bearer ${secret}` && qs !== secret) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+  }
+
+  const adminSdk = getAdmin();
+  if (!adminSdk) {
+    res.status(200).json({ configured: false });
+    return;
+  }
+
+  const TZ = process.env.APP_TZ || "America/New_York";
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(new Date());
+
+  const out: Record<string, number | string> = {};
+  try { out.reminders = await runOrderReminders(adminSdk); } catch (e: any) { out.reminders = `err: ${e?.message}`; }
+  try { out.feedback = await runPostMealFeedback(adminSdk); } catch (e: any) { out.feedback = `err: ${e?.message}`; }
+  // Weekly: win-back on Mondays, nutrition recap on Sundays.
+  if (weekday === "Mon") { try { out.winback = await runWinBack(adminSdk); } catch (e: any) { out.winback = `err: ${e?.message}`; } }
+  if (weekday === "Sun") { try { out.recap = await runNutritionRecap(adminSdk); } catch (e: any) { out.recap = `err: ${e?.message}`; } }
+
+  res.status(200).json({ ok: true, weekday, ...out });
+}

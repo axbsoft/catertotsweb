@@ -106,6 +106,9 @@ export interface User {
   pointsLifetime?: number;  // total ever earned (drives a "lifetime" stat / tiers later)
   streakCount?: number;     // consecutive weeks with at least one confirmed order
   lastEarnMonday?: string;  // ISO date (Mon) of the last week a streak bonus was counted
+  // Scheduled-job dedupe stamps (server-written) so nudges don't spam.
+  lastOrderReminderAt?: string;
+  lastWinbackAt?: string;
 }
 
 export interface OrderDetail {
@@ -144,6 +147,7 @@ export interface OrderDetail {
   preparedBy?: string;
   preparedByName?: string;
   preparedAt?: string;
+  feedbackPushedAt?: string; // when the "how was lunch?" push was sent (dedupe)
 }
 
 export interface BulkOrderItem {

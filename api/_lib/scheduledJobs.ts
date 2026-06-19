@@ -1,0 +1,191 @@
+// Scheduled (cron) jobs — server-authoritative, run daily from api/cron/run.
+// Each is best-effort and idempotent (dedupe stamps), and reuses createNotification
+// so every nudge also fires a web push.
+import { createNotification } from "./notify.js";
+
+// ── date helpers ────────────────────────────────────────────────────────────
+const TZ = () => process.env.APP_TZ || "America/New_York";
+
+// "YYYY-MM-DD" for a Date in the app timezone.
+function dateStrInTz(d: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+// Add n days to a "YYYY-MM-DD" string (UTC-noon math avoids DST edges).
+function addDays(dateStr: string, n: number): string {
+  const d = new Date(dateStr + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function weekdayInTz(d: Date): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "short" }).format(d);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name);
+}
+const firstName = (n?: string) => (n || "").trim().split(/\s+/)[0] || "your child";
+const hoursSince = (iso?: string) => (iso ? (Date.now() - Date.parse(iso)) / 3600000 : Infinity);
+
+// ── 1) ORDER REMINDERS ───────────────────────────────────────────────────────
+// Nudge parents who have NO order on any upcoming menu day in the next week.
+export async function runOrderReminders(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+
+  // Which of the next 7 days actually have a menu? (skip breaks/holidays)
+  const upcoming = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1));
+  const menus = await db.collection("daily_menus").get();
+  const menuDates = new Set<string>();
+  menus.forEach((doc: any) => menuDates.add(String(doc.id).split("::")[0]));
+  const menuDays = upcoming.filter((d) => menuDates.has(d));
+  if (menuDays.length === 0) return 0;
+
+  // Everyone who already has an order on one of those days.
+  const ordered = new Set<string>();
+  // Firestore "in" caps at 10 — menuDays is <= 7.
+  const snap = await db.collection("orders").where("date", "in", menuDays).get();
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "cancelled" && o.userId) ordered.add(String(o.userId));
+  });
+
+  const parents = await db.collection("users").where("role", "==", "PARENT").get();
+  let sent = 0;
+  for (const doc of parents.docs) {
+    const u = doc.data() as any;
+    if (!(u.students || []).length) continue;             // no kids → nothing to order
+    if (ordered.has(doc.id)) continue;                    // already ordered next week
+    if (hoursSince(u.lastOrderReminderAt) < 72) continue; // remind at most ~every 3 days
+    await createNotification(adminSdk, {
+      userId: doc.id,
+      type: "order",
+      icon: "⏰",
+      title: "Don't forget next week's lunch",
+      message: "You haven't ordered yet — tap to plan this week's meals before the cutoff.",
+      link: "planner",
+    });
+    await doc.ref.update({ lastOrderReminderAt: new Date().toISOString() }).catch(() => {});
+    sent++;
+  }
+  return sent;
+}
+
+// ── 2) POST-MEAL FEEDBACK ─────────────────────────────────────────────────────
+// After lunch, ask families to rate today's meal (feeds the existing feedback data).
+export async function runPostMealFeedback(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const snap = await db.collection("orders").where("date", "==", today).where("status", "in", ["confirmed", "delivered"]).get();
+
+  // Group un-rated, not-yet-asked orders by family.
+  const byUser: Record<string, any[]> = {};
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    const hasRating = o.rating || (o.itemRatings && Object.keys(o.itemRatings).length > 0);
+    if (hasRating || o.feedbackPushedAt || !o.userId) return;
+    (byUser[o.userId] = byUser[o.userId] || []).push(doc);
+  });
+
+  let sent = 0;
+  for (const [uid, docs] of Object.entries(byUser)) {
+    await createNotification(adminSdk, {
+      userId: uid,
+      type: "general",
+      icon: "🍽️",
+      title: "How was lunch today?",
+      message: "Tap to rate today's meal — your feedback helps us plan better menus.",
+      link: "history",
+    });
+    await Promise.all(docs.map((d) => d.ref.update({ feedbackPushedAt: new Date().toISOString() }).catch(() => {})));
+    sent++;
+  }
+  return sent;
+}
+
+// ── 3) WIN-BACK ───────────────────────────────────────────────────────────────
+// Re-engage past customers who haven't ordered in a while. An optional config doc
+// (config/winback = { enabled, code, percent }) lets you attach a promo.
+const WINBACK_LAPSED_DAYS = 21;
+export async function runWinBack(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const cutoff = addDays(today, -WINBACK_LAPSED_DAYS);
+
+  // Active = anyone with a non-cancelled order on/after the cutoff date.
+  const recent = await db.collection("orders").where("date", ">=", cutoff).get();
+  const active = new Set<string>();
+  recent.forEach((doc: any) => { const o = doc.data() as any; if (o.status !== "cancelled" && o.userId) active.add(String(o.userId)); });
+
+  let promo = "";
+  try {
+    const cfg = await db.collection("config").doc("winback").get();
+    const c = cfg.exists ? (cfg.data() as any) : null;
+    if (c && c.enabled && c.code) promo = ` Use ${String(c.code).toUpperCase()}${c.percent ? ` for ${c.percent}% off` : ""}.`;
+  } catch { /* no promo configured */ }
+
+  const parents = await db.collection("users").where("role", "==", "PARENT").get();
+  let sent = 0;
+  for (const doc of parents.docs) {
+    const u = doc.data() as any;
+    if (active.has(doc.id)) continue;
+    if (hoursSince(u.lastWinbackAt) < 30 * 24) continue;   // at most once a month
+    // Only "win back" real past customers (had a confirmed order before).
+    const past = await db.collection("orders").where("userId", "==", doc.id).where("status", "==", "confirmed").limit(1).get();
+    if (past.empty) continue;
+    const kid = firstName((u.students || [])[0]?.name);
+    await createNotification(adminSdk, {
+      userId: doc.id,
+      type: "general",
+      icon: "🧡",
+      title: `We miss ${kid}!`,
+      message: `It's been a while — order a fresh, healthy lunch this week.${promo}`,
+      link: "planner",
+    });
+    await doc.ref.update({ lastWinbackAt: new Date().toISOString() }).catch(() => {});
+    sent++;
+  }
+  return sent;
+}
+
+// ── 4) NUTRITION RECAP ────────────────────────────────────────────────────────
+// Weekly "here's what your child ate" summary from the nutrition on each menu item.
+export async function runNutritionRecap(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const weekAgo = addDays(today, -7);
+
+  // Nutrition lookup.
+  const items = await db.collection("menu_items").get();
+  const cal: Record<string, number> = {};
+  items.forEach((doc: any) => { const it = doc.data() as any; cal[doc.id] = Number(it?.nutrition?.calories) || 0; });
+
+  const snap = await db.collection("orders").where("date", ">=", weekAgo).where("date", "<", today).get();
+  // Aggregate per family.
+  const agg: Record<string, { meals: number; calTotal: number }> = {};
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "confirmed" && o.status !== "delivered") return;
+    if (!o.userId) return;
+    const a = (agg[o.userId] = agg[o.userId] || { meals: 0, calTotal: 0 });
+    a.meals++;
+    let c = cal[o.entreeId] || 0;
+    (o.sideIds || []).forEach((id: string) => { c += cal[id] || 0; });
+    if (o.drinkId) c += cal[o.drinkId] || 0;
+    a.calTotal += c;
+  });
+
+  let sent = 0;
+  for (const [uid, a] of Object.entries(agg)) {
+    if (a.meals === 0) continue;
+    const avg = Math.round(a.calTotal / a.meals);
+    await createNotification(adminSdk, {
+      userId: uid,
+      type: "general",
+      icon: "🥦",
+      title: "Your child's lunch week 🥦",
+      message: `${a.meals} healthy lunch${a.meals > 1 ? "es" : ""} this week${avg > 0 ? ` · ~${avg} cal avg` : ""}. Nice work — tap to plan next week!`,
+      link: "planner",
+    });
+    sent++;
+  }
+  return sent;
+}
