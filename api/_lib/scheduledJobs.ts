@@ -74,12 +74,14 @@ export async function runOrderReminders(adminSdk: any): Promise<number> {
 export async function runPostMealFeedback(adminSdk: any): Promise<number> {
   const db = adminSdk.firestore();
   const today = dateStrInTz(new Date());
-  const snap = await db.collection("orders").where("date", "==", today).where("status", "in", ["confirmed", "delivered"]).get();
+  // Single-field query (no composite index needed); status filtered in code.
+  const snap = await db.collection("orders").where("date", "==", today).get();
 
   // Group un-rated, not-yet-asked orders by family.
   const byUser: Record<string, any[]> = {};
   snap.forEach((doc: any) => {
     const o = doc.data() as any;
+    if (o.status !== "confirmed" && o.status !== "delivered") return;
     const hasRating = o.rating || (o.itemRatings && Object.keys(o.itemRatings).length > 0);
     if (hasRating || o.feedbackPushedAt || !o.userId) return;
     (byUser[o.userId] = byUser[o.userId] || []).push(doc);
@@ -128,9 +130,10 @@ export async function runWinBack(adminSdk: any): Promise<number> {
     const u = doc.data() as any;
     if (active.has(doc.id)) continue;
     if (hoursSince(u.lastWinbackAt) < 30 * 24) continue;   // at most once a month
-    // Only "win back" real past customers (had a confirmed order before).
-    const past = await db.collection("orders").where("userId", "==", doc.id).where("status", "==", "confirmed").limit(1).get();
-    if (past.empty) continue;
+    // Only "win back" real past customers (had a confirmed order before). Single-field
+    // query (no composite index) — check the status in code.
+    const past = await db.collection("orders").where("userId", "==", doc.id).limit(20).get();
+    if (!past.docs.some((d: any) => (d.data() as any).status === "confirmed")) continue;
     const kid = firstName((u.students || [])[0]?.name);
     await createNotification(adminSdk, {
       userId: doc.id,
