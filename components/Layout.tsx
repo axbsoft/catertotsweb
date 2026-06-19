@@ -8,6 +8,7 @@ import { uploadAvatar } from '../services/chatService';
 import SupportChat from './SupportChat';
 import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
+import PushSettings from './PushSettings';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
@@ -504,6 +505,7 @@ const Layout: React.FC<LayoutProps> = ({
                   {privacyMsg && (
                     <div className={`p-3 rounded-xl text-sm font-bold ${privacyMsg.kind === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>{privacyMsg.text}</div>
                   )}
+                  <PushSettings />
                   <div className="p-4 bg-stone-50 rounded-2xl">
                     <p className="font-black text-stone-800 text-sm mb-1">Password</p>
                     <p className="text-xs text-stone-500 font-medium mb-3">We'll email you a secure link to set a new password.</p>
