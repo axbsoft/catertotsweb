@@ -5,7 +5,7 @@
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
 import { db, auth, storage } from '../lib/firebase';
-import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User } from '../types';
 
@@ -194,4 +194,28 @@ export const setConversationStatus = async (convId: string, status: 'open' | 'cl
 // Is there a customer message staff hasn't seen?
 export const hasUnreadForStaff = (c: Conversation | null): boolean =>
   !!c && c.lastSenderRole === 'user' && (!c.staffReadAt || (c.lastMessageAt || '') > c.staffReadAt);
+
+// ── Canned replies (staff-managed saved responses) ──────────────────────────
+export interface CannedReply { id: string; title: string; body: string; createdAt?: string; }
+
+export const subscribeCannedReplies = (cb: (r: CannedReply[]) => void) => onSnapshot(
+  collection(db, 'canned_replies'),
+  (snap) => {
+    const list = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) as CannedReply[];
+    list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    cb(list);
+  },
+  (e) => { console.warn('canned replies subscribe failed:', e); cb([]); }
+);
+
+export const addCannedReply = async (title: string, body: string) => {
+  const t = title.trim(); const b = body.trim();
+  if (!t && !b) return;
+  await addDoc(collection(db, 'canned_replies'), { title: (t || b).slice(0, 60), body: b.slice(0, 1000), createdAt: new Date().toISOString() });
+};
+
+export const deleteCannedReply = async (id: string) => {
+  try { await deleteDoc(doc(db, 'canned_replies', id)); }
+  catch (e) { console.warn('deleteCannedReply failed:', e); }
+};
 

@@ -153,6 +153,11 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // Canned replies (saved support responses) — staff only.
+    match /canned_replies/{id} {
+      allow read, write: if isStaff();
+    }
+
     // Notifications (in-app bell feed): a user reads their OWN; staff (and the server
     // Admin SDK) create them for any user; the owner may only mark theirs read.
     match /notifications/{id} {

@@ -5,6 +5,7 @@ import { auth } from '../lib/firebase';
 import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
 import { stripeService } from '../services/stripeService';
 import SupportChat from './SupportChat';
+import SupportInboxButton from './SupportInboxButton';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
@@ -280,8 +281,9 @@ const Layout: React.FC<LayoutProps> = ({
               </button>
             )}
 
-            {/* Live-support chat (parents & schools) — our bubble, AnyChat inside */}
+            {/* Live-support chat: customers get the chat bubble; staff get the inbox bubble */}
             <SupportChat user={user} userRole={userRole} />
+            <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />
 
             {/* Notification bell */}
             <div className="relative" ref={bellRef}>

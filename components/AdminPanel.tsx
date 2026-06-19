@@ -5,7 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage } from '../services/chatService';
+import { Conversation, ChatMessage, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply } from '../services/chatService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -456,14 +456,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [sendingReply, setSendingReply] = useState(false);
   const [uploadingReplyImg, setUploadingReplyImg] = useState(false);
   const [convSearch, setConvSearch] = useState('');
+  const [convFilter, setConvFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [cannedReplies, setCannedReplies] = useState<CannedReply[]>([]);
+  const [showCanned, setShowCanned] = useState(false);
+  const [newCanTitle, setNewCanTitle] = useState('');
+  const [newCanBody, setNewCanBody] = useState('');
   const chatEndRef = useRef<HTMLDivElement>(null);
   const replyFileRef = useRef<HTMLInputElement>(null);
 
-  // Live list of all conversations while on the Support tab.
+  // Live list of all conversations + canned replies while on the Support tab.
   useEffect(() => {
       if (activeTab !== 'support') return;
-      const unsub = subscribeAllConversations(setConversations);
-      return () => unsub();
+      const unsubConv = subscribeAllConversations(setConversations);
+      const unsubCanned = subscribeCannedReplies(setCannedReplies);
+      return () => { unsubConv(); unsubCanned(); };
   }, [activeTab]);
 
   // Live messages for the open conversation; mark it read for staff on open.
@@ -506,6 +512,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } catch (err) { console.warn('reply image failed', err); alert('Could not send that image. Please try again.'); }
       finally { setUploadingReplyImg(false); }
   };
+
+  // Open the customer's email with the conversation transcript prefilled. (A proper
+  // server-side send can replace this later — the button stays the same.)
+  const emailTranscript = () => {
+      const conv = conversations.find(c => c.id === selectedConvId) || null;
+      const u = selectedConvId ? users.find(x => x.id === selectedConvId) : null;
+      const email = conv?.userEmail || u?.email;
+      if (!email) { alert('No email on file for this customer.'); return; }
+      const fmt = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+      const lines = convMessages.map(m => `[${fmt(m.createdAt)}] ${m.senderRole === 'staff' ? 'CaterTots' : (m.senderName || 'You')}: ${m.imageUrl ? '[photo] ' : ''}${m.text || ''}`);
+      const body = `Hi ${conv?.userName || ''},\n\nHere's a copy of our conversation:\n\n${lines.join('\n')}\n\n— CaterTots Support`;
+      window.location.href = `mailto:${email}?subject=${encodeURIComponent('Your CaterTots support conversation')}&body=${encodeURIComponent(body)}`;
+  };
+
+  const insertCanned = (body: string) => { setReplyText(prev => (prev.trim() ? `${prev.trim()} ${body}` : body)); setShowCanned(false); };
+  const saveCanned = async () => { await addCannedReply(newCanTitle, newCanBody); setNewCanTitle(''); setNewCanBody(''); };
 
   const dashboardStats = useMemo(() => {
       // Stats Logic
@@ -2792,7 +2814,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const fmtTime = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
             const fmtWhen = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); const today = new Date(); return d.toDateString() === today.toDateString() ? fmtTime(iso) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
             const q = convSearch.trim().toLowerCase();
-            const list = conversations.filter(c => !q || (c.userName || '').toLowerCase().includes(q) || (c.userEmail || '').toLowerCase().includes(q));
+            const list = conversations.filter(c =>
+                (!q || (c.userName || '').toLowerCase().includes(q) || (c.userEmail || '').toLowerCase().includes(q))
+                && (convFilter === 'all' || (convFilter === 'resolved' ? c.status === 'closed' : c.status !== 'closed'))
+            );
+            const openCount = conversations.filter(c => c.status !== 'closed').length;
             const selectedConv = conversations.find(c => c.id === selectedConvId) || null;
             const su = selectedConvId ? users.find(u => u.id === selectedConvId) : null;
             const uOrders = selectedConvId ? orders.filter(o => o.userId === selectedConvId) : [];
@@ -2809,8 +2835,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex-1 min-h-0 flex gap-4">
                     {/* Conversation list */}
                     <div className={`${selectedConvId ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-80 shrink-0 bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden`}>
-                        <div className="p-3 border-b border-stone-100">
+                        <div className="p-3 border-b border-stone-100 space-y-2">
                             <input value={convSearch} onChange={e => setConvSearch(e.target.value)} placeholder="Search name or email…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 text-sm font-bold text-stone-700 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                            <div className="flex p-0.5 bg-stone-100 rounded-xl">
+                                {(['open', 'resolved', 'all'] as const).map(f => (
+                                    <button key={f} onClick={() => setConvFilter(f)} className={`flex-1 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${convFilter === f ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
+                                        {f}{f === 'open' && openCount > 0 ? ` ${openCount}` : ''}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                         <div className="flex-1 overflow-y-auto">
                             {list.length === 0 ? (
@@ -2823,7 +2856,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         <div className="w-10 h-10 rounded-full bg-stone-100 text-stone-500 font-black flex items-center justify-center shrink-0 uppercase">{(c.userName || '?').charAt(0)}</div>
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className={`truncate text-sm ${unread ? 'font-black text-stone-900' : 'font-bold text-stone-700'}`}>{c.userName || 'Customer'}</span>
+                                                <span className={`truncate text-sm flex items-center gap-1.5 ${unread ? 'font-black text-stone-900' : 'font-bold text-stone-700'}`}>
+                                                    {c.userName || 'Customer'}
+                                                    {c.status === 'closed' && <span className="text-[8px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded shrink-0">Resolved</span>}
+                                                </span>
                                                 <span className="text-[10px] font-bold text-stone-300 shrink-0">{fmtWhen(c.lastMessageAt)}</span>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
@@ -2856,6 +2892,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'School' : 'Parent'}</span>
                                             {isMember && <span title="Tots Club member" className="text-amber-500 text-sm">★</span>}
                                             {su && <span className="text-[11px] font-black text-emerald-600">Wallet ${(su.creditBalance || 0).toFixed(2)}</span>}
+                                            {selectedConv?.status === 'closed' && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Resolved</span>}
                                         </div>
                                         <p className="text-xs text-stone-400 font-medium truncate">{selectedConv?.userEmail || su?.email}{su?.phone ? ` · ${su.phone}` : ''}{(su?.schoolName || selectedConv?.schoolName) ? ` · ${su?.schoolName || selectedConv?.schoolName}` : ''}</p>
                                         {/* Students + allergies */}
@@ -2877,9 +2914,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {su && <button onClick={() => onImpersonate(su.id)} className="text-indigo-500 hover:text-indigo-600 uppercase tracking-wide">View as →</button>}
                                         </div>
                                     </div>
-                                    <button onClick={() => setConversationStatus(selectedConvId!, selectedConv?.status === 'closed' ? 'open' : 'closed')} className={`shrink-0 text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg border transition-colors ${selectedConv?.status === 'closed' ? 'bg-stone-100 border-stone-200 text-stone-500' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
-                                        {selectedConv?.status === 'closed' ? 'Reopen' : 'Resolve'}
-                                    </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button onClick={emailTranscript} title="Email transcript" aria-label="Email transcript" className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-stone-500 hover:text-indigo-600 hover:border-indigo-200 flex items-center justify-center transition-colors">
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l9 6 9-6M5 6h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2z" /></svg>
+                                        </button>
+                                        <button onClick={() => setConversationStatus(selectedConvId!, selectedConv?.status === 'closed' ? 'open' : 'closed')} className={`text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg border transition-colors ${selectedConv?.status === 'closed' ? 'bg-stone-100 border-stone-200 text-stone-500' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
+                                            {selectedConv?.status === 'closed' ? 'Reopen' : 'Resolve'}
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -2903,17 +2945,50 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
 
                             {/* Reply composer */}
-                            <div className="border-t border-stone-100 p-3 flex items-end gap-2">
-                                <input ref={replyFileRef} type="file" accept="image/*" className="hidden" onChange={onPickReplyImage} />
-                                <button onClick={() => replyFileRef.current?.click()} disabled={uploadingReplyImg} aria-label="Attach image" title="Attach image" className="w-11 h-11 shrink-0 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center hover:bg-stone-200 transition-colors disabled:opacity-40">
-                                    {uploadingReplyImg
-                                        ? <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
-                                        : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M4 6h16v12H4V6z" /></svg>}
-                                </button>
-                                <textarea value={replyText} onChange={e => setReplyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                <button onClick={sendReply} disabled={!replyText.trim() || sendingReply} aria-label="Send reply" className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
-                                </button>
+                            <div className="border-t border-stone-100 p-3 relative">
+                                {/* Canned replies popover */}
+                                {showCanned && (
+                                    <>
+                                        <div className="fixed inset-0 z-20" onClick={() => setShowCanned(false)} />
+                                        <div className="absolute bottom-full left-3 right-3 mb-2 bg-white rounded-2xl shadow-xl border border-stone-100 z-30 max-h-80 overflow-y-auto animate-in fade-in zoom-in-95 origin-bottom">
+                                            <div className="px-4 py-2.5 border-b border-stone-100 flex items-center justify-between sticky top-0 bg-white">
+                                                <span className="text-[11px] font-black uppercase tracking-widest text-stone-400">Canned Replies</span>
+                                            </div>
+                                            {cannedReplies.length === 0 && <p className="px-4 py-3 text-xs text-stone-400 font-medium">No saved replies yet — add one below.</p>}
+                                            {cannedReplies.map(cr => (
+                                                <div key={cr.id} className="group flex items-start gap-2 px-4 py-2.5 hover:bg-stone-50 border-b border-stone-50">
+                                                    <button onClick={() => insertCanned(cr.body)} className="text-left flex-1 min-w-0">
+                                                        <p className="text-sm font-bold text-stone-700 truncate">{cr.title}</p>
+                                                        <p className="text-xs text-stone-400 font-medium truncate">{cr.body}</p>
+                                                    </button>
+                                                    <button onClick={() => deleteCannedReply(cr.id)} aria-label="Delete" className="opacity-0 group-hover:opacity-100 text-stone-300 hover:text-brand-red shrink-0 transition-opacity">
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                    </button>
+                                                </div>
+                                            ))}
+                                            <div className="p-3 bg-stone-50 space-y-2 sticky bottom-0">
+                                                <input value={newCanTitle} onChange={e => setNewCanTitle(e.target.value)} placeholder="Title (e.g. Refund policy)" className="w-full bg-white border border-stone-200 rounded-lg py-2 px-3 text-xs font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                <textarea value={newCanBody} onChange={e => setNewCanBody(e.target.value)} placeholder="Reply text…" rows={2} className="w-full bg-white border border-stone-200 rounded-lg py-2 px-3 text-xs font-medium text-stone-700 resize-none outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                <button onClick={saveCanned} disabled={!newCanBody.trim()} className="w-full py-2 bg-stone-800 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-40">Save reply</button>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+                                <div className="flex items-end gap-2">
+                                    <input ref={replyFileRef} type="file" accept="image/*" className="hidden" onChange={onPickReplyImage} />
+                                    <button onClick={() => setShowCanned(s => !s)} aria-label="Canned replies" title="Canned replies" className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-colors ${showCanned ? 'bg-emerald-500 text-white' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'}`}>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                                    </button>
+                                    <button onClick={() => replyFileRef.current?.click()} disabled={uploadingReplyImg} aria-label="Attach image" title="Attach image" className="w-11 h-11 shrink-0 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center hover:bg-stone-200 transition-colors disabled:opacity-40">
+                                        {uploadingReplyImg
+                                            ? <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                                            : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M4 6h16v12H4V6z" /></svg>}
+                                    </button>
+                                    <textarea value={replyText} onChange={e => setReplyText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendReply(); } }} rows={1} placeholder="Type your reply…" className="flex-1 resize-none max-h-28 bg-stone-100 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                    <button onClick={sendReply} disabled={!replyText.trim() || sendingReply} aria-label="Send reply" className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M13 6l6 6-6 6" /></svg>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     )}
