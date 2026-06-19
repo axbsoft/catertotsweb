@@ -314,7 +314,7 @@ const Layout: React.FC<LayoutProps> = ({
               </button>
 
               {isBellOpen && (
-                <div className="absolute right-0 top-full mt-3 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-stone-800 rounded-3xl shadow-xl border border-stone-100 dark:border-stone-700 z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+                <div className="fixed left-1/2 -translate-x-1/2 top-20 w-[calc(100vw-1.5rem)] max-w-sm sm:absolute sm:left-auto sm:right-0 sm:translate-x-0 sm:top-full sm:mt-3 sm:w-80 bg-white dark:bg-stone-800 rounded-3xl shadow-xl border border-stone-100 dark:border-stone-700 z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
                   <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100 dark:border-stone-700">
                     <p className="font-black text-stone-800 dark:text-white font-display">Notifications</p>
                     {unreadCount > 0 && (
