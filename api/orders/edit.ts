@@ -11,6 +11,7 @@
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { computeOrderTotal } from "../_lib/pricing.js";
 import { logTransaction } from "../_lib/ledger.js";
+import { HttpError } from "../_lib/http.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -49,10 +50,10 @@ export default async function handler(req: any, res: any) {
       // Firestore requires ALL reads before ANY writes — read the order (and the
       // user, for the refund) up front.
       const snap = await tx.get(ref);
-      if (!snap.exists) throw new Error("Order not found.");
+      if (!snap.exists) throw new HttpError(404, "Order not found.");
       const order = snap.data() as any;
-      if (order.userId !== uid) throw new Error("Not your order.");
-      if (order.status !== "confirmed") throw new Error("Only a paid meal can be edited this way.");
+      if (order.userId !== uid) throw new HttpError(403, "Not your order.");
+      if (order.status !== "confirmed") throw new HttpError(400, "Only a paid meal can be edited this way.");
 
       const oldTotal = Number(order.totalPrice) || 0;
 
@@ -117,6 +118,7 @@ export default async function handler(req: any, res: any) {
 
     res.status(200).json(result);
   } catch (err: any) {
+    if (err instanceof HttpError) { res.status(err.status).json({ error: err.message }); return; }
     console.error("edit order error:", err);
     res.status(500).json({ error: err.message || "Failed to edit order." });
   }

@@ -11,6 +11,7 @@
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { getRefundRate } from "../_lib/refund.js";
 import { logTransaction } from "../_lib/ledger.js";
+import { HttpError } from "../_lib/http.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -51,7 +52,7 @@ export default async function handler(req: any, res: any) {
       if (!snap.exists) return;
 
       const order = snap.data() as any;
-      if (order.userId !== uid) throw new Error("Not your order.");
+      if (order.userId !== uid) throw new HttpError(403, "Not your order.");
       if (order.status === "cancelled") return; // already cancelled, no double credit
 
       // Full credit (100%, ignoring the tiered policy) is granted ONLY when WE changed
@@ -95,6 +96,7 @@ export default async function handler(req: any, res: any) {
 
     res.status(200).json({ ok: true, refundAmount: refund });
   } catch (err: any) {
+    if (err instanceof HttpError) { res.status(err.status).json({ error: err.message }); return; }
     console.error("cancel error:", err);
     res.status(500).json({ error: err.message || "Failed to cancel order." });
   }
