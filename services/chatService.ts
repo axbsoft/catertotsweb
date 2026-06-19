@@ -5,7 +5,7 @@
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
 import { db, auth, storage } from '../lib/firebase';
-import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User } from '../types';
 
@@ -16,6 +16,18 @@ export interface ChatMessage {
   senderName: string;
   text: string;
   imageUrl?: string;
+  editedAt?: string;
+  editHistory?: string[];
+  createdAt: string;
+}
+
+// Staff-only internal note on a conversation (never visible to the customer — stored
+// in a separate subcollection that only staff can read).
+export interface ChatNote {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
   createdAt: string;
 }
 
@@ -59,33 +71,50 @@ export const subscribeMessages = (
 );
 
 // Resize/compress an image in the browser before upload (phone photos are huge).
-// Caps the longest edge at maxDim and re-encodes as JPEG, so uploads stay fast/cheap.
-const compressImage = (file: File, maxDim = 1600, quality = 0.8): Promise<Blob> =>
+// Caps the longest edge at maxDim and re-encodes as JPEG. A WHITE background is
+// painted first so transparent PNGs don't flatten to black on the alpha-less JPEG.
+const compressImage = (file: File, maxDim = 1600, quality = 0.85): Promise<Blob> =>
   new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
+      try { if ((img as any).decode) await (img as any).decode(); } catch { /* best-effort decode */ }
       URL.revokeObjectURL(url);
-      let { width, height } = img;
-      const scale = Math.min(1, maxDim / Math.max(width, height));
-      width = Math.round(width * scale); height = Math.round(height * scale);
+      const ow = img.naturalWidth || img.width;
+      const oh = img.naturalHeight || img.height;
+      if (!ow || !oh) { reject(new Error('image has no dimensions')); return; }
+      const scale = Math.min(1, maxDim / Math.max(ow, oh));
+      const w = Math.max(1, Math.round(ow * scale));
+      const h = Math.max(1, Math.round(oh * scale));
       const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
+      canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (!ctx) { reject(new Error('canvas unavailable')); return; }
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(b => b ? resolve(b) : reject(new Error('compress failed')), 'image/jpeg', quality);
+      ctx.fillStyle = '#ffffff';        // flatten transparency to white (not black)
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('encode failed')), 'image/jpeg', quality);
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not an image')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not decode image')); };
     img.src = url;
   });
 
 // Compress + upload a chat image to Storage under the conversation; returns its URL.
+// If compression fails for any reason (unusual format, decode error), the ORIGINAL
+// file is uploaded as-is so the image still sends.
 export const uploadChatImage = async (convId: string, file: File): Promise<string> => {
-  const blob = await compressImage(file);
-  const safe = (file.name || 'image').replace(/[^a-zA-Z0-9._-]/g, '_');
-  const r = ref(storage, `chat/${convId}/${Date.now()}_${safe}.jpg`);
-  await uploadBytes(r, blob, { contentType: 'image/jpeg' });
+  let blob: Blob = file;
+  let contentType = file.type || 'image/jpeg';
+  let ext = (file.name?.split('.').pop() || 'img').toLowerCase().replace(/[^a-z0-9]/g, '') || 'img';
+  try {
+    blob = await compressImage(file);
+    contentType = 'image/jpeg';
+    ext = 'jpg';
+  } catch (e) {
+    console.warn('image compression failed; uploading original:', e);
+  }
+  const r = ref(storage, `chat/${convId}/${Date.now()}.${ext}`);
+  await uploadBytes(r, blob, { contentType });
   return getDownloadURL(r);
 };
 
@@ -183,6 +212,43 @@ export const sendStaffMessage = async (convId: string, staff: { id: string; name
 export const markStaffRead = async (convId: string) => {
   try { await updateDoc(convRef(convId), { staffReadAt: new Date().toISOString() }); }
   catch { /* nothing to mark */ }
+};
+
+// Edit a message in place, preserving the prior text in editHistory (staff only,
+// per the security rules). Marks it edited so the UI can show an "edited" label.
+export const editMessage = async (convId: string, messageId: string, newText: string, prevText: string) => {
+  const body = newText.trim();
+  if (!body) return;
+  await updateDoc(doc(db, 'conversations', convId, 'messages', messageId), {
+    text: body,
+    editedAt: new Date().toISOString(),
+    editHistory: arrayUnion(prevText),
+  });
+};
+
+// ── Internal staff notes (conversations/{id}/notes — staff-only) ─────────────
+const notesRef = (convId: string) => collection(db, 'conversations', convId, 'notes');
+
+export const subscribeNotes = (convId: string, cb: (n: ChatNote[]) => void) => onSnapshot(
+  query(notesRef(convId), orderBy('createdAt', 'asc')),
+  (snap) => cb(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) as ChatNote[]),
+  (e) => { console.warn('notes subscribe failed:', e); cb([]); }
+);
+
+export const addNote = async (convId: string, staff: { id: string; name?: string }, text: string) => {
+  const body = text.trim();
+  if (!body || !convId) return;
+  await addDoc(notesRef(convId), {
+    authorId: staff.id,
+    authorName: staff.name || 'Staff',
+    text: body,
+    createdAt: new Date().toISOString(),
+  });
+};
+
+export const deleteNote = async (convId: string, id: string) => {
+  try { await deleteDoc(doc(db, 'conversations', convId, 'notes', id)); }
+  catch (e) { console.warn('deleteNote failed:', e); }
 };
 
 // Open/close (resolve) a conversation.

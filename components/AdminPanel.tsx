@@ -5,7 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply } from '../services/chatService';
+import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote } from '../services/chatService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
 // One row in the per-dish "who voted" table.
@@ -456,11 +456,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [sendingReply, setSendingReply] = useState(false);
   const [uploadingReplyImg, setUploadingReplyImg] = useState(false);
   const [convSearch, setConvSearch] = useState('');
-  const [convFilter, setConvFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [convFilter, setConvFilter] = useState<'needs' | 'open' | 'resolved' | 'all'>('needs');
   const [cannedReplies, setCannedReplies] = useState<CannedReply[]>([]);
   const [showCanned, setShowCanned] = useState(false);
   const [newCanTitle, setNewCanTitle] = useState('');
   const [newCanBody, setNewCanBody] = useState('');
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [notes, setNotes] = useState<ChatNote[]>([]);
+  const [noteText, setNoteText] = useState('');
+  const [showNotes, setShowNotes] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const replyFileRef = useRef<HTMLInputElement>(null);
 
@@ -471,6 +476,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const unsubCanned = subscribeCannedReplies(setCannedReplies);
       return () => { unsubConv(); unsubCanned(); };
   }, [activeTab]);
+
+  // Live internal notes for the open conversation.
+  useEffect(() => {
+      setEditingMsgId(null);
+      if (!selectedConvId) { setNotes([]); return; }
+      const unsub = subscribeNotes(selectedConvId, setNotes);
+      return () => unsub();
+  }, [selectedConvId]);
 
   // Live messages for the open conversation; mark it read for staff on open.
   useEffect(() => {
@@ -528,6 +541,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const insertCanned = (body: string) => { setReplyText(prev => (prev.trim() ? `${prev.trim()} ${body}` : body)); setShowCanned(false); };
   const saveCanned = async () => { await addCannedReply(newCanTitle, newCanBody); setNewCanTitle(''); setNewCanBody(''); };
+
+  const startEditMsg = (m: ChatMessage) => { setEditingMsgId(m.id); setEditingText(m.text || ''); };
+  const saveEditMsg = async (m: ChatMessage) => {
+      const body = editingText.trim();
+      setEditingMsgId(null);
+      if (!body || body === m.text || !selectedConvId) return;
+      try { await editMessage(selectedConvId, m.id, body, m.text || ''); } catch (e) { console.warn('edit failed', e); }
+  };
+  const saveNote = async () => {
+      const body = noteText.trim();
+      if (!body || !selectedConvId) return;
+      setNoteText('');
+      try { await addNote(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body); } catch (e) { console.warn('note failed', e); }
+  };
 
   const dashboardStats = useMemo(() => {
       // Stats Logic
@@ -2814,11 +2841,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const fmtTime = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
             const fmtWhen = (iso?: string) => { if (!iso) return ''; const d = new Date(iso); const today = new Date(); return d.toDateString() === today.toDateString() ? fmtTime(iso) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
             const q = convSearch.trim().toLowerCase();
+            const needsReply = (c: Conversation) => c.lastSenderRole === 'user' && c.status !== 'closed';
+            const hoursSince = (iso?: string) => iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : 0;
+            const passesFilter = (c: Conversation) =>
+                convFilter === 'all' ? true
+                : convFilter === 'resolved' ? c.status === 'closed'
+                : convFilter === 'needs' ? needsReply(c)
+                : c.status !== 'closed'; // 'open'
             const list = conversations.filter(c =>
                 (!q || (c.userName || '').toLowerCase().includes(q) || (c.userEmail || '').toLowerCase().includes(q))
-                && (convFilter === 'all' || (convFilter === 'resolved' ? c.status === 'closed' : c.status !== 'closed'))
+                && passesFilter(c)
             );
-            const openCount = conversations.filter(c => c.status !== 'closed').length;
+            const needsCount = conversations.filter(needsReply).length;
             const selectedConv = conversations.find(c => c.id === selectedConvId) || null;
             const su = selectedConvId ? users.find(u => u.id === selectedConvId) : null;
             const uOrders = selectedConvId ? orders.filter(o => o.userId === selectedConvId) : [];
@@ -2838,9 +2872,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="p-3 border-b border-stone-100 space-y-2">
                             <input value={convSearch} onChange={e => setConvSearch(e.target.value)} placeholder="Search name or email…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 text-sm font-bold text-stone-700 focus:ring-2 focus:ring-emerald-200 outline-none" />
                             <div className="flex p-0.5 bg-stone-100 rounded-xl">
-                                {(['open', 'resolved', 'all'] as const).map(f => (
-                                    <button key={f} onClick={() => setConvFilter(f)} className={`flex-1 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${convFilter === f ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                                        {f}{f === 'open' && openCount > 0 ? ` ${openCount}` : ''}
+                                {(['needs', 'open', 'resolved', 'all'] as const).map(f => (
+                                    <button key={f} onClick={() => setConvFilter(f)} className={`flex-1 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wide transition-all ${convFilter === f ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
+                                        {f === 'needs' ? 'Needs' : f}{f === 'needs' && needsCount > 0 ? ` ${needsCount}` : ''}
                                     </button>
                                 ))}
                             </div>
@@ -2860,7 +2894,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     {c.userName || 'Customer'}
                                                     {c.status === 'closed' && <span className="text-[8px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded shrink-0">Resolved</span>}
                                                 </span>
-                                                <span className="text-[10px] font-bold text-stone-300 shrink-0">{fmtWhen(c.lastMessageAt)}</span>
+                                                <span className="shrink-0 flex items-center gap-1">
+                                                    {needsReply(c) && hoursSince(c.lastMessageAt) >= 3 && <span className="text-[8px] font-black uppercase bg-amber-100 text-amber-700 px-1 py-0.5 rounded">{Math.floor(hoursSince(c.lastMessageAt))}h</span>}
+                                                    <span className="text-[10px] font-bold text-stone-300">{fmtWhen(c.lastMessageAt)}</span>
+                                                </span>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className={`truncate text-xs ${unread ? 'text-stone-600 font-bold' : 'text-stone-400 font-medium'}`}>{c.lastSenderRole === 'staff' ? 'You: ' : ''}{c.lastMessage || '…'}</span>
@@ -2913,6 +2950,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             {uConfirmed > 0 && <span className="text-emerald-600">{uConfirmed} confirmed</span>}
                                             {su && <button onClick={() => onImpersonate(su.id)} className="text-indigo-500 hover:text-indigo-600 uppercase tracking-wide">View as →</button>}
                                         </div>
+                                        {/* Quick actions — act without leaving the chat */}
+                                        <div className="flex flex-wrap gap-1.5 mt-2">
+                                            {su && <button onClick={() => openCreditModal(su)} className="text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors">＋ Credit</button>}
+                                            {su && <button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(su); }} className="text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg bg-white text-stone-600 border border-stone-200 hover:bg-stone-50 transition-colors">Orders & refunds</button>}
+                                            <button onClick={() => setShowNotes(s => !s)} className={`text-[10px] font-black uppercase tracking-wide px-2.5 py-1.5 rounded-lg border transition-colors ${showNotes ? 'bg-amber-100 text-amber-700 border-amber-300' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'}`}>📝 Notes{notes.length ? ` ${notes.length}` : ''}</button>
+                                        </div>
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         <button onClick={emailTranscript} title="Email transcript" aria-label="Email transcript" className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-stone-500 hover:text-indigo-600 hover:border-indigo-200 flex items-center justify-center transition-colors">
@@ -2925,22 +2968,65 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             </div>
 
+                            {/* Internal team notes (staff-only, never shown to the customer) */}
+                            {showNotes && (
+                                <div className="border-b border-amber-200 bg-amber-50/70 px-5 py-3 max-h-48 overflow-y-auto">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 mb-2">🔒 Team notes — only staff can see these</p>
+                                    <div className="space-y-1.5 mb-2">
+                                        {notes.length === 0 && <p className="text-xs text-amber-600/70 font-medium">No notes yet.</p>}
+                                        {notes.map(n => (
+                                            <div key={n.id} className="group flex items-start gap-2 text-xs">
+                                                <span className="font-bold text-amber-800 whitespace-pre-wrap break-words flex-1"><span className="text-amber-500">{n.authorName}:</span> {n.text}</span>
+                                                <button onClick={() => deleteNote(selectedConvId!, n.id)} aria-label="Delete note" className="opacity-0 group-hover:opacity-100 text-amber-400 hover:text-brand-red shrink-0 transition-opacity">
+                                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <input value={noteText} onChange={e => setNoteText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNote(); } }} placeholder="Add an internal note…" className="flex-1 bg-white border border-amber-200 rounded-lg py-1.5 px-3 text-xs font-medium text-stone-700 outline-none focus:ring-2 focus:ring-amber-200" />
+                                        <button onClick={saveNote} disabled={!noteText.trim()} className="text-[10px] font-black uppercase tracking-wide px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors disabled:opacity-40">Add</button>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Messages */}
                             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-stone-50/40">
                                 {convMessages.map(m => {
                                     const staff = m.senderRole === 'staff';
+                                    const editing = editingMsgId === m.id;
                                     return (
-                                        <div key={m.id} className={`flex flex-col ${staff ? 'items-end' : 'items-start'}`}>
+                                        <div key={m.id} className={`group flex flex-col ${staff ? 'items-end' : 'items-start'}`}>
                                             {!staff && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Customer'}</span>}
-                                            <div className={`max-w-[75%] overflow-hidden rounded-2xl ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>
-                                                {m.imageUrl && <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block"><img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" /></a>}
-                                                {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
-                                            </div>
-                                            <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">{fmtTime(m.createdAt)}</span>
+                                            {editing ? (
+                                                <div className="w-72 max-w-[85%]">
+                                                    <textarea value={editingText} onChange={e => setEditingText(e.target.value)} rows={2} autoFocus className="w-full resize-none bg-white border border-emerald-200 rounded-xl px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                    <div className="flex gap-3 mt-1 justify-end">
+                                                        <button onClick={() => setEditingMsgId(null)} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600">Cancel</button>
+                                                        <button onClick={() => saveEditMsg(m)} className="text-[10px] font-black uppercase tracking-wide text-emerald-600 hover:text-emerald-700">Save</button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center gap-1.5">
+                                                    {staff && m.text && <button onClick={() => startEditMsg(m)} aria-label="Edit message" className="opacity-0 group-hover:opacity-100 text-stone-300 hover:text-stone-600 transition-opacity shrink-0"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg></button>}
+                                                    <div className={`max-w-[75%] overflow-hidden rounded-2xl ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>
+                                                        {m.imageUrl && <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block"><img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" /></a>}
+                                                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            <span className="text-[10px] text-stone-300 font-bold mt-1 mx-1">{fmtTime(m.createdAt)}{m.editedAt ? ' · edited' : ''}</span>
                                         </div>
                                     );
                                 })}
                                 {convMessages.length === 0 && <div className="h-full flex items-center justify-center text-stone-300 font-bold text-sm">No messages yet</div>}
+                                {(() => {
+                                    const last = convMessages[convMessages.length - 1];
+                                    if (last && last.senderRole === 'staff' && selectedConv?.userReadAt && selectedConv.userReadAt >= last.createdAt) {
+                                        return <div className="text-right text-[10px] font-bold text-stone-400 pr-1">Seen {fmtTime(selectedConv.userReadAt)}</div>;
+                                    }
+                                    return null;
+                                })()}
                                 <div ref={chatEndRef} />
                             </div>
 

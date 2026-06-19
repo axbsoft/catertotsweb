@@ -189,6 +189,11 @@ service cloud.firestore {
                          );
         allow update, delete: if isStaff();
       }
+
+      // Internal team notes — staff only, never readable by the customer.
+      match /notes/{noteId} {
+        allow read, write: if isStaff();
+      }
     }
 
     // --- CONFIG & TEMPLATES ---
