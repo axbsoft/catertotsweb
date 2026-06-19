@@ -10,7 +10,40 @@ import { marketingService } from '../services/marketingService';
 import OrderBuilder from './OrderBuilder';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
+import { createPortal } from 'react-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+
+// Compact per-row actions menu (kebab → portal popover) so the Customers table
+// isn't a wall of buttons. Rendered to <body> so it never clips inside the table.
+type RowAction = { label: string; onClick: () => void; danger?: boolean; divider?: boolean };
+const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
+  const [open, setOpen] = React.useState(false);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const toggle = () => {
+    if (!open) { const r = btnRef.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 6, left: Math.max(8, r.right - 208) }); }
+    setOpen(o => !o);
+  };
+  return (
+    <>
+      <button ref={btnRef} onClick={toggle} title="Actions" className="w-9 h-9 inline-flex items-center justify-center bg-white border border-stone-200 rounded-xl text-stone-500 hover:bg-stone-50 hover:border-stone-300 transition-colors">
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+      </button>
+      {open && createPortal(
+        <>
+          <div className="fixed inset-0 z-[200]" onClick={() => setOpen(false)} />
+          <div className="fixed z-[201] w-52 bg-white rounded-2xl shadow-xl border border-stone-100 p-1.5 animate-in fade-in zoom-in-95 origin-top-right" style={{ top: pos.top, left: pos.left }}>
+            {items.map((it, i) => (
+              <React.Fragment key={i}>
+                {it.divider && <div className="my-1 border-t border-stone-100" />}
+                <button onClick={() => { setOpen(false); it.onClick(); }} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-colors ${it.danger ? 'text-brand-red hover:bg-rose-50' : 'text-stone-600 hover:bg-stone-50'}`}>{it.label}</button>
+              </React.Fragment>
+            ))}
+          </div>
+        </>, document.body)}
+    </>
+  );
+};
 
 // One row in the per-dish "who voted" table.
 type DishVoter = { name: string; category: 'Parent' | 'School'; email: string; phone: string; rating: MealRating; date: string };
@@ -2486,7 +2519,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span>{isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN && (<select value={u.role} onChange={e => { const r = e.target.value as Role; if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); }} title="Change role" className="ml-2 align-middle text-[10px] font-black uppercase border border-stone-200 rounded px-1 py-0.5 bg-white text-stone-500 cursor-pointer hover:border-stone-300"><option value="PARENT">Parent</option><option value="STAFF">Staff</option><option value="ADMIN">Admin</option><option value="SUPER_ADMIN">Owner</option></select>)}</td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => openDietModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Meal Standard</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
+                        const acts: RowAction[] = [];
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', onClick: () => openDietModal(u) }); }
+                        if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
+                        if (u.role === Role.PARENT) acts.push({ label: 'Membership', onClick: () => setMembershipUser(u) });
+                        acts.push({ label: 'Adjust credit', onClick: () => openCreditModal(u) });
+                        acts.push({ label: 'View as user', onClick: () => onImpersonate(u.id) });
+                        if (isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN) {
+                            ([[Role.STAFF, 'Make staff'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
+                                .filter(([r]) => r !== u.role)
+                                .forEach(([r, label], idx) => acts.push({ label, divider: idx === 0, onClick: () => { if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); } }));
+                        }
+                        return <RowActionsMenu items={acts} />;
+                    })()}</div></td></tr>))}</tbody></table>
                 </div>
             </div>
         )}
