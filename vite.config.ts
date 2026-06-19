@@ -11,9 +11,18 @@ export default defineConfig(({ mode }) => {
       },
       plugins: [react()],
       build: {
-        // The app currently ships as a single bundle; raise the warning limit
-        // so the build log stays clean. (Code-splitting can come later.)
-        chunkSizeWarningLimit: 2000,
+        chunkSizeWarningLimit: 1200,
+        rollupOptions: {
+          output: {
+            // Split heavy vendors into their own cacheable chunks so the initial
+            // app payload is smaller and admin-only deps (recharts) load on demand.
+            manualChunks: {
+              firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage', 'firebase/messaging'],
+              recharts: ['recharts'],
+              stripe: ['@stripe/stripe-js'],
+            },
+          },
+        },
       },
       define: {
         'import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY': JSON.stringify(env.VITE_STRIPE_PUBLISHABLE_KEY || '')

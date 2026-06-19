@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement, AppNotification } from './types';
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
@@ -7,9 +7,11 @@ import InstallPrompt from './components/InstallPrompt';
 import GiftRevealPage from './components/GiftReveal';
 import { refreshPushTokenIfGranted } from './services/pushService';
 import AuthPage from './components/AuthPage';
-import { AdminPanel } from './components/AdminPanel';
-import ParentPortal from './components/ParentPortal';
-import SchoolPortal from './components/SchoolPortal';
+// Role portals are code-split — a parent never downloads the admin panel (or recharts),
+// and vice-versa. Each loads on demand behind the Suspense boundary below.
+const AdminPanel = lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
+const ParentPortal = lazy(() => import('./components/ParentPortal'));
+const SchoolPortal = lazy(() => import('./components/SchoolPortal'));
 import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where } from 'firebase/firestore';
@@ -732,6 +734,7 @@ const App: React.FC = () => {
                 </div>
             )}
 
+            <Suspense fallback={<div className="py-24 text-center text-stone-400 font-bold animate-in fade-in">Loading…</div>}>
             {user.role === Role.PARENT && user.requestedRole !== 'SCHOOL_ADMIN' && (
                 <ParentPortal
                     user={user}
@@ -792,6 +795,7 @@ const App: React.FC = () => {
                     onDeleteAnnouncement={handleDeleteAnnouncement}
                 />
             )}
+            </Suspense>
         </Layout>
       </>
   );
