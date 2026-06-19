@@ -595,6 +595,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         const dateStr = formatDateKey(selectedDay);
         // Only load if NOT cancelled
         const existingOrder = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
+        // A staff-built (locked) meal isn't freely editable — route any attempt to open it
+        // into the picker so the parent can only choose among the curated entrées.
+        if (existingOrder?.staffBuilt && existingOrder.status === 'pending') { setPickingOffer(existingOrder); setSelectedDay(null); return; }
         if (existingOrder) {
             setMealSelection({
                 entreeId: existingOrder.entreeId || null,
@@ -2821,7 +2824,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const dateStr = formatDateKey(day);
                                 const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                 const isPast = day < new Date(new Date().setHours(0,0,0,0));
-                                const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                 const isEditable = isOrderEditable(dateStr);
                                 const dayWindow = getDayWindow(dateStr);
                                 const isDayOff = !hasMenuScheduled(dateStr);
@@ -2961,7 +2964,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             const isSelected = mobileFocusedDay && formatDateKey(mobileFocusedDay) === dateStr;
                                             const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                             
-                                            const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                            const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                             const isEditable = isOrderEditable(dateStr);
                                             const isClosed = !order && getDayWindow(dateStr) === 'closed';
 
@@ -3009,7 +3012,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     {mobileFocusedDay && (() => {
                                         const dateStr = formatDateKey(mobileFocusedDay);
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
-                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
                                         const isClosed = !order && getDayWindow(dateStr) === 'closed';
                                         const isDayOff = !hasMenuScheduled(dateStr);
@@ -3168,7 +3171,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     {daysInWeek.map((day, idx) => {
                                         const dateStr = formatDateKey(day);
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
-                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
                                         const isClosed = !order && getDayWindow(dateStr) === 'closed';
                                         const isDayOff = !hasMenuScheduled(dateStr);
@@ -3265,7 +3268,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             const isSelected = mobileFocusedDay && formatDateKey(mobileFocusedDay) === dateStr;
                                             const isToday = new Date().toISOString().split('T')[0] === dateStr;
                                             
-                                            const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                            const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                             const isEditable = isOrderEditable(dateStr);
                                             const isClosed = !order && getDayWindow(dateStr) === 'closed';
 
@@ -3317,7 +3320,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     {mobileFocusedDay && (() => {
                                         const dateStr = formatDateKey(mobileFocusedDay);
                                         const isToday = new Date().toISOString().split('T')[0] === dateStr;
-                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                        const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                         const isEditable = isOrderEditable(dateStr);
                                         const isClosed = !order && getDayWindow(dateStr) === 'closed';
                                         const isDayOff = !hasMenuScheduled(dateStr);
@@ -3460,7 +3463,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const dateStr = formatDateKey(day);
                                 const isPast = day < new Date(new Date().setHours(0,0,0,0));
                                 // FIX: Ignore cancelled orders
-                                const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled' && !(o.staffBuilt && !o.entreeId));
+                                const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                 const isEditable = isOrderEditable(dateStr);
                                 const isClosed = !order && getDayWindow(dateStr) === 'closed';
                                 const isDayOff = !hasMenuScheduled(dateStr);

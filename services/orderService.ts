@@ -37,6 +37,7 @@ const publishPreparedOrder = async (params: {
         locked: true,
         offerEntreeIds: params.offerEntreeIds,
         entreeId: '',
+        entreeName: '🍎 Prepared — tap to choose',
         sideIds: params.sideIds || [],
         drinkId: params.drinkId || null,
         familyTrayId: params.familyTrayId || null,
