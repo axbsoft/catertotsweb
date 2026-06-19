@@ -32,8 +32,12 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
   // throwaway accounts can't farm credit with free meals.
   let hasPaid = Array.isArray(u.students) && u.students.some((s: any) => s?.subscription?.status === "active");
   if (!hasPaid) {
-    const paid = await db.collection("orders").where("userId", "==", uid).where("status", "==", "confirmed").limit(10).get();
-    hasPaid = paid.docs.some((d: any) => Number((d.data() as any).totalPrice || 0) > 0);
+    // Single-field query (no composite index needed); status + price filtered in code.
+    const recent = await db.collection("orders").where("userId", "==", uid).limit(20).get();
+    hasPaid = recent.docs.some((d: any) => {
+      const o = d.data() as any;
+      return o.status === "confirmed" && Number(o.totalPrice || 0) > 0;
+    });
   }
   if (!hasPaid) return false;
 
