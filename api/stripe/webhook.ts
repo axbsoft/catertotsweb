@@ -15,6 +15,7 @@
 import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { confirmCheckout } from "../_lib/confirmOrders.js";
+import { notifyStaff } from "../_lib/notify.js";
 
 // Stripe needs the raw request body to verify the signature.
 export const config = { api: { bodyParser: false } };
@@ -91,6 +92,28 @@ export default async function handler(req: any, res: any) {
             return;
           }
         }
+      }
+      res.status(200).json({ received: true });
+      return;
+    }
+
+    // 1b. Payment failure → alert the team so they can nudge the customer.
+    //     (Enable these events on the Stripe webhook: invoice.payment_failed,
+    //     payment_intent.payment_failed, charge.failed.)
+    if (event.type === "invoice.payment_failed" || event.type === "payment_intent.payment_failed" || event.type === "charge.failed") {
+      const adminSdk = getAdmin();
+      if (adminSdk) {
+        const obj = event.data.object as any;
+        const email = obj.customer_email || obj.receipt_email || (obj.billing_details && obj.billing_details.email) || "";
+        const cents = Number(obj.amount_due || obj.amount || obj.amount_total || 0);
+        const amount = cents ? ` ($${(cents / 100).toFixed(2)})` : "";
+        await notifyStaff(adminSdk, {
+          type: "general",
+          icon: "⚠️",
+          title: "Payment failed",
+          message: `A payment failed${email ? ` for ${email}` : ""}${amount}. They may need a nudge or a card update.`,
+          link: "reports",
+        });
       }
       res.status(200).json({ received: true });
       return;

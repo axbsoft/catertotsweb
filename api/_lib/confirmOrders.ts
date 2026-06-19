@@ -15,7 +15,7 @@ import { priceParentOrder, priceBulkOrder } from "./orderPricing.js";
 import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
-import { createNotification } from "./notify.js";
+import { createNotification, notifyStaff } from "./notify.js";
 
 export class ConfirmError extends Error {
   status: number;
@@ -117,6 +117,7 @@ export async function confirmCheckout(
   const orderRefsA = orderIds.map((id) => db.collection(collectionName).doc(id));
   const snapsA = orderRefsA.length ? await db.getAll(...orderRefsA) : [];
   const priceMap: Record<string, { total: number; covered: boolean }> = {};
+  const allergyAlerts: { studentId: string; date: string; notes: string }[] = [];
   let serverMealTotal = 0;
   for (const s of snapsA) {
     if (!s.exists) continue;
@@ -124,6 +125,7 @@ export async function confirmCheckout(
     if (o[ownerField] !== uid) continue; // only the payer's own orders
     if (o.status === "confirmed") continue; // already settled — don't recharge
     if (isParent) {
+      if (o.allergySafeRequest) allergyAlerts.push({ studentId: String(o.studentId || ""), date: String(o.date || ""), notes: String(o.notes || "") });
       const isMember = memberStudentIds.has(String(o.studentId));
       const { total, covered } = await priceParentOrder(db, o, isMember);
       priceMap[s.id] = { total, covered };
@@ -241,6 +243,37 @@ export async function confirmCheckout(
 
   if (isParent && confirmed > 0) {
     try { await grantReferralReward(adminSdk, uid); } catch (e) { console.warn("referral reward failed:", e); }
+  }
+
+  // --- Operational staff alerts (only when something actually confirmed) ---
+  if (confirmed > 0) {
+    try {
+      if (isParent && allergyAlerts.length > 0) {
+        const students = callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [];
+        const nameOf = (id: string) => students.find((s: any) => String(s.id) === String(id))?.name || "A student";
+        for (const a of allergyAlerts) {
+          await notifyStaff(adminSdk, {
+            type: "general",
+            icon: "⚠️",
+            title: "Allergy-safe meal requested",
+            message: `${nameOf(a.studentId)} · ${a.date} — the kitchen must prepare a custom safe meal.${a.notes ? ` (${a.notes.slice(0, 100)})` : ""}`,
+            link: "reports",
+          });
+        }
+      }
+      if (!isParent) {
+        const schoolName = callerSnapA.exists ? ((callerSnapA.data() as any).schoolName || "A school") : "A school";
+        await notifyStaff(adminSdk, {
+          type: "general",
+          icon: "🏫",
+          title: "New school delivery confirmed",
+          message: `${schoolName} confirmed a delivery (${confirmed} day${confirmed > 1 ? "s" : ""}).`,
+          link: "reports",
+        });
+      }
+    } catch (e) {
+      console.warn("staff operational alert failed:", e);
+    }
   }
 
   return { confirmed };
