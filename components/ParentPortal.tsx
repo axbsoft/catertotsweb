@@ -2086,7 +2086,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   ))}
                                               </div>
                                           </div>
-                                          <p className="font-black text-stone-800 text-sm leading-tight truncate">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
+                                          <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
                                           <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
                                               {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
                                           </p>
@@ -2126,7 +2126,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                                   <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">Family Tray</span>
                                               </div>
-                                              <p className="font-black text-stone-800 text-sm leading-tight truncate">{familyTray.name}</p>
+                                              <p className="font-black text-stone-800 text-sm leading-tight break-words">{familyTray.name}</p>
                                               <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">Feeds 4–6 · pick up with {student?.name?.split(' ')[0] || 'your child'}</p>
                                           </div>
                                           <div className="flex flex-col items-end gap-2 shrink-0">
