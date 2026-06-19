@@ -162,7 +162,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'business'>('overview');
+  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('orders');
   // Lunch Fund ("pay it forward") — totals + the grant tool.
   const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
   const [fundRecipient, setFundRecipient] = useState<User | null>(null);
@@ -1868,7 +1868,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <p className="text-4xl font-black text-stone-800 font-display">${dashboardStats.totalRevenueMonth.toFixed(2)}</p>
                         </div>
                         <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">Month to Date</span>
+                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">{`$${businessStats.revAll.toFixed(2)} all-time`}</span>
                         </div>
                     </div>
 
@@ -1895,11 +1895,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <span className="text-[10px] font-bold text-purple-500 bg-purple-50 px-2 py-1 rounded-lg">Ordering this month</span>
                         </div>
                     </div>
+
+                    {/* Active Members */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-amber-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Active Members</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">{businessStats.activeMembers}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-lg">★ Tots Club</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Liabilities the business is carrying */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {[
+                        { label: 'Wallet credit outstanding', value: `$${businessStats.walletLiability.toFixed(2)}`, hint: 'credit parents can still spend', color: 'text-rose-600' },
+                        { label: 'Loyalty points outstanding', value: businessStats.pointsOutstanding.toLocaleString(), hint: `≈ $${(businessStats.pointsOutstanding / 100).toFixed(2)} in rewards`, color: 'text-violet-600' },
+                        { label: 'Lunch Fund balance', value: `$${Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted).toFixed(2)}`, hint: `$${lunchFund.totalRaised.toFixed(2)} raised`, color: 'text-pink-600' },
+                    ].map(s => (
+                        <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                            <p className={`text-2xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                            <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
+                        </div>
+                    ))}
                 </div>
                              {/* Charts and Lists Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[500px]">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[440px]">
                     {/* Chart */}
-                    <div className="lg:col-span-3 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col">
+                    <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col">
                         <div className="flex justify-between items-center mb-6">
                             <h3 className="text-xl font-black text-stone-800 font-display">Revenue Overview</h3>
                             <div className="flex gap-2">
@@ -1919,6 +1946,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <Bar dataKey="revenue" name="Revenue" fill="#2F8F4F" radius={[6, 6, 0, 0]} barSize={40} />
                                 </BarChart>
                             </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* Top performers */}
+                    <div className="lg:col-span-1 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col min-h-0">
+                        <h3 className="text-xl font-black text-stone-800 font-display mb-6">Top Performers</h3>
+                        <div className="space-y-4 overflow-y-auto custom-scrollbar">
+                            {reportData.topItems.map((item, idx) => (
+                                <div key={idx} className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center font-black text-stone-500 text-xs shrink-0">{idx + 1}</div>
+                                        <div className="min-w-0">
+                                            <p className="font-bold text-sm text-stone-800 truncate">{item.name}</p>
+                                            <p className="text-[10px] font-bold text-stone-400 uppercase">{item.category}</p>
+                                        </div>
+                                    </div>
+                                    <span className="font-black text-stone-800 shrink-0">{item.count}</span>
+                                </div>
+                            ))}
+                            {reportData.topItems.length === 0 && <p className="text-stone-400 text-xs italic">No data yet.</p>}
                         </div>
                     </div>
                 </div>
@@ -2542,13 +2589,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['business', 'overview', 'orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
+                        {['orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view === 'business' ? '📈 Business' : view}
+                                {view === 'fund' ? '🧡 Fund' : view}
                             </button>
                         ))}
                     </div>
@@ -2677,116 +2724,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     );
                 })()}
-
-                {/* BUSINESS DASHBOARD — the cockpit: revenue, members, liabilities */}
-                {reportView === 'business' && (
-                    <div className="space-y-6 animate-in fade-in">
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                            {[
-                                { label: 'Revenue · this month', value: `$${businessStats.revMonth.toFixed(2)}`, sub: `$${businessStats.revAll.toFixed(2)} all-time`, color: 'text-emerald-600' },
-                                { label: 'Orders · this month', value: String(businessStats.ordersMonth), sub: `${businessStats.parents} parent accounts`, color: 'text-stone-800' },
-                                { label: 'Active members', value: String(businessStats.activeMembers), sub: 'Tots Club ★', color: 'text-amber-600' },
-                                { label: 'Coupon redemptions', value: String(businessStats.couponRedemptions), sub: 'all-time', color: 'text-indigo-600' },
-                            ].map(s => (
-                                <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
-                                    <p className={`text-2xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
-                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.sub}</p>
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* Liabilities the business is carrying */}
-                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                            {[
-                                { label: 'Wallet credit outstanding', value: `$${businessStats.walletLiability.toFixed(2)}`, hint: 'credit parents can still spend', color: 'text-rose-600' },
-                                { label: 'Loyalty points outstanding', value: businessStats.pointsOutstanding.toLocaleString(), hint: `≈ $${(businessStats.pointsOutstanding / 100).toFixed(2)} in rewards`, color: 'text-violet-600' },
-                                { label: 'Lunch Fund balance', value: `$${Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted).toFixed(2)}`, hint: `$${lunchFund.totalRaised.toFixed(2)} raised`, color: 'text-pink-600' },
-                            ].map(s => (
-                                <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
-                                    <p className={`text-xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
-                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* Revenue trend */}
-                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <h3 className="font-black text-stone-800 font-display mb-4">Revenue · last 8 weeks</h3>
-                            <ResponsiveContainer width="100%" height={260}>
-                                <BarChart data={businessStats.weekly}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f1f0" />
-                                    <XAxis dataKey="label" tick={{ fontSize: 11, fontWeight: 700 }} stroke="#a8a29e" />
-                                    <YAxis tick={{ fontSize: 11, fontWeight: 700 }} stroke="#a8a29e" tickFormatter={(v) => `$${v}`} />
-                                    <Tooltip formatter={(v: any) => [`$${Number(v).toFixed(2)}`, 'Revenue']} cursor={{ fill: '#f5f5f4' }} />
-                                    <Bar dataKey="revenue" radius={[6, 6, 0, 0]} fill="#2F8F4F" />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
-                )}
-
-                {reportView === 'overview' && (
-                    <div className="space-y-8">
-                        {/* Summary Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
-                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Total Revenue</p>
-                                <p className="text-4xl font-black text-stone-800 font-display mt-2">${reportData.totalRevenue.toFixed(2)}</p>
-                            </div>
-                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
-                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Total Orders</p>
-                                <p className="text-4xl font-black text-stone-800 font-display mt-2">{reportData.totalOrders}</p>
-                            </div>
-                            <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
-                                <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">Avg Order Value</p>
-                                <p className="text-4xl font-black text-stone-800 font-display mt-2">${reportData.avgOrderValue.toFixed(2)}</p>
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            {/* Revenue Chart */}
-                            <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50">
-                                <h3 className="text-lg font-black text-stone-800 font-display mb-6">Revenue Trend</h3>
-                                <div className="h-64 w-full">
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart data={reportData.chartData}>
-                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7e5e4" />
-                                            <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#a8a29e'}} dy={10} />
-                                            <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fill: '#a8a29e'}} tickFormatter={(value) => `$${value}`} />
-                                            <Tooltip 
-                                                cursor={{fill: '#f5f5f4', radius: 8}}
-                                                contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'}}
-                                            />
-                                            <Bar dataKey="amount" fill="#2F8F4F" radius={[4, 4, 0, 0]} barSize={40} />
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            </div>
-
-                            {/* Top Items */}
-                            <div className="bg-white p-8 rounded-[2.5rem] border border-stone-100 shadow-xl shadow-stone-200/50">
-                                <h3 className="text-lg font-black text-stone-800 font-display mb-6">Top Performers</h3>
-                                <div className="space-y-4">
-                                    {reportData.topItems.map((item, idx) => (
-                                        <div key={idx} className="flex items-center justify-between">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center font-black text-stone-500 text-xs">{idx + 1}</div>
-                                                <div>
-                                                    <p className="font-bold text-sm text-stone-800">{item.name}</p>
-                                                    <p className="text-[10px] font-bold text-stone-400 uppercase">{item.category}</p>
-                                                </div>
-                                            </div>
-                                            <span className="font-black text-stone-800">{item.count}</span>
-                                        </div>
-                                    ))}
-                                    {reportData.topItems.length === 0 && <p className="text-stone-400 text-xs italic">No data yet.</p>}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
 
                 {reportView === 'activity' && (
                     <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden flex-1">
