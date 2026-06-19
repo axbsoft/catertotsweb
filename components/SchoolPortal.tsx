@@ -6,6 +6,7 @@ import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
+import SchoolTeam from './SchoolTeam';
 
 interface SchoolPortalProps {
   user: User;
@@ -144,9 +145,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
      const defaultAddress = user.schoolAddress || (match ? match.address : 'Registered School Address');
      const defaultPhone = user.schoolPhone || (match ? match.phone : '') || '(555) 123-4567';
 
-     return { 
-         id: user.id, 
-         name: defaultName, 
+     return {
+         id: user.schoolId || user.id,
+         name: defaultName,
          code: defaultCode, 
          address: defaultAddress, 
          phone: defaultPhone,
@@ -1591,7 +1592,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     <div className="flex flex-col gap-6 animate-in fade-in duration-500 pb-20 mt-2">
 
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
-        <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.id]} />
+        <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.schoolId || user.id]} />
 
         {/* Meal-standard certification (set by CaterTots admin) */}
         {(user.dietaryCertifications || []).length > 0 && (
@@ -1611,6 +1612,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                 </div>
             </div>
         )}
+
+        {/* Team management — the school OWNER manages their staff (members see nothing here) */}
+        {(!user.schoolId || user.schoolId === user.id) && <SchoolTeam />}
 
         {/* Edit School Modal */}
         {showSchoolModal && (

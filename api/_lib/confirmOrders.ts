@@ -112,6 +112,11 @@ export async function confirmCheckout(
 
   // --- Phase A: authoritative pricing (non-transactional menu/user reads) ---
   const callerSnapA = await db.collection("users").doc(uid).get();
+  // The "owner" of these records: a parent owns their orders (uid); for school bulk
+  // orders it's the CANONICAL school (the caller's schoolId, or uid for the owner /
+  // a single-login school). This is what order ownership + the school wallet key off,
+  // so any team member acts on the one shared school account.
+  const ownerId = isParent ? uid : (callerSnapA.exists ? String((callerSnapA.data() as any).schoolId || uid) : uid);
   const studentsA: any[] = isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [];
   const memberStudentIds = new Set<string>(
     studentsA
@@ -130,7 +135,7 @@ export async function confirmCheckout(
   for (const s of snapsA) {
     if (!s.exists) continue;
     const o = s.data() as any;
-    if (o[ownerField] !== uid) continue; // only the payer's own orders
+    if (o[ownerField] !== ownerId) continue; // only the payer's own (or their school's) orders
     if (o.status === "confirmed") continue; // already settled — don't recharge
     if (isParent) {
       // A real parent meal always has an entrée. Reject empty-entrée orders so a crafted
@@ -183,7 +188,10 @@ export async function confirmCheckout(
   await db.runTransaction(async (tx: any) => {
     const ids = Object.keys(priceMap);
     const refs = ids.map((id) => db.collection(collectionName).doc(id));
-    const userRef = db.collection("users").doc(uid);
+    // Wallet credit lives on the owner (parent = uid; school = the canonical school
+    // doc), so a school's credit/refunds stay on the school regardless of which
+    // team member is checking out.
+    const userRef = db.collection("users").doc(ownerId);
 
     const snaps = refs.length ? await tx.getAll(...refs) : [];
     const userSnap = await tx.get(userRef);
@@ -193,7 +201,7 @@ export async function confirmCheckout(
     for (const snap of snaps) {
       if (!snap.exists) continue;
       const o = snap.data() as any;
-      if (o[ownerField] !== uid) continue;
+      if (o[ownerField] !== ownerId) continue;
       if (o.status === "confirmed") continue;
       const pm = priceMap[snap.id];
       if (!pm) continue;
@@ -259,7 +267,7 @@ export async function confirmCheckout(
 
   if (appliedCredit > 0 && confirmed > 0) {
     await logTransaction(db, {
-      userId: uid,
+      userId: ownerId,
       type: "ADJUSTMENT",
       amount: -(Math.round(appliedCredit * 100) / 100),
       description: collectionName === "bulk_orders" ? "Wallet credit applied to delivery" : "Wallet credit applied to order",

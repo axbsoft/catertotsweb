@@ -9,6 +9,7 @@ import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '.
 import { marketingService } from '../services/marketingService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
+import SchoolTeam from './SchoolTeam';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { createPortal } from 'react-dom';
@@ -167,6 +168,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('orders');
+  const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
   const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
   const [fundRecipient, setFundRecipient] = useState<User | null>(null);
@@ -2607,7 +2609,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                     <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className={`hover:bg-stone-50 transition-colors group ${u.archived ? 'opacity-50' : ''}`}><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
                         const acts: RowAction[] = [];
-                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', onClick: () => openDietModal(u) }); }
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', onClick: () => openDietModal(u) }); acts.push({ label: 'Manage team', onClick: () => setTeamSchoolId(u.id) }); }
                         if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
                         if (u.role === Role.PARENT) acts.push({ label: 'Membership', onClick: () => setMembershipUser(u) });
                         acts.push({ label: 'Adjust credit', onClick: () => openCreditModal(u) });
@@ -3848,6 +3850,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
         )}
 
+
+        {/* School team management (CaterTots admin) */}
+        {teamSchoolId && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setTeamSchoolId(null)}>
+                <div className="w-full max-w-lg animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <div className="flex justify-end mb-2"><button onClick={() => setTeamSchoolId(null)} className="w-9 h-9 rounded-full bg-white/90 text-stone-500 hover:bg-white flex items-center justify-center shadow">✕</button></div>
+                    <SchoolTeam schoolId={teamSchoolId} />
+                </div>
+            </div>
+        )}
 
         {/* Promo code editor */}
         {editingCoupon && (

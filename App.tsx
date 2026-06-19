@@ -212,7 +212,7 @@ const App: React.FC = () => {
       
       let q;
       if (user.role === Role.SCHOOL_ADMIN) {
-          q = query(collection(db, "bulk_orders"), where("schoolId", "==", user.id));
+          q = query(collection(db, "bulk_orders"), where("schoolId", "==", user.schoolId || user.id));
       } else {
           q = collection(db, "bulk_orders");
       }
@@ -315,7 +315,7 @@ const App: React.FC = () => {
 
       const params = new URLSearchParams(window.location.search);
       if (params.get('redirect_status') === 'succeeded') {
-          const pending = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending');
+          const pending = bulkOrders.filter(o => o.schoolId === (user.schoolId || user.id) && o.status === 'pending');
           if (pending.length > 0) {
               const sessionId = params.get('session_id');
               const confirmAll = async () => {

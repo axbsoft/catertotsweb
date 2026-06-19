@@ -81,6 +81,10 @@ export interface User {
   students: Student[];
   creditBalance: number;
   photoURL?: string; // profile photo (staff avatar shown in support chat)
+  // For SCHOOL_ADMIN users: the canonical school they belong to. The school OWNER's
+  // schoolId equals their own uid (or is absent → falls back to uid); team MEMBERS
+  // share the owner's id here, so they all see the same students/orders/menus/billing.
+  schoolId?: string;
   schoolName?: string;
   schoolCode?: string;
   schoolAddress?: string;
