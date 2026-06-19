@@ -16,6 +16,7 @@ import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { confirmCheckout } from "../_lib/confirmOrders.js";
 import { creditTopup } from "../_lib/walletTopup.js";
+import { mintGiftCard } from "../_lib/giftCard.js";
 import { notifyStaff } from "../_lib/notify.js";
 
 // Stripe needs the raw request body to verify the signature.
@@ -84,6 +85,23 @@ export default async function handler(req: any, res: any) {
         const session = await stripe.checkout.sessions.retrieve(String(sessionObj.id));
         const meta = (session.metadata || {}) as any;
         const uid = String(meta.uid || "").trim();
+        // Gift card (bought on the marketing site, possibly by a guest — no uid):
+        // mint the code idempotently. The reveal page also mints, so this is a backup.
+        if (meta.type === "giftcard") {
+          try {
+            await mintGiftCard(adminSdk, {
+              sessionId: String(session.id),
+              amount: (Number(session.amount_total) || 0) / 100,
+              purchaserEmail: (session.customer_details && session.customer_details.email) || "",
+            });
+          } catch (e: any) {
+            console.error("webhook mintGiftCard failed:", e?.message);
+            res.status(500).json({ error: e?.message || "gift mint failed" });
+            return;
+          }
+          res.status(200).json({ received: true });
+          return;
+        }
         // Wallet top-up: credit the wallet (base + bonus) idempotently, then done.
         if (meta.type === "topup" && uid) {
           try {
