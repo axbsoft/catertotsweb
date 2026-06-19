@@ -5,7 +5,7 @@ import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, U
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
-import { Conversation, ChatMessage, ChatNote, CannedReply, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation } from '../services/chatService';
+import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 
@@ -453,6 +453,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [convMessages, setConvMessages] = useState<ChatMessage[]>([]);
+  const [chatLimit, setChatLimit] = useState(40);
+  const [supportConfig, setSupportConfig] = useState<SupportConfig>({});
+  const [showSupportSettings, setShowSupportSettings] = useState(false);
+  const [cfgDraft, setCfgDraft] = useState<SupportConfig>({});
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [uploadingReplyImg, setUploadingReplyImg] = useState(false);
@@ -505,36 +509,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setNewChatSearch('');
   };
 
-  // Live list of all conversations + canned replies while on the Support tab.
+  const isSupportAdmin = currentUser?.role === Role.ADMIN || currentUser?.role === Role.SUPER_ADMIN;
+  const openSupportSettings = () => {
+      setCfgDraft({ awayEnabled: false, awayMessage: "Thanks for reaching out! Our team is away right now — we'll reply as soon as we're back.", openDays: [1, 2, 3, 4, 5], openHour: 9, closeHour: 17, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...supportConfig });
+      setShowSupportSettings(true);
+  };
+  const saveSupportSettings = async () => { await saveSupportConfig(cfgDraft); setShowSupportSettings(false); };
+  const toggleCfgDay = (d: number) => setCfgDraft(prev => {
+      const days = new Set(prev.openDays || []);
+      days.has(d) ? days.delete(d) : days.add(d);
+      return { ...prev, openDays: Array.from(days).sort() };
+  });
+
+  // Live list of all conversations + canned replies + support config on the Support tab.
   useEffect(() => {
       if (activeTab !== 'support') return;
       const unsubConv = subscribeAllConversations(setConversations);
       const unsubCanned = subscribeCannedReplies(setCannedReplies);
-      return () => { unsubConv(); unsubCanned(); };
+      const unsubCfg = subscribeSupportConfig(setSupportConfig);
+      return () => { unsubConv(); unsubCanned(); unsubCfg(); };
   }, [activeTab]);
 
-  // Live internal notes for the open conversation.
+  // Live internal notes for the open conversation; reset per-conversation view state.
   useEffect(() => {
       setEditingMsgId(null);
       setHistoryMsgId(null);
+      setChatLimit(40);
       if (!selectedConvId) { setNotes([]); return; }
       const unsub = subscribeNotes(selectedConvId, setNotes);
       return () => unsub();
   }, [selectedConvId]);
 
-  // Live messages for the open conversation; mark it read for staff on open.
+  // Live messages (most recent `chatLimit`; "Load earlier" raises it).
   useEffect(() => {
       if (!selectedConvId) { setConvMessages([]); return; }
-      const unsub = subscribeMessages(selectedConvId, setConvMessages);
+      const unsub = subscribeMessages(selectedConvId, chatLimit, setConvMessages);
       markStaffRead(selectedConvId);
       return () => unsub();
-  }, [selectedConvId]);
+  }, [selectedConvId, chatLimit]);
 
-  // Keep the staff read-marker current as new customer messages stream in.
+  // Scroll to bottom on a NEW message (last id changes) — not when loading earlier.
+  const chatLastId = convMessages[convMessages.length - 1]?.id;
   useEffect(() => {
       if (selectedConvId && convMessages.length) markStaffRead(selectedConvId);
       chatEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [convMessages.length, selectedConvId]);
+  }, [chatLastId, selectedConvId]);
 
   const sendReply = async () => {
       const body = replyText.trim();
@@ -2903,9 +2922,59 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <h1 className="text-3xl font-black text-stone-800 font-display">Support</h1>
                     <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-stone-400">{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</span>
+                        {isSupportAdmin && (
+                            <button onClick={openSupportSettings} title="Support settings" aria-label="Support settings" className="w-9 h-9 rounded-xl bg-white border border-stone-200 text-stone-500 hover:text-stone-800 flex items-center justify-center transition-colors">
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                            </button>
+                        )}
                         <button onClick={() => setShowNewChat(true)} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">＋ New chat</button>
                     </div>
                 </div>
+
+                {/* Support settings — business hours + away auto-reply (admin only) */}
+                {showSupportSettings && (
+                    <div className="fixed inset-0 z-[120] flex items-start justify-center p-4 pt-16">
+                        <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" onClick={() => setShowSupportSettings(false)} />
+                        <div className="relative bg-white rounded-[2rem] shadow-2xl border border-stone-100 w-full max-w-md max-h-[80vh] overflow-y-auto p-6 animate-in fade-in zoom-in-95">
+                            <h2 className="text-xl font-black text-stone-800 font-display mb-1">Away auto-reply</h2>
+                            <p className="text-xs text-stone-400 font-medium mb-4">Send an automatic reply when a customer messages outside your hours.</p>
+                            <label className="flex items-center justify-between gap-3 mb-4 cursor-pointer">
+                                <span className="text-sm font-bold text-stone-700">Enable away auto-reply</span>
+                                <button onClick={() => setCfgDraft(p => ({ ...p, awayEnabled: !p.awayEnabled }))} className={`w-11 h-6 rounded-full transition-colors relative ${cfgDraft.awayEnabled ? 'bg-emerald-500' : 'bg-stone-200'}`}>
+                                    <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${cfgDraft.awayEnabled ? 'left-[22px]' : 'left-0.5'}`} />
+                                </button>
+                            </label>
+                            <label className="block text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Open days</label>
+                            <div className="flex gap-1 mb-4">
+                                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
+                                    <button key={d} onClick={() => toggleCfgDay(i)} className={`flex-1 py-2 rounded-lg text-[10px] font-black transition-colors ${(cfgDraft.openDays || []).includes(i) ? 'bg-emerald-500 text-white' : 'bg-stone-100 text-stone-400'}`}>{d[0]}</button>
+                                ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 mb-4">
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Opens</label>
+                                    <select value={cfgDraft.openHour ?? 9} onChange={e => setCfgDraft(p => ({ ...p, openHour: Number(e.target.value) }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200">
+                                        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Closes</label>
+                                    <select value={cfgDraft.closeHour ?? 17} onChange={e => setCfgDraft(p => ({ ...p, closeHour: Number(e.target.value) }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200">
+                                        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            <label className="block text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Timezone</label>
+                            <input value={cfgDraft.timezone || ''} onChange={e => setCfgDraft(p => ({ ...p, timezone: e.target.value }))} placeholder="America/Toronto" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-700 outline-none focus:ring-2 focus:ring-emerald-200 mb-4" />
+                            <label className="block text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Away message</label>
+                            <textarea value={cfgDraft.awayMessage || ''} onChange={e => setCfgDraft(p => ({ ...p, awayMessage: e.target.value }))} rows={3} placeholder="We're away right now…" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-medium text-stone-700 resize-none outline-none focus:ring-2 focus:ring-emerald-200 mb-5" />
+                            <div className="flex gap-2">
+                                <button onClick={() => setShowSupportSettings(false)} className="flex-1 py-3 bg-stone-100 text-stone-500 font-black uppercase tracking-widest rounded-xl text-xs hover:bg-stone-200 transition-colors">Cancel</button>
+                                <button onClick={saveSupportSettings} className="flex-1 py-3 bg-emerald-500 text-white font-black uppercase tracking-widest rounded-xl text-xs hover:bg-emerald-600 transition-colors">Save</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Proactive: start a conversation with any customer */}
                 {showNewChat && (
@@ -3085,6 +3154,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                             {/* Messages */}
                             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 bg-stone-50/40">
+                                {convMessages.length >= chatLimit && (
+                                    <div className="text-center">
+                                        <button onClick={() => setChatLimit(l => l + 40)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 px-3 py-1.5">Load earlier</button>
+                                    </div>
+                                )}
                                 {convMessages.map(m => {
                                     const staff = m.senderRole === 'staff';
                                     const editing = editingMsgId === m.id;

@@ -36,6 +36,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [loaded, setLoaded] = useState(false);   // lazy: subscribe to messages after first open
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [msgLimit, setMsgLimit] = useState(30);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -56,12 +57,13 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     return () => unsub();
   }, [enabled, user?.id]);
 
-  // The full message list only loads once the chat has been opened.
+  // Messages load once the chat is opened — only the most recent `msgLimit` (raise it
+  // with "Load earlier") so a long history doesn't all render at once.
   useEffect(() => {
     if (!enabled || !loaded) return;
-    const unsub = subscribeMessages(user.id, setMessages);
+    const unsub = subscribeMessages(user.id, msgLimit, setMessages);
     return () => unsub();
-  }, [enabled, loaded, user?.id]);
+  }, [enabled, loaded, user?.id, msgLimit]);
 
   // Close on outside click / Escape + lock background scroll while open.
   useEffect(() => {
@@ -103,12 +105,14 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
     if (t - lastTypeRef.current > 2500) { lastTypeRef.current = t; setTyping(user.id, 'user'); }
   };
 
-  // When opened (or new messages arrive while open): scroll to bottom + mark read.
+  // Scroll to the bottom on open and when a NEW message arrives (tracked by the last
+  // message id) — NOT when "Load earlier" prepends older ones. Also mark read.
+  const lastMsgId = messages[messages.length - 1]?.id;
   useEffect(() => {
     if (!open) return;
     endRef.current?.scrollIntoView({ block: 'end' });
     if (unread) markUserRead(user.id);
-  }, [open, messages.length, unread, user?.id]);
+  }, [open, lastMsgId, unread, user?.id]);
 
   if (!enabled) return null;
 
@@ -187,6 +191,11 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
 
             {/* Messages */}
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-stone-50 dark:bg-stone-900/40">
+              {messages.length >= msgLimit && (
+                <div className="text-center">
+                  <button onClick={() => setMsgLimit(l => l + 30)} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 px-3 py-1.5">Load earlier</button>
+                </div>
+              )}
               {messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center px-6">
                   <div className="text-4xl mb-3">👋</div>

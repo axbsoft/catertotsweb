@@ -5,7 +5,7 @@
 // The customer side lives in the in-app chat bubble; staff reply from the Admin
 // Panel's Support inbox, alongside the customer's live profile.
 import { db, auth, storage } from '../lib/firebase';
-import { collection, doc, query, orderBy, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, query, orderBy, limit, onSnapshot, addDoc, setDoc, updateDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User } from '../types';
 
@@ -72,13 +72,15 @@ export const subscribeConversation = (
   (e) => { console.warn('conversation subscribe failed:', e); cb(null); }
 );
 
-// Live messages for one conversation, oldest → newest.
+// Live messages for one conversation — only the most recent `max` (newest fetched,
+// then reversed to oldest → newest for display). Raise `max` to "load earlier".
 export const subscribeMessages = (
   uid: string,
+  max: number,
   cb: (m: ChatMessage[]) => void
 ) => onSnapshot(
-  query(messagesRef(uid), orderBy('createdAt', 'asc')),
-  (snap) => cb(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })) as ChatMessage[]),
+  query(messagesRef(uid), orderBy('createdAt', 'desc'), limit(max)),
+  (snap) => cb(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).reverse() as ChatMessage[]),
   (e) => { console.warn('messages subscribe failed:', e); cb([]); }
 );
 
@@ -246,6 +248,28 @@ export const setTyping = async (convId: string, who: 'user' | 'staff') => {
 export const setSnooze = async (convId: string, untilIso: string | null) => {
   try { await updateDoc(convRef(convId), { snoozedUntil: untilIso }); }
   catch (e) { console.warn('setSnooze failed:', e); }
+};
+
+// ── Support settings (business hours / away auto-reply) — config/support ─────
+export interface SupportConfig {
+  awayEnabled?: boolean;
+  awayMessage?: string;
+  openDays?: number[];   // 0=Sun … 6=Sat
+  openHour?: number;     // 0–23 (inclusive)
+  closeHour?: number;    // 0–23 (exclusive)
+  timezone?: string;     // IANA, e.g. 'America/Toronto'
+}
+
+const supportCfgRef = () => doc(db, 'config', 'support');
+
+export const subscribeSupportConfig = (cb: (c: SupportConfig) => void) => onSnapshot(
+  supportCfgRef(),
+  (s) => cb(s.exists() ? (s.data() as SupportConfig) : {}),
+  (e) => { console.warn('support config subscribe failed:', e); cb({}); }
+);
+
+export const saveSupportConfig = async (cfg: SupportConfig) => {
+  await setDoc(supportCfgRef(), cfg, { merge: true });
 };
 
 // Mark the staff side caught up on a conversation.
