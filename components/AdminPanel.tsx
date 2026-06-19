@@ -2914,7 +2914,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const uConfirmed = uOrders.filter(o => o.status === 'confirmed').length;
             const isMember = !!su?.students?.some(s => s.subscription?.status === 'active');
             return (
-            <div className="h-[calc(100vh-17rem)] min-h-[440px] flex flex-col animate-in fade-in slide-in-from-bottom-4">
+            <div className="h-[calc(100vh-13rem)] min-h-[440px] flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-6">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Support</h1>
                     <div className="flex items-center gap-3">
@@ -3155,6 +3155,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     return (
                                         <div key={m.id} className={`group flex flex-col ${staff ? 'items-end' : 'items-start'}`}>
                                             {!staff && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Customer'}</span>}
+                                            {staff && (
+                                                <span className="flex items-center gap-1.5 mb-1 mr-1">
+                                                    <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{m.senderName || 'You'}</span>
+                                                    {m.senderAvatar
+                                                        ? <img src={m.senderAvatar} alt="" className="w-5 h-5 rounded-full object-cover" />
+                                                        : <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center">{(m.senderName || 'S').charAt(0)}</span>}
+                                                </span>
+                                            )}
                                             {editing ? (
                                                 <div className="w-72 max-w-[85%]">
                                                     <textarea value={editingText} onChange={e => setEditingText(e.target.value)} rows={2} autoFocus className="w-full resize-none bg-white border border-emerald-200 rounded-xl px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 focus:ring-emerald-200" />
