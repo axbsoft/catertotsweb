@@ -5,7 +5,7 @@ import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDat
 import Layout from './components/Layout';
 import InstallPrompt from './components/InstallPrompt';
 import GiftRevealPage from './components/GiftReveal';
-import { refreshPushTokenIfGranted } from './services/pushService';
+import { autoEnablePush } from './services/pushService';
 import AuthPage from './components/AuthPage';
 // Role portals are code-split — a parent never downloads the admin panel (or recharts),
 // and vice-versa. Each loads on demand behind the Suspense boundary below.
@@ -143,12 +143,12 @@ const App: React.FC = () => {
       return () => unsub();
   }, [user?.id, impersonatingAdmin]);
 
-  // Keep this device's push token fresh once a user is signed in (no permission
-  // prompt here — opt-in happens explicitly from the bell). Tokens rotate, so we
-  // re-register on each load when permission is already granted.
+  // Automatically turn notifications on for a signed-in user (and keep the rotating
+  // token fresh). It's a no-op if they've turned push off, the browser blocked it, or
+  // we've already auto-prompted on this device — see autoEnablePush.
   useEffect(() => {
       if (!user?.id) return;
-      refreshPushTokenIfGranted();
+      autoEnablePush();
   }, [user?.id]);
 
   // --- 2. DATA SUBSCRIPTIONS ---

@@ -1,8 +1,8 @@
 // Web push (FCM) on the client: opt-in, token registration, and foreground handling.
 // The public VAPID key is safe to ship (it's the application server *public* key).
 import { initializeApp, getApp, getApps } from 'firebase/app';
-import { getMessaging, getToken, isSupported, Messaging } from 'firebase/messaging';
-import { doc, setDoc } from 'firebase/firestore';
+import { getMessaging, getToken, deleteToken, isSupported, Messaging } from 'firebase/messaging';
+import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 
 const VAPID_PUBLIC_KEY = 'BKqOS6ev-vG_dfp8JUg_yWw8gUYYHusK55mQVwVF31HsqG_y3xW3Vg7SRo0juVAXzGk5qfFUZPsyqwq3qmSvKtk';
@@ -23,6 +23,19 @@ export const pushSupported = async (): Promise<boolean> =>
 
 export const pushPermission = (): NotificationPermission | 'unsupported' =>
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+
+// Per-device preference flags (localStorage). A browser permission can't be revoked
+// from JS, so "off" is an app-level choice: we drop the device's token (server can no
+// longer push) and remember not to auto-re-enable. AUTOTRY stops us re-prompting the
+// OS dialog more than once per device (repeated dismissals can hard-block the site).
+const OPTOUT_KEY = 'ct_push_off';
+const AUTOTRY_KEY = 'ct_push_autotried';
+export const pushOptedOut = (): boolean => {
+  try { return localStorage.getItem(OPTOUT_KEY) === '1'; } catch { return false; }
+};
+const setOptOut = (v: boolean) => {
+  try { if (v) localStorage.setItem(OPTOUT_KEY, '1'); else localStorage.removeItem(OPTOUT_KEY); } catch { /* ignore */ }
+};
 
 // Doc id can't contain '/', and FCM tokens are URL-safe, but sanitise to be safe.
 const tokenDocId = (t: string) => t.replace(/[\/.#$\[\]]/g, '_').slice(0, 250);
@@ -46,8 +59,10 @@ const swRegistration = async (): Promise<ServiceWorkerRegistration | undefined> 
 };
 
 // Ask permission (if needed), get a token, and persist it. Returns true on success.
+// Enabling is an explicit "on", so it clears any prior opt-out.
 export const enablePush = async (): Promise<boolean> => {
   try {
+    setOptOut(false);
     const msg = await getMsg();
     if (!msg) return false;
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
@@ -61,6 +76,39 @@ export const enablePush = async (): Promise<boolean> => {
     console.warn('enablePush failed:', e);
     return false;
   }
+};
+
+// Turn OFF for this device: forget the token (FCM + Firestore) so the server has
+// nowhere to push, and remember the choice so auto-enable won't switch it back on.
+export const disablePush = async (): Promise<void> => {
+  setOptOut(true);
+  try {
+    const msg = await getMsg();
+    if (!msg) return;
+    const reg = await swRegistration();
+    const token = await getToken(msg, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg }).catch(() => null);
+    if (token && auth.currentUser) await deleteDoc(doc(db, 'push_tokens', tokenDocId(token))).catch(() => {});
+    await deleteToken(msg).catch(() => {});
+  } catch (e) { /* ignore */ }
+};
+
+// On load, automatically turn push ON for a signed-in user — unless they've turned it
+// off, the browser already blocked it, or we've already auto-prompted on this device.
+// Once granted it simply refreshes the (rotating) token so pushes keep landing.
+export const autoEnablePush = async (): Promise<void> => {
+  try {
+    if (!auth.currentUser || pushOptedOut()) return;
+    if (!(await pushSupported())) return;
+    const perm = pushPermission();
+    if (perm === 'granted') { await refreshPushTokenIfGranted(); return; }
+    if (perm === 'denied') return;
+    // perm === 'default': prompt automatically, but only once per device.
+    try {
+      if (localStorage.getItem(AUTOTRY_KEY) === '1') return;
+      localStorage.setItem(AUTOTRY_KEY, '1');
+    } catch { /* ignore */ }
+    await enablePush();
+  } catch (e) { /* ignore */ }
 };
 
 // On app load, if the user already granted permission, silently refresh their token

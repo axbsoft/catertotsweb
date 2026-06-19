@@ -317,9 +317,14 @@ const Layout: React.FC<LayoutProps> = ({
                 <div className="fixed left-1/2 -translate-x-1/2 top-20 w-[calc(100vw-1.5rem)] max-w-sm sm:absolute sm:left-auto sm:right-0 sm:translate-x-0 sm:top-full sm:mt-3 sm:w-80 bg-white dark:bg-stone-800 rounded-3xl shadow-xl border border-stone-100 dark:border-stone-700 z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
                   <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100 dark:border-stone-700">
                     <p className="font-black text-stone-800 dark:text-white font-display">Notifications</p>
-                    {unreadCount > 0 && (
-                      <button onClick={() => onMarkAllNotificationsRead?.()} className="text-[10px] font-black uppercase tracking-wide text-orange-500 hover:text-orange-600 transition-colors">Mark all read</button>
-                    )}
+                    <div className="flex items-center gap-3">
+                      {unreadCount > 0 && (
+                        <button onClick={() => onMarkAllNotificationsRead?.()} className="text-[10px] font-black uppercase tracking-wide text-orange-500 hover:text-orange-600 transition-colors">Mark all read</button>
+                      )}
+                      <button onClick={() => setIsBellOpen(false)} aria-label="Close notifications" className="w-7 h-7 -mr-1.5 rounded-full flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 dark:hover:bg-stone-700 dark:hover:text-white transition-colors">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                    </div>
                   </div>
                   <PushOptIn />
                   <div className="max-h-96 overflow-y-auto custom-scrollbar">
