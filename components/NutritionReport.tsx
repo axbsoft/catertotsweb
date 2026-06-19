@@ -26,7 +26,9 @@ const NutritionReport: React.FC<{
   orders: OrderDetail[];
   menuItems: MenuItem[];
   onClose: () => void;
-}> = ({ student, orders, menuItems, onClose }) => {
+  variant?: 'modal' | 'page';
+}> = ({ student, orders, menuItems, onClose, variant = 'modal' }) => {
+  const isPage = variant === 'page';
   const [period, setPeriod] = useState<Period>('month');
 
   const byId = useMemo(() => {
@@ -89,13 +91,19 @@ const NutritionReport: React.FC<{
 
   const firstName = student.name?.split(' ')[0] || 'your child';
 
-  return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
-      <div className="w-full max-w-lg bg-white rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+  const card = (
+    <div className={isPage
+      ? "bg-white rounded-[2rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden"
+      : "w-full max-w-lg bg-white rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col"}
+      onClick={isPage ? undefined : (e => e.stopPropagation())}>
         {/* Header */}
         <div className="bg-gradient-to-br from-brand-greenDark via-brand-green to-brand-lime text-white p-6 relative shrink-0">
-          <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          <button onClick={onClose} aria-label={isPage ? 'Back' : 'Close'} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
+            {isPage ? (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            )}
           </button>
           <p className="text-[10px] font-black uppercase tracking-widest text-white/70">Nutrition report</p>
           <h2 className="text-2xl font-black font-display leading-tight">{firstName}'s plate 🥦</h2>
@@ -115,7 +123,7 @@ const NutritionReport: React.FC<{
           ))}
         </div>
 
-        <div className="overflow-y-auto px-5 pb-6 custom-scrollbar">
+        <div className={isPage ? "px-5 pb-6" : "overflow-y-auto px-5 pb-6 custom-scrollbar"}>
           {meals === 0 ? (
             <div className="text-center py-12">
               <div className="text-4xl mb-3">🍽️</div>
@@ -184,7 +192,20 @@ const NutritionReport: React.FC<{
             </>
           )}
         </div>
+    </div>
+  );
+
+  if (isPage) {
+    return (
+      <div className="max-w-lg mx-auto w-full animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
+        {card}
       </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
+      {card}
     </div>
   );
 };

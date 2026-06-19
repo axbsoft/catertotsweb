@@ -260,7 +260,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
-  const [showNutritionReport, setShowNutritionReport] = useState(false);
 
   // Opening a day's build-a-lunch should start at the top of the page (not wherever
   // the calendar was scrolled). Same when switching major views.
@@ -549,7 +548,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           ))}
           <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
           <button
-              onClick={() => setShowNutritionReport(true)}
+              onClick={() => setViewMode('nutrition')}
               className="p-2 rounded-lg transition-all text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
               title="Nutrition report"
           >
@@ -1663,6 +1662,27 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
              userId={user.id}
              students={students}
              onCancel={() => setViewMode('planner')}
+          />
+      );
+  }
+
+  if (viewMode === 'nutrition') {
+      if (!activeStudent) {
+          return (
+              <div className="max-w-lg mx-auto w-full pt-16 text-center animate-in fade-in">
+                  <div className="text-4xl mb-3">🥦</div>
+                  <p className="font-black text-stone-500">Add a child to see their nutrition report.</p>
+                  <button onClick={() => setViewMode('planner')} className="mt-5 px-5 py-2.5 rounded-xl bg-stone-800 text-white text-xs font-black uppercase tracking-widest hover:bg-stone-900 transition-colors">Back to calendar</button>
+              </div>
+          );
+      }
+      return (
+          <NutritionReport
+              variant="page"
+              student={activeStudent}
+              orders={orders}
+              menuItems={menuItems}
+              onClose={() => setViewMode('planner')}
           />
       );
   }
@@ -4192,15 +4212,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     );
                 })()}
             </div>
-        )}
-
-        {showNutritionReport && activeStudent && (
-            <NutritionReport
-                student={activeStudent}
-                orders={orders}
-                menuItems={menuItems}
-                onClose={() => setShowNutritionReport(false)}
-            />
         )}
     </div>
   );

@@ -212,7 +212,7 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
       icon: "🥦",
       title: "Your child's lunch week 🥦",
       message: `${a.meals} healthy lunch${a.meals > 1 ? "es" : ""} this week${extras ? ` · ${extras}` : ""}. Tap for the full nutrition breakdown!`,
-      link: "planner",
+      link: "nutrition",
     });
     sent++;
   }

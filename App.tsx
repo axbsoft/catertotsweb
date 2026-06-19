@@ -574,7 +574,7 @@ const App: React.FC = () => {
           setTimeout(() => window.dispatchEvent(new CustomEvent('catertots:open-prepared-day', { detail: { date, studentId } })), 0);
           return;
       }
-      const allowed = ['planner', 'history', 'membership', 'menu-view'];
+      const allowed = ['planner', 'history', 'membership', 'menu-view', 'nutrition'];
       setCurrentView((allowed.includes(n.link) ? n.link : 'planner') as ViewMode);
   };
 
