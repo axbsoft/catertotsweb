@@ -167,6 +167,13 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // History of sent notification campaigns. Written only by the server (Admin SDK,
+    // which bypasses rules); staff/owner can read it to audit what's been blasted.
+    match /campaign_log/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     // Canned replies (saved support responses) — staff only.
     match /canned_replies/{id} {
       allow read, write: if isStaff();

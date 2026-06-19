@@ -14,8 +14,10 @@ export default async function handler(req: any, res: any) {
     const uid = await verifyCaller(req);
     if (!uid) { res.status(401).json({ error: "Unauthorized" }); return; }
     const callerSnap = await adminSdk.firestore().collection("users").doc(uid).get();
-    const role = callerSnap.exists ? String((callerSnap.data() as any).role || "") : "";
+    const callerData = callerSnap.exists ? (callerSnap.data() as any) : {};
+    const role = String(callerData.role || "");
     if (role !== "ADMIN" && role !== "SUPER_ADMIN") { res.status(403).json({ error: "Admins only." }); return; }
+    const sentByName = String(callerData.name || callerData.email || "Staff");
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const title = String(body.title || "").trim();
@@ -53,6 +55,26 @@ export default async function handler(req: any, res: any) {
           .then(() => { sent++; })
           .catch(() => {})
       ));
+    }
+
+    // Record a history entry so the owner can see what staff have sent. Best-effort —
+    // a logging hiccup must never fail the actual send.
+    try {
+      await adminSdk.firestore().collection("campaign_log").add({
+        title: title || "CaterTots",
+        message,
+        icon,
+        audience,
+        link: link || null,
+        schoolIds,
+        sent,
+        sentByUid: uid,
+        sentByName,
+        alsoBanner: !!body.alsoBanner,
+        sentAt: new Date().toISOString(),
+      });
+    } catch (logErr) {
+      console.error("campaign_log write failed:", logErr);
     }
 
     res.status(200).json({ ok: true, sent });

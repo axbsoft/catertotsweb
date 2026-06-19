@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags } from '../constants';
-import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
@@ -232,12 +232,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
   const [campaignBusy, setCampaignBusy] = useState(false);
   const [campaignMsg, setCampaignMsg] = useState<string | null>(null);
+  // History of notifications sent (so the owner can see what staff have blasted).
+  type CampaignLog = { id: string; title?: string; message: string; icon?: string; audience: string; sent?: number; sentByName?: string; sentAt: string; alsoBanner?: boolean; schoolIds?: string[] };
+  const [campaignLog, setCampaignLog] = useState<CampaignLog[]>([]);
+  useEffect(() => {
+    const q = query(collection(db, 'campaign_log'), orderBy('sentAt', 'desc'), limit(50));
+    const unsub = onSnapshot(q, snap => {
+      setCampaignLog(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as CampaignLog)));
+    }, () => {});
+    return () => unsub();
+  }, []);
   const sendCampaign = async () => {
       if (!campaign.message.trim()) { setCampaignMsg('Enter a message.'); return; }
       const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
       if (!confirm(`Send this to ${who}? It sends a real in-app notification + push.`)) return;
       setCampaignBusy(true); setCampaignMsg(null);
-      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined, schoolIds: campaign.schoolIds });
+      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined, schoolIds: campaign.schoolIds, alsoBanner: campaignAlsoBanner });
       if (res.ok && campaignAlsoBanner) {
           onSaveAnnouncement?.({ id: '', message: campaign.message, title: campaign.title || undefined, style: 'sale', display: 'banner', audience: campaign.audience, active: true, dismissible: true, ...(campaign.schoolIds.length ? { schoolIds: campaign.schoolIds } : {}) } as Announcement);
       }
@@ -3752,8 +3762,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* NOTIFICATION CAMPAIGNS — blast a promo to the bell + push */}
                 {marketingView === 'campaigns' && (
-                    <div className="max-w-2xl space-y-5 animate-in fade-in">
-                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start max-w-5xl animate-in fade-in">
+                        <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
                             <div>
                                 <h3 className="font-black text-stone-800 text-lg font-display">Send a notification</h3>
                                 <p className="text-sm text-stone-500 font-medium mt-0.5">Blast a promo or announcement straight to customers' notification bell and their phone (web push). Great for "🎉 10% off for July 4th."</p>
@@ -3844,6 +3854,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 {campaignBusy ? 'Sending…' : 'Send notification'}
                             </button>
                             <p className="text-[11px] text-stone-400 font-medium text-center">Sends a real notification + push to the selected audience. Customers only get a push if they've enabled notifications.</p>
+                        </div>
+
+                        {/* HISTORY — what's been sent, so the owner can keep tabs on staff blasts */}
+                        <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm lg:sticky lg:top-6">
+                            <div className="flex items-center justify-between mb-3">
+                                <h3 className="font-black text-stone-800 font-display">Sent history</h3>
+                                <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{campaignLog.length}</span>
+                            </div>
+                            {campaignLog.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-medium py-8 text-center">No notifications sent yet. Your blasts will show up here.</p>
+                            ) : (
+                                <div className="space-y-2.5 max-h-[32rem] overflow-y-auto -mr-1 pr-1">
+                                    {campaignLog.map(log => {
+                                        const when = new Date(log.sentAt);
+                                        const audLabel = log.audience === 'parent' ? 'Parents' : log.audience === 'school' ? 'Schools' : 'Everyone';
+                                        return (
+                                            <div key={log.id} className="bg-stone-50 rounded-2xl p-3 border border-stone-100">
+                                                <div className="flex gap-2.5">
+                                                    <span className="text-lg leading-none mt-0.5">{log.icon || '📣'}</span>
+                                                    <div className="min-w-0 flex-1">
+                                                        {log.title && <p className="text-sm font-black text-stone-800 leading-tight break-words">{log.title}</p>}
+                                                        <p className="text-xs text-stone-500 font-medium leading-snug mt-0.5 break-words">{log.message}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-[10px] font-bold text-stone-400 uppercase tracking-wide">
+                                                    <span className="text-emerald-600">{log.sent ?? 0} sent</span>
+                                                    <span>·</span>
+                                                    <span>{audLabel}</span>
+                                                    {(log.schoolIds && log.schoolIds.length > 0) && (<><span>·</span><span>{log.schoolIds.length} {log.schoolIds.length === 1 ? 'school' : 'schools'}</span></>)}
+                                                    {log.alsoBanner && (<><span>·</span><span className="text-orange-500">Banner</span></>)}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-x-1.5 mt-1 text-[10px] font-medium text-stone-400">
+                                                    <span>{when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
+                                                    {log.sentByName && (<><span>·</span><span className="truncate">by {log.sentByName}</span></>)}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
