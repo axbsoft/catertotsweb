@@ -1,7 +1,7 @@
 // Web push (FCM) on the client: opt-in, token registration, and foreground handling.
 // The public VAPID key is safe to ship (it's the application server *public* key).
 import { initializeApp, getApp, getApps } from 'firebase/app';
-import { getMessaging, getToken, onMessage, isSupported, Messaging } from 'firebase/messaging';
+import { getMessaging, getToken, isSupported, Messaging } from 'firebase/messaging';
 import { doc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 
@@ -74,14 +74,4 @@ export const refreshPushTokenIfGranted = async (): Promise<void> => {
     const token = await getToken(msg, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg });
     if (token) await saveToken(token);
   } catch (e) { /* ignore */ }
-};
-
-// Foreground messages (app focused) — FCM won't auto-show these; surface them.
-export const onForegroundPush = async (cb: (n: { title: string; body: string; link?: string }) => void): Promise<void> => {
-  const msg = await getMsg();
-  if (!msg) return;
-  onMessage(msg, (payload) => {
-    const n = payload.notification || {};
-    cb({ title: n.title || 'CaterTots', body: n.body || '', link: (payload.data as any)?.link });
-  });
 };

@@ -1160,7 +1160,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               return { name: item?.name || 'Unknown', count, category: item?.category };
           });
 
-      return { totalRevenue, totalOrders, chartData, topItems, avgOrderValue: totalOrders > 0 ? totalRevenue / totalOrders : 0 };
+      return { totalRevenue, totalOrders, chartData, topItems };
   }, [orders, reportStartDate, reportEndDate, menuItems]);
 
   const feedbackData = useMemo(() => {

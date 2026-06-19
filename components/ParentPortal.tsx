@@ -133,7 +133,6 @@ interface ParentPortalProps {
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
   onEditPaidOrder?: (order: OrderDetail, opts?: { menuChange?: boolean }) => Promise<{ ok?: boolean; refund?: number; totalPrice?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
-  onAutoFillSubscription?: (orders: OrderDetail[]) => void;
   onCancelOrder: (orderId: string, fullCredit?: boolean) => void;
   onConfirmOrders: (creditUsed?: number) => void;
   onRateOrder: (orderId: string, ratings: Record<string, MealRating>) => void;
@@ -159,7 +158,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   onAddOrder,
   onAddMultipleOrders,
   onEditPaidOrder,
-  onAutoFillSubscription,
   onCancelOrder,
   onConfirmOrders,
   onRateOrder,
@@ -221,7 +219,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   }, [user?.id]);
 
   // Row Refs for Quick Fill Scrolling
-  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -1932,8 +1929,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   
                                   return (
                                       <tr 
-                                        key={dateStr} 
-                                        ref={el => rowRefs.current[dateStr] = el}
+                                        key={dateStr}
                                         className={`group transition-colors ${isSelected ? 'bg-orange-50/20' : 'hover:bg-stone-50'}`}
                                       >
                                           <td className="p-4 pl-6 sticky left-0 bg-white group-hover:bg-stone-50 transition-colors z-10 border-r border-stone-100/50">

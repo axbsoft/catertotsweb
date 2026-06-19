@@ -1,21 +1,12 @@
 // Vercel Serverless Function: opens the Stripe Customer Portal so a parent can
 // manage or cancel their subscription, update their card, and view invoices.
-// Looks up the Stripe customer by email (created during subscription checkout).
+// SECURITY: the caller is verified and the portal is opened ONLY for THEIR OWN
+// account email (never an email supplied by the client) — otherwise anyone who
+// knew a customer's email could open their billing portal.
 // NOTE: the Customer Portal must be enabled once in the Stripe Dashboard:
 //   Settings → Billing → Customer portal → Activate.
-import Stripe from "stripe";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) {
-    return null;
-  }
-  if (!stripeInstance) {
-    stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  }
-  return stripeInstance;
-}
+import { getStripe } from "../_lib/stripe.js";
+import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -24,14 +15,8 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const body =
-      typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { email, returnUrl } = body;
-
-    if (!email) {
-      res.status(400).json({ error: "Missing email." });
-      return;
-    }
+    const body = parseBody(req);
+    const { returnUrl } = body;
     if (!returnUrl) {
       res.status(400).json({ error: "Missing return URL." });
       return;
@@ -39,18 +24,26 @@ export default async function handler(req: any, res: any) {
 
     const stripe = getStripe();
     if (!stripe) {
-      res.status(200).json({
-        mockMode: true,
-        error: "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server.",
-      });
+      res.status(200).json({ mockMode: true, error: "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server." });
       return;
     }
 
+    // Derive the email from the verified caller's own account. Fall back to the
+    // request email only when the Admin SDK isn't configured (testing posture).
+    let email = "";
+    const adminSdk = getAdmin();
+    if (adminSdk) {
+      const caller = await getCaller(req);
+      if (!caller) { res.status(401).json({ error: "Unauthorized" }); return; }
+      email = String(caller.data.email || "");
+    } else {
+      email = String(body.email || "");
+    }
+    if (!email) { res.status(400).json({ error: "No email on file for your account." }); return; }
+
     const customers = await stripe.customers.list({ email, limit: 1 });
     if (!customers.data.length) {
-      res.status(200).json({
-        error: "No subscription was found for this account yet.",
-      });
+      res.status(200).json({ error: "No subscription was found for this account yet." });
       return;
     }
 
@@ -61,8 +54,6 @@ export default async function handler(req: any, res: any) {
 
     res.status(200).json({ url: session.url });
   } catch (err: any) {
-    res
-      .status(500)
-      .json({ error: err.message || "Failed to open the subscription portal." });
+    res.status(500).json({ error: err.message || "Failed to open the subscription portal." });
   }
 }

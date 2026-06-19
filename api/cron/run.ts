@@ -8,14 +8,18 @@ import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { runOrderReminders, runPostMealFeedback, runWinBack, runNutritionRecap } from "../_lib/scheduledJobs.js";
 
 export default async function handler(req: any, res: any) {
+  // Fail closed: a secret is REQUIRED. If CRON_SECRET isn't set, refuse to run so
+  // the notification fan-out can't be triggered anonymously (spam / cost).
   const secret = process.env.CRON_SECRET;
-  if (secret) {
-    const auth = req.headers?.authorization || req.headers?.Authorization || "";
-    const qs = req.query?.key || "";
-    if (auth !== `Bearer ${secret}` && qs !== secret) {
-      res.status(401).json({ error: "Unauthorized" });
-      return;
-    }
+  if (!secret) {
+    res.status(503).json({ error: "CRON_SECRET is not configured." });
+    return;
+  }
+  const auth = req.headers?.authorization || req.headers?.Authorization || "";
+  const qs = req.query?.key || "";
+  if (auth !== `Bearer ${secret}` && qs !== secret) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
   }
 
   const adminSdk = getAdmin();

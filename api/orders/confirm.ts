@@ -11,17 +11,9 @@
 //
 // Returns { configured: false } when the server isn't set up yet, so the client can
 // fall back to the legacy client-side path during testing.
-import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { getStripe } from "../_lib/stripe.js";
 import { confirmCheckout, ConfirmError } from "../_lib/confirmOrders.js";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) return null;
-  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  return stripeInstance;
-}
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {

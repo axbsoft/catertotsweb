@@ -1,17 +1,9 @@
 // Creates a Stripe Checkout Session for a wallet top-up. The amount paid is the
 // base; the bonus (decided server-side) is credited on top by the webhook after
 // payment. The caller's token sets whose wallet gets credited.
-import Stripe from "stripe";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { getStripe } from "../_lib/stripe.js";
 import { bonusForTopup, MIN_TOPUP, MAX_TOPUP } from "../_lib/walletTopup.js";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) return null;
-  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  return stripeInstance;
-}
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }

@@ -14,6 +14,7 @@
 //        STRIPE_WEBHOOK_SECRET
 import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { getStripe } from "../_lib/stripe.js";
 import { confirmCheckout } from "../_lib/confirmOrders.js";
 import { creditTopup } from "../_lib/walletTopup.js";
 import { mintGiftCard } from "../_lib/giftCard.js";
@@ -21,14 +22,6 @@ import { notifyStaff } from "../_lib/notify.js";
 
 // Stripe needs the raw request body to verify the signature.
 export const config = { api: { bodyParser: false } };
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) return null;
-  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  return stripeInstance;
-}
 
 function readRawBody(req: any): Promise<Buffer> {
   return new Promise((resolve, reject) => {

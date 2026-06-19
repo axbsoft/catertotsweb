@@ -7,7 +7,7 @@ export enum Role {
   STAFF = 'STAFF'
 }
 
-export type ViewMode = 'planner' | 'customizer' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view';
+export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'kid-view';
 export type AdminTab = 'dashboard' | 'menu' | 'customers' | 'reports' | 'marketing' | 'support';
 export type PortionSize = 'Regular' | 'Junior';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
@@ -65,12 +65,10 @@ export interface Student {
   // Upgrade option ids this child always wants when offered (e.g. ['halal']) — auto-applied.
   defaultOptions?: string[];
   subscription?: {
-    status: string;
+    status: string;   // 'active' | 'paused' | 'cancelled' | …
     plan: string;
     renewsAt: string;
-    // When false, meals are NOT auto-filled — the parent picks each day themselves
-    // (still covered by the membership). Undefined/true = autopilot on (default).
-    autopilot?: boolean;
+    pausedUntil?: string; // ISO resume date when on a vacation hold (status 'paused')
   };
 }
 

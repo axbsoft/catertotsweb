@@ -1,20 +1,12 @@
 // Vercel Serverless Function: creates a Stripe Checkout Session in SUBSCRIPTION
 // mode for the Cater Tots Club lunch plan, and returns its hosted URL. Plan
 // pricing is defined server-side so it cannot be tampered with from the client.
-// Falls back to a safe "demo mode" when no real STRIPE_SECRET_KEY is configured.
-import Stripe from "stripe";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) {
-    return null;
-  }
-  if (!stripeInstance) {
-    stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  }
-  return stripeInstance;
-}
+// SECURITY: when the Admin SDK is configured, the caller is verified and the
+// userId/email are taken from THEIR account (not the request body), and the
+// studentId is validated to belong to them — so a subscription's metadata can't
+// be pointed at another account (the webhook trusts that metadata).
+import { getStripe } from "../_lib/stripe.js";
+import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
 // Source of truth for recurring billing (amounts in cents).
 const PLANS: Record<string, { amount: number; interval: "month" | "year"; name: string }> = {
@@ -29,9 +21,10 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const body =
-      typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-    const { planId, studentId, userId, email, successUrl, cancelUrl } = body;
+    const body = parseBody(req);
+    const { planId, studentId, successUrl, cancelUrl } = body;
+    let userId = String(body.userId || "");
+    let email = String(body.email || "");
 
     const plan = PLANS[planId];
     if (!plan || !studentId) {
@@ -45,12 +38,20 @@ export default async function handler(req: any, res: any) {
 
     const stripe = getStripe();
     if (!stripe) {
-      res.status(200).json({
-        mockMode: true,
-        error:
-          "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server, so no real subscription can be created.",
-      });
+      res.status(200).json({ mockMode: true, error: "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server, so no real subscription can be created." });
       return;
+    }
+
+    // Verified path: identity comes from the caller's own account, and the student
+    // must belong to them. (Falls back to body values only when no Admin SDK.)
+    const adminSdk = getAdmin();
+    if (adminSdk) {
+      const caller = await getCaller(req);
+      if (!caller) { res.status(401).json({ error: "Unauthorized" }); return; }
+      userId = caller.uid;
+      email = String(caller.data.email || email);
+      const owns = (caller.data.students || []).some((s: any) => String(s.id) === String(studentId));
+      if (!owns) { res.status(403).json({ error: "That student isn't on your account." }); return; }
     }
 
     // Reuse ONE Stripe customer per parent so all their kids' subscriptions live
@@ -61,7 +62,7 @@ export default async function handler(req: any, res: any) {
       const existing = await stripe.customers.list({ email, limit: 1 });
       customerId = existing.data[0]?.id;
       if (!customerId) {
-        const created = await stripe.customers.create({ email, metadata: { userId: userId || "" } });
+        const created = await stripe.customers.create({ email, metadata: { userId } });
         customerId = created.id;
       }
     }
@@ -83,16 +84,14 @@ export default async function handler(req: any, res: any) {
       ...(customerId ? { customer: customerId } : { customer_email: email || undefined }),
       success_url: successUrl,
       cancel_url: cancelUrl,
-      metadata: { type: "subscription", planId, studentId, userId: userId || "" },
+      metadata: { type: "subscription", planId, studentId, userId },
       // Stored on the Subscription so the webhook can map a cancellation back to
       // the exact parent + student in Firestore.
-      subscription_data: { metadata: { planId, studentId, userId: userId || "" } },
+      subscription_data: { metadata: { planId, studentId, userId } },
     });
 
     res.status(200).json({ url: session.url });
   } catch (err: any) {
-    res
-      .status(500)
-      .json({ error: err.message || "Failed to create subscription." });
+    res.status(500).json({ error: err.message || "Failed to create subscription." });
   }
 }

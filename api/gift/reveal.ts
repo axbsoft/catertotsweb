@@ -2,17 +2,9 @@
 // Stripe session id to fetch the freshly-minted code to show the buyer. It mints the
 // code if the webhook hasn't yet (idempotent), so the code is always ready on landing.
 // Stripe session ids are unguessable, so exposing the code for a known session is safe.
-import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { getStripe } from "../_lib/stripe.js";
 import { mintGiftCard, formatCode } from "../_lib/giftCard.js";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) return null;
-  if (!stripeInstance) stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  return stripeInstance;
-}
 
 export default async function handler(req: any, res: any) {
   const stripe = getStripe();

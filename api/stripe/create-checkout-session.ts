@@ -3,23 +3,11 @@
 // details (student, school, date, meal) show on the Stripe pay page AND the
 // emailed receipt. Per-order info is also written to the PaymentIntent metadata
 // so downstream automations (e.g. Zapier) can read it for label printing.
-import Stripe from "stripe";
 import { resolveCouponDiscount } from "../_lib/coupon.js";
-import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
+import { getStripe } from "../_lib/stripe.js";
 import { getActiveMemberStudentIds, priceParentOrder, priceBulkOrder } from "../_lib/orderPricing.js";
 import { birthdayClaimId, birthdayTreatEligible } from "../_lib/birthday.js";
-
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) {
-    return null;
-  }
-  if (!stripeInstance) {
-    stripeInstance = new Stripe(secretKey, { apiVersion: "2023-10-16" as any });
-  }
-  return stripeInstance;
-}
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -59,6 +47,14 @@ export default async function handler(req: any, res: any) {
           "Stripe is in demo mode — STRIPE_SECRET_KEY is not configured on the server, so no real payment page can be created.",
       });
       return;
+    }
+
+    // SECURITY: when the Admin SDK is configured, verify the caller and force the
+    // payer identity (metadata.uid) to THEIR uid — never trust a client-supplied one.
+    if (getAdmin()) {
+      const callerUid = await verifyCaller(req);
+      if (!callerUid) { res.status(401).json({ error: "Unauthorized" }); return; }
+      (metadata as any).uid = callerUid;
     }
 
     // SERVER-AUTHORITATIVE PRICING: never trust the prices the browser sent. When the

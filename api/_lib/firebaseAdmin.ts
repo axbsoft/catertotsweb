@@ -69,3 +69,24 @@ export async function verifyCaller(req: any): Promise<string | null> {
     return null;
   }
 }
+
+// Parse a serverless request body that may arrive as a string or pre-parsed object.
+export function parseBody(req: any): any {
+  try {
+    return typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  } catch {
+    return {};
+  }
+}
+
+// Verify the caller AND load their user doc. Returns { uid, data } or null when
+// unauthenticated / no admin SDK. Callers do role checks on the returned data.role.
+export async function getCaller(req: any): Promise<{ uid: string; data: any } | null> {
+  const a = getAdmin();
+  if (!a) return null;
+  const uid = await verifyCaller(req);
+  if (!uid) return null;
+  const snap = await a.firestore().collection("users").doc(uid).get();
+  return { uid, data: snap.exists ? (snap.data() as any) : {} };
+}
+
