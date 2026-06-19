@@ -129,7 +129,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('overview');
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'business'>('overview');
   // Lunch Fund ("pay it forward") — totals + the grant tool.
   const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
   const [fundRecipient, setFundRecipient] = useState<User | null>(null);
@@ -972,6 +972,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const allergyKids = childOrders.filter(c => c.allergySafe || c.allergies.length > 0);
       return { totalsByCat, upgrades, byDate, dates, bulkCount, allergyKids, childCount: childOrders.length };
   }, [orders, bulkOrders, users, schools, menuItems, orderStart, orderEnd, orderSchoolFilter]);
+
+  // --- BUSINESS DASHBOARD (Reports → Business) ---
+  const businessStats = useMemo(() => {
+      const now = new Date();
+      const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const settled = orders.filter(o => o.status === 'confirmed' || o.status === 'delivered');
+      const bulkSettled = (bulkOrders || []).filter(b => b.status === 'confirmed');
+      const sumPrice = (arr: { totalPrice?: number }[]) => arr.reduce((s, x) => s + (x.totalPrice || 0), 0);
+
+      const revAll = sumPrice(settled) + sumPrice(bulkSettled);
+      const revMonth = sumPrice(settled.filter(o => (o.date || '').startsWith(monthPrefix)))
+          + sumPrice(bulkSettled.filter(b => (b.date || '').startsWith(monthPrefix)));
+      const ordersMonth = settled.filter(o => (o.date || '').startsWith(monthPrefix)).length;
+      const activeMembers = users.reduce((n, u) => n + (u.students || []).filter(s => s.subscription?.status === 'active').length, 0);
+      const walletLiability = users.reduce((s, u) => s + (u.creditBalance || 0), 0);
+      const pointsOutstanding = users.reduce((s, u) => s + (u.points || 0), 0);
+      const parents = users.filter(u => u.role === Role.PARENT).length;
+      const couponRedemptions = (coupons || []).reduce((s, c) => s + (c.usedCount || 0), 0);
+
+      // Revenue by week (Mon-start), last 8 weeks, by service date.
+      const monday = (dateStr: string) => { const x = new Date(dateStr + 'T12:00:00'); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x.toISOString().slice(0, 10); };
+      const weeks: string[] = [];
+      for (let i = 7; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i * 7); weeks.push(monday(d.toISOString().slice(0, 10))); }
+      const rev: Record<string, number> = Object.fromEntries(weeks.map(w => [w, 0]));
+      const add = (dateStr?: string, amt?: number) => { if (!dateStr) return; const w = monday(dateStr); if (w in rev) rev[w] += (amt || 0); };
+      settled.forEach(o => add(o.date, o.totalPrice));
+      bulkSettled.forEach(b => add(b.date, b.totalPrice));
+      const weekly = weeks.map(w => ({ label: new Date(w + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), revenue: Math.round(rev[w] * 100) / 100 }));
+
+      return { revAll, revMonth, ordersMonth, activeMembers, walletLiability, pointsOutstanding, parents, couponRedemptions, weekly };
+  }, [orders, bulkOrders, users, coupons]);
 
   const exportKitchenCSV = () => {
       const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Birthday Treat', 'Allergies', 'Notes']];
@@ -2455,7 +2486,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => openDietModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Meal Standard</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
+                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className="hover:bg-stone-50 transition-colors group"><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span>{isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN && (<select value={u.role} onChange={e => { const r = e.target.value as Role; if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); }} title="Change role" className="ml-2 align-middle text-[10px] font-black uppercase border border-stone-200 rounded px-1 py-0.5 bg-white text-stone-500 cursor-pointer hover:border-stone-300"><option value="PARENT">Parent</option><option value="STAFF">Staff</option><option value="ADMIN">Admin</option><option value="SUPER_ADMIN">Owner</option></select>)}</td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end gap-2 transition-all">{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => handleEditSchoolCode(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">Edit Code</button>)}{u.role === Role.SCHOOL_ADMIN && (<button onClick={() => openDietModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Meal Standard</button>)}{u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF && (<button onClick={() => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); }} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition-colors">Orders</button>)}{u.role === Role.PARENT && (<button onClick={() => setMembershipUser(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-red-50 hover:text-brand-red hover:border-red-200 transition-colors">Membership</button>)}<button onClick={() => openCreditModal(u)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 transition-colors">Adjust Credit</button><button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[10px] font-bold uppercase tracking-wide hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition-colors">View As</button></div></td></tr>))}</tbody></table>
                 </div>
             </div>
         )}
@@ -2465,13 +2496,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
-                            <button 
+                        {['business', 'overview', 'orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
+                            <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view}
+                                {view === 'fund' ? '🧡 Fund' : view === 'business' ? '📈 Business' : view}
                             </button>
                         ))}
                     </div>
@@ -2600,6 +2631,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     );
                 })()}
+
+                {/* BUSINESS DASHBOARD — the cockpit: revenue, members, liabilities */}
+                {reportView === 'business' && (
+                    <div className="space-y-6 animate-in fade-in">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            {[
+                                { label: 'Revenue · this month', value: `$${businessStats.revMonth.toFixed(2)}`, sub: `$${businessStats.revAll.toFixed(2)} all-time`, color: 'text-emerald-600' },
+                                { label: 'Orders · this month', value: String(businessStats.ordersMonth), sub: `${businessStats.parents} parent accounts`, color: 'text-stone-800' },
+                                { label: 'Active members', value: String(businessStats.activeMembers), sub: 'Tots Club ★', color: 'text-amber-600' },
+                                { label: 'Coupon redemptions', value: String(businessStats.couponRedemptions), sub: 'all-time', color: 'text-indigo-600' },
+                            ].map(s => (
+                                <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                                    <p className={`text-2xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.sub}</p>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Liabilities the business is carrying */}
+                        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                            {[
+                                { label: 'Wallet credit outstanding', value: `$${businessStats.walletLiability.toFixed(2)}`, hint: 'credit parents can still spend', color: 'text-rose-600' },
+                                { label: 'Loyalty points outstanding', value: businessStats.pointsOutstanding.toLocaleString(), hint: `≈ $${(businessStats.pointsOutstanding / 100).toFixed(2)} in rewards`, color: 'text-violet-600' },
+                                { label: 'Lunch Fund balance', value: `$${Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted).toFixed(2)}`, hint: `$${lunchFund.totalRaised.toFixed(2)} raised`, color: 'text-pink-600' },
+                            ].map(s => (
+                                <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                                    <p className={`text-xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Revenue trend */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <h3 className="font-black text-stone-800 font-display mb-4">Revenue · last 8 weeks</h3>
+                            <ResponsiveContainer width="100%" height={260}>
+                                <BarChart data={businessStats.weekly}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f1f0" />
+                                    <XAxis dataKey="label" tick={{ fontSize: 11, fontWeight: 700 }} stroke="#a8a29e" />
+                                    <YAxis tick={{ fontSize: 11, fontWeight: 700 }} stroke="#a8a29e" tickFormatter={(v) => `$${v}`} />
+                                    <Tooltip formatter={(v: any) => [`$${Number(v).toFixed(2)}`, 'Revenue']} cursor={{ fill: '#f5f5f4' }} />
+                                    <Bar dataKey="revenue" radius={[6, 6, 0, 0]} fill="#2F8F4F" />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+                )}
 
                 {reportView === 'overview' && (
                     <div className="space-y-8">
