@@ -95,6 +95,7 @@ export interface User {
   state?: string;
   zip?: string;
   kidModePin?: string; // New field for security
+  archived?: boolean;  // soft-deleted: Auth login disabled, data kept (reversible)
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
   referralRewardsThisWeek?: number; // referrer-side: payouts in the current rolling week
