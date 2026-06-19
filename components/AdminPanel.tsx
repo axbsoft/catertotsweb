@@ -127,7 +127,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders'>('overview');
+  const [reportView, setReportView] = useState<'overview' | 'activity' | 'feedback' | 'production' | 'orders' | 'support'>('overview');
+  const [supportStats, setSupportStats] = useState<any>(null);
+  const [supportStatsLoading, setSupportStatsLoading] = useState(false);
   // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
   // sorted, and the search / rating filters applied to it.
   const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
@@ -449,6 +451,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return () => unsubscribe();
       }
   }, [activeTab]);
+
+  // Support analytics — computed once when the Support report opens (reads conversations
+  // + their messages). Volume/first-response need message timestamps, so it's a one-shot
+  // fetch rather than a live listener.
+  useEffect(() => {
+      if (activeTab !== 'reports' || reportView !== 'support') return;
+      let cancelled = false;
+      (async () => {
+          setSupportStatsLoading(true);
+          try {
+              const convSnap = await getDocs(collection(db, 'conversations'));
+              let total = 0, resolved = 0, needsReply = 0, csatUp = 0, csatDown = 0;
+              const firstResponses: number[] = [];
+              const weekly: Record<string, { convs: number; msgs: number }> = {};
+              const weekKey = (iso: string) => { const d = new Date(iso); const day = (d.getDay() + 6) % 7; const mon = new Date(d); mon.setDate(d.getDate() - day); mon.setHours(0, 0, 0, 0); return mon.toISOString().split('T')[0]; };
+              const bump = (wk: string, k: 'convs' | 'msgs') => { (weekly[wk] ||= { convs: 0, msgs: 0 })[k]++; };
+
+              for (const cd of convSnap.docs) {
+                  const c = cd.data() as any;
+                  total++;
+                  if (c.status === 'closed') resolved++;
+                  if (c.lastSenderRole === 'user' && c.status !== 'closed') needsReply++;
+                  if (c.csat === 'up') csatUp++; else if (c.csat === 'down') csatDown++;
+                  const mSnap = await getDocs(collection(db, 'conversations', cd.id, 'messages'));
+                  const msgs = mSnap.docs.map(d => d.data() as any).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+                  msgs.forEach(m => { if (m.createdAt) bump(weekKey(m.createdAt), 'msgs'); });
+                  const firstUser = msgs.find(m => m.senderRole === 'user');
+                  if (firstUser?.createdAt) {
+                      bump(weekKey(firstUser.createdAt), 'convs');
+                      const firstStaff = msgs.find(m => m.senderRole === 'staff' && (m.createdAt || '') > firstUser.createdAt);
+                      if (firstStaff?.createdAt) firstResponses.push(new Date(firstStaff.createdAt).getTime() - new Date(firstUser.createdAt).getTime());
+                  }
+              }
+              if (cancelled) return;
+              firstResponses.sort((a, b) => a - b);
+              const median = firstResponses.length ? firstResponses[Math.floor(firstResponses.length / 2)] : 0;
+              const avg = firstResponses.length ? firstResponses.reduce((s, x) => s + x, 0) / firstResponses.length : 0;
+              const weeks = Object.keys(weekly).sort().slice(-8).map(wk => ({
+                  label: new Date(wk + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                  conversations: weekly[wk].convs,
+                  messages: weekly[wk].msgs,
+              }));
+              setSupportStats({ total, resolved, needsReply, csatUp, csatDown, medianMs: median, avgMs: avg, responded: firstResponses.length, weeks });
+          } catch (e) {
+              console.warn('support analytics failed', e);
+              if (!cancelled) setSupportStats(null);
+          } finally {
+              if (!cancelled) setSupportStatsLoading(false);
+          }
+      })();
+      return () => { cancelled = true; };
+  }, [activeTab, reportView]);
 
   // --- SUPPORT INBOX ---
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -2340,7 +2394,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['overview', 'orders', 'production', 'feedback', 'activity'].map(view => (
+                        {['overview', 'orders', 'support', 'production', 'feedback', 'activity'].map(view => (
                             <button 
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -2351,6 +2405,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         ))}
                     </div>
                 </div>
+
+                {reportView === 'support' && (() => {
+                    const fmtDur = (ms: number) => { if (!ms) return '—'; const m = Math.round(ms / 60000); if (m < 1) return '<1m'; if (m < 60) return `${m}m`; const h = Math.floor(m / 60); return `${h}h ${m % 60}m`; };
+                    const s = supportStats;
+                    const csatN = s ? s.csatUp + s.csatDown : 0;
+                    return (
+                        <div className="space-y-8">
+                            {supportStatsLoading && <div className="py-16 text-center text-stone-400 font-bold">Crunching the numbers…</div>}
+                            {!supportStatsLoading && s && (
+                                <>
+                                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+                                        <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Conversations</p>
+                                            <p className="text-4xl font-black text-stone-800 font-display mt-1">{s.total}</p>
+                                            <p className="text-xs font-bold text-orange-500 mt-1">{s.needsReply} need a reply</p>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Resolved</p>
+                                            <p className="text-4xl font-black text-emerald-600 font-display mt-1">{s.total ? Math.round((s.resolved / s.total) * 100) : 0}%</p>
+                                            <p className="text-xs font-bold text-stone-400 mt-1">{s.resolved} of {s.total}</p>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">First response</p>
+                                            <p className="text-4xl font-black text-stone-800 font-display mt-1">{fmtDur(s.medianMs)}</p>
+                                            <p className="text-xs font-bold text-stone-400 mt-1">median · avg {fmtDur(s.avgMs)}</p>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Satisfaction</p>
+                                            <p className="text-4xl font-black text-stone-800 font-display mt-1">{csatN ? Math.round((s.csatUp / csatN) * 100) : 0}%</p>
+                                            <p className="text-xs font-bold text-stone-400 mt-1">👍 {s.csatUp} · 👎 {s.csatDown}</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                        <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-4">Weekly volume</h3>
+                                        {s.weeks.length === 0 ? (
+                                            <p className="text-stone-400 font-bold text-sm py-8 text-center">No messages yet.</p>
+                                        ) : (
+                                            <ResponsiveContainer width="100%" height={260}>
+                                                <BarChart data={s.weeks}>
+                                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f0ed" />
+                                                    <XAxis dataKey="label" tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} axisLine={false} tickLine={false} />
+                                                    <YAxis tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} axisLine={false} tickLine={false} allowDecimals={false} />
+                                                    <Tooltip cursor={{ fill: '#f5f5f4' }} contentStyle={{ borderRadius: 16, border: '1px solid #e7e5e4', fontWeight: 700, fontSize: 12 }} />
+                                                    <Bar dataKey="conversations" name="New chats" fill="#2F8F4F" radius={[6, 6, 0, 0]} />
+                                                    <Bar dataKey="messages" name="Messages" fill="#d6d3d1" radius={[6, 6, 0, 0]} />
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        )}
+                                        <p className="text-[11px] font-medium text-stone-400 mt-2">Last {s.weeks.length} weeks · {s.responded} of {s.total} chats had a staff reply.</p>
+                                    </div>
+                                </>
+                            )}
+                            {!supportStatsLoading && !s && <div className="py-16 text-center text-stone-400 font-bold">No support data yet.</div>}
+                        </div>
+                    );
+                })()}
 
                 {reportView === 'overview' && (
                     <div className="space-y-8">
