@@ -2087,7 +2087,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
-                                          <p className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
+                                          <p className="text-[11px] text-stone-400 font-medium break-words mt-0.5">
                                               {[...sides.map(s => s?.name), drink?.name].filter(Boolean).join(' · ') || 'No sides'}
                                           </p>
                                       </div>
