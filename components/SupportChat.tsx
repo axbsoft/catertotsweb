@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
 
 // AnyChat "unified widget" embed (Settings → Widgets → Unified widget embed link).
@@ -50,7 +51,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
   const toggle = () => { setLoaded(true); setOpen(o => !o); };
 
   return (
-    <div className="relative">
+    <>
       <button
         ref={btnRef}
         onClick={toggle}
@@ -64,10 +65,12 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
       </button>
 
       {/* Chat — full-screen on mobile (so it's usable with the keyboard), a tall
-          centered modal on desktop. Mounted once opened, hidden (not unmounted) when
-          closed so the session persists. */}
-      {loaded && (
-        <div className={`fixed inset-0 z-[100] ${open ? 'block' : 'hidden'}`}>
+          centered modal on desktop. Rendered through a PORTAL to document.body so a
+          fixed full-screen overlay isn't clipped by the header's backdrop-blur/transform
+          (a filtered/transformed ancestor becomes the containing block for `fixed`).
+          Mounted once opened, hidden (not unmounted) when closed so the session persists. */}
+      {loaded && createPortal(
+        <div className={`fixed inset-0 z-[2000] ${open ? 'block' : 'hidden'}`}>
           {/* Dimmed backdrop (desktop only — mobile is full-bleed) */}
           <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm hidden sm:block" onClick={() => setOpen(false)} />
 
@@ -90,9 +93,10 @@ const SupportChat: React.FC<SupportChatProps> = ({ userRole }) => {
               allow="microphone; camera; clipboard-write; autoplay; fullscreen"
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 };
 
