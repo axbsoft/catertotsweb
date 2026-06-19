@@ -4,6 +4,7 @@ import { Role, ViewMode, AdminTab, User, AppNotification } from '../types';
 import { auth } from '../lib/firebase';
 import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
 import { stripeService } from '../services/stripeService';
+import { uploadAvatar } from '../services/chatService';
 import SupportChat from './SupportChat';
 import SupportInboxButton from './SupportInboxButton';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
@@ -60,7 +61,19 @@ const Layout: React.FC<LayoutProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [isBellOpen, setIsBellOpen] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarFileRef = useRef<HTMLInputElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
+
+  const onPickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/') || avatarUploading) return;
+    setAvatarUploading(true);
+    try { const url = await uploadAvatar(user.id, file); onUpdateUser({ photoURL: url }); }
+    catch (err) { console.warn('avatar upload failed', err); alert('Could not upload that photo. Please try again.'); }
+    finally { setAvatarUploading(false); }
+  };
   const unreadCount = notifications.filter(n => !n.read).length;
 
   // Close the notification dropdown on outside click.
@@ -453,6 +466,20 @@ const Layout: React.FC<LayoutProps> = ({
               {/* PROFILE */}
               {accountTab === 'profile' && (
                 <form onSubmit={handleSaveProfile} className="space-y-4">
+                  {/* Profile photo — used as the avatar in support chat */}
+                  <div className="flex items-center gap-4">
+                    <div className="relative shrink-0">
+                      {user.photoURL
+                        ? <img src={user.photoURL} alt="" className="w-16 h-16 rounded-full object-cover border-2 border-stone-100" />
+                        : <div className="w-16 h-16 rounded-full bg-brand-green text-white text-xl font-black flex items-center justify-center">{(user.name || '?').charAt(0)}</div>}
+                      {avatarUploading && <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center"><svg className="w-6 h-6 text-white animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-20" cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" /><path className="opacity-90" d="M21 12a9 9 0 00-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></div>}
+                    </div>
+                    <div>
+                      <input ref={avatarFileRef} type="file" accept="image/*" className="hidden" onChange={onPickAvatar} />
+                      <button type="button" onClick={() => avatarFileRef.current?.click()} disabled={avatarUploading} className="px-4 py-2 bg-stone-100 text-stone-700 font-black rounded-xl uppercase text-[11px] tracking-widest hover:bg-stone-200 transition-colors disabled:opacity-40">{user.photoURL ? 'Change photo' : 'Upload photo'}</button>
+                      <p className="text-[11px] text-stone-400 font-medium mt-1.5">Shown as your avatar in support chat.</p>
+                    </div>
+                  </div>
                   <div>
                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Full Name</label>
                     <input value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Full Name" />

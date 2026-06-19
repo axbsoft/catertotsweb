@@ -14,6 +14,7 @@ export interface ChatMessage {
   senderId: string;
   senderRole: 'user' | 'staff';
   senderName: string;
+  senderAvatar?: string; // staff avatar (denormalised so the customer can render it)
   text: string;
   imageUrl?: string;
   editedAt?: string;
@@ -113,6 +114,17 @@ const compressImage = (file: File, maxDim = 1600, quality = 0.85): Promise<Blob>
     img.src = url;
   });
 
+// Compress + upload a user's profile photo (square-ish) to Storage; returns its URL.
+export const uploadAvatar = async (uid: string, file: File): Promise<string> => {
+  let blob: Blob = file;
+  let contentType = file.type || 'image/jpeg';
+  try { blob = await compressImage(file, 512, 0.85); contentType = 'image/jpeg'; }
+  catch (e) { console.warn('avatar compression failed; uploading original:', e); }
+  const r = ref(storage, `avatars/${uid}`);
+  await uploadBytes(r, blob, { contentType });
+  return getDownloadURL(r);
+};
+
 // Compress + upload a chat image to Storage under the conversation; returns its URL.
 // If compression fails for any reason (unusual format, decode error), the ORIGINAL
 // file is uploaded as-is so the image still sends.
@@ -200,7 +212,7 @@ export const subscribeAllConversations = (cb: (c: Conversation[]) => void) => on
 );
 
 // Staff reply: append the message and update the conversation preview/unread.
-export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string }, text: string, imageUrl?: string) => {
+export const sendStaffMessage = async (convId: string, staff: { id: string; name?: string; avatar?: string }, text: string, imageUrl?: string) => {
   const body = text.trim();
   if ((!body && !imageUrl) || !convId || !staff?.id) return;
   const now = new Date().toISOString();
@@ -208,6 +220,7 @@ export const sendStaffMessage = async (convId: string, staff: { id: string; name
     senderId: staff.id,
     senderRole: 'staff',
     senderName: staff.name || 'Support',
+    ...(staff.avatar ? { senderAvatar: staff.avatar } : {}),
     text: body,
     ...(imageUrl ? { imageUrl } : {}),
     createdAt: now,

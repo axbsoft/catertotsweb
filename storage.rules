@@ -23,6 +23,16 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
 
+    // Profile photos: anyone signed in may view (staff avatars show in chat); only the
+    // owner may upload their own, capped at 4MB and image-only.
+    match /avatars/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+                   && request.auth.uid == uid
+                   && request.resource.size < 4 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+
     // Everything else: locked down by default.
     match /{allPaths=**} {
       allow read, write: if false;

@@ -561,7 +561,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setSendingReply(true);
       setReplyText('');
       try {
-          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, body);
+          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name, avatar: currentUser?.photoURL }, body);
       }
       catch (e) { console.warn('reply failed', e); setReplyText(body); }
       finally { setSendingReply(false); }
@@ -574,7 +574,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setUploadingReplyImg(true);
       try {
           const url = await uploadChatImage(selectedConvId, file);
-          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name }, '', url);
+          await sendStaffMessage(selectedConvId, { id: currentUser?.id || '', name: currentUser?.name, avatar: currentUser?.photoURL }, '', url);
       } catch (err) { console.warn('reply image failed', err); alert('Could not send that image. Please try again.'); }
       finally { setUploadingReplyImg(false); }
   };
@@ -3023,7 +3023,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className={`truncate text-sm flex items-center gap-1.5 ${unread ? 'font-black text-stone-900' : 'font-bold text-stone-700'}`}>
                                                     {c.userName || 'Customer'}
-                                                    {c.status === 'closed' && <span className="text-[8px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded shrink-0">Resolved</span>}
+                                                    {c.status === 'closed' && <span className="text-[8px] font-black uppercase tracking-wide bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded shrink-0">Resolved</span>}
                                                 </span>
                                                 <span className="shrink-0 flex items-center gap-1">
                                                     {needsReply(c) && hoursSince(c.lastMessageAt) >= 3 && <span className="text-[8px] font-black uppercase bg-amber-100 text-amber-700 px-1 py-0.5 rounded">{Math.floor(hoursSince(c.lastMessageAt))}h</span>}
@@ -3060,7 +3060,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{selectedConv?.userRole === 'SCHOOL_ADMIN' ? 'School' : 'Parent'}</span>
                                             {isMember && <span title="Tots Club member" className="text-amber-500 text-sm">★</span>}
                                             {su && <span className="text-[11px] font-black text-emerald-600">Wallet ${(su.creditBalance || 0).toFixed(2)}</span>}
-                                            {selectedConv?.status === 'closed' && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Resolved</span>}
+                                            {selectedConv?.status === 'closed' && <span className="text-[9px] font-black uppercase tracking-wide bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">Resolved</span>}
                                             {selectedConv?.snoozedUntil && selectedConv.snoozedUntil > new Date().toISOString() && <span className="text-[9px] font-black uppercase tracking-wide bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">💤 {new Date(selectedConv.snoozedUntil).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric' })}</span>}
                                             {selectedConv?.csat && <span title="Customer rating" className="text-sm">{selectedConv.csat === 'up' ? '👍' : '👎'}</span>}
                                         </div>

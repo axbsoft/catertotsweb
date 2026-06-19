@@ -80,6 +80,7 @@ export interface User {
   role: Role;
   students: Student[];
   creditBalance: number;
+  photoURL?: string; // profile photo (staff avatar shown in support chat)
   schoolName?: string;
   schoolCode?: string;
   schoolAddress?: string;

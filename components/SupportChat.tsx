@@ -204,7 +204,14 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                   const mine = m.senderRole === 'user';
                   return (
                     <div key={m.id} className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                      {!mine && <span className="text-[10px] font-black uppercase tracking-wide text-stone-400 mb-1 ml-1">{m.senderName || 'Support'}</span>}
+                      {!mine && (
+                        <span className="flex items-center gap-1.5 mb-1 ml-1">
+                          {m.senderAvatar
+                            ? <img src={m.senderAvatar} alt="" className="w-5 h-5 rounded-full object-cover" />
+                            : <span className="w-5 h-5 rounded-full bg-brand-green text-white text-[9px] font-black flex items-center justify-center">{(m.senderName || 'S').charAt(0)}</span>}
+                          <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{m.senderName || 'Support'}</span>
+                        </span>
+                      )}
                       <div className={`max-w-[80%] overflow-hidden rounded-2xl shadow-sm ${mine ? 'bg-brand-green text-white rounded-br-md' : 'bg-white dark:bg-stone-700 text-stone-800 dark:text-stone-100 border border-stone-100 dark:border-stone-600 rounded-bl-md'}`}>
                         {m.imageUrl && (
                           <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block">
