@@ -4,6 +4,7 @@ import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealR
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
 import InstallPrompt from './components/InstallPrompt';
+import { refreshPushTokenIfGranted } from './services/pushService';
 import AuthPage from './components/AuthPage';
 import { AdminPanel } from './components/AdminPanel';
 import ParentPortal from './components/ParentPortal';
@@ -122,6 +123,14 @@ const App: React.FC = () => {
       });
       return () => unsub();
   }, [user?.id, impersonatingAdmin]);
+
+  // Keep this device's push token fresh once a user is signed in (no permission
+  // prompt here — opt-in happens explicitly from the bell). Tokens rotate, so we
+  // re-register on each load when permission is already granted.
+  useEffect(() => {
+      if (!user?.id) return;
+      refreshPushTokenIfGranted();
+  }, [user?.id]);
 
   // --- 2. DATA SUBSCRIPTIONS ---
   useEffect(() => {

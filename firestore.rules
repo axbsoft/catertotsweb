@@ -219,6 +219,15 @@ service cloud.firestore {
         allow write: if isStaff();
     }
 
+    // --- PUSH TOKENS (web push / FCM) ---
+    // A device's FCM token, owned by the signed-in user. The server (Admin SDK) reads
+    // them to send pushes and prunes dead ones. A user only ever writes their own.
+    match /push_tokens/{id} {
+      allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isStaff());
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && resource != null && (resource.data.userId == request.auth.uid || isStaff());
+    }
+
     // --- BIRTHDAY TREAT CLAIMS ---
     // One doc per child per year, marking that the free birthday treat was used. Written
     // ONLY by the server (Admin SDK) at confirm — clients can never create/reset it, so

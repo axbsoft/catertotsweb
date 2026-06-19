@@ -1,6 +1,8 @@
+import { sendPushToUser } from "./push.js";
+
 // Server-side notification creation (Admin SDK). Writes a notification doc to a
-// user's in-app feed (the 🔔 bell). Best-effort: a failure here must never block the
-// action that triggered it (e.g. confirming an order).
+// user's in-app feed (the 🔔 bell) AND fires a web push to their devices. Best-effort:
+// a failure here must never block the action that triggered it (e.g. confirming an order).
 export async function createNotification(
   adminSdk: any,
   n: { userId: string; type: string; title: string; message: string; icon?: string; link?: string }
@@ -20,6 +22,12 @@ export async function createNotification(
   } catch (e) {
     console.warn("createNotification failed:", e);
   }
+  // Mirror the alert to the device as a web push (a no-op if they haven't opted in).
+  await sendPushToUser(adminSdk, n.userId, {
+    title: `${n.icon ? n.icon + " " : ""}${n.title}`,
+    body: n.message,
+    link: n.link,
+  });
 }
 
 // Fan a notification out to the whole support team (ADMIN / SUPER_ADMIN / STAFF).

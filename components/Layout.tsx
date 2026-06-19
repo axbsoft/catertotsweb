@@ -7,6 +7,7 @@ import { stripeService } from '../services/stripeService';
 import { uploadAvatar } from '../services/chatService';
 import SupportChat from './SupportChat';
 import SupportInboxButton from './SupportInboxButton';
+import PushOptIn from './PushOptIn';
 import logo from '../src/assets/images/Retina-CATER-TOTS_WITH-MASCOT-white-backgroung-1-scaled.png';
 
 interface LayoutProps {
@@ -319,6 +320,7 @@ const Layout: React.FC<LayoutProps> = ({
                       <button onClick={() => onMarkAllNotificationsRead?.()} className="text-[10px] font-black uppercase tracking-wide text-orange-500 hover:text-orange-600 transition-colors">Mark all read</button>
                     )}
                   </div>
+                  <PushOptIn />
                   <div className="max-h-96 overflow-y-auto custom-scrollbar">
                     {notifications.length === 0 ? (
                       <div className="px-5 py-12 text-center">
