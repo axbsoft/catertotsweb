@@ -1,4 +1,5 @@
 import { loadStripe, Stripe as StripeJS } from '@stripe/stripe-js';
+import { auth } from '../lib/firebase';
 
 // Lazily load the Stripe client-side SDK.
 // It will look for the VITE_STRIPE_PUBLISHABLE_KEY.
@@ -77,6 +78,32 @@ export const stripeService = {
     } catch (e: any) {
       console.error("stripeService.createCheckoutSession error:", e);
       return { error: e.message || "Network error creating checkout session." };
+    }
+  },
+
+  /**
+   * Start a Stripe Checkout Session to top up wallet credit. The amount is what
+   * they pay; any bonus is decided server-side and credited by the webhook.
+   */
+  createTopupSession: async (params: {
+    amount: number;
+    userId?: string;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch("/api/stripe/create-topup-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(params),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to start the top-up.");
+      return data;
+    } catch (e: any) {
+      console.error("stripeService.createTopupSession error:", e);
+      return { error: e.message || "Network error starting the top-up." };
     }
   },
 

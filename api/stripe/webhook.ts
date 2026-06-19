@@ -15,6 +15,7 @@
 import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { confirmCheckout } from "../_lib/confirmOrders.js";
+import { creditTopup } from "../_lib/walletTopup.js";
 import { notifyStaff } from "../_lib/notify.js";
 
 // Stripe needs the raw request body to verify the signature.
@@ -81,7 +82,20 @@ export default async function handler(req: any, res: any) {
       if (adminSdk && sessionObj?.id) {
         // Re-fetch so we act on Stripe's authoritative session data.
         const session = await stripe.checkout.sessions.retrieve(String(sessionObj.id));
-        const uid = String((session.metadata && (session.metadata as any).uid) || "").trim();
+        const meta = (session.metadata || {}) as any;
+        const uid = String(meta.uid || "").trim();
+        // Wallet top-up: credit the wallet (base + bonus) idempotently, then done.
+        if (meta.type === "topup" && uid) {
+          try {
+            await creditTopup(adminSdk, { sessionId: String(session.id), uid, base: Number(meta.base) || 0, bonus: Number(meta.bonus) || 0 });
+          } catch (e: any) {
+            console.error("webhook creditTopup failed:", e?.message);
+            res.status(500).json({ error: e?.message || "topup failed" });
+            return;
+          }
+          res.status(200).json({ received: true });
+          return;
+        }
         if (uid) {
           try {
             await confirmCheckout(adminSdk, stripe, uid, { session });

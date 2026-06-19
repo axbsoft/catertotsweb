@@ -8,6 +8,7 @@ import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
 import RewardsCard from './RewardsCard';
 import LunchFundCard from './LunchFundCard';
+import WalletTopUp from './WalletTopUp';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -2338,6 +2339,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               </button>
                           )}
                       </div>
+
+                      {/* Add money to the wallet (pre-load credit + bonus) */}
+                      <WalletTopUp userId={user.id} />
 
                       {walletOpen && (
                           <div className="mt-5 pt-4 border-t border-white/20 space-y-1 animate-in slide-in-from-top-2 max-h-72 overflow-y-auto custom-scrollbar">
