@@ -20,6 +20,7 @@ import { birthdayClaimId, birthdayTreatEligible } from "./birthday.js";
 import { addToLunchFund } from "./lunchFund.js";
 import { createNotification, notifyStaff } from "./notify.js";
 import { sendEmail, emailLayout, escapeHtml } from "./email.js";
+import { loadNutritionMap, snapshotFor } from "./nutrition.js";
 
 export class ConfirmError extends Error {
   status: number;
@@ -56,6 +57,12 @@ async function applyEdit(db: any, uid: string, meta: Record<string, string>): Pr
     portionSize: (meta.edit_portion === "Junior" ? "Junior" : "Regular") as "Junior" | "Regular",
   };
   const newTotal = await computeOrderTotal(contents);
+  // Re-snapshot nutrition for the new contents (best-effort).
+  let editSnapshot: Record<string, number> | undefined;
+  try {
+    const nutriById = await loadNutritionMap(db);
+    editSnapshot = snapshotFor(nutriById, [contents.entreeId, ...contents.sideIds, contents.drinkId]);
+  } catch (e) { console.warn("edit nutrition snapshot failed:", e); }
   await ref.update({
     entreeId: contents.entreeId || "",
     entreeName: meta.edit_entreeName || (snap.data() as any).entreeName || null,
@@ -65,6 +72,7 @@ async function applyEdit(db: any, uid: string, meta: Record<string, string>): Pr
     portionSize: contents.portionSize,
     totalPrice: newTotal,
     editedAt: new Date().toISOString(),
+    ...(editSnapshot ? { nutritionSnapshot: editSnapshot } : {}),
   });
   return { confirmed: 0, edited: true };
 }
@@ -131,6 +139,7 @@ export async function confirmCheckout(
   const birthdayCompedStudents = new Set<string>();    // at most one comp per student per run
   const allergyAlerts: { studentId: string; date: string; notes: string }[] = [];
   const receiptItems: { date: string; name: string; total: number; covered: boolean }[] = [];
+  const orderItemIds: Record<string, (string | undefined | null)[]> = {}; // orderId → meal item ids (parent only)
   let serverMealTotal = 0;
   for (const s of snapsA) {
     if (!s.exists) continue;
@@ -155,6 +164,7 @@ export async function confirmCheckout(
       const { total, covered } = await priceParentOrder(db, o, isMember, { birthdayTreatComp: bdayComp });
       priceMap[s.id] = { total, covered };
       receiptItems.push({ date: String(o.date || ""), name: String(o.entreeName || "Lunch"), total, covered });
+      orderItemIds[s.id] = [o.entreeId, ...(o.sideIds || []), o.drinkId];
       serverMealTotal += total;
     } else {
       // School delivery: recompute from the live menu (items + boxed surcharge),
@@ -165,6 +175,16 @@ export async function confirmCheckout(
     }
   }
   serverMealTotal = Math.round(serverMealTotal * 100) / 100;
+
+  // Snapshot each parent meal's nutrition (best-effort) so reports survive later
+  // menu edits. One read of the menu, computed for every order we're confirming.
+  const nutritionSnapMap: Record<string, Record<string, number>> = {};
+  if (isParent && Object.keys(orderItemIds).length > 0) {
+    try {
+      const nutriById = await loadNutritionMap(db);
+      for (const [oid, ids] of Object.entries(orderItemIds)) nutritionSnapMap[oid] = snapshotFor(nutriById, ids);
+    } catch (e) { console.warn("nutrition snapshot build failed:", e); }
+  }
 
   // Server-revalidated coupon.
   let couponDiscount = 0;
@@ -196,7 +216,7 @@ export async function confirmCheckout(
     const snaps = refs.length ? await tx.getAll(...refs) : [];
     const userSnap = await tx.get(userRef);
 
-    const writes: { ref: any; total: number; covered: boolean; studentId: string; hasTreat: boolean; bdayComp: boolean }[] = [];
+    const writes: { id: string; ref: any; total: number; covered: boolean; studentId: string; hasTreat: boolean; bdayComp: boolean }[] = [];
     let owed = 0;
     for (const snap of snaps) {
       if (!snap.exists) continue;
@@ -206,7 +226,7 @@ export async function confirmCheckout(
       const pm = priceMap[snap.id];
       if (!pm) continue;
       owed += pm.total;
-      writes.push({ ref: snap.ref, total: pm.total, covered: pm.covered, studentId: String(o.studentId || ""), hasTreat: !!o.birthdayTreatId, bdayComp: !!birthdayCompMap[snap.id] });
+      writes.push({ id: snap.id, ref: snap.ref, total: pm.total, covered: pm.covered, studentId: String(o.studentId || ""), hasTreat: !!o.birthdayTreatId, bdayComp: !!birthdayCompMap[snap.id] });
     }
 
     if (writes.length === 0) return; // nothing to confirm — idempotent no-op
@@ -231,6 +251,8 @@ export async function confirmCheckout(
         ...(isParent ? { subscription: !!w.covered } : {}),
         // Snapshot whether the birthday treat was free, for kitchen + records.
         ...(isParent && w.hasTreat ? { birthdayTreatComped: w.bdayComp } : {}),
+        // Snapshot the meal's nutrition so the per-child report survives menu edits.
+        ...(isParent && nutritionSnapMap[w.id] ? { nutritionSnapshot: nutritionSnapMap[w.id] } : {}),
       });
       // Burn the once-per-year birthday-treat claim so it can't be comped again.
       if (isParent && w.hasTreat && w.bdayComp && w.studentId) {

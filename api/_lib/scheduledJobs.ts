@@ -184,8 +184,15 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
     if (!o.userId) return;
     const a = (agg[o.userId] = agg[o.userId] || { meals: 0, calTotal: 0, protTotal: 0, fiberTotal: 0 });
     a.meals++;
-    const ids = [o.entreeId, ...(o.sideIds || []), o.drinkId].filter(Boolean) as string[];
-    ids.forEach((id) => { a.calTotal += cal[id] || 0; a.protTotal += prot[id] || 0; a.fiberTotal += fiber[id] || 0; });
+    if (o.nutritionSnapshot) {
+      // Prefer the snapshot captured at confirm time.
+      a.calTotal += num(o.nutritionSnapshot.calories);
+      a.protTotal += num(o.nutritionSnapshot.proteinG);
+      a.fiberTotal += num(o.nutritionSnapshot.fiberG);
+    } else {
+      const ids = [o.entreeId, ...(o.sideIds || []), o.drinkId].filter(Boolean) as string[];
+      ids.forEach((id) => { a.calTotal += cal[id] || 0; a.protTotal += prot[id] || 0; a.fiberTotal += fiber[id] || 0; });
+    }
   });
 
   let sent = 0;

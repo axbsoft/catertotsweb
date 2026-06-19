@@ -52,17 +52,26 @@ const NutritionReport: React.FC<{
     let withData = 0; // meals that had at least some nutrition info
 
     meals.forEach(o => {
-      const items = [o.entreeId, ...(o.sideIds || []), o.drinkId]
-        .filter(Boolean)
-        .map(id => byId.get(id as string))
-        .filter(Boolean) as MenuItem[];
       let any = false;
-      NUTRIENTS.forEach(d => {
-        items.forEach(it => {
-          const v = itemNutrient(it, d.key);
+      if (o.nutritionSnapshot) {
+        // Captured at confirm time — accurate even if the menu later changed.
+        NUTRIENTS.forEach(d => {
+          const v = Number((o.nutritionSnapshot as Record<string, number>)[d.key]) || 0;
           if (v) { totals[d.key] += v; any = true; }
         });
-      });
+      } else {
+        // Older orders (pre-snapshot): fall back to the current menu item by id.
+        const items = [o.entreeId, ...(o.sideIds || []), o.drinkId]
+          .filter(Boolean)
+          .map(id => byId.get(id as string))
+          .filter(Boolean) as MenuItem[];
+        NUTRIENTS.forEach(d => {
+          items.forEach(it => {
+            const v = itemNutrient(it, d.key);
+            if (v) { totals[d.key] += v; any = true; }
+          });
+        });
+      }
       if (any) withData++;
     });
 
