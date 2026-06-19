@@ -161,9 +161,15 @@ export default async function handler(req: any, res: any) {
         const cancelled =
           event.type === "customer.subscription.deleted" ||
           ["canceled", "unpaid", "incomplete_expired"].includes(sub.status);
-        const status = cancelled ? "cancelled" : (sub.status === "active" ? "active" : String(sub.status));
+        // Vacation hold: Stripe keeps status "active" but sets pause_collection.
+        const paused = !cancelled && !!(sub as any).pause_collection;
+        const status = cancelled ? "cancelled" : paused ? "paused" : (sub.status === "active" ? "active" : String(sub.status));
         const periodEnd = (sub as any).current_period_end;
-        const extra = periodEnd ? { renewsAt: new Date(periodEnd * 1000).toISOString() } : {};
+        const resumesAt = paused ? (sub as any).pause_collection?.resumes_at : null;
+        const extra: Record<string, any> = {};
+        if (periodEnd) extra.renewsAt = new Date(periodEnd * 1000).toISOString();
+        // Set (or clear) the resume date so the UI reflects the current pause state.
+        extra.pausedUntil = resumesAt ? new Date(resumesAt * 1000).toISOString() : null;
         await setStudentSubStatus(userId, studentId, status, extra);
       }
     }

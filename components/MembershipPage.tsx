@@ -46,6 +46,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
 
   const activeStudent = students.find(s => s.id === activeStudentId);
   const isSubscribed = activeStudent?.subscription?.status === 'active';
+  const isPaused = activeStudent?.subscription?.status === 'paused';
   const subscribedKids = students.filter(s => s.subscription?.status === 'active');
   const annualAvailable = isAnnualAvailable();
 
@@ -111,10 +112,11 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
     ) : null
   );
 
-  // ── MANAGE VIEW (active subscriber) ──────────────────────────────────────────
-  if (isSubscribed && !showPlans) {
+  // ── MANAGE VIEW (active or paused subscriber) ────────────────────────────────
+  if ((isSubscribed || isPaused) && !showPlans) {
     const sub = activeStudent!.subscription!;
     const renews = sub.renewsAt ? new Date(sub.renewsAt) : null;
+    const pausedUntil = (sub as any).pausedUntil ? new Date((sub as any).pausedUntil) : null;
     const planLabel = sub.plan === 'annual' ? 'Annual Plan' : 'Monthly Plan';
 
     return (
@@ -132,6 +134,17 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         </div>
 
         {error && <div className="mb-6 p-4 bg-rose-50 border border-rose-200 text-rose-600 rounded-xl font-bold text-sm text-center">{error}</div>}
+
+        {/* Paused (vacation hold) notice */}
+        {isPaused && (
+          <div className="mb-6 p-5 bg-amber-50 border-2 border-amber-300 rounded-[2rem] flex items-start gap-4">
+            <div className="text-3xl shrink-0">⏸️</div>
+            <div>
+              <p className="font-black text-amber-800 text-sm uppercase tracking-wide">Membership paused</p>
+              <p className="text-xs text-amber-700 font-bold mt-1">You won't be charged{pausedUntil ? `, and it resumes on ${pausedUntil.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ' until you resume it'}. While paused, lunches are pay‑per‑meal (not covered). Tap below to resume anytime.</p>
+            </div>
+          </div>
+        )}
 
         {/* How it works */}
         <div className="bg-white rounded-[2rem] p-6 border border-stone-100 shadow-sm mb-6">
@@ -193,8 +206,11 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
           disabled={isProcessing}
           className="w-full py-4 rounded-2xl bg-stone-900 text-white font-black uppercase tracking-widest text-xs hover:bg-black transition-colors disabled:opacity-50"
         >
-          Manage billing or cancel (Stripe)
+          {isPaused ? 'Resume or manage membership (Stripe)' : 'Manage billing, pause, or cancel (Stripe)'}
         </button>
+        {!isPaused && (
+          <p className="mt-3 text-center text-[11px] text-stone-400 font-bold">🏖️ Going away? Open billing to <b className="text-stone-500">pause your membership</b> — you won't be charged while it's on hold, and meals go pay‑per‑meal until you resume.</p>
+        )}
         {students.some(s => s.subscription?.status !== 'active') && (
           <p className="mt-4 text-center text-[11px] text-stone-400 font-bold">
             Each child has their own plan — switch to another child in the planner to manage theirs.
