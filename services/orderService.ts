@@ -401,24 +401,29 @@ const confirmBulkOrders = async (orderIds: string[], user: User | null) => {
 };
 
 // --- SECURE CONFIRM (after Stripe redirect) ---
-// Asks the server to verify the Stripe session is paid and confirm the orders
-// with the Admin SDK. Returns true if the server handled it; false if the server
-// isn't configured (caller then falls back to the client-side confirm).
-const confirmPaidSession = async (sessionId: string): Promise<boolean> => {
+// Asks the server to verify the Stripe session is paid and confirm the orders with the
+// Admin SDK. Returns { ok } when confirmed. `pending` means the payment hasn't settled yet
+// (e.g. an ACH bank transfer still clearing) — the caller must NOT fall back to a client
+// confirm; the webhook confirms it on checkout.session.async_payment_succeeded. A bare
+// { ok:false } means the server isn't configured, so the caller may use the legacy path.
+const confirmPaidSession = async (sessionId: string): Promise<{ ok: boolean; pending?: boolean }> => {
     try {
         const token = await auth.currentUser?.getIdToken();
-        if (!token) return false;
+        if (!token) return { ok: false };
         const resp = await fetch('/api/orders/confirm', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify({ sessionId }),
         });
-        if (!resp.ok) return false;
+        // 402 = payment not completed (ACH still processing, or genuinely unpaid). Never
+        // confirm client-side in that case — leave the orders pending for the webhook.
+        if (resp.status === 402) return { ok: false, pending: true };
+        if (!resp.ok) return { ok: false };
         const data = await resp.json();
-        return data.configured !== false && !!data.ok;
+        return { ok: data.configured !== false && !!data.ok };
     } catch (e) {
         console.warn('Secure confirm unavailable, using direct path:', e);
-        return false;
+        return { ok: false };
     }
 };
 

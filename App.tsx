@@ -296,15 +296,23 @@ const App: React.FC = () => {
                   // Prefer the secure server confirm (verifies real payment). It also
                   // applies a staged paid-meal upgrade when the session carries one.
                   let handled = false;
+                  let pendingPayment = false;
                   if (sessionId) {
-                      handled = await orderService.confirmPaidSession(sessionId);
+                      const r = await orderService.confirmPaidSession(sessionId);
+                      handled = r.ok;
+                      pendingPayment = !!r.pending;
                   }
-                  if (!handled && pending.length > 0) {
+                  // Only use the legacy client confirm when the server is unconfigured — never
+                  // when the payment is still settling (pendingPayment), or we'd confirm unpaid.
+                  if (!handled && !pendingPayment && pending.length > 0) {
                       await orderService.confirmOrders(pending.map(o => o.id), user);
                   }
                   // Safely clear the Stripe session parameters from URL
                   window.history.replaceState({}, document.title, window.location.pathname);
-                  if (pending.length > 0) {
+                  if (pendingPayment) {
+                      setCurrentView('history');
+                      alert("Payment received! Your order will be confirmed automatically once the bank transfer clears (usually 1–3 business days).");
+                  } else if (pending.length > 0) {
                       setCurrentView('history');
                       alert("Payment successful! Your lunch orders have been confirmed and are being scheduled.");
                   } else {
@@ -331,17 +339,24 @@ const App: React.FC = () => {
               const confirmAll = async () => {
                   try {
                       // Prefer the secure server confirm (verifies real payment); fall back to
-                      // the client-side confirm if the server isn't configured yet.
+                      // the client-side confirm only if the server isn't configured yet.
                       let handled = false;
+                      let pendingPayment = false;
                       if (sessionId) {
-                          handled = await orderService.confirmPaidSession(sessionId);
+                          const r = await orderService.confirmPaidSession(sessionId);
+                          handled = r.ok;
+                          pendingPayment = !!r.pending;
                       }
-                      if (!handled) {
+                      // Bank (ACH) payments settle in a few days — leave the orders pending and
+                      // let the webhook confirm them on clearing. Never client-confirm unpaid.
+                      if (!handled && !pendingPayment) {
                           await orderService.confirmBulkOrders(pending.map(o => o.id), user);
                       }
                       window.history.replaceState({}, document.title, window.location.pathname);
                       setCurrentView('history');
-                      alert("Payment successful! Your bulk orders have been confirmed.");
+                      alert(pendingPayment
+                          ? "Bank payment received! Your orders will be confirmed automatically once the transfer clears (usually 1–3 business days)."
+                          : "Payment successful! Your bulk orders have been confirmed.");
                   } catch (e) {
                       console.error("Failed to confirm bulk orders after redirect:", e);
                   }

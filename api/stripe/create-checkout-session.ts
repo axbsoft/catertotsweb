@@ -3,6 +3,7 @@
 // details (student, school, date, meal) show on the Stripe pay page AND the
 // emailed receipt. Per-order info is also written to the PaymentIntent metadata
 // so downstream automations (e.g. Zapier) can read it for label printing.
+import Stripe from "stripe";
 import { resolveCouponDiscount } from "../_lib/coupon.js";
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { getStripe } from "../_lib/stripe.js";
@@ -242,9 +243,18 @@ export default async function handler(req: any, res: any) {
     // In one-time payment mode, a $0 total IS a no-cost order automatically — it
     // completes with "no_payment_required" and fires checkout.session.completed, with
     // no card collected. (payment_method_collection is only valid for recurring prices.)
+    // Steer SCHOOLS to pay by bank (ACH): listed first, so Checkout defaults to it. ACH is
+    // cheap (≈$5 cap vs ~2.9% on card) and the webhook confirms the order when it clears via
+    // checkout.session.async_payment_succeeded. Parents stay card-only (ACH's multi-day
+    // settlement is wrong for a single lunch). us_bank_account needs a Customer for the
+    // mandate, so create one for bulk.
+    const methodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
+      isBulk && !isFree ? ["us_bank_account", "card"] : ["card"];
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-      payment_method_types: ["card"],
+      payment_method_types: methodTypes,
+      ...(isBulk && !isFree ? { customer_creation: "always" } : {}),
       line_items,
       discounts,
       success_url: successUrl,
