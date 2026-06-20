@@ -257,6 +257,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
   const [campaignBusy, setCampaignBusy] = useState(false);
   const [campaignMsg, setCampaignMsg] = useState<string | null>(null);
+  const [campaignSendAt, setCampaignSendAt] = useState(''); // datetime-local; '' = send now
+  // Upcoming scheduled campaigns (server sends them when due).
+  type ScheduledCampaign = { id: string; title?: string; message: string; icon?: string; audience: string; sendAt: string; alsoBanner?: boolean; schoolIds?: string[]; createdByName?: string };
+  const [scheduledCampaigns, setScheduledCampaigns] = useState<ScheduledCampaign[]>([]);
+  useEffect(() => {
+    const q = query(collection(db, 'scheduled_campaigns'), where('status', '==', 'scheduled'));
+    const unsub = onSnapshot(q, snap => {
+      setScheduledCampaigns(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as ScheduledCampaign)).sort((a, b) => String(a.sendAt).localeCompare(String(b.sendAt))));
+    }, () => {});
+    return () => unsub();
+  }, []);
+  const cancelScheduled = async (id: string) => {
+    if (!confirm('Cancel this scheduled notification?')) return;
+    await marketingService.cancelScheduledCampaign(id);
+  };
   // History of notifications sent (so the owner can see what staff have blasted).
   type CampaignLog = { id: string; title?: string; message: string; icon?: string; audience: string; sent?: number; sentByName?: string; sentAt: string; alsoBanner?: boolean; schoolIds?: string[] };
   const [campaignLog, setCampaignLog] = useState<CampaignLog[]>([]);
@@ -270,9 +285,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const sendCampaign = async () => {
       if (!campaign.message.trim()) { setCampaignMsg('Enter a message.'); return; }
       const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
-      if (!confirm(`Send this to ${who}? It sends a real in-app notification + push.`)) return;
+      const common = { title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined, schoolIds: campaign.schoolIds, alsoBanner: campaignAlsoBanner };
+
+      // SCHEDULED send
+      if (campaignSendAt) {
+          const when = new Date(campaignSendAt);
+          if (isNaN(when.getTime()) || when.getTime() < Date.now()) { setCampaignMsg('Pick a future date & time.'); return; }
+          if (!confirm(`Schedule this to ${who} for ${when.toLocaleString()}?`)) return;
+          setCampaignBusy(true); setCampaignMsg(null);
+          const res = await marketingService.scheduleCampaign({ ...common, sendAt: when.toISOString() });
+          setCampaignBusy(false);
+          if (res.ok) {
+              setCampaignMsg(`✓ Scheduled for ${when.toLocaleString()}.`);
+              setCampaign({ icon: '🎉', title: '', message: '', audience: 'all', link: '', schoolIds: [] });
+              setCampaignAlsoBanner(false); setCampaignSendAt('');
+          } else { setCampaignMsg(res.error || 'Could not schedule the campaign.'); }
+          return;
+      }
+
+      // IMMEDIATE send
+      if (!confirm(`Send this to ${who} now? It sends a real in-app notification + push.`)) return;
       setCampaignBusy(true); setCampaignMsg(null);
-      const res = await marketingService.sendCampaign({ title: campaign.title, message: campaign.message, audience: campaign.audience, icon: campaign.icon, link: campaign.link || undefined, schoolIds: campaign.schoolIds, alsoBanner: campaignAlsoBanner });
+      const res = await marketingService.sendCampaign(common);
       if (res.ok && campaignAlsoBanner) {
           onSaveAnnouncement?.({ id: '', message: campaign.message, title: campaign.title || undefined, style: 'sale', display: 'banner', audience: campaign.audience, active: true, dismissible: true, ...(campaign.schoolIds.length ? { schoolIds: campaign.schoolIds } : {}) } as Announcement);
       }
@@ -3951,6 +3985,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <span className="text-sm font-bold text-stone-600">Also post it as a banner in the app</span>
                             </label>
 
+                            {/* When to send — now, or scheduled for later */}
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">When to send</label>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <button type="button" onClick={() => setCampaignSendAt('')} className={`sm:w-32 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide border transition-colors ${!campaignSendAt ? 'bg-brand-green text-white border-brand-green' : 'bg-white text-stone-500 border-stone-200 hover:border-stone-300'}`}>Send now</button>
+                                    <input type="datetime-local" value={campaignSendAt} onChange={e => setCampaignSendAt(e.target.value)} className={`flex-1 bg-stone-50 border rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green ${campaignSendAt ? 'border-brand-green' : 'border-stone-200'}`} />
+                                </div>
+                                {campaignSendAt && <p className="text-[11px] font-bold text-brand-green mt-1.5">⏰ Will send {new Date(campaignSendAt).toLocaleString()}</p>}
+                            </div>
+
                             {/* Live preview */}
                             <div className="bg-stone-50 rounded-2xl p-3 border border-stone-100">
                                 <p className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-2">Preview</p>
@@ -3965,10 +4009,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                             {campaignMsg && <p className={`text-sm font-bold ${campaignMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{campaignMsg}</p>}
 
-                            <button onClick={sendCampaign} disabled={campaignBusy || !campaign.message.trim()} className="w-full py-3.5 bg-brand-red text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                                {campaignBusy ? 'Sending…' : 'Send notification'}
+                            <button onClick={sendCampaign} disabled={campaignBusy || !campaign.message.trim()} className={`w-full py-3.5 text-white rounded-2xl font-black uppercase text-xs tracking-widest shadow-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${campaignSendAt ? 'bg-stone-900 hover:bg-black shadow-stone-900/20' : 'bg-brand-red hover:bg-red-600 shadow-red-500/20'}`}>
+                                {campaignBusy ? (campaignSendAt ? 'Scheduling…' : 'Sending…') : (campaignSendAt ? '⏰ Schedule notification' : 'Send notification')}
                             </button>
                             <p className="text-[11px] text-stone-400 font-medium text-center">Sends a real notification + push to the selected audience. Customers only get a push if they've enabled notifications.</p>
+
+                            {/* Upcoming scheduled campaigns */}
+                            {scheduledCampaigns.length > 0 && (
+                                <div className="pt-4 mt-2 border-t border-stone-100">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">⏰ Scheduled ({scheduledCampaigns.length})</p>
+                                    <div className="space-y-2">
+                                        {scheduledCampaigns.map(sc => (
+                                            <div key={sc.id} className="flex items-start gap-2.5 bg-stone-50 rounded-2xl p-3 border border-stone-100">
+                                                <span className="text-lg leading-none mt-0.5">{sc.icon || '📣'}</span>
+                                                <div className="min-w-0 flex-1">
+                                                    {sc.title && <p className="text-sm font-black text-stone-800 leading-tight truncate">{sc.title}</p>}
+                                                    <p className="text-xs text-stone-500 font-medium leading-snug break-words line-clamp-2">{sc.message}</p>
+                                                    <p className="text-[10px] font-bold text-brand-green mt-1">⏰ {new Date(sc.sendAt).toLocaleString()} · {sc.audience === 'parent' ? 'Parents' : sc.audience === 'school' ? 'Schools' : 'Everyone'}{sc.alsoBanner ? ' · Banner' : ''}</p>
+                                                </div>
+                                                <button onClick={() => cancelScheduled(sc.id)} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red shrink-0">Cancel</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* HISTORY — what's been sent, so the owner can keep tabs on staff blasts */}

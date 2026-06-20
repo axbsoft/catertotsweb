@@ -5,7 +5,7 @@
 // sends `Authorization: Bearer <CRON_SECRET>` for cron invocations). Without the env
 // var the endpoint still runs — set CRON_SECRET in production to lock it down.
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { runOrderReminders, runPostMealFeedback, runWinBack, runNutritionRecap } from "../_lib/scheduledJobs.js";
+import { runOrderReminders, runPostMealFeedback, runWinBack, runNutritionRecap, runDueCampaigns } from "../_lib/scheduledJobs.js";
 
 export default async function handler(req: any, res: any) {
   // Fail closed: a secret is REQUIRED. If CRON_SECRET isn't set, refuse to run so
@@ -32,6 +32,7 @@ export default async function handler(req: any, res: any) {
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(new Date());
 
   const out: Record<string, number | string> = {};
+  try { out.campaigns = await runDueCampaigns(adminSdk); } catch (e: any) { out.campaigns = `err: ${e?.message}`; }
   try { out.reminders = await runOrderReminders(adminSdk); } catch (e: any) { out.reminders = `err: ${e?.message}`; }
   try { out.feedback = await runPostMealFeedback(adminSdk); } catch (e: any) { out.feedback = `err: ${e?.message}`; }
   // Weekly: win-back on Mondays, nutrition recap on Sundays.

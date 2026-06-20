@@ -136,6 +136,52 @@ export const marketingService = {
       return { ok: false, error: e?.message || 'Could not send the campaign.' };
     }
   },
+
+  // Schedule a campaign to be sent at a future time (cron fans it out when due).
+  async scheduleCampaign(params: {
+    title: string;
+    message: string;
+    audience: MarketingAudience;
+    icon?: string;
+    link?: string;
+    schoolIds?: string[];
+    alsoBanner?: boolean;
+    sendAt: string;          // ISO datetime
+  }): Promise<{ ok: boolean; id?: string; error?: string }> {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return { ok: false, error: 'Please sign in again.' };
+      const resp = await fetch('/api/marketing/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(params),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (data.configured === false) return { ok: false, error: 'Scheduling isn’t available yet.' };
+      if (!resp.ok) return { ok: false, error: data.error || 'Could not schedule the campaign.' };
+      return { ok: true, id: data.id };
+    } catch (e: any) {
+      return { ok: false, error: e?.message || 'Could not schedule the campaign.' };
+    }
+  },
+
+  // Cancel a still-pending scheduled campaign.
+  async cancelScheduledCampaign(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return { ok: false, error: 'Please sign in again.' };
+      const resp = await fetch('/api/marketing/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ cancelId: id }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) return { ok: false, error: data.error || 'Could not cancel.' };
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, error: e?.message || 'Could not cancel.' };
+    }
+  },
 };
 
 // Decide whether an announcement should currently show for an audience.

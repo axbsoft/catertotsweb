@@ -2,6 +2,7 @@
 // Each is best-effort and idempotent (dedupe stamps), and reuses createNotification
 // so every nudge also fires a web push.
 import { createNotification } from "./notify.js";
+import { fanOutCampaign, postCampaignBanner } from "./marketing.js";
 
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -217,4 +218,32 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
     sent++;
   }
   return sent;
+}
+
+// ── 5) SCHEDULED CAMPAIGNS ────────────────────────────────────────────────────
+// Send any admin-scheduled campaigns whose time has arrived. Single-field query
+// (status) + in-code time filter avoids a composite index. Timing precision is
+// bounded by the cron cadence (see vercel.json — run more often for tighter timing).
+export async function runDueCampaigns(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const nowIso = new Date().toISOString();
+  const snap = await db.collection("scheduled_campaigns").where("status", "==", "scheduled").get();
+  let count = 0;
+  for (const doc of snap.docs) {
+    const c = doc.data() as any;
+    if (String(c.sendAt || "") > nowIso) continue; // not due yet
+    try {
+      const sent = await fanOutCampaign(adminSdk, {
+        title: c.title, message: c.message, audience: c.audience, icon: c.icon,
+        link: c.link || undefined, schoolIds: c.schoolIds, alsoBanner: c.alsoBanner, scheduled: true,
+      }, { uid: c.createdByUid || "system", name: c.createdByName || "Scheduled" });
+      if (c.alsoBanner) await postCampaignBanner(adminSdk, c);
+      await doc.ref.update({ status: "sent", sentAt: new Date().toISOString(), sentCount: sent });
+      count++;
+    } catch (e: any) {
+      console.error("scheduled campaign send failed:", doc.id, e);
+      await doc.ref.update({ status: "error", error: String(e?.message || e), erroredAt: new Date().toISOString() }).catch(() => {});
+    }
+  }
+  return count;
 }
