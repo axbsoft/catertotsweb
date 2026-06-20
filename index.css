@@ -1,4 +1,8 @@
-/* Global styles for Cater Tots. Most styling is handled by Tailwind (loaded in index.html). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global styles for Cater Tots. */
 
 /* Prevent horizontal overflow from forcing the page to render wider than the
    viewport (which on mobile shows up as "everything is zoomed in / I have to
@@ -9,4 +13,44 @@ html, body, #root {
 }
 * {
   box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #FFFCF4; /* brand cream */
+  background-image: radial-gradient(rgba(143, 203, 63, 0.18) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+h1, h2, h3, h4, h5, h6, .font-display {
+  font-family: 'Outfit', sans-serif;
+}
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #d6d3d1;
+  border-radius: 20px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #a8a29e;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Sticker Effect Utility */
+.sticker {
+  box-shadow: 2px 3px 0px rgba(0,0,0,0.1);
+  transition: transform 0.1s;
+}
+.sticker:hover {
+  transform: translateY(-2px);
+  box-shadow: 3px 5px 0px rgba(0,0,0,0.1);
 }
