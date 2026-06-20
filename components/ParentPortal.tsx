@@ -1158,20 +1158,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // "Open lunch days" — the active child's upcoming school days (next 2 weeks) that are still
   // orderable, on their Lunch-Reminders schedule, and have no order yet. Each gets a one-tap
-  // "fill" using the child's usual meal (most recent order) intersected with that day's menu,
-  // so a parent can convert an empty day into an order without opening the builder.
+  // "fill" using THAT DAY'S scheduled meal (we set the menu and it changes daily, so there's no
+  // "usual" entrée to carry over) — the day's first safe entrée + its scheduled sides/drink.
   const unbookedSuggestions = useMemo(() => {
       if (!activeStudent) return [] as { dateStr: string; date: Date; entreeId: string; entreeName: string; sideIds: string[]; drinkId?: string; total: number }[];
       const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
       const lunchDays = activeStudent.lunchDays;
       const wantsLunchOn = (wd: number) => (!Array.isArray(lunchDays) ? (wd >= 1 && wd <= 5) : lunchDays.includes(wd));
       const getPrice = (it: MenuItem) => portionPrice(it, activeStudent.portionSize);
-
-      // The child's "usual" meal from their most recent active order.
-      const usual = orders
-          .filter(o => o.studentId === activeStudent.id && o.status !== 'cancelled' && o.entreeId)
-          .sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)))[0];
-      const usualEntree = usual ? menuItems.find(i => i.id === usual.entreeId) : null;
 
       const out: { dateStr: string; date: Date; entreeId: string; entreeName: string; sideIds: string[]; drinkId?: string; total: number }[] = [];
       for (let i = 0; i < 14 && out.length < 8; i++) {
@@ -1184,19 +1178,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const entrees = menu.filter(i => i.category === 'entree' && !i.isEmergency);
           if (entrees.length === 0) continue;
 
-          // Prefer the usual entrée when it's on the menu; otherwise the day's first.
-          let entree = (usualEntree && entrees.find(e => e.id === usualEntree.id)) || entrees[0];
-          // Never suggest an unsafe entrée for an allergic child.
+          // The day's first entrée (the menu dictates the day's food). Pick a safe one for
+          // allergic kids; skip the day if nothing safe is scheduled.
+          let entree = entrees[0];
           if ((activeStudent.allergies || []).length && !isItemSafe(activeStudent.allergies, entree)) {
               const safe = entrees.find(e => isItemSafe(activeStudent.allergies, e));
-              if (safe) entree = safe; else continue; // no safe entrée this day → skip
+              if (safe) entree = safe; else continue;
           }
 
-          // Sides/drink: reuse the usual ones (generic items, not day-bound); else the day's.
-          const menuSideIds = menu.filter(i => i.category === 'side' || i.category === 'snack').map(i => i.id);
-          let sideIds = (usual?.sideIds || []).filter(id => menuItems.find(i => i.id === id));
-          if (sideIds.length === 0) sideIds = menuSideIds.slice(0, 1);
-          let drinkId = (usual?.drinkId && menuItems.find(i => i.id === usual.drinkId)) ? usual.drinkId : menu.find(i => i.category === 'drink')?.id;
+          // The day's scheduled sides + drink (what's served that day), up to 2 sides.
+          const sideIds = menu.filter(i => i.category === 'side' || i.category === 'snack').slice(0, 2).map(i => i.id);
+          const drinkId = menu.find(i => i.category === 'drink')?.id;
 
           let total = getPrice(entree);
           sideIds.forEach(id => { const it = menuItems.find(x => x.id === id); if (it) total += getPrice(it); });
@@ -2761,7 +2753,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                  <div className="w-11 h-11 rounded-2xl bg-white flex items-center justify-center text-xl shadow-sm shrink-0">📅</div>
                                  <div className="min-w-0">
                                      <p className="font-black text-stone-800 text-sm sm:text-base font-display leading-tight">{unbookedSuggestions.length} open lunch {unbookedSuggestions.length === 1 ? 'day' : 'days'} for {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
-                                     <p className="text-[11px] sm:text-xs text-stone-500 font-bold mt-0.5">Tap to add {unbookedSuggestions.length === 1 ? 'their usual meal' : 'their usual meals'} — done in seconds.</p>
+                                     <p className="text-[11px] sm:text-xs text-stone-500 font-bold mt-0.5">Tap to add the day's meal — done in seconds.</p>
                                  </div>
                              </div>
                              <button onClick={() => setUnbookedDismissed(true)} aria-label="Dismiss" className="shrink-0 w-7 h-7 rounded-full text-stone-400 hover:text-stone-700 hover:bg-white/70 flex items-center justify-center transition-colors">
