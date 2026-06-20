@@ -143,8 +143,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   // Quick Fill State
   // Bulk Fill counts, keyed by date → entreeId → { regular, junior } so a single day
   // can carry quantities for each entrée choice (e.g. 100 Jr of A + 200 Reg of B).
-  const [quickFillCounts, setQuickFillCounts] = useState<Record<string, Record<string, { regular: number, junior: number }>>>({});
-  const [globalQuickFill, setGlobalQuickFill] = useState({ regular: '', junior: '' });
+  const [quickFillCounts, setQuickFillCounts] = useState<Record<string, Record<string, { regular: number, junior: number, super: number }>>>({});
+  const [globalQuickFill, setGlobalQuickFill] = useState({ regular: '', junior: '', super: '' });
   const [globalServiceStyle, setGlobalServiceStyle] = useState<'boxed' | 'family'>('boxed');
   
   // Row Refs for Quick Fill Scrolling (Matching Parent Portal structure)
@@ -227,22 +227,23 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   useEffect(() => {
       if (viewMode === 'quick-fill') {
           setQuickFillCounts({});
-          setGlobalQuickFill({ regular: '', junior: '' });
+          setGlobalQuickFill({ regular: '', junior: '', super: '' });
           // We can keep default service style as boxed, or reset it.
           setGlobalServiceStyle('boxed');
           
           // Pre-populate with existing orders if any — split back out per entrée.
-          const initialCounts: Record<string, Record<string, { regular: number, junior: number }>> = {};
+          const initialCounts: Record<string, Record<string, { regular: number, junior: number, super: number }>> = {};
           daysInMonth.forEach(day => {
               const dateStr = formatDateKey(day);
               const existing = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
               if (existing) {
-                  const perEntree: Record<string, { regular: number, junior: number }> = {};
+                  const perEntree: Record<string, { regular: number, junior: number, super: number }> = {};
                   existing.items.forEach(i => {
                       const mi = ITEMS.find(x => x.id === i.itemId);
                       if (!mi || mi.category !== 'entree') return; // only entrées carry counts
-                      if (!perEntree[i.itemId]) perEntree[i.itemId] = { regular: 0, junior: 0 };
+                      if (!perEntree[i.itemId]) perEntree[i.itemId] = { regular: 0, junior: 0, super: 0 };
                       if (i.portionSize === 'Junior') perEntree[i.itemId].junior += i.quantity;
+                      else if (i.portionSize === 'Super') perEntree[i.itemId].super += i.quantity;
                       else perEntree[i.itemId].regular += i.quantity;
                   });
                   if (Object.keys(perEntree).length > 0) initialCounts[dateStr] = perEntree;
@@ -542,11 +543,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
 
   // --- Quick Fill Logic ---
-  const handleQuickFillCountChange = (dateStr: string, entreeId: string, type: 'regular' | 'junior', val: string) => {
+  const handleQuickFillCountChange = (dateStr: string, entreeId: string, type: 'regular' | 'junior' | 'super', val: string) => {
       const num = parseInt(val) || 0;
       setQuickFillCounts(prev => {
           const day = { ...(prev[dateStr] || {}) };
-          const cur = { ...(day[entreeId] || { regular: 0, junior: 0 }) };
+          const cur = { ...(day[entreeId] || { regular: 0, junior: 0, super: 0 }) };
           cur[type] = num;
           day[entreeId] = cur;
           return { ...prev, [dateStr]: day };
@@ -556,8 +557,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const applyGlobalQuickFill = () => {
       const reg = parseInt(globalQuickFill.regular) || 0;
       const jr = parseInt(globalQuickFill.junior) || 0;
+      const sup = parseInt(globalQuickFill.super) || 0;
 
-      const newCounts: Record<string, Record<string, { regular: number, junior: number }>> = {};
+      const newCounts: Record<string, Record<string, { regular: number, junior: number, super: number }>> = {};
 
       // "Apply to All" fills each day's PRIMARY (first) entrée — alternates stay at 0
       // so the totals don't accidentally double up on multi-choice days.
@@ -566,7 +568,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           const menuIds = getDailyMenuIds(dateStr);
           const firstEntreeId = menuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
           if (firstEntreeId) {
-              newCounts[dateStr] = { [firstEntreeId]: { regular: reg, junior: jr } };
+              newCounts[dateStr] = { [firstEntreeId]: { regular: reg, junior: jr, super: sup } };
           }
       });
 
@@ -580,10 +582,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           let totalQuantity = 0;
 
           Object.entries(perEntree).forEach(([entreeId, c]) => {
-              const counts = c as { regular: number, junior: number };
+              const counts = c as { regular: number, junior: number, super: number };
               if (!ITEMS.find(i => i.id === entreeId && i.category === 'entree')) return;
               if (counts.regular > 0) { items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' }); totalQuantity += counts.regular; }
               if (counts.junior > 0) { items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' }); totalQuantity += counts.junior; }
+              if (counts.super > 0) { items.push({ itemId: entreeId, quantity: counts.super, portionSize: 'Super' }); totalQuantity += counts.super; }
           });
 
           if (items.length === 0) return;
@@ -591,8 +594,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           const itemTotal = items.reduce((sum, item) => {
               const menuItem = ITEMS.find(i => i.id === item.itemId);
               if (!menuItem) return sum;
-              const price = item.portionSize === 'Junior' && menuItem.juniorPrice ? menuItem.juniorPrice : menuItem.price;
-              return sum + (price * item.quantity);
+              // portionPrice handles Regular/Junior/Super on the already-folded menu.
+              return sum + (portionPrice(menuItem, item.portionSize) * item.quantity);
           }, 0);
 
           const surcharge = globalServiceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
@@ -1316,7 +1319,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       </div>
 
                       <div className="flex flex-col md:flex-row items-center gap-3 w-full bg-stone-50/80 backdrop-blur-sm p-3 rounded-2xl border border-stone-100">
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
                               <div className="relative w-full">
                                    <input
                                        type="number" min="0" placeholder="Standard Regular Qty"
@@ -1334,6 +1337,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                        className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
                                    />
                                    <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
+                              </div>
+                              <div className="relative w-full">
+                                   <input
+                                       type="number" min="0" placeholder="Standard Super Qty"
+                                       value={globalQuickFill.super}
+                                       onChange={(e) => setGlobalQuickFill(prev => ({ ...prev, super: e.target.value }))}
+                                       className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-xs text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
+                                   />
+                                   <span className="absolute right-3 top-2.5 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">SUP</span>
                               </div>
                           </div>
 
@@ -1375,6 +1387,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400">Sides & Drinks</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-44">Regular Qty</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-44">Junior Qty</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-44">Super Qty</th>
                               </tr>
                           </thead>
                           <tbody className="divide-y divide-stone-100">
@@ -1399,12 +1412,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   const idsToShow = scheduledSideIds.length > 0 ? scheduledSideIds : defaultSideIds;
                                   const itemsToShow = idsToShow.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
 
-                                  const dayCounts: Record<string, { regular: number, junior: number }> = quickFillCounts[dateStr] || {};
-                                  const dayActive = Object.values(dayCounts).some(c => c.regular > 0 || c.junior > 0);
+                                  const dayCounts: Record<string, { regular: number, junior: number, super: number }> = quickFillCounts[dateStr] || {};
+                                  const dayActive = Object.values(dayCounts).some(c => c.regular > 0 || c.junior > 0 || c.super > 0);
                                   const multi = dayEntrees.length > 1;
 
                                   return dayEntrees.map((entree, ei) => {
-                                      const counts = dayCounts[entree.id] || { regular: 0, junior: 0 };
+                                      const counts = dayCounts[entree.id] || { regular: 0, junior: 0, super: 0 };
                                       return (
                                       <tr
                                         key={dateStr + '_' + entree.id}
@@ -1456,6 +1469,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                   <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
                                               </div>
                                           </td>
+                                          <td className="p-4">
+                                              <div className="relative">
+                                                  <input
+                                                      type="number" min="0" placeholder="0"
+                                                      value={counts.super || ''}
+                                                      onChange={(e) => handleQuickFillCountChange(dateStr, entree.id, 'super', e.target.value)}
+                                                      className="w-full p-2.5 rounded-xl border border-stone-200 bg-white text-left font-bold text-sm text-stone-800 focus:ring-2 focus:ring-orange-200 outline-none pl-4 no-spinner"
+                                                  />
+                                                  <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">SUP</span>
+                                              </div>
+                                          </td>
                                       </tr>
                                       );
                                   });
@@ -1469,7 +1493,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               <div className="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-md border-t border-stone-200 p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
                   <div className="max-w-7xl mx-auto flex items-center justify-between">
                       <p className="text-xs font-bold text-stone-400 uppercase tracking-widest">
-                          {Object.keys(quickFillCounts).filter(k => Object.values(quickFillCounts[k]).some((c: { regular: number, junior: number }) => c.regular > 0 || c.junior > 0)).length} Days Selected
+                          {Object.keys(quickFillCounts).filter(k => Object.values(quickFillCounts[k]).some((c: { regular: number, junior: number, super: number }) => c.regular > 0 || c.junior > 0 || c.super > 0)).length} Days Selected
                       </p>
                       <button
                           onClick={saveQuickFill}
