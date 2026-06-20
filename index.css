@@ -54,3 +54,54 @@ h1, h2, h3, h4, h5, h6, .font-display {
   transform: translateY(-2px);
   box-shadow: 3px 5px 0px rgba(0,0,0,0.1);
 }
+
+/* ---------------------------------------------------------------------------
+   Dark mode (class strategy: html.dark). Rather than maintain per-component
+   dark: variants everywhere, this remaps the neutral palette the app leans on
+   (white/stone surfaces, stone text, stone borders) so every screen gets a
+   coherent dark treatment. Brand colours (green/red/lime) stay as accents.
+   This whole block + the header toggle can be removed to drop dark mode.
+   --------------------------------------------------------------------------- */
+html.dark body {
+  background-color: #0f1216;
+  background-image: radial-gradient(rgba(143, 203, 63, 0.06) 1px, transparent 1px);
+  color: #e7e5e4;
+}
+
+/* Surfaces */
+html.dark .bg-white { background-color: #1a1d23 !important; }
+html.dark .bg-white\/95 { background-color: rgba(26,29,35,0.95) !important; }
+html.dark .bg-white\/90 { background-color: rgba(26,29,35,0.90) !important; }
+html.dark .bg-white\/80 { background-color: rgba(26,29,35,0.80) !important; }
+html.dark .bg-white\/70 { background-color: rgba(26,29,35,0.70) !important; }
+html.dark .bg-stone-50 { background-color: #15181d !important; }
+html.dark .bg-stone-50\/50 { background-color: rgba(21,24,29,0.5) !important; }
+html.dark .bg-stone-50\/70 { background-color: rgba(21,24,29,0.7) !important; }
+html.dark .bg-stone-50\/80 { background-color: rgba(21,24,29,0.8) !important; }
+html.dark .bg-stone-100 { background-color: #232830 !important; }
+html.dark .bg-stone-200 { background-color: #2c323b !important; }
+html.dark .hover\:bg-stone-50:hover { background-color: #1d2027 !important; }
+html.dark .hover\:bg-stone-100:hover { background-color: #2a3038 !important; }
+html.dark .hover\:bg-stone-200:hover { background-color: #333a44 !important; }
+
+/* Text */
+html.dark .text-stone-900,
+html.dark .text-stone-800,
+html.dark .text-stone-700 { color: #ededec !important; }
+html.dark .text-stone-600 { color: #cfcac4 !important; }
+html.dark .text-stone-500 { color: #b3aea8 !important; }
+html.dark .text-stone-400 { color: #8c8780 !important; }
+html.dark .text-stone-300 { color: #6c665f !important; }
+
+/* Borders */
+html.dark .border-stone-100,
+html.dark .border-stone-200,
+html.dark .border-stone-300 { border-color: #2b3039 !important; }
+html.dark .divide-stone-100 > :not([hidden]) ~ :not([hidden]) { border-color: #2b3039 !important; }
+
+/* The brand "cream" page background, when used as a surface, goes dark too. */
+html.dark .bg-brand-cream,
+html.dark .bg-cream { background-color: #15181d !important; }
+
+/* Scrollbar thumb a touch lighter on dark. */
+html.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #3a3f47; }

@@ -9,6 +9,7 @@ import SupportChat from './SupportChat';
 import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
+import DarkModeToggle from './DarkModeToggle';
 import logo from '../src/assets/images/Webp.svg';
 
 interface LayoutProps {
@@ -326,6 +327,9 @@ const Layout: React.FC<LayoutProps> = ({
             {/* Live-support chat: customers get the chat bubble; staff get the inbox bubble */}
             <SupportChat user={user} userRole={userRole} />
             <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />
+
+            {/* Light / dark theme toggle */}
+            <DarkModeToggle />
 
             {/* Notification bell */}
             <div className="relative" ref={bellRef}>
