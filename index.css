@@ -105,3 +105,50 @@ html.dark .bg-cream { background-color: #15181d !important; }
 
 /* Scrollbar thumb a touch lighter on dark. */
 html.dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #3a3f47; }
+
+/* --- Pale ACCENT surfaces → dark tints (so cards/banners aren't bright with unreadable
+   light text). Note: this app remaps Tailwind `orange` to brand-green, so orange lives in
+   the green family here. -50 and -100 both map to the same dark tint. --- */
+html.dark .bg-emerald-50, html.dark .bg-emerald-100, html.dark .bg-green-50, html.dark .bg-green-100,
+html.dark .bg-lime-50, html.dark .bg-lime-100, html.dark .bg-teal-50, html.dark .bg-teal-100,
+html.dark .bg-orange-50, html.dark .bg-orange-100 { background-color: #15271d !important; }
+html.dark .bg-amber-50, html.dark .bg-amber-100, html.dark .bg-yellow-50, html.dark .bg-yellow-100 { background-color: #271f10 !important; }
+html.dark .bg-rose-50, html.dark .bg-rose-100, html.dark .bg-red-50, html.dark .bg-red-100,
+html.dark .bg-pink-50, html.dark .bg-pink-100 { background-color: #2a1417 !important; }
+html.dark .bg-sky-50, html.dark .bg-sky-100, html.dark .bg-blue-50, html.dark .bg-blue-100,
+html.dark .bg-indigo-50, html.dark .bg-indigo-100, html.dark .bg-cyan-50, html.dark .bg-cyan-100 { background-color: #14212d !important; }
+html.dark .bg-purple-50, html.dark .bg-purple-100, html.dark .bg-violet-50, html.dark .bg-violet-100,
+html.dark .bg-fuchsia-50, html.dark .bg-fuchsia-100 { background-color: #1f1629 !important; }
+
+/* Gradient stops on pale accents → matching dark tints. */
+html.dark .from-emerald-50, html.dark .from-green-50, html.dark .from-lime-50, html.dark .from-teal-50, html.dark .from-orange-50,
+html.dark .from-emerald-100, html.dark .from-green-100, html.dark .from-lime-100, html.dark .from-orange-100 { --tw-gradient-from: #15271d var(--tw-gradient-from-position) !important; }
+html.dark .to-emerald-50, html.dark .to-green-50, html.dark .to-lime-50, html.dark .to-teal-50, html.dark .to-orange-50,
+html.dark .to-emerald-100, html.dark .to-green-100, html.dark .to-lime-100, html.dark .to-orange-100 { --tw-gradient-to: #15271d var(--tw-gradient-to-position) !important; }
+html.dark .from-amber-50, html.dark .from-yellow-50, html.dark .from-amber-100 { --tw-gradient-from: #271f10 var(--tw-gradient-from-position) !important; }
+html.dark .to-amber-50, html.dark .to-yellow-50, html.dark .to-amber-100 { --tw-gradient-to: #271f10 var(--tw-gradient-to-position) !important; }
+html.dark .from-rose-50, html.dark .from-red-50, html.dark .from-pink-50, html.dark .from-rose-100, html.dark .from-pink-100 { --tw-gradient-from: #2a1417 var(--tw-gradient-from-position) !important; }
+html.dark .to-rose-50, html.dark .to-red-50, html.dark .to-pink-50, html.dark .to-rose-100, html.dark .to-pink-100 { --tw-gradient-to: #2a1417 var(--tw-gradient-to-position) !important; }
+html.dark .from-sky-50, html.dark .from-blue-50, html.dark .from-indigo-50 { --tw-gradient-from: #14212d var(--tw-gradient-from-position) !important; }
+html.dark .to-sky-50, html.dark .to-blue-50, html.dark .to-indigo-50 { --tw-gradient-to: #14212d var(--tw-gradient-to-position) !important; }
+html.dark .from-purple-50, html.dark .from-violet-50 { --tw-gradient-from: #1f1629 var(--tw-gradient-from-position) !important; }
+html.dark .to-purple-50, html.dark .to-violet-50 { --tw-gradient-to: #1f1629 var(--tw-gradient-to-position) !important; }
+
+/* Accent TEXT → lighter so it reads on the dark tints (orange = green family here). */
+html.dark .text-emerald-600, html.dark .text-emerald-700, html.dark .text-emerald-800,
+html.dark .text-green-600, html.dark .text-green-700, html.dark .text-green-800,
+html.dark .text-lime-600, html.dark .text-lime-700, html.dark .text-orange-600, html.dark .text-orange-700,
+html.dark .text-brand-green, html.dark .text-brand-greenDark { color: #7ee2a8 !important; }
+html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-yellow-600, html.dark .text-yellow-700 { color: #fcd34d !important; }
+html.dark .text-rose-600, html.dark .text-rose-700, html.dark .text-red-600, html.dark .text-red-700,
+html.dark .text-pink-600, html.dark .text-pink-700, html.dark .text-brand-red { color: #fb9aa5 !important; }
+html.dark .text-sky-600, html.dark .text-sky-700, html.dark .text-blue-600, html.dark .text-blue-700,
+html.dark .text-indigo-600, html.dark .text-indigo-700 { color: #7dd3fc !important; }
+html.dark .text-purple-600, html.dark .text-purple-700, html.dark .text-violet-600, html.dark .text-violet-700 { color: #d3b4fb !important; }
+
+/* Pale accent BORDERS → subtle dark borders. */
+html.dark .border-emerald-100, html.dark .border-emerald-200, html.dark .border-green-100, html.dark .border-lime-100,
+html.dark .border-orange-100, html.dark .border-orange-200, html.dark .border-rose-100, html.dark .border-rose-200,
+html.dark .border-red-100, html.dark .border-pink-100, html.dark .border-pink-200, html.dark .border-amber-100,
+html.dark .border-sky-100, html.dark .border-blue-100, html.dark .border-indigo-100, html.dark .border-purple-100,
+html.dark .border-violet-100 { border-color: rgba(255,255,255,0.08) !important; }
