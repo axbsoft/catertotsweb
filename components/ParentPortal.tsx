@@ -2120,14 +2120,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
                                           {(() => {
-                                              const parts = [...sides.map(s => s?.name), drink?.name].filter(Boolean) as string[];
+                                              const parts = [...sides, drink].filter(Boolean) as MenuItem[];
                                               if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-0.5">No sides</p>;
                                               return (
                                                   <div className="mt-1">
-                                                      {parts.map((name, idx) => (
+                                                      {parts.map((it, idx) => (
                                                           <p key={idx} className="text-[11px] text-stone-500 font-medium leading-snug flex items-center gap-1.5">
                                                               <span className="text-stone-300 font-mono">{idx === parts.length - 1 ? '└' : '├'}</span>
-                                                              <span className="truncate">{name}</span>
+                                                              {it.image && <img src={it.image} alt="" className="w-4 h-4 rounded object-cover bg-stone-100 shrink-0" />}
+                                                              <span className="truncate">{it.name}</span>
                                                           </p>
                                                       ))}
                                                   </div>
