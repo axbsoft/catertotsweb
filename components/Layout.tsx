@@ -21,6 +21,7 @@ interface LayoutProps {
   onOpenMenu: () => void;
   onOpenHistory: () => void;
   onOpenNutrition?: () => void;
+  onOpenRecap?: () => void;
   onOpenCart?: () => void;
   onOpenMembership?: () => void;
   currentView: ViewMode;
@@ -47,6 +48,7 @@ const Layout: React.FC<LayoutProps> = ({
   onOpenMenu,
   onOpenHistory,
   onOpenNutrition,
+  onOpenRecap,
   onOpenCart,
   onOpenMembership,
   currentView,
@@ -156,7 +158,7 @@ const Layout: React.FC<LayoutProps> = ({
 
   const hasStudents = user.students && user.students.length > 0;
 
-  const isOrderMenuActive = userRole === Role.PARENT && !['menu-view', 'history', 'checkout', 'membership', 'nutrition'].includes(currentView);
+  const isOrderMenuActive = userRole === Role.PARENT && !['menu-view', 'history', 'checkout', 'membership', 'nutrition', 'recap'].includes(currentView);
   const isSchoolOrderActive = userRole === Role.SCHOOL_ADMIN && !['menu-view', 'history', 'checkout'].includes(currentView);
 
   const allAdminTabs: { id: AdminTab; label: string; roles: Role[] }[] = [
@@ -185,6 +187,17 @@ const Layout: React.FC<LayoutProps> = ({
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M7 14l3-3 3 3 4-5" />
+          </svg>
+        ),
+      },
+      {
+        label: 'Report',
+        onClick: () => onOpenRecap?.(),
+        active: currentView === 'recap',
+        report: true,
+        icon: (
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
           </svg>
         ),
       },

@@ -14,7 +14,9 @@ const YearInReview: React.FC<{
   menuItems: MenuItem[];
   user: User;
   onClose: () => void;
-}> = ({ students, orders, menuItems, user, onClose }) => {
+  variant?: 'modal' | 'page';
+}> = ({ students, orders, menuItems, user, onClose, variant = 'modal' }) => {
+  const isPage = variant === 'page';
   const thisYear = new Date().getFullYear();
   const [allTime, setAllTime] = useState(false);
 
@@ -82,23 +84,19 @@ const YearInReview: React.FC<{
   const fave = data.topEntrees[0];
   const periodLabel = allTime ? 'all time' : thisYear;
 
-  const share = async () => {
-    const text = `Our family's CaterTots ${allTime ? 'recap' : thisYear} 🍎\n${data.meals} lunches · ${round(data.proteinG)}g protein fuelled${fave ? `\nFavourite: ${fave.name}` : ''}`;
-    try {
-      if (navigator.share) await navigator.share({ title: 'CaterTots Year in Review', text });
-      else { await navigator.clipboard.writeText(text); }
-    } catch { /* cancelled */ }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
-      <div className="w-full max-w-md bg-white rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[92vh] flex flex-col" onClick={e => e.stopPropagation()}>
+  const card = (
+    <div className={isPage
+      ? "bg-white rounded-[2rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden"
+      : "w-full max-w-md bg-white rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[92vh] flex flex-col"}
+      onClick={isPage ? undefined : (e => e.stopPropagation())}>
         {/* Hero */}
         <div className="relative bg-gradient-to-br from-brand-greenDark via-brand-green to-brand-lime text-white p-6 shrink-0 overflow-hidden">
           <div className="absolute -top-10 -right-10 w-44 h-44 bg-white/10 rounded-full" />
           <div className="absolute -bottom-12 -left-8 w-36 h-36 bg-white/10 rounded-full" />
-          <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          <button onClick={onClose} aria-label={isPage ? 'Back' : 'Close'} className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
+            {isPage
+              ? <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+              : <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>}
           </button>
           <div className="relative">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/70">✨ Year in Review</p>
@@ -113,7 +111,7 @@ const YearInReview: React.FC<{
           </div>
         </div>
 
-        <div className="overflow-y-auto p-5 custom-scrollbar">
+        <div className={isPage ? "p-5" : "overflow-y-auto p-5 custom-scrollbar"}>
           {data.meals === 0 ? (
             <div className="text-center py-12">
               <div className="text-4xl mb-3">🍽️</div>
@@ -190,15 +188,24 @@ const YearInReview: React.FC<{
                 <p className="text-xs text-stone-500 font-medium mt-1">across {data.days} healthy school {data.days === 1 ? 'day' : 'days'} — nice work fuelling {data.childRows.length === 1 ? 'your kiddo' : 'the crew'}! 🎉</p>
               </div>
 
-              <button onClick={share} className="w-full mt-5 py-3.5 bg-stone-900 text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-black transition-colors flex items-center justify-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
-                Share our recap
-              </button>
-              <p className="text-[11px] text-stone-400 font-medium text-center mt-3">Made with 🍎 by CaterTots · figures cover {periodLabel}</p>
+              <p className="text-[11px] text-stone-400 font-medium text-center mt-5">Made with 🍎 by CaterTots · figures cover {periodLabel}</p>
             </>
           )}
         </div>
+    </div>
+  );
+
+  if (isPage) {
+    return (
+      <div className="max-w-md mx-auto w-full animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
+        {card}
       </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
+      {card}
     </div>
   );
 };

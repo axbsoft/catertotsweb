@@ -261,7 +261,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
-  const [showRecap, setShowRecap] = useState(false); // Family "Year in Review" modal
 
   // Opening a day's build-a-lunch should start at the top of the page (not wherever
   // the calendar was scrolled). Same when switching major views.
@@ -549,20 +548,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               </button>
           ))}
           <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
-          <button
-              onClick={() => setViewMode('nutrition')}
-              className="p-2 rounded-lg transition-all text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
-              title="Nutrition report"
-          >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>
-          </button>
-          <button
-              onClick={() => setShowRecap(true)}
-              className="p-2 rounded-lg transition-all text-violet-500 hover:bg-violet-50 hover:text-violet-600"
-              title="Family Year in Review"
-          >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
-          </button>
           <button
               onClick={() => setViewMode('quick-fill')}
               className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
@@ -1691,6 +1676,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               student={activeStudent}
               orders={orders}
               menuItems={menuItems}
+              onClose={() => setViewMode('planner')}
+          />
+      );
+  }
+
+  if (viewMode === 'recap') {
+      return (
+          <YearInReview
+              variant="page"
+              students={students}
+              orders={orders}
+              menuItems={menuItems}
+              user={user}
               onClose={() => setViewMode('planner')}
           />
       );
@@ -4222,16 +4220,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     );
                 })()}
             </div>
-        )}
-
-        {showRecap && (
-            <YearInReview
-                students={students}
-                orders={orders}
-                menuItems={menuItems}
-                user={user}
-                onClose={() => setShowRecap(false)}
-            />
         )}
     </div>
   );
