@@ -97,6 +97,63 @@ export interface RedeemResult {
   remaining: number;  // points left
 }
 
+// --- REWARDS CATALOG ---------------------------------------------------------
+// Curated rewards a parent can "spend" points on. Each grants wallet credit equal to
+// `credit` (applied at the next checkout). Server-authoritative: the client only sends
+// a rewardId, so cost/credit can never be forged. credit === cost/100 (the 100pts=$1
+// rate), just framed as tangible items and with a lower entry point ($2) than the
+// generic $5 redemption.
+export interface LoyaltyReward {
+  id: string;
+  emoji: string;
+  label: string;
+  blurb: string;
+  cost: number;    // points
+  credit: number;  // dollars to the wallet
+}
+
+export const LOYALTY_REWARDS: LoyaltyReward[] = [
+  { id: "drink", emoji: "🥤", label: "Free drink",  blurb: "Milk, juice or water on us", cost: 200,  credit: 2 },
+  { id: "side",  emoji: "🥕", label: "Free side",   blurb: "Add a side to any lunch",    cost: 250,  credit: 2.5 },
+  { id: "treat", emoji: "🍪", label: "Sweet treat", blurb: "A cookie or birthday treat", cost: 300,  credit: 3 },
+  { id: "five",  emoji: "💵", label: "$5 off",      blurb: "$5 toward your next order",   cost: 500,  credit: 5 },
+  { id: "lunch", emoji: "🍱", label: "Free lunch",  blurb: "A full lunch, covered",      cost: 700,  credit: 7 },
+  { id: "ten",   emoji: "💎", label: "$10 off",     blurb: "$10 toward your next order",  cost: 1000, credit: 10 },
+];
+
+// Redeem a catalog reward by id. Server-authoritative: looks up the reward's real
+// cost/credit, debits points and credits the wallet atomically, then logs + notifies.
+export async function redeemReward(adminSdk: any, uid: string, rewardId: string): Promise<RedeemResult & { label: string }> {
+  const reward = LOYALTY_REWARDS.find((r) => r.id === rewardId);
+  if (!reward) throw new Error("That reward isn't available.");
+  const db = adminSdk.firestore();
+  const userRef = db.collection("users").doc(uid);
+
+  let remaining = 0;
+  await db.runTransaction(async (tx: any) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error("Account not found.");
+    const u = snap.data() as any;
+    const bal = Number(u.points || 0);
+    if (bal < reward.cost) throw new Error("You don't have enough points for that reward yet.");
+    remaining = bal - reward.cost;
+    tx.update(userRef, {
+      points: remaining,
+      creditBalance: Math.round((Number(u.creditBalance || 0) + reward.credit) * 100) / 100,
+    });
+  });
+
+  await logTransaction(db, { userId: uid, type: "CREDIT", amount: reward.credit, description: `Reward: ${reward.label} (${reward.cost} pts)` });
+  await createNotification(adminSdk, {
+    userId: uid,
+    type: "general",
+    icon: "🎁",
+    title: `${reward.emoji} ${reward.label} unlocked!`,
+    message: `$${reward.credit.toFixed(2)} is in your wallet — it applies automatically at your next checkout.`,
+  });
+  return { credited: reward.credit, remaining, label: reward.label };
+}
+
 // Redeem `requestedPoints` for wallet credit. Server-authoritative: validates the
 // amount, debits points and credits the wallet atomically, then logs + notifies.
 export async function redeemLoyaltyPoints(adminSdk: any, uid: string, requestedPoints: number): Promise<RedeemResult> {

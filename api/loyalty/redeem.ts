@@ -3,7 +3,7 @@
 // debits points and credits the wallet atomically (see api/_lib/loyalty). Points are
 // never trusted from the client — only the stored balance is spent.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
-import { redeemLoyaltyPoints } from "../_lib/loyalty.js";
+import { redeemLoyaltyPoints, redeemReward } from "../_lib/loyalty.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -24,6 +24,13 @@ export default async function handler(req: any, res: any) {
       return;
     }
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    // Catalog reward (free drink, $5 off, …) — server looks up the real cost/credit.
+    if (body.rewardId) {
+      const r = await redeemReward(adminSdk, uid, String(body.rewardId));
+      res.status(200).json({ ok: true, credited: r.credited, remaining: r.remaining, label: r.label });
+      return;
+    }
+    // Generic points → wallet credit.
     const points = Math.floor(Number(body.points) || 0);
     const result = await redeemLoyaltyPoints(adminSdk, uid, points);
     res.status(200).json({ ok: true, credited: result.credited, remaining: result.remaining });

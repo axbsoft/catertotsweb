@@ -1,35 +1,31 @@
-import React, { useMemo, useState } from 'react';
-import { redeemPoints, POINTS_PER_DOLLAR, MIN_REDEEM_POINTS } from '../services/loyaltyService';
+import React, { useState } from 'react';
+import { redeemReward, LOYALTY_REWARDS, CHEAPEST_REWARD } from '../services/loyaltyService';
 
-// Parent-facing loyalty card: points balance, weekly streak, and a redeem flow
-// (points → wallet credit). Earning happens server-side on order confirm; the
-// balance updates live via the user-doc subscription, so after a redeem we just
-// show a toast and let the snapshot refresh the numbers.
+// Parent-facing loyalty card: points balance, weekly streak, and a rewards catalog
+// (spend points on a free drink, side, treat, $-off, or a free lunch). Earning happens
+// server-side on order confirm; redeeming credits the wallet, and the balance updates
+// live via the user-doc subscription, so after a redeem we just show a toast.
 const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number }> = ({ points, streak, lifetime }) => {
-  const [open, setOpen] = useState(false);          // redeem modal
-  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);          // catalog modal
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const maxDollars = Math.floor(points / POINTS_PER_DOLLAR);      // whole $ available
-  const canRedeem = points >= MIN_REDEEM_POINTS;
-  const minDollars = MIN_REDEEM_POINTS / POINTS_PER_DOLLAR;
-  // Progress toward the next redeemable $5 threshold (purely motivational).
-  const pctToNext = canRedeem ? 100 : Math.min(100, Math.round((points / MIN_REDEEM_POINTS) * 100));
+  const canRedeem = points >= CHEAPEST_REWARD;
+  // Progress toward the first affordable reward (purely motivational).
+  const pctToNext = canRedeem ? 100 : Math.min(100, Math.round((points / CHEAPEST_REWARD) * 100));
+  const topAffordable = [...LOYALTY_REWARDS].reverse().find(r => points >= r.cost);
 
-  // Quick-pick dollar tiers, only those the balance can cover.
-  const tiers = useMemo(() => [5, 10, 25].filter(d => d <= maxDollars), [maxDollars]);
-
-  const doRedeem = async (dollars: number) => {
-    if (busy) return;
-    setBusy(true);
-    const res = await redeemPoints(dollars * POINTS_PER_DOLLAR);
-    setBusy(false);
+  const doRedeem = async (rewardId: string, label: string) => {
+    if (busyId) return;
+    setBusyId(rewardId);
+    const res = await redeemReward(rewardId);
+    setBusyId(null);
     if (res.ok) {
       setOpen(false);
-      setToast(`🎁 $${(res.credited || dollars).toFixed(2)} added to your wallet!`);
+      setToast(`🎁 ${res.label || label} — $${(res.credited || 0).toFixed(2)} added to your wallet!`);
       setTimeout(() => setToast(null), 4000);
     } else {
-      setToast(res.error || 'Could not redeem your points.');
+      setToast(res.error || 'Could not redeem that reward.');
       setTimeout(() => setToast(null), 4000);
     }
   };
@@ -64,18 +60,19 @@ const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number }
                 onClick={() => setOpen(true)}
                 className="w-full px-5 py-3 rounded-2xl bg-white text-brand-greenDark font-black uppercase text-xs tracking-widest shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all"
               >
-                Redeem · up to ${maxDollars}
+                🎁 Spend points
+                {topAffordable && <span className="block text-[10px] font-bold text-brand-green/80 normal-case tracking-normal mt-0.5">up to a {topAffordable.label.toLowerCase()}</span>}
               </button>
             ) : (
               <div>
                 <div className="flex justify-between text-[11px] font-bold text-white/80 mb-1">
                   <span>{points} pts</span>
-                  <span>{MIN_REDEEM_POINTS} = ${minDollars}</span>
+                  <span>🥤 {CHEAPEST_REWARD} pts</span>
                 </div>
                 <div className="h-2.5 rounded-full bg-white/20 overflow-hidden">
                   <div className="h-full bg-white rounded-full transition-all" style={{ width: `${pctToNext}%` }} />
                 </div>
-                <p className="text-[11px] font-bold text-white/70 mt-1.5">{MIN_REDEEM_POINTS - points} pts to your first ${minDollars} reward</p>
+                <p className="text-[11px] font-bold text-white/70 mt-1.5">{CHEAPEST_REWARD - points} pts to your first reward 🥤</p>
               </div>
             )}
           </div>
@@ -89,37 +86,41 @@ const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number }
         </div>
       )}
 
-      {/* Redeem modal */}
+      {/* Rewards catalog modal */}
       {open && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => !busy && setOpen(false)}>
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-            <div className="px-6 py-5 bg-gradient-to-r from-brand-greenDark to-brand-green text-white">
-              <p className="font-black font-display text-lg leading-tight">Redeem your points</p>
-              <p className="text-[12px] text-brand-limeLight font-bold">{points.toLocaleString()} pts available · 100 pts = $1</p>
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => !busyId && setOpen(false)}>
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="px-6 py-5 bg-gradient-to-r from-brand-greenDark to-brand-green text-white shrink-0">
+              <p className="font-black font-display text-lg leading-tight">Rewards catalog 🎁</p>
+              <p className="text-[12px] text-brand-limeLight font-bold">{points.toLocaleString()} pts available · spends as wallet credit</p>
             </div>
-            <div className="p-6 space-y-3">
-              <p className="text-sm text-stone-500 font-medium">Turn points into wallet credit — it applies automatically at your next checkout.</p>
-              <div className="grid grid-cols-3 gap-2">
-                {tiers.map(d => (
+            <div className="p-5 overflow-y-auto custom-scrollbar grid grid-cols-2 gap-3">
+              {LOYALTY_REWARDS.map(r => {
+                const afford = points >= r.cost;
+                const busy = busyId === r.id;
+                return (
                   <button
-                    key={d}
-                    disabled={busy}
-                    onClick={() => doRedeem(d)}
-                    className="py-3 rounded-2xl border-2 border-stone-100 hover:border-brand-green hover:bg-emerald-50 font-black text-stone-800 transition-all disabled:opacity-50"
+                    key={r.id}
+                    disabled={!afford || !!busyId}
+                    onClick={() => doRedeem(r.id, r.label)}
+                    className={`text-left rounded-2xl border-2 p-3.5 transition-all ${afford ? 'border-stone-100 hover:border-brand-green hover:bg-emerald-50/50 active:scale-95' : 'border-stone-100 opacity-55 cursor-not-allowed'} ${busy ? 'opacity-60' : ''}`}
                   >
-                    ${d}
-                    <span className="block text-[10px] font-bold text-stone-400">{d * POINTS_PER_DOLLAR} pts</span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">{r.emoji}</span>
+                      <span className="text-[10px] font-black uppercase tracking-wide text-brand-green bg-emerald-50 px-2 py-0.5 rounded-full">${r.credit.toFixed(2)}</span>
+                    </div>
+                    <p className="font-black text-stone-800 text-sm mt-2 leading-tight">{busy ? 'Redeeming…' : r.label}</p>
+                    <p className="text-[11px] text-stone-400 font-medium leading-snug mt-0.5">{r.blurb}</p>
+                    <p className={`text-[11px] font-black mt-2 ${afford ? 'text-stone-500' : 'text-stone-400'}`}>
+                      {afford ? `${r.cost} pts` : `${(r.cost - points).toLocaleString()} pts to go`}
+                    </p>
                   </button>
-                ))}
-              </div>
-              <button
-                disabled={busy}
-                onClick={() => doRedeem(maxDollars)}
-                className="w-full py-3.5 rounded-2xl bg-brand-green text-white font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-50"
-              >
-                {busy ? 'Redeeming…' : `Redeem all · $${maxDollars}`}
-              </button>
-              <button disabled={busy} onClick={() => setOpen(false)} className="w-full py-2 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 disabled:opacity-50">Cancel</button>
+                );
+              })}
+            </div>
+            <div className="px-5 pb-5 shrink-0">
+              <p className="text-[11px] text-stone-400 font-medium text-center mb-2">Rewards apply as wallet credit at your next checkout.</p>
+              <button disabled={!!busyId} onClick={() => setOpen(false)} className="w-full py-2.5 text-stone-400 font-bold text-xs uppercase tracking-widest hover:text-stone-600 disabled:opacity-50">Close</button>
             </div>
           </div>
         </div>
