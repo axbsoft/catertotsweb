@@ -252,6 +252,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [newStudentStrict, setNewStudentStrict] = useState(false);
   // Upgrade options this child always wants when offered (slugified ids, e.g. 'halal').
   const [newStudentOptions, setNewStudentOptions] = useState<string[]>([]);
+  // Weekdays (1=Mon … 5=Fri) this child gets school lunch — drives the order reminders.
+  const [newStudentLunchDays, setNewStudentLunchDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [onboardingError, setOnboardingError] = useState('');
   const [validatingCode, setValidatingCode] = useState(false);
@@ -711,6 +713,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               setNewStudentAllergies(s.allergies);
               setNewStudentStrict(!!s.strictMode);
               setNewStudentOptions(s.defaultOptions || []);
+              setNewStudentLunchDays(Array.isArray(s.lunchDays) ? s.lunchDays : [1, 2, 3, 4, 5]);
               setAcceptedTerms(true);
           }
       } else if (viewMode === 'onboarding') {
@@ -719,7 +722,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
           setNewStudentGrade(''); setNewStudentBirthday('');
-          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]);
+          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]); setNewStudentLunchDays([1, 2, 3, 4, 5]);
           setAcceptedTerms(false);
           setOnboardingError('');
       }
@@ -941,6 +944,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               allergies: newStudentAllergies,
               strictMode: newStudentStrict,
               defaultOptions: newStudentOptions,
+              lunchDays: newStudentLunchDays,
               portionSize: newStudentPortion,
               birthday: newStudentBirthday
           };
@@ -1803,6 +1807,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             ))}
                         </div>
                         <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Junior = smaller, Super = larger (great for big appetites or adults). Pricing adjusts per portion.</p>
+                    </div>
+
+                    <div>
+                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">School Lunch Days</label>
+                        <div className="flex gap-2">
+                            {[{ d: 1, l: 'Mon' }, { d: 2, l: 'Tue' }, { d: 3, l: 'Wed' }, { d: 4, l: 'Thu' }, { d: 5, l: 'Fri' }].map(({ d, l }) => {
+                                const on = newStudentLunchDays.includes(d);
+                                return (
+                                    <button
+                                        key={d}
+                                        type="button"
+                                        onClick={() => setNewStudentLunchDays(prev => on ? prev.filter(x => x !== d) : [...prev, d].sort())}
+                                        className={`flex-1 py-3 rounded-xl font-black uppercase text-xs transition-all border ${on ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}
+                                    >{l}</button>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Which days {studentFirstName || 'your child'} buys lunch (the rest, you pack from home). We'll only remind you about these days. Leave all on if they order most days.</p>
                     </div>
 
                     <div>

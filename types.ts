@@ -78,6 +78,11 @@ export interface Student {
   birthday: string;
   // Upgrade option ids this child always wants when offered (e.g. ['halal']) — auto-applied.
   defaultOptions?: string[];
+  // Weekdays (0=Sun … 6=Sat) this child gets SCHOOL lunch — drives the order nudges so a
+  // family that packs from home most days isn't reminded on their pack days. Semantics:
+  // undefined/absent = every weekday (default, no behavior change); [] = never (packs daily);
+  // [3] = Wednesdays only, etc.
+  lunchDays?: number[];
   subscription?: {
     status: string;   // 'active' | 'paused' | 'cancelled' | …
     plan: string;

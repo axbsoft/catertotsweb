@@ -25,6 +25,10 @@ function weekdayInTz(d: Date): number {
 }
 const firstName = (n?: string) => (n || "").trim().split(/\s+/)[0] || "your child";
 const hoursSince = (iso?: string) => (iso ? (Date.now() - Date.parse(iso)) / 3600000 : Infinity);
+// Does this child get school lunch on the given weekday (0=Sun…6=Sat)? lunchDays absent =
+// every day (default); [] = never (packs from home); [3] = Wednesdays only.
+const wantsLunchOn = (s: any, weekday: number) => (!Array.isArray(s?.lunchDays) ? true : s.lunchDays.includes(weekday));
+const weekdayOf = (dateStr: string) => weekdayInTz(new Date(dateStr + "T12:00:00Z"));
 
 // ── 1) ORDER REMINDERS ───────────────────────────────────────────────────────
 // Nudge parents who have NO order on any upcoming menu day in the next week.
@@ -39,6 +43,9 @@ export async function runOrderReminders(adminSdk: any): Promise<number> {
   menus.forEach((doc: any) => menuDates.add(String(doc.id).split("::")[0]));
   const menuDays = upcoming.filter((d) => menuDates.has(d));
   if (menuDays.length === 0) return 0;
+  // The weekdays those upcoming menu days fall on — used to skip families whose kids only
+  // get lunch on days that aren't coming up (so a Wednesdays-only family isn't nagged).
+  const menuWeekdays = Array.from(new Set(menuDays.map(weekdayOf)));
 
   // Everyone who already has an order on one of those days.
   const ordered = new Set<string>();
@@ -53,8 +60,11 @@ export async function runOrderReminders(adminSdk: any): Promise<number> {
   let sent = 0;
   for (const doc of parents.docs) {
     const u = doc.data() as any;
-    if (!(u.students || []).length) continue;             // no kids → nothing to order
+    const students = (u.students || []) as any[];
+    if (!students.length) continue;                       // no kids → nothing to order
     if (ordered.has(doc.id)) continue;                    // already ordered next week
+    // Skip if none of their kids actually buy lunch on any upcoming menu weekday.
+    if (!students.some((s) => menuWeekdays.some((w) => wantsLunchOn(s, w)))) continue;
     if (hoursSince(u.lastOrderReminderAt) < 72) continue; // remind at most ~every 3 days
     await createNotification(adminSdk, {
       userId: doc.id,
@@ -100,6 +110,7 @@ export async function runLastCallNudge(adminSdk: any): Promise<number> {
   });
 
   const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "long" }).format(new Date(target + "T12:00:00Z"));
+  const targetWeekday = weekdayOf(target);
 
   const parents = await db.collection("users").where("role", "==", "PARENT").get();
   let sent = 0;
@@ -109,7 +120,10 @@ export async function runLastCallNudge(adminSdk: any): Promise<number> {
     if (!students.length) continue;
     if (u.lastCallNudgeDate === target) continue; // already nudged for tomorrow
     const needing = students.filter(
-      (s) => (globalMenu || schoolMenu.has(String(s.schoolId))) && !orderedStudents.has(String(s.id))
+      (s) =>
+        (globalMenu || schoolMenu.has(String(s.schoolId))) &&
+        wantsLunchOn(s, targetWeekday) && // skip kids who pack from home on this weekday
+        !orderedStudents.has(String(s.id))
     );
     if (needing.length === 0) continue;
     const names = needing.map((s) => firstName(s.name));
