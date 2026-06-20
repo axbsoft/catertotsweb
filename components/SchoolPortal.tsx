@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
@@ -56,7 +56,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   onUpdateUser,
   announcements = []
 }) => {
-  const ITEMS = menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS;
+  // Fold the school's own certification (e.g. Organic) into its menu once, so every price,
+  // total, picker and image across the bulk builder/checkout reflects it automatically.
+  const ITEMS = useMemo(
+      () => foldStandardsIntoMenu(menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS, user.dietaryCertifications || []),
+      [menuItems, user.dietaryCertifications]
+  );
   
   // Calendar State — start on the current month.
   const [currentMonth, setCurrentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -652,15 +657,20 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         }
         let metaIdx = 0;
 
+        // Price each line at the right portion (Regular/Junior/Super). ITEMS is already
+        // folded for the school's certification, so portionPrice reflects Organic too —
+        // this mirrors the server's priceBulkOrder so the breakdown matches the charge.
+        const portionTag = (p: PortionSize) => p === 'Junior' ? ' (Jr)' : p === 'Super' ? ' (Super)' : '';
+
         pendingOrders.forEach(o => {
             let itemsSum = 0;
             o.items.forEach(it => {
                 const item = ITEMS.find(m => m.id === it.itemId);
-                const unit = (it.portionSize === 'Junior' && item?.juniorPrice) ? item.juniorPrice : (item?.price || 0);
+                const unit = item ? portionPrice(item, it.portionSize) : 0;
                 const lineAmt = unit * it.quantity;
                 itemsSum += lineAmt;
                 lineItems.push({
-                    name: `${item?.name || 'Item'}${it.portionSize === 'Junior' ? ' (Jr)' : ''} ×${it.quantity}`,
+                    name: `${item?.name || 'Item'}${portionTag(it.portionSize)} ×${it.quantity}`,
                     description: `${school} · ${fmtDate(o.date)}`,
                     amount: lineAmt,
                     image: item?.image,
