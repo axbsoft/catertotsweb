@@ -25,6 +25,23 @@ interface SchoolPortalProps {
 
 const BOXED_FEE_PER_ITEM = 0.10;
 
+// Small item box used in the bulk-fill grid. Pure (depends only on its props), so
+// it lives at module scope to keep a stable identity and avoid remounting on every
+// SchoolPortal render.
+const MenuItemBox: React.FC<{ item?: MenuItem, subtext?: string, isEmpty?: boolean }> = ({ item, subtext, isEmpty = false }) => (
+    <div className={`flex items-center gap-3 p-2 rounded-xl border min-w-[180px] h-full ${isEmpty ? 'border-dashed border-stone-200 bg-stone-50/50' : 'bg-white border-stone-200 shadow-sm'}`}>
+        {isEmpty ? (
+            <div className="w-10 h-10 rounded-lg bg-stone-100 flex items-center justify-center text-lg">🍽️</div>
+        ) : (
+            <img src={item?.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
+        )}
+        <div className="flex-1 min-w-0">
+            <div className={`font-bold text-xs truncate ${isEmpty ? 'text-stone-400' : 'text-stone-800'}`}>{item?.name || 'Standard Sides'}</div>
+            <div className={`text-[10px] font-bold truncate ${isEmpty ? 'text-stone-300' : 'text-stone-500'}`}>{subtext || (isEmpty ? 'Fruit & Veggie' : item?.category)}</div>
+        </div>
+    </div>
+);
+
 const SchoolPortal: React.FC<SchoolPortalProps> = ({
   user,
   bulkOrders,
@@ -720,21 +737,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             </div>
         </div>
     </div>
-  );
-
-  // Helper for rendering small boxes in Bulk Fill
-  const MenuItemBox: React.FC<{ item?: MenuItem, subtext?: string, isEmpty?: boolean }> = ({ item, subtext, isEmpty = false }) => (
-      <div className={`flex items-center gap-3 p-2 rounded-xl border min-w-[180px] h-full ${isEmpty ? 'border-dashed border-stone-200 bg-stone-50/50' : 'bg-white border-stone-200 shadow-sm'}`}>
-          {isEmpty ? (
-              <div className="w-10 h-10 rounded-lg bg-stone-100 flex items-center justify-center text-lg">🍽️</div>
-          ) : (
-              <img src={item?.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
-          )}
-          <div className="flex-1 min-w-0">
-              <div className={`font-bold text-xs truncate ${isEmpty ? 'text-stone-400' : 'text-stone-800'}`}>{item?.name || 'Standard Sides'}</div>
-              <div className={`text-[10px] font-bold truncate ${isEmpty ? 'text-stone-300' : 'text-stone-500'}`}>{subtext || (isEmpty ? 'Fruit & Veggie' : item?.category)}</div>
-          </div>
-      </div>
   );
 
   // --- Render ---

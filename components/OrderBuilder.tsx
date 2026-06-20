@@ -5,6 +5,20 @@ import { orderService } from '../services/orderService';
 import { ensureConversation, sendStaffMessage } from '../services/chatService';
 import { createNotification } from '../services/notificationService';
 
+// One selectable menu item in the builder grid. Kept at module scope (not nested
+// inside OrderBuilder) so it has a stable identity and React doesn't remount the
+// whole grid on every keystroke/state change. Price + allergen conflict are passed
+// in since they depend on the chosen student/portion.
+const ItemTile: React.FC<{ item: MenuItem; selected: boolean; onClick: () => void; disabled?: boolean; price: number; conflict?: boolean; studentFirstName?: string }> = ({ item, selected, onClick, disabled, price, conflict, studentFirstName }) => (
+  <button type="button" onClick={onClick} disabled={disabled} className={`text-left p-3 rounded-2xl border transition-all ${selected ? 'border-brand-green bg-emerald-50 ring-1 ring-emerald-200' : 'border-stone-100 bg-white hover:border-stone-300'} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
+    <div className="flex items-center justify-between gap-2">
+      <span className="font-bold text-stone-800 text-sm truncate">{item.name}</span>
+      <span className="text-xs font-black text-stone-500 shrink-0">${price.toFixed(2)}</span>
+    </div>
+    {conflict && <span className="text-[10px] font-black text-brand-red uppercase tracking-wide">⚠ Allergen for {studentFirstName}</span>}
+  </button>
+);
+
 // Staff tool: assemble a small, locked "prepared for you" menu for one customer's
 // student on a date (1–3 entrées, up to 2 sides, 1 drink, optional family tray). The
 // parent then picks one entrée and pays. Works for any use case (allergy days, make-ups,
@@ -102,15 +116,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
     }
   };
 
-  const ItemTile: React.FC<{ item: MenuItem; selected: boolean; onClick: () => void; disabled?: boolean }> = ({ item, selected, onClick, disabled }) => (
-    <button type="button" onClick={onClick} disabled={disabled} className={`text-left p-3 rounded-2xl border transition-all ${selected ? 'border-brand-green bg-emerald-50 ring-1 ring-emerald-200' : 'border-stone-100 bg-white hover:border-stone-300'} ${disabled ? 'opacity-40 cursor-not-allowed' : ''}`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-stone-800 text-sm truncate">{item.name}</span>
-        <span className="text-xs font-black text-stone-500 shrink-0">${priceOf(item).toFixed(2)}</span>
-      </div>
-      {conflicts(item) && <span className="text-[10px] font-black text-brand-red uppercase tracking-wide">⚠ Allergen for {student?.name?.split(' ')[0]}</span>}
-    </button>
-  );
+  const studentFirstName = student?.name?.split(' ')[0];
 
   return (
     <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
@@ -172,7 +178,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
                 <section>
                   <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block">3 · Entrée options <span className="text-stone-300 normal-case tracking-normal">(pick 1–3 · the parent chooses one)</span></label>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {byCat('entree').map(i => <ItemTile key={i.id} item={i} selected={entreeIds.includes(i.id)} disabled={!entreeIds.includes(i.id) && entreeIds.length >= 3} onClick={() => toggle(i.id, entreeIds, setEntreeIds, 3)} />)}
+                    {byCat('entree').map(i => <ItemTile key={i.id} item={i} selected={entreeIds.includes(i.id)} disabled={!entreeIds.includes(i.id) && entreeIds.length >= 3} onClick={() => toggle(i.id, entreeIds, setEntreeIds, 3)} price={priceOf(i)} conflict={!!conflicts(i)} studentFirstName={studentFirstName} />)}
                   </div>
                 </section>
 
@@ -180,7 +186,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
                 <section>
                   <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block">4 · Sides <span className="text-stone-300 normal-case tracking-normal">(up to 2 · included)</span></label>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {byCat('side').map(i => <ItemTile key={i.id} item={i} selected={sideIds.includes(i.id)} disabled={!sideIds.includes(i.id) && sideIds.length >= 2} onClick={() => toggle(i.id, sideIds, setSideIds, 2)} />)}
+                    {byCat('side').map(i => <ItemTile key={i.id} item={i} selected={sideIds.includes(i.id)} disabled={!sideIds.includes(i.id) && sideIds.length >= 2} onClick={() => toggle(i.id, sideIds, setSideIds, 2)} price={priceOf(i)} conflict={!!conflicts(i)} studentFirstName={studentFirstName} />)}
                   </div>
                 </section>
 
@@ -188,7 +194,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
                 <section>
                   <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block">5 · Drink <span className="text-stone-300 normal-case tracking-normal">(included)</span></label>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                    {byCat('drink').map(i => <ItemTile key={i.id} item={i} selected={drinkId === i.id} onClick={() => setDrinkId(drinkId === i.id ? '' : i.id)} />)}
+                    {byCat('drink').map(i => <ItemTile key={i.id} item={i} selected={drinkId === i.id} onClick={() => setDrinkId(drinkId === i.id ? '' : i.id)} price={priceOf(i)} conflict={!!conflicts(i)} studentFirstName={studentFirstName} />)}
                   </div>
                 </section>
 
@@ -197,7 +203,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
                   <section>
                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block">6 · Family tray <span className="text-stone-300 normal-case tracking-normal">(optional · billable)</span></label>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                      {byCat('family_tray').map(i => <ItemTile key={i.id} item={i} selected={familyTrayId === i.id} onClick={() => setFamilyTrayId(familyTrayId === i.id ? '' : i.id)} />)}
+                      {byCat('family_tray').map(i => <ItemTile key={i.id} item={i} selected={familyTrayId === i.id} onClick={() => setFamilyTrayId(familyTrayId === i.id ? '' : i.id)} price={priceOf(i)} conflict={!!conflicts(i)} studentFirstName={studentFirstName} />)}
                     </div>
                   </section>
                 )}
