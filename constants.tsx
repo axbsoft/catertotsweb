@@ -1,5 +1,19 @@
 
-import { School, MenuItem, Student, User, Role, OrderDetail } from './types';
+import { School, MenuItem, Student, User, Role, OrderDetail, PortionSize } from './types';
+
+// The unit price of an item for a given portion: Junior/Super use their own price when
+// set, otherwise fall back to the Regular price. Shared so every cart/preview matches.
+export const portionPrice = (item: MenuItem | null | undefined, portion: PortionSize): number => {
+  if (!item) return 0;
+  // A 0 / unset Junior or Super price means "same as Regular" (matches the original
+  // truthy behaviour), so only a positive override changes the price.
+  if (portion === 'Junior' && item.juniorPrice) return item.juniorPrice;
+  if (portion === 'Super' && item.superPrice) return item.superPrice;
+  return item.price || 0;
+};
+
+// Short label for a portion (e.g. order names / chips).
+export const portionShort = (p?: PortionSize): string => (p === 'Junior' ? 'Jr' : p === 'Super' ? 'Super' : 'Reg');
 
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 

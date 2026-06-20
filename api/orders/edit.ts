@@ -92,7 +92,7 @@ export default async function handler(req: any, res: any) {
         sideIds: Array.isArray(sideIds) ? sideIds : [],
         drinkId: drinkId || null,
         familyTrayId: familyTrayId || null,
-        portionSize: portionSize === "Junior" ? "Junior" : "Regular",
+        portionSize: portionSize === "Junior" ? "Junior" : portionSize === "Super" ? "Super" : "Regular",
         notes: notes ?? order.notes ?? null,
         totalPrice: appliedTotal,
         editedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { User, MenuItem, Role } from '../types';
-import { formatDateKey, isItemSafe } from '../constants';
+import { formatDateKey, isItemSafe, portionPrice } from '../constants';
 import { orderService } from '../services/orderService';
 import { ensureConversation, sendStaffMessage } from '../services/chatService';
 import { createNotification } from '../services/notificationService';
@@ -32,7 +32,7 @@ const OrderBuilder: React.FC<{ users: User[]; menuItems: MenuItem[]; currentUser
   const student = customer?.students?.find(s => s.id === studentId) || null;
   const portion = student?.portionSize || 'Regular';
   const byCat = (cat: string) => menuItems.filter(i => i.category === cat && !i.isEmergency);
-  const priceOf = (i?: MenuItem) => i ? (portion === 'Junior' && i.juniorPrice ? i.juniorPrice : i.price) : 0;
+  const priceOf = (i?: MenuItem) => i ? portionPrice(i, portion) : 0;
   const conflicts = (i: MenuItem) => student && (student.allergies || []).length > 0 && !isItemSafe(student.allergies || [], i);
 
   const toggle = (id: string, list: string[], setList: (v: string[]) => void, max: number) => {

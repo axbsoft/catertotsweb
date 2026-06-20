@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -60,7 +60,7 @@ const CustomFoodSelect: React.FC<CustomFoodSelectProps> = ({
 
     const getPrice = (item: MenuItem) => {
         if (!activeStudent) return item.price;
-        return activeStudent.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+        return portionPrice(item, activeStudent.portionSize);
     };
 
     return (
@@ -245,7 +245,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [confirmedSchool, setConfirmedSchool] = useState<{id: string, name: string, code: string} | null>(null);
 
   const [newStudentGrade, setNewStudentGrade] = useState('');
-  const [newStudentIsStaff, setNewStudentIsStaff] = useState(false); // adult eater (teacher/staff)
   const [newStudentBirthday, setNewStudentBirthday] = useState('');
   const [newStudentPortion, setNewStudentPortion] = useState<PortionSize>('Regular');
   const [newStudentAllergies, setNewStudentAllergies] = useState<string[]>([]);
@@ -694,7 +693,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               }
               
               setNewStudentGrade(s.grade);
-              setNewStudentIsStaff(!!s.staff);
               setNewStudentBirthday(s.birthday || '');
               setNewStudentPortion(s.portionSize);
               setNewStudentAllergies(s.allergies);
@@ -707,7 +705,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // Pre-fill the school from the parent's signup code — kids are usually at the
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
-          setNewStudentGrade(''); setNewStudentIsStaff(false); setNewStudentBirthday('');
+          setNewStudentGrade(''); setNewStudentBirthday('');
           setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]);
           setAcceptedTerms(false);
           setOnboardingError('');
@@ -819,7 +817,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             // Prefer the snapshot so a later menu change can't rewrite what was ordered.
             const name = o.entreeName || entree?.name || 'Meal';
             const ups = itemOptionLabels(entree, (o.selectedOptions?.[o.entreeId]) || []);
-            return `${name}${o.portionSize === 'Junior' ? ' (Jr)' : ''}${ups.length ? ` (${ups.join(', ')})` : ''}${diet ? ` [${diet}]` : ''}`;
+            return `${name}${o.portionSize !== 'Regular' ? ` (${portionShort(o.portionSize)})` : ''}${ups.length ? ` (${ups.join(', ')})` : ''}${diet ? ` [${diet}]` : ''}`;
         };
 
         // Send each component as its own line item (entrée + sides + drink + tray).
@@ -833,14 +831,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             // component as its own line item — but every price is $0. This keeps Stripe's
             // compact small-thumbnail list (multiple line items) instead of one big hero.
             const covered = !!o.subscription;
-            const jr = o.portionSize === 'Junior';
-            const priceOf = (it: MenuItem) => covered ? 0 : (jr && it.juniorPrice ? it.juniorPrice : it.price);
+            const portionTag = o.portionSize !== 'Regular' ? ` (${portionShort(o.portionSize)})` : '';
+            const priceOf = (it: MenuItem) => covered ? 0 : portionPrice(it, o.portionSize);
             // `flat` items are the family tray — an add-on membership never covers, so it's
             // always charged at full price even for members.
             const add = (it?: MenuItem, flat = false) => {
                 if (!it) return;
                 lineItems.push({
-                    name: `${it.name}${jr && !flat ? ' (Jr)' : ''}`,
+                    name: `${it.name}${!flat ? portionTag : ''}`,
                     description: info,
                     amount: flat ? it.price : (covered ? 0 : priceOf(it)),
                     image: it.image,
@@ -926,12 +924,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               schoolId: confirmedSchool.id,
               schoolName: confirmedSchool.name, 
               schoolCode: confirmedSchool.code,
-              grade: newStudentIsStaff ? (newStudentGrade.trim() || 'Staff') : newStudentGrade,
-              staff: newStudentIsStaff,
+              grade: newStudentGrade,
               allergies: newStudentAllergies,
               strictMode: newStudentStrict,
               defaultOptions: newStudentOptions,
-              portionSize: newStudentIsStaff ? 'Regular' : newStudentPortion,
+              portionSize: newStudentPortion,
               birthday: newStudentBirthday
           };
 
@@ -1107,7 +1104,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           let total = 0;
           const findItem = (id: string) => menuItems.find(i => i.id === id);
-          const getPrice = (item: MenuItem) => activeStudent.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+          const getPrice = (item: MenuItem) => portionPrice(item, activeStudent.portionSize);
           
           const entreeItem = findItem(sel.entreeId);
           if (entreeItem) total += getPrice(entreeItem);
@@ -1192,7 +1189,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const portion: PortionSize = student.id === activeStudent.id
               ? (mealSelection.portionSize || student.portionSize)
               : student.portionSize;
-          const getPrice = (item: MenuItem) => portion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+          const getPrice = (item: MenuItem) => portionPrice(item, portion);
           // The family tray is ONE per family — only attach it to the active kid's order.
           const trayId = student.id === activeStudent.id ? finalFamilyTrayId : undefined;
 
@@ -1398,7 +1395,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const item = menuItems.find(i => i.id === id);
           if (!item) return 0;
           if (flatTray) return item.price;
-          return newPortion === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+          return portionPrice(item, newPortion);
       };
       let total = priceOf(order.entreeId);
       (order.sideIds || []).forEach(id => { total += priceOf(id); });
@@ -1715,15 +1712,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         <input required value={studentLastName} onChange={e => setStudentLastName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-orange-200" placeholder="Last Name" />
                     </div>
 
-                    {/* Child vs teacher/staff — staff order lunch for themselves (adult portion). */}
-                    <div>
-                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Who is this lunch for?</label>
-                        <div className="flex gap-2 p-1 bg-stone-50 rounded-2xl border border-stone-100">
-                            {([[false, '🧒 A child'], [true, '🧑‍🏫 Teacher / Staff']] as [boolean, string][]).map(([v, l]) => (
-                                <button key={String(v)} type="button" onClick={() => setNewStudentIsStaff(v)} className={`flex-1 py-3 rounded-xl font-bold uppercase text-xs transition-all ${newStudentIsStaff === v ? 'bg-white shadow-md text-orange-600 ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>{l}</button>
-                            ))}
-                        </div>
-                    </div>
 
                     <div className="space-y-2">
                         {confirmedSchool ? (
@@ -1791,20 +1779,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
-                        <input required={!newStudentIsStaff} value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400" placeholder={newStudentIsStaff ? 'Role (e.g. Teacher) — optional' : 'Grade (e.g. 2nd)'} />
-                        <input type="date" value={newStudentBirthday} onChange={e => setNewStudentBirthday(e.target.value)} title={newStudentIsStaff ? 'Birthday (optional)' : 'Birthday'} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800" />
+                        <input required value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400" placeholder="Grade (e.g. 2nd)" />
+                        <input type="date" value={newStudentBirthday} onChange={e => setNewStudentBirthday(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800" />
                     </div>
 
-                    {!newStudentIsStaff && (
                     <div>
                         <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Meal Size</label>
-                        <div className="flex gap-4 p-1 bg-stone-50 rounded-2xl border border-stone-100">
-                            {['Regular', 'Junior'].map(size => (
-                                <button key={size} type="button" onClick={() => setNewStudentPortion(size as PortionSize)} className={`flex-1 py-3 rounded-xl font-bold uppercase text-xs transition-all ${newStudentPortion === size ? 'bg-white shadow-md text-orange-600 ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>{size}</button>
+                        <div className="flex gap-2 p-1 bg-stone-50 rounded-2xl border border-stone-100">
+                            {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(size => (
+                                <button key={size} type="button" onClick={() => setNewStudentPortion(size)} className={`flex-1 py-3 rounded-xl font-bold uppercase text-xs transition-all ${newStudentPortion === size ? 'bg-white shadow-md text-orange-600 ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>{size}</button>
                             ))}
                         </div>
+                        <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Junior = smaller, Super = larger (great for big appetites or adults). Pricing adjusts per portion.</p>
                     </div>
-                    )}
 
                     <div>
                         <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Dietary Restrictions</label>
@@ -1888,7 +1875,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const side2 = menuItems.find(i => i.id === sel.side2Id);
           const drink = menuItems.find(i => i.id === sel.drinkId);
 
-          const getPrice = (item: MenuItem) => activeStudent.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+          const getPrice = (item: MenuItem) => portionPrice(item, activeStudent.portionSize);
 
           if (entree) grandTotal += getPrice(entree);
           if (side1) grandTotal += getPrice(side1);
@@ -2126,13 +2113,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
                                               {/* Portion toggle — editable right in the cart */}
                                               <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Change portion">
-                                                  {(['Junior', 'Regular'] as PortionSize[]).map(p => (
+                                                  {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
                                                       <button
                                                           key={p}
                                                           onClick={() => handleChangeOrderPortion(order, p)}
                                                           className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
                                                       >
-                                                          {p === 'Junior' ? 'Jr' : 'Reg'}
+                                                          {portionShort(p)}
                                                       </button>
                                                   ))}
                                               </div>
@@ -2518,8 +2505,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               {receiptOrder && (() => {
                   const r = receiptOrder;
                   const stu = students.find(s => s.id === r.studentId);
-                  const jr = r.portionSize === 'Junior';
-                  const priceOf = (it?: MenuItem, flat = false) => !it ? 0 : (flat ? it.price : (jr && it.juniorPrice ? it.juniorPrice : it.price));
+                  const portionTag = r.portionSize !== 'Regular' ? ` (${portionShort(r.portionSize)})` : '';
+                  const priceOf = (it?: MenuItem, flat = false) => !it ? 0 : (flat ? it.price : portionPrice(it, r.portionSize));
                   const entree = menuItems.find(i => i.id === r.entreeId);
                   const sides = (r.sideIds || []).map(id => menuItems.find(i => i.id === id)).filter(Boolean) as MenuItem[];
                   const drink = menuItems.find(i => i.id === r.drinkId);
@@ -2531,8 +2518,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       (it.options || []).filter(o => (r.selectedOptions?.[it.id] || []).includes(o.id))
                           .forEach(o => lines.push({ name: `  + ${o.label}`, amount: Number(o.priceDelta) || 0 }));
                   };
-                  if (entree) { lines.push({ name: `${r.entreeName || entree.name}${jr ? ' (Jr)' : ''}`, amount: priceOf(entree) }); pushOpts(entree); }
-                  else if (r.entreeName) lines.push({ name: `${r.entreeName}${jr ? ' (Jr)' : ''}`, amount: 0 });
+                  if (entree) { lines.push({ name: `${r.entreeName || entree.name}${portionTag}`, amount: priceOf(entree) }); pushOpts(entree); }
+                  else if (r.entreeName) lines.push({ name: `${r.entreeName}${portionTag}`, amount: 0 });
                   sides.forEach(s => { lines.push({ name: s.name, amount: priceOf(s) }); pushOpts(s); });
                   if (drink) { lines.push({ name: drink.name, amount: priceOf(drink) }); pushOpts(drink); }
                   if (tray) { lines.push({ name: `${tray.name} (Family Tray)`, amount: priceOf(tray, true) }); pushOpts(tray); }
@@ -3685,7 +3672,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     // Siblings at the SAME school can share this exact meal (same menu).
                     const sameSchoolSiblings = students.filter(s => s.id !== activeStudent?.id && s.schoolId === activeStudent?.schoolId);
                     const allCoSelected = sameSchoolSiblings.length > 0 && coOrderIds.length === sameSchoolSiblings.length;
-                    const getPrice = (item: MenuItem) => mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                    const getPrice = (item: MenuItem) => portionPrice(item, mealSelection.portionSize);
                     const findItem = (id: string) => menuItems.find(i => i.id === id);
                     const opt = (id?: string | null) => {
                         if (!id) return 0;
@@ -3731,7 +3718,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const sideIdsSel = isEmergencyOrder ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
                     const drinkIdSel = isEmergencyOrder ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
                     const dueForSibling = (student: Student) => {
-                        const pr = (item: MenuItem) => student.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                        const pr = (item: MenuItem) => portionPrice(item, student.portionSize);
                         let base = 0;
                         if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if (i) base += pr(i); }
                         sideIdsSel.forEach(id => { const i = findItem(id); if (i) base += pr(i); });
@@ -3797,7 +3784,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             : kind === 'drink' ? () => handleSelectDrink(item.id)
                             : kind === 'tray' ? () => handleSelectFamilyTray(item.id)
                             : undefined;
-                        const priceNow = kind === 'tray' ? (item.price || 0) : (portion === 'Junior' ? (item.juniorPrice || item.price || 0) : (item.price || 0));
+                        const priceNow = kind === 'tray' ? (item.price || 0) : portionPrice(item, portion);
                         // Upgrades reveal inline once the card is selected.
                         const rowOpts = availableItemOptions(item, activeSchoolDiet);
                         const showUpgrades = selected && rowOpts.length > 0;
@@ -4017,7 +4004,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <div className="space-y-3">
                                                     {birthdayTreatItems.map(item => {
                                                         const selected = mealSelection.birthdayTreatId === item.id;
-                                                        const price = mealSelection.portionSize === 'Junior' && item.juniorPrice ? item.juniorPrice : item.price;
+                                                        const price = portionPrice(item, mealSelection.portionSize);
                                                         const unsafe = allergenConflicts(activeStudent?.allergies || [], item).length > 0;
                                                         return (
                                                             <button
@@ -4054,7 +4041,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <div>
                                             <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2 block ml-1">Portion Size</label>
                                             <div className="flex bg-stone-100 p-1.5 rounded-2xl">
-                                                {(['Regular', 'Junior'] as PortionSize[]).map(p => (
+                                                {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
                                                     <button
                                                         key={p}
                                                         onClick={() => setMealSelection(prev => ({ ...prev, portionSize: p }))}

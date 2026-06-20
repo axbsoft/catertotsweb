@@ -1,7 +1,7 @@
 
 import { db, auth } from '../lib/firebase';
 import { setDoc, updateDoc, doc, getDoc, collection, writeBatch } from 'firebase/firestore';
-import { OrderDetail, User, MenuItem, BulkOrder } from '../types';
+import { OrderDetail, User, MenuItem, BulkOrder, PortionSize } from '../types';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getRefundRate } from '../constants';
 
@@ -80,12 +80,13 @@ const resolveOwnerId = (order: OrderDetail, user: User | null): string | null =>
 };
 
 // Helper: Fetch Item Price
-const getRealItemPrice = async (itemId: string, portionSize: 'Regular' | 'Junior'): Promise<number> => {
+const getRealItemPrice = async (itemId: string, portionSize: PortionSize): Promise<number> => {
     try {
         const snap = await getDoc(doc(db, 'menu_items', itemId));
         if (snap.exists()) {
             const data = snap.data() as MenuItem;
             if (portionSize === 'Junior' && data.juniorPrice) return data.juniorPrice;
+            if (portionSize === 'Super' && data.superPrice) return data.superPrice;
             return data.price;
         }
     } catch (e) { console.error(e); }

@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating } from '../types';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
@@ -1046,7 +1046,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- KITCHEN PRODUCTION SHEET (Reports → Production) ---
   // Uses the shared Reports date range (orderStart/orderEnd) + school filter. Totals are
   // aggregated across the range; the pack list is grouped by service date.
-  type KitchenChild = { id: string; date: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: 'Regular' | 'Junior'; entree: string; sides: string[]; drink: string; tray: string; treat: string; allergies: string[]; notes: string; allergySafe: boolean };
+  type KitchenChild = { id: string; date: string; studentName: string; grade: string; schoolId: string; schoolName: string; portion: PortionSize; entree: string; sides: string[]; drink: string; tray: string; treat: string; allergies: string[]; notes: string; allergySafe: boolean };
   const kitchenData = useMemo(() => {
       const studentIdx: Record<string, { name: string; grade: string; allergies: string[]; schoolId: string; schoolName: string }> = {};
       users.forEach(u => (u.students || []).forEach(s => {
@@ -1057,11 +1057,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const inRange = (d: string) => (!orderStart || d >= orderStart) && (!orderEnd || d <= orderEnd);
       const inScope = (schoolId?: string) => orderSchoolFilter === 'all' || schoolId === orderSchoolFilter;
 
-      const totals: Record<string, { name: string; category: string; regular: number; junior: number }> = {};
-      const addTotal = (id: string | undefined, portion: 'Regular' | 'Junior', qty: number) => {
+      const totals: Record<string, { name: string; category: string; regular: number; junior: number; super: number }> = {};
+      const addTotal = (id: string | undefined, portion: PortionSize, qty: number) => {
           const it = item(id); if (!it || !id) return;
-          if (!totals[id]) totals[id] = { name: it.name, category: it.category, regular: 0, junior: 0 };
-          if (portion === 'Junior') totals[id].junior += qty; else totals[id].regular += qty;
+          if (!totals[id]) totals[id] = { name: it.name, category: it.category, regular: 0, junior: 0, super: 0 };
+          if (portion === 'Junior') totals[id].junior += qty; else if (portion === 'Super') totals[id].super += qty; else totals[id].regular += qty;
       };
       const upgrades: Record<string, number> = {};
       const addUpgrades = (id: string | undefined, selIds?: string[]) => {
@@ -1075,7 +1075,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           const s = studentIdx[o.studentId];
           const schoolId = s?.schoolId || o.schoolId;
           if (!inScope(schoolId)) return;
-          const portion: 'Regular' | 'Junior' = o.portionSize === 'Junior' ? 'Junior' : 'Regular';
+          const portion: PortionSize = o.portionSize === 'Junior' ? 'Junior' : o.portionSize === 'Super' ? 'Super' : 'Regular';
           if (o.entreeId) addTotal(o.entreeId, portion, 1);
           (o.sideIds || []).forEach(sid => addTotal(sid, portion, 1));
           if (o.drinkId) addTotal(o.drinkId, portion, 1);
@@ -1105,7 +1105,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       let bulkCount = 0;
       (bulkOrders || []).forEach(b => {
           if (!inRange(b.date) || b.status !== 'confirmed' || !inScope(b.schoolId)) return;
-          (b.items || []).forEach(bi => { addTotal(bi.itemId, bi.portionSize === 'Junior' ? 'Junior' : 'Regular', bi.quantity); bulkCount += bi.quantity; });
+          (b.items || []).forEach(bi => { addTotal(bi.itemId, bi.portionSize === 'Junior' ? 'Junior' : bi.portionSize === 'Super' ? 'Super' : 'Regular', bi.quantity); bulkCount += bi.quantity; });
       });
 
       const cats: [string, string][] = [['entree', 'Entrées'], ['side', 'Sides'], ['snack', 'Snacks'], ['drink', 'Drinks'], ['family_tray', 'Family Trays'], ['condiment', 'Condiments']];
@@ -1808,7 +1808,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const openEditModal = (item: MenuItem) => {
       setEditingItem({
           id: item.id, name: item.name, description: item.description || '', category: item.category,
-          price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, tags: Array.isArray(item.tags) ? [...item.tags] : [],
+          price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, superPrice: item.superPrice, tags: Array.isArray(item.tags) ? [...item.tags] : [],
           image: item.image || '',
           // Carry these through so reopening the editor doesn't silently wipe them on save.
           isEmergency: !!item.isEmergency,
@@ -1863,7 +1863,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           if (typeof v === 'number' && isFinite(v)) cleanNutrition[k] = v;
       });
       const finalItem = {
-          ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0,
+          ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0, superPrice: Number(editingItem.superPrice) || 0,
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
@@ -2449,7 +2449,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
                                                     <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}{item.isBirthdayTreat && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-pink-100 text-pink-600">🎂 Birthday</span>}</div></td>
-                                                    <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice && <span className="text-stone-400 text-xs ml-1">/ ${item.juniorPrice.toFixed(2)}</span>}</td>
+                                                    <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice ? <span className="text-stone-400 text-xs ml-1">Jr ${item.juniorPrice.toFixed(2)}</span> : null}{item.superPrice ? <span className="text-stone-400 text-xs ml-1">Sup ${item.superPrice.toFixed(2)}</span> : null}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
                                                     <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-70 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} title="Edit" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} title="Delete" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
                                                 </tr>
@@ -2626,16 +2626,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     )}
                                     {wizardStep === 2 && (
                                         <div className="space-y-8 animate-in slide-in-from-right-4">
-                                            <div className="grid grid-cols-2 gap-6">
+                                            <div className="grid grid-cols-3 gap-4">
                                                 <div>
                                                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Regular Price</label>
-                                                    <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.price} onChange={e => setEditingItem({...editingItem, price: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-8 pr-4 font-black text-stone-800 text-2xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.price} onChange={e => setEditingItem({...editingItem, price: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Junior Price</label>
-                                                    <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.juniorPrice} onChange={e => setEditingItem({...editingItem, juniorPrice: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-8 pr-4 font-black text-stone-800 text-2xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.juniorPrice} onChange={e => setEditingItem({...editingItem, juniorPrice: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                </div>
+                                                <div>
+                                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Super Price</label>
+                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.superPrice ?? ''} onChange={e => setEditingItem({...editingItem, superPrice: e.target.value === '' ? undefined : parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
                                                 </div>
                                             </div>
+                                            <p className="-mt-4 text-[11px] text-stone-400 font-medium ml-1">Leave Junior / Super blank (or 0) to charge the Regular price for that size.</p>
                                             {/* Paid upgrades (Halal / Organic / …) — sits right under the prices */}
                                             <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-100">
                                                 <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Paid Upgrades</label>
@@ -3324,15 +3329,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <div key={group.label} className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
                                                     <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-100 flex items-center justify-between">
                                                         <span className="text-[11px] font-black text-stone-600 uppercase tracking-wide">{group.label}</span>
-                                                        <div className="flex gap-4 text-[9px] font-black text-stone-400 uppercase tracking-widest"><span className="w-10 text-center">Reg</span><span className="w-10 text-center">Jr</span><span className="w-10 text-center">Total</span></div>
+                                                        <div className="flex gap-3 text-[9px] font-black text-stone-400 uppercase tracking-widest"><span className="w-9 text-center">Jr</span><span className="w-9 text-center">Reg</span><span className="w-9 text-center">Super</span><span className="w-9 text-center">Total</span></div>
                                                     </div>
                                                     {group.rows.map(r => (
                                                         <div key={r.id} className="px-4 py-2.5 flex items-center justify-between border-b border-stone-50 last:border-0">
                                                             <span className="font-bold text-stone-700 text-sm truncate pr-2">{r.name}</span>
-                                                            <div className="flex gap-4 shrink-0">
-                                                                <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.regular || '—'}</span>
-                                                                <span className="w-10 text-center font-bold text-stone-500 text-sm">{r.junior || '—'}</span>
-                                                                <span className="w-10 text-center font-black text-stone-900 text-sm">{r.regular + r.junior}</span>
+                                                            <div className="flex gap-3 shrink-0">
+                                                                <span className="w-9 text-center font-bold text-stone-500 text-sm">{r.junior || '—'}</span>
+                                                                <span className="w-9 text-center font-bold text-stone-500 text-sm">{r.regular || '—'}</span>
+                                                                <span className="w-9 text-center font-bold text-stone-500 text-sm">{r.super || '—'}</span>
+                                                                <span className="w-9 text-center font-black text-stone-900 text-sm">{r.regular + r.junior + r.super}</span>
                                                             </div>
                                                         </div>
                                                     ))}
@@ -3385,7 +3391,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                             <div key={c.id} className={`rounded-2xl border p-3.5 break-inside-avoid ${c.allergies.length || c.allergySafe ? 'border-rose-200 bg-rose-50/40' : 'border-stone-100 bg-white'}`}>
                                                                 <div className="flex items-center justify-between gap-2 mb-1.5">
                                                                     <span className="font-black text-stone-800 text-sm truncate">{c.studentName}{c.grade ? ` · ${c.grade}` : ''}</span>
-                                                                    <span className="text-[9px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded shrink-0">{c.portion === 'Junior' ? 'Jr' : 'Reg'}</span>
+                                                                    <span className="text-[9px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded shrink-0">{c.portion === 'Junior' ? 'Jr' : c.portion === 'Super' ? 'Super' : 'Reg'}</span>
                                                                 </div>
                                                                 <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide mb-1">{c.schoolName}</p>
                                                                 <p className="text-sm font-bold text-stone-700 leading-snug">{c.entree}</p>

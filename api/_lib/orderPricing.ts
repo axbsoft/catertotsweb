@@ -8,6 +8,7 @@
 //
 // Coverage rule (mirrors the client UI): an active member's REGULAR lunch is $0;
 // EMERGENCY lunches are never covered; the family tray is always billed.
+import { unitPriceFor } from "./pricing.js";
 
 export interface PricedLineItem {
   name: string;
@@ -44,11 +45,12 @@ export async function priceBulkOrder(
     const mi = await getItem(id);
     if (!mi) continue;
     const qty = Math.max(0, Number(it.quantity) || 0);
-    const unit = it.portionSize === "Junior" && mi.juniorPrice ? Number(mi.juniorPrice) || 0 : Number(mi.price) || 0;
+    const p = it.portionSize === "Junior" ? "Junior" : it.portionSize === "Super" ? "Super" : "Regular";
+    const unit = unitPriceFor(mi, p);
     const amt = unit * qty;
     itemTotal += amt;
     totalQty += qty;
-    lineItems.push({ name: `${mi.name}${it.portionSize === "Junior" ? " (Jr)" : ""} ×${qty}`, amount: amt, image: mi.image });
+    lineItems.push({ name: `${mi.name}${p === "Junior" ? " (Jr)" : p === "Super" ? " (Super)" : ""} ×${qty}`, amount: amt, image: mi.image });
   }
   const surcharge = order?.serviceStyle === "boxed" ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
   const total = Math.round((itemTotal + surcharge) * 100) / 100;
@@ -82,7 +84,7 @@ export async function priceParentOrder(
   isMember: boolean,
   opts?: { birthdayTreatComp?: boolean }
 ): Promise<{ total: number; covered: boolean; lineItems: PricedLineItem[] }> {
-  const portion = order?.portionSize === "Junior" ? "Junior" : "Regular";
+  const portion = order?.portionSize === "Junior" ? "Junior" : order?.portionSize === "Super" ? "Super" : "Regular";
 
   const getItem = async (id?: string) => {
     if (!id) return null;
@@ -94,8 +96,7 @@ export async function priceParentOrder(
     }
   };
 
-  const unit = (it: any) =>
-    portion === "Junior" && it.juniorPrice ? Number(it.juniorPrice) || 0 : Number(it.price) || 0;
+  const unit = (it: any) => unitPriceFor(it, portion);
 
   const entree = await getItem(order?.entreeId);
   const emergency = !!(entree && entree.isEmergency);
@@ -104,7 +105,7 @@ export async function priceParentOrder(
 
   const lineItems: PricedLineItem[] = [];
   let total = 0;
-  const jr = portion === "Junior";
+  const portionTag = portion === "Junior" ? " (Jr)" : portion === "Super" ? " (Super)" : "";
   const selOpts: Record<string, string[]> = order?.selectedOptions || {};
 
   const push = (id: string | undefined, it: any, flat = false) => {
@@ -118,7 +119,7 @@ export async function priceParentOrder(
     const suffix = opts.length ? ` · ${opts.map((o: any) => o.label).join(", ")}` : "";
     const amount = base + optDelta;
     total += amount;
-    lineItems.push({ name: `${it.name}${jr && !flat ? " (Jr)" : ""}${suffix}`, amount, image: it.image });
+    lineItems.push({ name: `${it.name}${!flat ? portionTag : ""}${suffix}`, amount, image: it.image });
   };
 
   if (entree) push(order?.entreeId, entree);
@@ -133,7 +134,7 @@ export async function priceParentOrder(
     if (treat && treat.isBirthdayTreat) {
       const amount = opts?.birthdayTreatComp ? 0 : unit(treat);
       total += amount;
-      lineItems.push({ name: `🎂 ${treat.name}${jr ? " (Jr)" : ""}`, amount, image: treat.image });
+      lineItems.push({ name: `🎂 ${treat.name}${portionTag}`, amount, image: treat.image });
     }
   }
 

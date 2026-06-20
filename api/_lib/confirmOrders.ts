@@ -54,7 +54,7 @@ async function applyEdit(db: any, uid: string, meta: Record<string, string>): Pr
     sideIds,
     drinkId: meta.edit_drinkId || undefined,
     familyTrayId: meta.edit_trayId || undefined,
-    portionSize: (meta.edit_portion === "Junior" ? "Junior" : "Regular") as "Junior" | "Regular",
+    portionSize: (meta.edit_portion === "Junior" ? "Junior" : meta.edit_portion === "Super" ? "Super" : "Regular") as "Junior" | "Regular" | "Super",
   };
   const newTotal = await computeOrderTotal(contents);
   // Re-snapshot nutrition for the new contents (best-effort).

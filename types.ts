@@ -9,7 +9,7 @@ export enum Role {
 
 export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition';
 export type AdminTab = 'dashboard' | 'kitchen' | 'menu' | 'customers' | 'reports' | 'marketing' | 'support';
-export type PortionSize = 'Regular' | 'Junior';
+export type PortionSize = 'Regular' | 'Junior' | 'Super';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 
 export interface School {
@@ -27,7 +27,8 @@ export interface MenuItem {
   description: string;
   category: 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray';
   price: number;
-  juniorPrice?: number;
+  juniorPrice?: number;   // smaller "Junior" portion
+  superPrice?: number;    // larger "Super" portion
   // Optional paid upgrades a parent can add per order (e.g. Halal +$2, Organic +$1.50).
   // `id` is a canonical slug (e.g. 'halal') shared across items so a child's saved
   // preference can auto-apply the matching upgrade wherever it's offered.
@@ -64,9 +65,6 @@ export interface Student {
   schoolName?: string;
   schoolCode?: string;
   grade: string;
-  // An adult eater (teacher / school staff) ordering lunch for themselves, rather than
-  // a child. Adults default to a Regular portion and skip the birthday-treat perk.
-  staff?: boolean;
   allergies: string[];
   strictMode: boolean;
   portionSize: PortionSize;
