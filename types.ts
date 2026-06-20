@@ -105,6 +105,10 @@ export interface User {
   schoolYearStart?: string; // ISO date — first day of the school year (drives "On break")
   schoolYearEnd?: string;   // ISO date — last day of the school year
   dietaryCertifications?: string[]; // School-wide meal standard (e.g. ['Halal'] / ['Kosher'])
+  // How a school pays at checkout (set by CaterTots admin). 'bank' = ACH only (cheap, ~$5
+  // cap — forced for schools we want on bank), 'card' = card only, 'both'/undefined = offer
+  // both and let them choose. Honored by create-checkout-session for bulk orders.
+  billingMethod?: 'card' | 'bank' | 'both';
   createdAt?: string;
   requestedRole?: string; // e.g. 'SCHOOL_ADMIN' — a pending school account awaiting approval
   address?: string;

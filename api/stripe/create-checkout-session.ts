@@ -64,6 +64,8 @@ export default async function handler(req: any, res: any) {
     // coverage) AND school bulk deliveries (items + boxed surcharge).
     let effectiveLineItems: { name: string; amount: number; image?: string; description?: string }[] = lineItems;
     const isBulk = metadata && metadata.type === "bulk";
+    // How this school pays at checkout (set by admin): 'bank' (ACH only), 'card', or 'both'.
+    let schoolBillingMethod: "card" | "bank" | "both" = "both";
     const adminSdk = getAdmin();
     if (adminSdk && isBulk && Array.isArray(orderIds) && orderIds.length > 0) {
       try {
@@ -71,7 +73,10 @@ export default async function handler(req: any, res: any) {
         const schoolUid = String((metadata && metadata.uid) || "");
         let schoolName = "School";
         if (schoolUid) {
-          try { const s = await db.collection("users").doc(schoolUid).get(); if (s.exists) schoolName = (s.data() as any).schoolName || "School"; } catch {}
+          try {
+            const s = await db.collection("users").doc(schoolUid).get();
+            if (s.exists) { const sd = s.data() as any; schoolName = sd.schoolName || "School"; if (sd.billingMethod === "bank" || sd.billingMethod === "card" || sd.billingMethod === "both") schoolBillingMethod = sd.billingMethod; }
+          } catch {}
         }
         const fmt = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
@@ -243,18 +248,23 @@ export default async function handler(req: any, res: any) {
     // In one-time payment mode, a $0 total IS a no-cost order automatically — it
     // completes with "no_payment_required" and fires checkout.session.completed, with
     // no card collected. (payment_method_collection is only valid for recurring prices.)
-    // Steer SCHOOLS to pay by bank (ACH): listed first, so Checkout defaults to it. ACH is
-    // cheap (≈$5 cap vs ~2.9% on card) and the webhook confirms the order when it clears via
-    // checkout.session.async_payment_succeeded. Parents stay card-only (ACH's multi-day
-    // settlement is wrong for a single lunch). us_bank_account needs a Customer for the
-    // mandate, so create one for bulk.
-    const methodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
-      isBulk && !isFree ? ["us_bank_account", "card"] : ["card"];
+    // Payment methods offered. Schools follow their admin-set billingMethod: 'bank' forces
+    // ACH only (cheap — ≈$5 cap vs ~2.9% on card; the only reliable way to "default" to bank,
+    // since Stripe Checkout can't pre-select one when two are shown), 'card' is card only,
+    // 'both' offers both (bank listed first). ACH settles async — the webhook confirms the
+    // order on checkout.session.async_payment_succeeded. Parents are always card-only (ACH's
+    // multi-day clearing is wrong for a single lunch). Bank needs a Customer for the mandate.
+    const wantsBank = isBulk && !isFree && (schoolBillingMethod === "bank" || schoolBillingMethod === "both");
+    const methodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = !isBulk || isFree
+      ? ["card"]
+      : schoolBillingMethod === "bank" ? ["us_bank_account"]
+      : schoolBillingMethod === "card" ? ["card"]
+      : ["us_bank_account", "card"];
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       payment_method_types: methodTypes,
-      ...(isBulk && !isFree ? { customer_creation: "always" } : {}),
+      ...(wantsBank ? { customer_creation: "always" } : {}),
       line_items,
       discounts,
       success_url: successUrl,

@@ -35,6 +35,7 @@ const RA_ICON = {
   role: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm6 0h-3v-1a6 6 0 00-3-5.197',
   archive: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
   email: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  billing: 'M3 21h18M5 21V10m4 11V10m6 11V10m4 11V10M3 10l9-6 9 6M3 10h18',
   trash: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
 };
 const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
@@ -1792,6 +1793,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } catch (e) { console.error('Save meal standard failed', e); alert('Failed to save the meal standard.'); }
   };
 
+  // --- SCHOOL BILLING METHOD (how they pay at checkout: card / bank ACH / both) ---
+  const [billingSchool, setBillingSchool] = useState<User | null>(null);
+  const [billingSel, setBillingSel] = useState<'card' | 'bank' | 'both'>('both');
+  const openBillingModal = (u: User) => { setBillingSel((u.billingMethod as any) || 'both'); setBillingSchool(u); };
+  const saveBilling = async () => {
+      if (!billingSchool) return;
+      try {
+          await updateDoc(doc(db, 'users', billingSchool.id), { billingMethod: billingSel });
+          setBillingSchool(null);
+      } catch (e) { console.error('Save billing method failed', e); alert('Failed to save the billing method.'); }
+  };
+
   // --- FREE (comped) MEMBERSHIP ---
   const [membershipUser, setMembershipUser] = useState<User | null>(null);
 
@@ -2025,7 +2038,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const renderUserRow = (u: User) => (
     <tr key={u.id} className={`hover:bg-stone-50 transition-colors group ${u.archived ? 'opacity-60' : ''}`}><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
                         const acts: RowAction[] = [];
-                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
                         if (u.role === Role.PARENT) acts.push({ label: 'Membership', icon: riIcon(RA_ICON.membership), onClick: () => setMembershipUser(u) });
                         acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
@@ -4891,6 +4904,44 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
                         <button onClick={() => setDietSchool(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
                         <button onClick={saveDietStandard} className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg shadow-emerald-500/20 transition-colors">Save</button>
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {/* School billing-method manager (how they pay at checkout) */}
+        {billingSchool && (
+            <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200">
+                    <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
+                        <div>
+                            <h3 className="text-xl font-black text-stone-800 font-display">Billing Method</h3>
+                            <p className="text-xs text-stone-400 font-medium">{billingSchool.schoolName || billingSchool.name}</p>
+                        </div>
+                        <button onClick={() => setBillingSchool(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    </div>
+                    <div className="p-7 space-y-3">
+                        <p className="text-sm text-stone-500 font-medium">How this school pays at checkout for bulk orders. Stripe can't pre-select a method when two are shown, so choose <b>Bank only</b> to force ACH (≈$5 cap vs ~2.9% on card).</p>
+                        {([
+                            { id: 'bank', label: '🏦 Bank only (ACH)', sub: 'Cheapest — forces pay-by-bank, no card option' },
+                            { id: 'card', label: '💳 Card only', sub: 'For schools that pay with a card on file' },
+                            { id: 'both', label: '🔀 Both', sub: 'Offer card + bank; the school chooses' },
+                        ] as { id: 'card' | 'bank' | 'both'; label: string; sub: string }[]).map(opt => {
+                            const on = billingSel === opt.id;
+                            return (
+                                <label key={opt.id} className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all ${on ? 'border-emerald-400 bg-emerald-50' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                                    <span className="flex flex-col">
+                                        <span className="font-black text-stone-800">{opt.label}</span>
+                                        <span className="text-[11px] font-medium text-stone-400">{opt.sub}</span>
+                                    </span>
+                                    <input type="radio" name="billingMethod" checked={on} onChange={() => setBillingSel(opt.id)} className="w-5 h-5 accent-emerald-500 shrink-0" />
+                                </label>
+                            );
+                        })}
+                    </div>
+                    <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
+                        <button onClick={() => setBillingSchool(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
+                        <button onClick={saveBilling} className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-xl uppercase text-xs tracking-widest shadow-lg shadow-emerald-500/20 transition-colors">Save</button>
                     </div>
                 </div>
             </div>
