@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
+import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
 import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
@@ -523,17 +524,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // A circular "certification stamp" shown beside the school name when the whole school is
   // certified to a meal standard (e.g. Halal) — replaces the old full-width banner.
   const renderStandardStamp = (std: string) => {
-      // USDA Organic gets the recognizable two-tone seal (white "USDA" over green "ORGANIC").
+      // USDA Organic uses the official seal image.
       if (std === 'Organic') {
           return (
-              <div
+              <img
                   key={std}
+                  src={usdaOrganicSeal}
+                  alt="USDA Certified Organic"
                   title={`Every meal at ${activeSchoolName || 'this school'} is USDA Certified Organic`}
-                  className="shrink-0 w-11 h-11 rounded-full overflow-hidden border-2 border-brand-greenDark bg-brand-greenDark flex flex-col shadow-sm -rotate-12"
-              >
-                  <div className="flex-1 bg-white flex items-end justify-center pb-px"><span className="text-[8px] font-black text-brand-greenDark tracking-tight leading-none">USDA</span></div>
-                  <div className="flex-1 flex items-start justify-center pt-px"><span className="text-[6.5px] font-black text-white uppercase tracking-tight leading-none">Organic</span></div>
-              </div>
+                  className="shrink-0 w-11 h-11 rounded-full object-contain shadow-sm"
+              />
           );
       }
       return (
