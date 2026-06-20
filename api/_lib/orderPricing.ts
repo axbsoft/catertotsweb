@@ -41,6 +41,18 @@ export async function priceBulkOrder(
     return mi;
   };
 
+  // A certified school (e.g. Organic) folds its standard's upgrade into every item's price.
+  let schoolStds: string[] = [];
+  try {
+    if (order?.schoolId) {
+      const ss = await db.collection("users").doc(String(order.schoolId)).get();
+      if (ss.exists) schoolStds = (((ss.data() as any).dietaryCertifications) || []).map(slugify);
+    }
+  } catch (e) { console.warn("school standards lookup failed:", e); }
+  const incDeltaFor = (mi: any) => (mi.options || [])
+    .filter((o: any) => schoolStds.includes(o.id))
+    .reduce((s: number, o: any) => s + (Number(o.priceDelta) || 0), 0);
+
   const lineItems: PricedLineItem[] = [];
   let itemTotal = 0;
   let totalQty = 0;
@@ -51,7 +63,7 @@ export async function priceBulkOrder(
     if (!mi) continue;
     const qty = Math.max(0, Number(it.quantity) || 0);
     const p = it.portionSize === "Junior" ? "Junior" : it.portionSize === "Super" ? "Super" : "Regular";
-    const unit = unitPriceFor(mi, p);
+    const unit = unitPriceFor(mi, p) + incDeltaFor(mi);
     const amt = unit * qty;
     itemTotal += amt;
     totalQty += qty;

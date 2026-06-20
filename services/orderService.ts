@@ -378,8 +378,10 @@ const cancelOrder = async (orderId: string, user: User | null, clientOrder?: Ord
 
 const submitBulkOrder = async (order: BulkOrder, user: User | null) => {
     let total = 0;
+    // A certified school (e.g. Organic) folds its standard into every item's price.
+    const schoolStds = await getSchoolStandards(order.schoolId);
     for (const item of order.items) {
-        const price = await getRealItemPrice(item.itemId, item.portionSize);
+        const price = await getRealItemPrice(item.itemId, item.portionSize) + await getIncludedStandardDelta(item.itemId, schoolStds);
         total += price * item.quantity;
     }
     const surcharge = order.serviceStyle === 'boxed' ? (order.items.reduce((a,b)=>a+b.quantity,0) * 0.10) : 0;
