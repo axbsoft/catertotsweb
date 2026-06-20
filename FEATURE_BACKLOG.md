@@ -17,13 +17,34 @@ not yet built. Pull from the backlog whenever you want to build something next.
 - **Planner polish** — category colour-coding + legend, click-to-arm ✕ to remove a day's items.
 - **Pre-publish allergy coverage check** — flags days an allergic child has no safe entrée; publish guard.
 - **Rewards catalog** — spend loyalty points on a free drink / side / treat / $-off / free lunch.
-- **"Super" portion** — a larger size alongside Junior/Regular (pricing, kitchen counts, etc.).
+- **"Super" portion** — a larger size alongside Junior/Regular (pricing, kitchen counts, bulk builders).
 - **Scheduled announcements** — send a campaign/banner at a future time (cron-driven).
 - **Family "Year in Review"** — shareable recap (lunches, spend, favourite meal, nutrition, points).
+- **Easy Fill ⚡** page — plan a whole month at once; redesigned to the school Bulk Fill banner look.
+- **Organic meal standard** — USDA-style school badge, per-item organic image override, "🌱 100%
+  Organic" tag on entrées, and the upgrade price **folded into the menu** at certified schools
+  (parent + school bulk; server-authoritative).
+- **Per-school billing method** — Card / Bank (ACH) / Both, honored at checkout; steer schools to
+  pay-by-bank (cheap ACH) and confirm via webhook when the transfer clears.
+- **Hide unoffered sizes** — a blank size price = "not offered" (hidden in the bulk builder); 0 =
+  offered at the Regular price.
+- **Tailwind CDN → build step**, dead-code cleanup, and hoisting remounting components.
 
 ---
 
 ## 📋 Backlog (proposed, not yet built)
+
+### 🏫 B2B / school billing (in progress — discussed in depth)
+- **Managed "headcount" accounts** — a school orders nothing in-app; CaterTots sets a fixed menu +
+  per-meal rate + serving calendar + a per-day headcount, which feeds BOTH billing and the kitchen
+  prep count. Best run as a **committed monthly count** (locked for the month; changes apply next
+  period) so there's nothing to reconcile and no refunds.
+- **ACH autopay / prepay** — save a school's bank once (Stripe SetupIntent + mandate) and auto-debit
+  the committed amount monthly into the school's prepaid wallet; orders draw it down. (Per-school
+  billing method is built; the saved-mandate autopay + monthly charge is not.)
+- **Monthly statement / invoice (PDF)** — per-school statement showing headcount per day, rate,
+  total, and any carried credit; per-family spend summary too.
+- **A/R ledger + mark-paid** — track invoiced / paid / outstanding for check & invoice schools.
 
 ### 🎨 Polish
 - **Dark mode** — a proper, systematic pass so every screen is consistent (bones already exist:
