@@ -21,9 +21,12 @@ export const stripeService = {
     metadata?: Record<string, string>;
   }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
     try {
+      // The server pins the payer identity to the verified caller, so this MUST send the
+      // Firebase ID token — without it the endpoint replies 401 "Unauthorized".
+      const token = await auth.currentUser?.getIdToken();
       const response = await fetch("/api/stripe/create-checkout-session", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(params),
       });
 
