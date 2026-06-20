@@ -14,7 +14,6 @@ import logo from '../src/assets/images/Webp.svg';
 interface LayoutProps {
   children: React.ReactNode;
   userRole: Role;
-  setUserRole: (role: Role) => void;
   user: User;
   onUpdateUser: (updates: Partial<User>) => void;
   cartCount: number;

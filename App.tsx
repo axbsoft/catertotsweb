@@ -732,7 +732,6 @@ const App: React.FC = () => {
         <InstallPrompt />
         <Layout
             userRole={user.role}
-            setUserRole={(role) => handleUpdateUser({ role })}
             user={user}
             onUpdateUser={handleUpdateUser}
             cartCount={cartCount}

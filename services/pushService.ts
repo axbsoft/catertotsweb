@@ -113,7 +113,7 @@ export const autoEnablePush = async (): Promise<void> => {
 
 // On app load, if the user already granted permission, silently refresh their token
 // (tokens rotate) so server pushes keep landing. No prompt.
-export const refreshPushTokenIfGranted = async (): Promise<void> => {
+const refreshPushTokenIfGranted = async (): Promise<void> => {
   try {
     if (pushPermission() !== 'granted' || !auth.currentUser) return;
     const msg = await getMsg();

@@ -1,48 +1,8 @@
-import { loadStripe, Stripe as StripeJS } from '@stripe/stripe-js';
 import { auth } from '../lib/firebase';
 
-// Lazily load the Stripe client-side SDK.
-// It will look for the VITE_STRIPE_PUBLISHABLE_KEY.
-// If not found or contains a placeholder, it starts in demo mode.
-let stripePromise: Promise<StripeJS | null> | null = null;
-
-// Stripe publishable keys are designed to be public (they live in the browser),
-// so it is safe to ship this as a fallback. Environment config still takes
-// precedence, so changing keys later just means updating VITE_STRIPE_PUBLISHABLE_KEY.
-const FALLBACK_PUBLISHABLE_KEY = "pk_live_RTeu2afP21XCfSJ6tIKhuI2R";
-
-export const getStripePromise = async (): Promise<StripeJS | null> => {
-  if (!stripePromise) {
-    let key = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
-    if (!key || key.includes("placeholder")) {
-      try {
-        const res = await fetch("/api/stripe/config");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.publishableKey && !data.publishableKey.includes("placeholder")) {
-            key = data.publishableKey;
-          }
-        }
-      } catch (e) {
-        console.warn("Failed to fetch Stripe config from server:", e);
-      }
-    }
-
-    // Final fallback to the hardcoded publishable key.
-    if (!key || key.includes("placeholder")) {
-      key = FALLBACK_PUBLISHABLE_KEY;
-    }
-
-    if (!key || key.includes("placeholder")) {
-      console.warn("VITE_STRIPE_PUBLISHABLE_KEY is missing or contains placeholder values. Stripe Elements loading bypassed for demo mode.");
-      stripePromise = Promise.resolve(null);
-    } else {
-      stripePromise = loadStripe(key);
-    }
-  }
-  return stripePromise;
-};
-
+// Payments use Stripe Checkout: the server creates a session and returns its hosted
+// URL, and the browser just redirects there. There's no client-side Stripe.js /
+// Elements, so no publishable key or loadStripe() is needed in the app bundle.
 export const stripeService = {
   /**
    * Create a Stripe Checkout Session and return its hosted payment page URL.

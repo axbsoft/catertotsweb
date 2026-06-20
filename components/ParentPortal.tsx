@@ -2634,7 +2634,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 </div>
             );
         })()}
-        {/* We reuse the code from original file for the main calendar rendering, omitted here for brevity as no changes requested there except passing props to KidView which is handled in the kid-view check block above */}
         {/* The calendar/planner hides while a day is open, so Build-a-Lunch is a full page (nav stays). */}
         {viewMode === 'planner' && (
             <div className="mt-2">

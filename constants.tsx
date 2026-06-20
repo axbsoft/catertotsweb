@@ -104,13 +104,6 @@ export const itemNutrient = (item: MenuItem | null | undefined, key: NutrientKey
     return def?.legacy ? parseNutrientNumber(n[def.legacy]) : 0;
 };
 
-// Sum every tracked nutrient across a list of items (an assembled meal).
-export const sumMealNutrition = (items: (MenuItem | null | undefined)[]): Record<NutrientKey, number> => {
-    const out = Object.fromEntries(NUTRIENTS.map(d => [d.key, 0])) as Record<NutrientKey, number>;
-    items.forEach(it => { if (it) NUTRIENTS.forEach(d => { out[d.key] += itemNutrient(it, d.key); }); });
-    return out;
-};
-
 // --- DIETARY-TAG ↔ ALLERGEN CONTRADICTIONS ---
 // A dietary "claim" can't coexist with an allergen it rules out (e.g. an item with
 // Peanuts can't be tagged Nut Free). Keys are the Title-Cased tag values we store.
@@ -231,8 +224,8 @@ export const getRefundRate = (dateStr: string): number => {
 };
 
 // --- EMERGENCY LUNCHES ---
-// A flat-priced last-minute lunch (one emergency entree + apples + carrots + water).
-export const EMERGENCY_PRICE = 9.00;
+// A last-minute lunch (one emergency entree + apples + carrots + water), priced from
+// the actual item prices.
 export const EMERGENCY_SIDE_IDS = ['s1', 's2']; // Apple slices + Carrot sticks
 export const EMERGENCY_DRINK_ID = 'd_w16';      // Water, 16oz
 
@@ -340,7 +333,7 @@ const getFoodImage = (name: string, category: string): string => {
 };
 
 // Helper to create items quickly with defaults
-const mkItem = (id: string, name: string, desc: string, price: number, tags: string[], imgKey: string, allergens: string[] = [], unit = 'count', portionReg = 1, portionJr = 1): MenuItem => ({
+const mkItem = (id: string, name: string, desc: string, price: number, tags: string[], imgKey: string, allergens: string[] = []): MenuItem => ({
   id, name, description: desc, category: 'entree', price, 
   juniorPrice: Math.max(2, price - 1.50), // Auto-generate a junior price
   tags,
@@ -389,37 +382,37 @@ const SIDES_DRINKS: MenuItem[] = [
 // January 2026 Menu Items
 const JAN_ENTREES: MenuItem[] = [
     // Week 1
-    mkItem('j1', 'Pasta w/Marinara', 'Classic marinara sauce over whole wheat pasta.', 6.50, ['Vegetarian'], 'pasta', ['Gluten'], 'cup', 1.5, 1.0),
-    mkItem('j2', 'Chicken Tenders', 'Baked crispy chicken tenders with dipping sauce.', 7.00, ['Protein'], 'chicken', ['Gluten'], 'count', 3, 2),
-    mkItem('j3', 'Turkey & Cheese Sub', 'Turkey breast and cheddar on a whole wheat roll.', 6.75, ['Protein'], 'sandwich', ['Gluten', 'Dairy'], 'count', 1, 0.5),
-    mkItem('j4', 'Bean & Cheese Burrito', 'Refried beans and cheese in a soft tortilla.', 6.00, ['Vegetarian'], 'burrito', ['Gluten', 'Dairy'], 'count', 1, 1),
-    mkItem('j5', 'Beef Burger', 'Grilled beef patty on a bun.', 7.50, ['Protein'], 'burger', ['Gluten', 'Dairy'], 'count', 1, 1),
+    mkItem('j1', 'Pasta w/Marinara', 'Classic marinara sauce over whole wheat pasta.', 6.50, ['Vegetarian'], 'pasta', ['Gluten']),
+    mkItem('j2', 'Chicken Tenders', 'Baked crispy chicken tenders with dipping sauce.', 7.00, ['Protein'], 'chicken', ['Gluten']),
+    mkItem('j3', 'Turkey & Cheese Sub', 'Turkey breast and cheddar on a whole wheat roll.', 6.75, ['Protein'], 'sandwich', ['Gluten', 'Dairy']),
+    mkItem('j4', 'Bean & Cheese Burrito', 'Refried beans and cheese in a soft tortilla.', 6.00, ['Vegetarian'], 'burrito', ['Gluten', 'Dairy']),
+    mkItem('j5', 'Beef Burger', 'Grilled beef patty on a bun.', 7.50, ['Protein'], 'burger', ['Gluten', 'Dairy']),
     
     // Week 2
-    mkItem('j6', 'Mac & Cheese', 'Creamy cheddar cheese sauce with macaroni.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy'], 'cup', 1.0, 0.5),
-    mkItem('j7', 'Grilled Chicken Salad', 'Sliced chicken breast over fresh greens.', 7.50, ['Protein', 'Gluten Free'], 'salad', [], 'oz', 8, 5),
-    mkItem('j8', 'Beef Tacos', 'Seasoned beef in soft corn shells.', 7.00, ['Protein', 'Gluten Free'], 'taco', ['Dairy'], 'count', 2, 1),
-    mkItem('j9', 'Cheese Pizza', 'Classic cheese pizza slice.', 5.50, ['Vegetarian'], 'pizza', ['Gluten', 'Dairy'], 'slice', 1, 1),
-    mkItem('j10', 'Ham Sandwich', 'Sliced ham on whole wheat bread.', 6.25, ['Protein'], 'sandwich', ['Gluten'], 'count', 1, 0.5),
+    mkItem('j6', 'Mac & Cheese', 'Creamy cheddar cheese sauce with macaroni.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy']),
+    mkItem('j7', 'Grilled Chicken Salad', 'Sliced chicken breast over fresh greens.', 7.50, ['Protein', 'Gluten Free'], 'salad', []),
+    mkItem('j8', 'Beef Tacos', 'Seasoned beef in soft corn shells.', 7.00, ['Protein', 'Gluten Free'], 'taco', ['Dairy']),
+    mkItem('j9', 'Cheese Pizza', 'Classic cheese pizza slice.', 5.50, ['Vegetarian'], 'pizza', ['Gluten', 'Dairy']),
+    mkItem('j10', 'Ham Sandwich', 'Sliced ham on whole wheat bread.', 6.25, ['Protein'], 'sandwich', ['Gluten']),
 
     // Week 3
-    mkItem('j11', 'Teriyaki Chicken Bowl', 'Chicken with teriyaki sauce over rice.', 7.50, ['Protein'], 'rice', ['Soy'], 'oz', 10, 6),
-    mkItem('j12', 'Cheese Quesadilla', 'Melted cheese in a flour tortilla.', 6.00, ['Vegetarian'], 'taco', ['Gluten', 'Dairy'], 'count', 1, 1),
-    mkItem('j13', 'Spaghetti & Meatballs', 'Spaghetti with beef meatballs in marinara.', 7.00, ['Protein'], 'pasta', ['Gluten'], 'cup', 1.5, 1.0),
-    mkItem('j14', 'Veggie Wrap', 'Hummus and veggies in a spinach wrap.', 6.50, ['Vegetarian'], 'sandwich', ['Gluten'], 'count', 1, 0.5),
-    mkItem('j15', 'Hot Dog', 'All-beef hot dog on a bun.', 5.50, ['Protein'], 'hot dog', ['Gluten'], 'count', 1, 1),
+    mkItem('j11', 'Teriyaki Chicken Bowl', 'Chicken with teriyaki sauce over rice.', 7.50, ['Protein'], 'rice', ['Soy']),
+    mkItem('j12', 'Cheese Quesadilla', 'Melted cheese in a flour tortilla.', 6.00, ['Vegetarian'], 'taco', ['Gluten', 'Dairy']),
+    mkItem('j13', 'Spaghetti & Meatballs', 'Spaghetti with beef meatballs in marinara.', 7.00, ['Protein'], 'pasta', ['Gluten']),
+    mkItem('j14', 'Veggie Wrap', 'Hummus and veggies in a spinach wrap.', 6.50, ['Vegetarian'], 'sandwich', ['Gluten']),
+    mkItem('j15', 'Hot Dog', 'All-beef hot dog on a bun.', 5.50, ['Protein'], 'hot dog', ['Gluten']),
 
     // Week 4
-    mkItem('j16', 'Pancakes for Lunch', 'Whole grain pancakes with syrup.', 6.00, ['Vegetarian'], 'pancakes', ['Gluten', 'Egg'], 'count', 3, 2),
-    mkItem('j17', 'Chicken Nuggets', 'Classic breaded chicken nuggets.', 6.50, ['Protein'], 'chicken', ['Gluten'], 'count', 5, 3),
-    mkItem('j18', 'Meatball Sub', 'Meatballs with marinara on a roll.', 7.00, ['Protein'], 'sandwich', ['Gluten', 'Dairy'], 'count', 1, 0.5),
-    mkItem('j19', 'Cheese Ravioli', 'Cheese filled ravioli with sauce.', 6.75, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Egg'], 'count', 6, 4),
-    mkItem('j20', 'BBQ Chicken Slider', 'Shredded BBQ chicken on a slider bun.', 6.75, ['Protein'], 'burger', ['Gluten'], 'count', 2, 1),
+    mkItem('j16', 'Pancakes for Lunch', 'Whole grain pancakes with syrup.', 6.00, ['Vegetarian'], 'pancakes', ['Gluten', 'Egg']),
+    mkItem('j17', 'Chicken Nuggets', 'Classic breaded chicken nuggets.', 6.50, ['Protein'], 'chicken', ['Gluten']),
+    mkItem('j18', 'Meatball Sub', 'Meatballs with marinara on a roll.', 7.00, ['Protein'], 'sandwich', ['Gluten', 'Dairy']),
+    mkItem('j19', 'Cheese Ravioli', 'Cheese filled ravioli with sauce.', 6.75, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Egg']),
+    mkItem('j20', 'BBQ Chicken Slider', 'Shredded BBQ chicken on a slider bun.', 6.75, ['Protein'], 'burger', ['Gluten']),
 
     // Week 5 (Partial)
-    mkItem('j21', 'Fish Sticks', 'Baked breaded fish sticks.', 7.00, ['Protein'], 'fish', ['Gluten', 'Fish'], 'count', 4, 2),
-    mkItem('j22', 'Pesto Pasta', 'Pasta tossed in basil pesto.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Tree Nuts'], 'cup', 1.5, 1.0),
-    mkItem('j23', 'Turkey Burger', 'Grilled turkey patty on a bun.', 7.00, ['Protein'], 'burger', ['Gluten'], 'count', 1, 1),
+    mkItem('j21', 'Fish Sticks', 'Baked breaded fish sticks.', 7.00, ['Protein'], 'fish', ['Gluten', 'Fish']),
+    mkItem('j22', 'Pesto Pasta', 'Pasta tossed in basil pesto.', 6.50, ['Vegetarian'], 'pasta', ['Gluten', 'Dairy', 'Tree Nuts']),
+    mkItem('j23', 'Turkey Burger', 'Grilled turkey patty on a bun.', 7.00, ['Protein'], 'burger', ['Gluten']),
 ];
 
 export const MENU_ITEMS: MenuItem[] = [...JAN_ENTREES, ...SIDES_DRINKS];
