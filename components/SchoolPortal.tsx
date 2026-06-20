@@ -1613,9 +1613,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             </div>
         )}
 
-        {/* Team management — the school OWNER manages their staff (members see nothing here) */}
-        {(!user.schoolId || user.schoolId === user.id) && <SchoolTeam />}
-
         {/* Edit School Modal */}
         {showSchoolModal && (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-sm animate-in fade-in">
@@ -1692,8 +1689,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             </div>
                         </div>
 
-                        <button type="submit" disabled={codeStatus === 'taken'} className="w-full py-4 mt-2 rounded-2xl bg-emerald-500 text-white font-black text-sm uppercase tracking-widest hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-500">Save Changes</button>
+                        <button type="submit" disabled={codeStatus === 'taken'} className="w-full py-4 mt-2 rounded-2xl bg-brand-green text-white font-black text-sm uppercase tracking-widest hover:bg-brand-greenDark shadow-lg shadow-brand-green/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand-green">Save Changes</button>
                     </form>
+
+                    {/* Team members — the OWNER manages staff right inside settings */}
+                    {(!user.schoolId || user.schoolId === user.id) && (
+                        <div className="mt-6 pt-6 border-t border-stone-100">
+                            <SchoolTeam bare />
+                        </div>
+                    )}
                 </div>
             </div>
         )}

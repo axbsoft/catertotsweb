@@ -2478,8 +2478,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               </div>
                               <div className="p-6">
                                   <div className="flex items-center gap-2 mb-4">
-                                      <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide ${isCancelled ? 'bg-stone-200 text-stone-500' : r.subscription ? 'bg-indigo-100 text-indigo-600' : 'bg-emerald-100 text-emerald-600'}`}>
-                                          {isCancelled ? 'Cancelled' : r.subscription ? 'Tots Club' : 'Paid'}
+                                      <span className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide ${isCancelled ? 'bg-stone-200 text-stone-500' : r.subscription ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-600'}`}>
+                                          {isCancelled ? 'Cancelled' : r.subscription ? '★ Tots Club' : 'Paid'}
                                       </span>
                                       <span className="text-[9px] font-black px-2.5 py-1 rounded-full uppercase tracking-wide bg-stone-100 text-stone-500">{r.portionSize}</span>
                                   </div>
