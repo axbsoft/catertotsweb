@@ -71,8 +71,17 @@ not yet built. Pull from the backlog whenever you want to build something next.
 
 ### 🌱 Growth / onboarding
 - **School signup QR + flyer link** — branded join link + printable QR; per-school participation.
-- **Plan-my-month wizard** — guided flow to fill the whole published month per child.
+- ~~Plan-my-month wizard~~ — already shipped as the **Easy Fill ⚡** page (set default
+  sides/drink, apply to every open day, auto-skip past/closed days, fine-tune each day).
 
 ### 🛠️ Tech / housekeeping (lower priority)
-- **Tailwind CDN → build step**, memoization pass, users-listener pagination.
-- Optionally drop the dead `mkItem` `imgKey` param and the unused `api/stripe/config` endpoint.
+- ✅ **Tailwind CDN → build step** — done (tailwindcss v3 + postcss + tailwindcss-animate).
+- ✅ Dropped the dead `mkItem` `imgKey` param and the unused `api/stripe/config` endpoint.
+- **Memoization pass** — needs care, not a blind sweep. Concrete targets: hoist the
+  nested `ItemTile` (OrderBuilder) and `MenuItemBox` (SchoolPortal) components out of
+  their parents (they remount every render); wrap the heavier admin aggregations in
+  `useMemo`. Should be profiled first to confirm the win.
+- **Users-listener pagination** — NOT a drop-in: the admin allergy-coverage check,
+  production sheet, and customer search all iterate the full `users` array client-side.
+  Paginating the listener would break their correctness, so it requires moving those
+  aggregations server-side first. Treat as a project, not a cleanup.
