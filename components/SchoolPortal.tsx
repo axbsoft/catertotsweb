@@ -136,7 +136,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [onbError, setOnbError] = useState('');
 
   // Day Detail State
-  const [dayCart, setDayCart] = useState<Record<string, { regular: number, junior: number }>>({});
+  const [dayCart, setDayCart] = useState<Record<string, { regular: number, junior: number, super: number }>>({});
   const [dayNotes, setDayNotes] = useState('');
   const [serviceStyle, setServiceStyle] = useState<'boxed' | 'family'>('boxed');
 
@@ -205,10 +205,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         const existing = bulkOrders.find(o => o.date === dateStr && o.status !== 'cancelled');
         
         if (existing) {
-            const newCart: Record<string, { regular: number, junior: number }> = {};
+            const newCart: Record<string, { regular: number, junior: number, super: number }> = {};
             existing.items.forEach(item => {
-                if (!newCart[item.itemId]) newCart[item.itemId] = { regular: 0, junior: 0 };
+                if (!newCart[item.itemId]) newCart[item.itemId] = { regular: 0, junior: 0, super: 0 };
                 if (item.portionSize === 'Junior') newCart[item.itemId].junior = item.quantity;
+                else if (item.portionSize === 'Super') newCart[item.itemId].super = item.quantity;
                 else newCart[item.itemId].regular = item.quantity;
             });
             setDayCart(newCart);
@@ -454,10 +455,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   // --- Detail View Logic ---
-  const handleUpdateQty = (itemId: string, type: 'regular' | 'junior', value: string) => {
+  const handleUpdateQty = (itemId: string, type: 'regular' | 'junior' | 'super', value: string) => {
       const qty = parseInt(value) || 0;
       setDayCart(prev => {
-          const existing = prev[itemId] || { regular: 0, junior: 0 };
+          const existing = prev[itemId] || { regular: 0, junior: 0, super: 0 };
           return {
             ...prev,
             [itemId]: {
@@ -474,9 +475,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       
       const items: BulkOrderItem[] = [];
       Object.entries(dayCart).forEach(([itemId, counts]) => {
-          const c = counts as { regular: number, junior: number };
+          const c = counts as { regular: number, junior: number, super: number };
           if (c.regular > 0) items.push({ itemId, quantity: c.regular, portionSize: 'Regular' });
           if (c.junior > 0) items.push({ itemId, quantity: c.junior, portionSize: 'Junior' });
+          if (c.super > 0) items.push({ itemId, quantity: c.super, portionSize: 'Super' });
       });
 
       if (items.length === 0) {
@@ -516,20 +518,21 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   const currentStats = useMemo(() => {
-      const cartValues = Object.values(dayCart) as { regular: number; junior: number }[];
+      const cartValues = Object.values(dayCart) as { regular: number; junior: number; super: number }[];
       const totalQty = cartValues.reduce((acc, c) => {
-           return acc + c.regular + c.junior;
+           return acc + c.regular + c.junior + c.super;
       }, 0);
 
-      const cartEntries = Object.entries(dayCart) as [string, { regular: number; junior: number }][];
+      const cartEntries = Object.entries(dayCart) as [string, { regular: number; junior: number; super: number }][];
       const itemTotal = cartEntries.reduce((sum, [itemId, c]) => {
           const item = ITEMS.find(i => i.id === itemId);
           if (!item) return sum;
-          
-          const regCost = c.regular * item.price;
-          const jrPrice = item.juniorPrice ?? item.price;
-          const jrCost = c.junior * jrPrice;
-          return sum + regCost + jrCost;
+          // ITEMS is already folded for the school's certification; portionPrice handles
+          // Regular/Junior/Super (falling back to Regular when a size price is unset).
+          const cost = c.regular * portionPrice(item, 'Regular')
+                     + c.junior * portionPrice(item, 'Junior')
+                     + c.super * portionPrice(item, 'Super');
+          return sum + cost;
       }, 0);
 
       const surcharge = serviceStyle === 'boxed' ? (totalQty * BOXED_FEE_PER_ITEM) : 0;
@@ -735,14 +738,27 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             
             <div className="flex flex-col items-center border-l border-stone-200 pl-4">
                 <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Junior</span>
-                <input 
+                <input
                     type="number" min="0" placeholder="0"
                     value={dayCart[item.id]?.junior || ''}
                     onChange={e => handleUpdateQty(item.id, 'junior', e.target.value)}
                     className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
                 />
                 <span className="text-[9px] font-bold text-stone-400 mt-1">
-                    ${(item.juniorPrice || item.price).toFixed(2)}
+                    ${portionPrice(item, 'Junior').toFixed(2)}
+                </span>
+            </div>
+
+            <div className="flex flex-col items-center border-l border-stone-200 pl-4">
+                <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Super</span>
+                <input
+                    type="number" min="0" placeholder="0"
+                    value={dayCart[item.id]?.super || ''}
+                    onChange={e => handleUpdateQty(item.id, 'super', e.target.value)}
+                    className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
+                />
+                <span className="text-[9px] font-bold text-stone-400 mt-1">
+                    ${portionPrice(item, 'Super').toFixed(2)}
                 </span>
             </div>
         </div>
