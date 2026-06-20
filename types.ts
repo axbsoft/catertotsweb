@@ -130,6 +130,7 @@ export interface User {
   // Scheduled-job dedupe stamps (server-written) so nudges don't spam.
   lastOrderReminderAt?: string;
   lastWinbackAt?: string;
+  lastCallNudgeDate?: string; // the menu date (YYYY-MM-DD) we last sent a cutoff "last-call" for
 }
 
 export interface OrderDetail {

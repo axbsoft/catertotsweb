@@ -70,6 +70,67 @@ export async function runOrderReminders(adminSdk: any): Promise<number> {
   return sent;
 }
 
+// ── 1b) CUTOFF "LAST-CALL" NUDGE ──────────────────────────────────────────────
+// Evening-before reminder: for the NEXT calendar day that has a menu, nudge each family
+// that still has a child with no order — so they order a real lunch before the cutoff
+// instead of falling into the emergency-meal window. Deduped once per target day.
+export async function runLastCallNudge(adminSdk: any): Promise<number> {
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const target = addDays(today, 1); // tomorrow — the imminent cutoff
+
+  // Does tomorrow have a menu? Track global vs school-specific so we only nudge families
+  // whose school actually serves that day.
+  const menus = await db.collection("daily_menus").get();
+  let globalMenu = false;
+  const schoolMenu = new Set<string>();
+  menus.forEach((doc: any) => {
+    const id = String(doc.id);
+    if (id === target) globalMenu = true;
+    else if (id.startsWith(target + "::")) schoolMenu.add(id.split("::")[1]);
+  });
+  if (!globalMenu && schoolMenu.size === 0) return 0; // nothing served tomorrow
+
+  // Students who already have an order for tomorrow.
+  const orderedStudents = new Set<string>();
+  const snap = await db.collection("orders").where("date", "==", target).get();
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "cancelled" && o.studentId) orderedStudents.add(String(o.studentId));
+  });
+
+  const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "long" }).format(new Date(target + "T12:00:00Z"));
+
+  const parents = await db.collection("users").where("role", "==", "PARENT").get();
+  let sent = 0;
+  for (const doc of parents.docs) {
+    const u = doc.data() as any;
+    const students = (u.students || []) as any[];
+    if (!students.length) continue;
+    if (u.lastCallNudgeDate === target) continue; // already nudged for tomorrow
+    const needing = students.filter(
+      (s) => (globalMenu || schoolMenu.has(String(s.schoolId))) && !orderedStudents.has(String(s.id))
+    );
+    if (needing.length === 0) continue;
+    const names = needing.map((s) => firstName(s.name));
+    const who =
+      names.length === 1 ? names[0]
+      : names.length === 2 ? `${names[0]} & ${names[1]}`
+      : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+    await createNotification(adminSdk, {
+      userId: doc.id,
+      type: "order",
+      icon: "🛎️",
+      title: `Last call for ${dayLabel}'s lunch`,
+      message: `${who} ${needing.length === 1 ? "has" : "have"} no lunch ordered for tomorrow — order before the cutoff or it'll be the emergency meal.`,
+      link: "planner",
+    });
+    await doc.ref.update({ lastCallNudgeDate: target }).catch(() => {});
+    sent++;
+  }
+  return sent;
+}
+
 // ── 2) POST-MEAL FEEDBACK ─────────────────────────────────────────────────────
 // After lunch, ask families to rate today's meal (feeds the existing feedback data).
 export async function runPostMealFeedback(adminSdk: any): Promise<number> {
