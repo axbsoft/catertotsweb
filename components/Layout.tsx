@@ -117,6 +117,10 @@ const Layout: React.FC<LayoutProps> = ({
   const [editName, setEditName] = useState(user?.name || '');
   const [editEmail, setEditEmail] = useState(user?.email || '');
   const [editPhone, setEditPhone] = useState(user?.phone || '');
+  const [editAddress, setEditAddress] = useState(user?.address || '');
+  const [editCity, setEditCity] = useState(user?.city || '');
+  const [editState, setEditState] = useState(user?.state || '');
+  const [editZip, setEditZip] = useState(user?.zip || '');
 
   // Privacy
   const [newLoginEmail, setNewLoginEmail] = useState(user?.email || '');
@@ -152,6 +156,10 @@ const Layout: React.FC<LayoutProps> = ({
     setEditName(user?.name || '');
     setEditEmail(user?.email || '');
     setEditPhone(user?.phone || '');
+    setEditAddress(user?.address || '');
+    setEditCity(user?.city || '');
+    setEditState(user?.state || '');
+    setEditZip(user?.zip || '');
   }, [user]);
 
   const hasStudents = user.students && user.students.length > 0;
@@ -206,7 +214,7 @@ const Layout: React.FC<LayoutProps> = ({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateUser({ name: editName, email: editEmail, phone: editPhone });
+    onUpdateUser({ name: editName, email: editEmail, phone: editPhone, address: editAddress, city: editCity, state: editState.toUpperCase(), zip: editZip });
     setShowAccountModal(false);
   };
 
@@ -518,6 +526,15 @@ const Layout: React.FC<LayoutProps> = ({
                   <div>
                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Phone</label>
                     <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Phone Number" type="tel" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1.5 block">Address</label>
+                    <input value={editAddress} onChange={(e) => setEditAddress(e.target.value)} className="w-full bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="Street address" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input value={editCity} onChange={(e) => setEditCity(e.target.value)} className="col-span-1 bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="City" />
+                    <input value={editState} onChange={(e) => setEditState(e.target.value.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase())} maxLength={2} className="col-span-1 bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 uppercase focus:ring-2 focus:ring-brand-green outline-none" placeholder="ST" />
+                    <input value={editZip} onChange={(e) => setEditZip(e.target.value.replace(/\D/g, '').slice(0, 5))} inputMode="numeric" className="col-span-1 bg-stone-50 border-none rounded-xl py-3.5 px-4 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-green outline-none" placeholder="ZIP" />
                   </div>
                   <button type="submit" className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/30">Save Changes</button>
                 </form>

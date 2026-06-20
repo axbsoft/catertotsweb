@@ -85,6 +85,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // School Profile Edit State
   const [showSchoolModal, setShowSchoolModal] = useState(false);
+  const [showTeamModal, setShowTeamModal] = useState(false);
   const [editSchoolName, setEditSchoolName] = useState('');
   const [editSchoolAddress, setEditSchoolAddress] = useState('');
   const [editSchoolPhone, setEditSchoolPhone] = useState('');
@@ -299,13 +300,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           schoolAddress: editSchoolAddress,
           schoolPhone: editSchoolPhone,
           schoolCode: code,
-          // Account contact (person in charge)
-          name: editContactName,
-          phone: editContactPhone,
-          address: editContactAddress,
-          city: editContactCity,
-          state: editContactState.toUpperCase(),
-          zip: editContactZip,
+          // Account contact (name / phone / mailing address) is edited in Account & Settings.
           ...(editYearStart ? { schoolYearStart: new Date(editYearStart + 'T00:00:00').toISOString() } : {}),
           ...(editYearEnd ? { schoolYearEnd: new Date(editYearEnd + 'T23:59:59').toISOString() } : {}),
       });
@@ -1622,33 +1617,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <button onClick={() => setShowSchoolModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
                     </div>
                     <form onSubmit={handleSaveSchoolProfile} className="space-y-5">
-                        {/* Account contact — the person who manages this account */}
-                        <div className="space-y-4">
-                            <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center text-[10px]">👤</span>Account Contact</p>
-                            <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Full Name</label>
-                                <input required value={editContactName} onChange={(e) => setEditContactName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                            </div>
-                            <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Email</label>
-                                <input value={user.email} disabled className="w-full bg-stone-100 border-none rounded-2xl py-3 px-4 font-bold text-stone-400 cursor-not-allowed" />
-                            </div>
-                            <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Phone</label>
-                                <input value={editContactPhone} onChange={(e) => setEditContactPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                            </div>
-                            <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Address</label>
-                                <input value={editContactAddress} onChange={(e) => setEditContactAddress(e.target.value)} placeholder="Street address" className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                            </div>
-                            <div className="grid grid-cols-3 gap-2">
-                                <input value={editContactCity} onChange={(e) => setEditContactCity(e.target.value)} placeholder="City" className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                                <input value={editContactState} onChange={(e) => setEditContactState(e.target.value.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase())} placeholder="ST" maxLength={2} className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 uppercase focus:ring-2 focus:ring-orange-200" />
-                                <input value={editContactZip} onChange={(e) => setEditContactZip(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="ZIP" inputMode="numeric" className="col-span-1 bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
-                            </div>
-                        </div>
-
-                        <div className="h-px bg-stone-100" />
+                        <p className="text-xs text-stone-400 font-medium -mt-1">Your name, email, phone and mailing address live in <span className="text-orange-600 font-bold">Account &amp; Settings</span> (top-right menu).</p>
 
                         {/* School details */}
                         <div className="space-y-4">
@@ -1692,12 +1661,30 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <button type="submit" disabled={codeStatus === 'taken'} className="w-full py-4 mt-2 rounded-2xl bg-brand-green text-white font-black text-sm uppercase tracking-widest hover:bg-brand-greenDark shadow-lg shadow-brand-green/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand-green">Save Changes</button>
                     </form>
 
-                    {/* Team members — the OWNER manages staff right inside settings */}
+                    {/* Team members — the OWNER manages staff in a dedicated, roomier modal */}
                     {(!user.schoolId || user.schoolId === user.id) && (
                         <div className="mt-6 pt-6 border-t border-stone-100">
-                            <SchoolTeam bare />
+                            <button type="button" onClick={() => setShowTeamModal(true)} className="w-full flex items-center justify-between gap-3 bg-stone-50 hover:bg-stone-100 rounded-2xl px-4 py-4 text-left transition-colors">
+                                <div>
+                                    <p className="font-black text-stone-800 text-sm flex items-center gap-2">👥 Team members</p>
+                                    <p className="text-xs text-stone-500 font-medium mt-0.5">Add or remove staff who share this school's account.</p>
+                                </div>
+                                <span className="shrink-0 text-stone-400"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></span>
+                            </button>
                         </div>
                     )}
+                </div>
+            </div>
+        )}
+
+        {/* Team members modal — roomy, dedicated popup */}
+        {showTeamModal && (!user.schoolId || user.schoolId === user.id) && (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm animate-in fade-in" onClick={() => setShowTeamModal(false)}>
+                <div className="bg-white w-full max-w-xl rounded-[2rem] p-8 shadow-2xl animate-in zoom-in-95 max-h-[90vh] overflow-y-auto custom-scrollbar" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex justify-end -mt-2 -mr-2 mb-1">
+                        <button onClick={() => setShowTeamModal(false)} className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 hover:bg-stone-200">✕</button>
+                    </div>
+                    <SchoolTeam bare />
                 </div>
             </div>
         )}
