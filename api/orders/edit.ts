@@ -42,7 +42,13 @@ export default async function handler(req: any, res: any) {
     const db = adminSdk.firestore();
     const ref = db.collection("orders").doc(String(orderId));
 
-    const newTotal = await computeOrderTotal({ entreeId, sideIds, drinkId, familyTrayId, portionSize });
+    // The order's school may be certified (e.g. Organic), which folds that standard's
+    // upgrade into every item's price. Read the order's school up front so the recomputed
+    // total matches what the parent was charged. (The transaction re-reads for authority.)
+    let preSchoolId: string | undefined;
+    try { const pre = await ref.get(); if (pre.exists) preSchoolId = (pre.data() as any).schoolId; } catch { /* ignore */ }
+
+    const newTotal = await computeOrderTotal({ entreeId, sideIds, drinkId, familyTrayId, portionSize, schoolId: preSchoolId });
 
     const userRef = db.collection("users").doc(uid);
 

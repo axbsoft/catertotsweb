@@ -39,6 +39,10 @@ export interface MenuItem {
   isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
   isBirthdayTreat?: boolean; // Eligible as a "happy birthday" treat (free for members near
                              // the child's birthday; addable for a fee otherwise)
+  // Runtime-only (not stored): labels of school meal standards whose upgrade has been folded
+  // into this item's price for a certified school (set by foldStandardsIntoMenu) — drives the
+  // "Organic · included" badge shown in place of the optional toggle.
+  includedStandards?: string[];
   image: string;
   nutrition?: {
     calories: number;

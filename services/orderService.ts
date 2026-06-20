@@ -3,7 +3,7 @@ import { db, auth } from '../lib/firebase';
 import { setDoc, updateDoc, doc, getDoc, collection, writeBatch } from 'firebase/firestore';
 import { OrderDetail, User, MenuItem, BulkOrder, PortionSize } from '../types';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { getRefundRate } from '../constants';
+import { getRefundRate, slugifyOption } from '../constants';
 
 const USE_CLOUD_FUNCTIONS = false; // Toggle this when ready to deploy
 
@@ -93,6 +93,30 @@ const getRealItemPrice = async (itemId: string, portionSize: PortionSize): Promi
     return 0;
 };
 
+// A certified school's standards (e.g. ['organic']), slugified to match item option ids.
+const getSchoolStandards = async (schoolId?: string): Promise<string[]> => {
+    if (!schoolId) return [];
+    try {
+        const ss = await getDoc(doc(db, 'users', schoolId));
+        if (ss.exists()) return (((ss.data() as any).dietaryCertifications) || []).map(slugifyOption);
+    } catch (e) { console.error(e); }
+    return [];
+};
+
+// The $ a certified school's standard folds into an item's price (so the cart total the
+// parent sees matches what the server authoritatively charges).
+const getIncludedStandardDelta = async (itemId: string, schoolStds: string[]): Promise<number> => {
+    if (!schoolStds.length) return 0;
+    try {
+        const snap = await getDoc(doc(db, 'menu_items', itemId));
+        if (snap.exists()) {
+            const data = snap.data() as MenuItem;
+            return (data.options || []).filter(o => schoolStds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+        }
+    } catch (e) { console.error(e); }
+    return 0;
+};
+
 // Sum the price deltas for an item's selected paid upgrades (Halal/Organic/…).
 const getItemOptionsDelta = async (itemId: string, selectedIds: string[]): Promise<number> => {
     if (!selectedIds || selectedIds.length === 0) return 0;
@@ -128,14 +152,17 @@ const submitOrder = async (order: OrderDetail, user: User | null) => {
         let total = 0;
         const sideIds = order.sideIds || [];
         const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
-        for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+        // A certified school (e.g. Organic) folds its standard into every item's price.
+        const schoolStds = await getSchoolStandards(order.schoolId);
+        for (const id of items) total += await getRealItemPrice(id as string, order.portionSize) + await getIncludedStandardDelta(id as string, schoolStds);
         // Paid upgrades (Halal/Organic) — add-ons membership doesn't cover; always charged.
+        // Skip any the school already folds in so we never double-charge.
         const sel = order.selectedOptions || {};
         let optionsTotal = 0;
-        for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, sel[id as string] || []);
+        for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, (sel[id as string] || []).filter(o => !schoolStds.includes(o)));
         total += optionsTotal;
         // The family tray is an add-on that membership does NOT cover — it's always charged.
-        const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
+        const trayTotal = order.familyTrayId ? (await getRealItemPrice(order.familyTrayId, order.portionSize) + await getIncludedStandardDelta(order.familyTrayId, schoolStds)) : 0;
 
         const rawOrder = {
             ...order,
@@ -176,13 +203,15 @@ const submitMultipleOrders = async (ordersList: OrderDetail[], user: User | null
             let total = 0;
             const sideIds = order.sideIds || [];
             const items = [order.entreeId, ...sideIds, order.drinkId, order.familyTrayId].filter(Boolean);
-            for (const id of items) total += await getRealItemPrice(id as string, order.portionSize);
+            // A certified school (e.g. Organic) folds its standard into every item's price.
+            const schoolStds = await getSchoolStandards(order.schoolId);
+            for (const id of items) total += await getRealItemPrice(id as string, order.portionSize) + await getIncludedStandardDelta(id as string, schoolStds);
             const sel = order.selectedOptions || {};
             let optionsTotal = 0;
-            for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, sel[id as string] || []);
+            for (const id of items) optionsTotal += await getItemOptionsDelta(id as string, (sel[id as string] || []).filter(o => !schoolStds.includes(o)));
             total += optionsTotal;
             // The family tray is an add-on that membership does NOT cover — it's always charged.
-            const trayTotal = order.familyTrayId ? await getRealItemPrice(order.familyTrayId, order.portionSize) : 0;
+            const trayTotal = order.familyTrayId ? (await getRealItemPrice(order.familyTrayId, order.portionSize) + await getIncludedStandardDelta(order.familyTrayId, schoolStds)) : 0;
 
             const rawOrder = {
                 ...order,

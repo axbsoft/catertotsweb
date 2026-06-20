@@ -10,6 +10,11 @@
 // EMERGENCY lunches are never covered; the family tray is always billed.
 import { unitPriceFor } from "./pricing.js";
 
+// Mirror of the client's slugifyOption so a school's certification label (e.g. "Organic")
+// maps to the canonical upgrade id ("organic") used on menu items.
+const slugify = (s: any): string =>
+  String(s || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
 export interface PricedLineItem {
   name: string;
   amount: number; // dollars
@@ -98,6 +103,19 @@ export async function priceParentOrder(
 
   const unit = (it: any) => unitPriceFor(it, portion);
 
+  // A certified school's standard (e.g. Organic) is folded into every item's price: the
+  // matching upgrade isn't optional, it's part of the meal. Load the school's certifications
+  // so we can add that delta authoritatively (the client never sends it as a selected option).
+  let schoolStds: string[] = [];
+  try {
+    if (order?.schoolId) {
+      const ss = await db.collection("users").doc(String(order.schoolId)).get();
+      if (ss.exists) schoolStds = (((ss.data() as any).dietaryCertifications) || []).map(slugify);
+    }
+  } catch (e) {
+    console.warn("school standards lookup failed:", e);
+  }
+
   const entree = await getItem(order?.entreeId);
   const emergency = !!(entree && entree.isEmergency);
   // Membership covers a regular lunch but not an emergency one.
@@ -110,13 +128,19 @@ export async function priceParentOrder(
 
   const push = (id: string | undefined, it: any, flat = false) => {
     if (!it) return;
+    // Folded standard upgrades (e.g. 'organic' at an Organic-certified school) are part of the
+    // meal itself, so they ride WITH the base price: covered for members, billed otherwise.
+    const incOpts = (it.options || []).filter((o: any) => schoolStds.includes(o.id));
+    const incDelta = incOpts.reduce((s: number, o: any) => s + (Number(o.priceDelta) || 0), 0);
     // The family tray (flat) is ALWAYS billed; everything else is $0 when covered.
-    const base = flat ? (Number(it.price) || 0) : (covered ? 0 : unit(it));
-    // Paid upgrades (Halal/Organic/…) are add-ons membership never covers — always billed.
-    const sel = (id && selOpts[id]) || [];
+    const base = flat ? ((Number(it.price) || 0) + incDelta) : (covered ? 0 : unit(it) + incDelta);
+    // Paid upgrades the parent actively chose (Halal/Organic/… add-ons) are never folded and
+    // never covered. Drop any that the school standard already folds in, to avoid double-charge.
+    const sel = ((id && selOpts[id]) || []).filter((oid: string) => !schoolStds.includes(oid));
     const opts = (it.options || []).filter((o: any) => sel.includes(o.id));
     const optDelta = opts.reduce((s: number, o: any) => s + (Number(o.priceDelta) || 0), 0);
-    const suffix = opts.length ? ` · ${opts.map((o: any) => o.label).join(", ")}` : "";
+    const labels = [...incOpts.map((o: any) => o.label), ...opts.map((o: any) => o.label)];
+    const suffix = labels.length ? ` · ${labels.join(", ")}` : "";
     const amount = base + optDelta;
     total += amount;
     lineItems.push({ name: `${it.name}${!flat ? portionTag : ""}${suffix}`, amount, image: it.image });

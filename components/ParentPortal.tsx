@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -165,7 +165,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   viewMode,
   setViewMode,
   homeSignal,
-  menuItems,
+  menuItems: rawMenuItems,
   menuSchedule,
   onUpdateUser,
   announcements = []
@@ -298,6 +298,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [activeSchoolName, setActiveSchoolName] = useState('');
   const [activeSchoolBreak, setActiveSchoolBreak] = useState(false);
   const [activeSchoolDiet, setActiveSchoolDiet] = useState<string[]>([]);
+
+  // At a certified school the whole menu meets the standard, so any item offering that
+  // standard as an upgrade has it FOLDED into the price (and removed as a toggle). Deriving
+  // one menu here means every price, picker, total and label below reflects it automatically.
+  const menuItems = useMemo(() => foldStandardsIntoMenu(rawMenuItems, activeSchoolDiet), [rawMenuItems, activeSchoolDiet]);
 
   // NEW: Detail View State
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
@@ -3776,6 +3781,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <div className="inline-flex items-center gap-1 bg-brand-red text-white text-[9px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full mt-2">⚠ Contains {conf.join(', ')}</div>
                                         ) : (
                                             <div className="flex flex-wrap gap-1.5 mt-2 justify-center sm:justify-start">
+                                                {(item.includedStandards || []).length > 0 && <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[9px] font-black uppercase rounded-md border border-emerald-100">✓ {item.includedStandards!.join(' · ')} · included</span>}
                                                 {item.nutrition && <span className="px-2 py-0.5 bg-orange-50 text-orange-600 text-[9px] font-black uppercase rounded-md border border-orange-100">{item.nutrition.calories} cal</span>}
                                                 {item.nutrition?.protein && <span className="px-2 py-0.5 bg-lime-50 text-lime-700 text-[9px] font-black uppercase rounded-md border border-lime-100">{item.nutrition.protein} protein</span>}
                                                 {(item.tags || []).slice(0, 3).map(t => <span key={t} className="px-2 py-0.5 bg-stone-50 text-stone-400 text-[9px] font-bold uppercase rounded-md border border-stone-100">{t}</span>)}

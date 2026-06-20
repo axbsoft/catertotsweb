@@ -39,14 +39,51 @@ export const itemOptionLabels = (item?: MenuItem | null, selectedIds: string[] =
 
 // Which of an item's upgrades are actually offered at a school certified to `schoolStandards`
 // (e.g. ['Halal']). Hides upgrades the standard already guarantees (the 'Halal' upgrade is
-// redundant at a Halal school — base price IS the halal price) and any the admin marked as
-// unavailable for that standard (e.g. Organic Grass Fed isn't sourceable as halal).
+// folded into the base price at a Halal school — see foldStandardsIntoMenu) and any the admin
+// marked as unavailable for that standard (e.g. Organic Grass Fed isn't sourceable as halal).
 export const availableItemOptions = (item?: MenuItem | null, schoolStandards: string[] = []) => {
     const stds = (schoolStandards || []).map(slugifyOption);
     return (item?.options || []).filter(o => {
         if (stds.includes(o.id)) return false; // school is already certified for this standard
         const ex = (o.excludeStandards || []).map(slugifyOption);
         return !ex.some(s => stds.includes(s)); // admin: not offered at this standard
+    });
+};
+
+// The upgrades on an item that a certified school's standard makes MANDATORY — i.e. the
+// promise is the whole menu meets that standard, so the matching upgrade (e.g. 'organic'
+// at an Organic school) is no longer optional; it's folded into the item's price.
+export const includedStandardOptions = (item?: MenuItem | null, schoolStandards: string[] = []) => {
+    const stds = (schoolStandards || []).map(slugifyOption);
+    return (item?.options || []).filter(o => stds.includes(o.id));
+};
+
+// Total $ a school's certification folds into an item's base price.
+export const includedStandardDelta = (item?: MenuItem | null, schoolStandards: string[] = []) =>
+    includedStandardOptions(item, schoolStandards).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+
+// Produce the menu a CERTIFIED school actually sees: for every item that offers the
+// school's standard as an upgrade, fold that upgrade's price into the base (every portion)
+// and drop it as a toggle — because the whole menu already meets the standard. Items with
+// no matching upgrade are returned unchanged. Non-certified schools get the menu as-is.
+// One transform means all downstream price/label code reflects it with no per-call changes.
+export const foldStandardsIntoMenu = (items: MenuItem[], schoolStandards: string[] = []): MenuItem[] => {
+    const stds = (schoolStandards || []).map(slugifyOption);
+    if (!stds.length) return items;
+    return items.map(it => {
+        const inc = (it.options || []).filter(o => stds.includes(o.id));
+        if (!inc.length) return it;
+        const delta = inc.reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+        // Bump jr/super only when they're set (truthy) — a 0/blank value means "same as
+        // Regular", and portionPrice already falls back to the bumped base price.
+        return {
+            ...it,
+            price: (Number(it.price) || 0) + delta,
+            juniorPrice: it.juniorPrice ? (Number(it.juniorPrice) || 0) + delta : it.juniorPrice,
+            superPrice: it.superPrice ? (Number(it.superPrice) || 0) + delta : it.superPrice,
+            options: (it.options || []).filter(o => !stds.includes(o.id)),
+            includedStandards: inc.map(o => o.label),
+        };
     });
 };
 
