@@ -47,8 +47,8 @@ not yet built. Pull from the backlog whenever you want to build something next.
 - **A/R ledger + mark-paid** — track invoiced / paid / outstanding for check & invoice schools.
 
 ### 🎨 Polish
-- **Dark mode** — a proper, systematic pass so every screen is consistent (bones already exist:
-  `isDarkMode` toggle + partial `dark:` classes). Treat as a dedicated polish project.
+- ✅ **Dark mode** — shipped on trial: header sun/moon toggle + a global dark theme remap
+  (index.css) covering every screen. Easy to remove if it doesn't earn its keep.
 
 ### 📈 Grow revenue
 - **Auto-reload wallet** — top up from a saved card when the balance runs low.
@@ -64,7 +64,9 @@ not yet built. Pull from the backlog whenever you want to build something next.
 - **Child "dislikes" list** — soft preferences (e.g. "no mushrooms") that warn at ordering.
 
 ### 🔔 Fewer forgotten orders / fill more days
-- **Cutoff "last-call" nudge** + **add-to-calendar (.ics)** for confirmed lunch days.
+- 👍 **Cutoff "last-call" nudge** (greenlit) — remind a parent shortly BEFORE the daily cutoff on
+  days their child has no order yet, so they order a real lunch instead of falling into the
+  emergency-meal window. (Add-to-calendar/.ics — dropped, not doing.)
 - **"Unbooked days" nudge** — list a family's upcoming school days with no order, one tap to fill.
 
 ### 🧑‍🍳 Operations / kitchen
