@@ -1810,7 +1810,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
 
                     <div>
-                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">School Lunch Days</label>
+                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Lunch Reminders</label>
                         <div className="flex gap-2">
                             {[{ d: 1, l: 'Mon' }, { d: 2, l: 'Tue' }, { d: 3, l: 'Wed' }, { d: 4, l: 'Thu' }, { d: 5, l: 'Fri' }].map(({ d, l }) => {
                                 const on = newStudentLunchDays.includes(d);
@@ -1824,7 +1824,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 );
                             })}
                         </div>
-                        <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Which days {studentFirstName || 'your child'} buys lunch (the rest, you pack from home). We'll only remind you about these days. Leave all on if they order most days.</p>
+                        <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Days we'll remind you to order {studentFirstName || 'your child'}'s lunch — keep them all on so you never miss one.</p>
                     </div>
 
                     <div>
