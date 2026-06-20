@@ -64,6 +64,9 @@ export interface Student {
   schoolName?: string;
   schoolCode?: string;
   grade: string;
+  // An adult eater (teacher / school staff) ordering lunch for themselves, rather than
+  // a child. Adults default to a Regular portion and skip the birthday-treat perk.
+  staff?: boolean;
   allergies: string[];
   strictMode: boolean;
   portionSize: PortionSize;

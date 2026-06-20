@@ -245,6 +245,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [confirmedSchool, setConfirmedSchool] = useState<{id: string, name: string, code: string} | null>(null);
 
   const [newStudentGrade, setNewStudentGrade] = useState('');
+  const [newStudentIsStaff, setNewStudentIsStaff] = useState(false); // adult eater (teacher/staff)
   const [newStudentBirthday, setNewStudentBirthday] = useState('');
   const [newStudentPortion, setNewStudentPortion] = useState<PortionSize>('Regular');
   const [newStudentAllergies, setNewStudentAllergies] = useState<string[]>([]);
@@ -693,6 +694,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               }
               
               setNewStudentGrade(s.grade);
+              setNewStudentIsStaff(!!s.staff);
               setNewStudentBirthday(s.birthday || '');
               setNewStudentPortion(s.portionSize);
               setNewStudentAllergies(s.allergies);
@@ -705,7 +707,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // Pre-fill the school from the parent's signup code — kids are usually at the
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
-          setNewStudentGrade(''); setNewStudentBirthday('');
+          setNewStudentGrade(''); setNewStudentIsStaff(false); setNewStudentBirthday('');
           setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]);
           setAcceptedTerms(false);
           setOnboardingError('');
@@ -924,11 +926,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               schoolId: confirmedSchool.id,
               schoolName: confirmedSchool.name, 
               schoolCode: confirmedSchool.code,
-              grade: newStudentGrade,
+              grade: newStudentIsStaff ? (newStudentGrade.trim() || 'Staff') : newStudentGrade,
+              staff: newStudentIsStaff,
               allergies: newStudentAllergies,
               strictMode: newStudentStrict,
               defaultOptions: newStudentOptions,
-              portionSize: newStudentPortion,
+              portionSize: newStudentIsStaff ? 'Regular' : newStudentPortion,
               birthday: newStudentBirthday
           };
 
@@ -1711,7 +1714,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         <input required value={studentFirstName} onChange={e => setStudentFirstName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-orange-200" placeholder="First Name" />
                         <input required value={studentLastName} onChange={e => setStudentLastName(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400 focus:ring-2 focus:ring-orange-200" placeholder="Last Name" />
                     </div>
-                    
+
+                    {/* Child vs teacher/staff — staff order lunch for themselves (adult portion). */}
+                    <div>
+                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Who is this lunch for?</label>
+                        <div className="flex gap-2 p-1 bg-stone-50 rounded-2xl border border-stone-100">
+                            {([[false, '🧒 A child'], [true, '🧑‍🏫 Teacher / Staff']] as [boolean, string][]).map(([v, l]) => (
+                                <button key={String(v)} type="button" onClick={() => setNewStudentIsStaff(v)} className={`flex-1 py-3 rounded-xl font-bold uppercase text-xs transition-all ${newStudentIsStaff === v ? 'bg-white shadow-md text-orange-600 ring-1 ring-orange-100' : 'text-stone-400 hover:text-stone-600'}`}>{l}</button>
+                            ))}
+                        </div>
+                    </div>
+
                     <div className="space-y-2">
                         {confirmedSchool ? (
                             <div className="flex items-center justify-between p-4 bg-white border-2 border-emerald-100 rounded-2xl shadow-sm animate-in fade-in zoom-in-95 group">
@@ -1778,10 +1791,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
-                        <input required value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400" placeholder="Grade (e.g. 2nd)" />
-                        <input type="date" value={newStudentBirthday} onChange={e => setNewStudentBirthday(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800" />
+                        <input required={!newStudentIsStaff} value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400" placeholder={newStudentIsStaff ? 'Role (e.g. Teacher) — optional' : 'Grade (e.g. 2nd)'} />
+                        <input type="date" value={newStudentBirthday} onChange={e => setNewStudentBirthday(e.target.value)} title={newStudentIsStaff ? 'Birthday (optional)' : 'Birthday'} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800" />
                     </div>
 
+                    {!newStudentIsStaff && (
                     <div>
                         <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Meal Size</label>
                         <div className="flex gap-4 p-1 bg-stone-50 rounded-2xl border border-stone-100">
@@ -1790,6 +1804,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             ))}
                         </div>
                     </div>
+                    )}
 
                     <div>
                         <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Dietary Restrictions</label>
