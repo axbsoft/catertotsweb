@@ -1837,7 +1837,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const openEditModal = (item: MenuItem) => {
       setEditingItem({
           id: item.id, name: item.name, description: item.description || '', category: item.category,
-          price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, superPrice: item.superPrice, tags: Array.isArray(item.tags) ? [...item.tags] : [],
+          price: Number(item.price) || 0, juniorPrice: item.juniorPrice == null ? null : Number(item.juniorPrice), superPrice: item.superPrice == null ? null : Number(item.superPrice), tags: Array.isArray(item.tags) ? [...item.tags] : [],
           image: item.image || '',
           // Carry these through so reopening the editor doesn't silently wipe them on save.
           isEmergency: !!item.isEmergency,
@@ -1894,7 +1894,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           if (typeof v === 'number' && isFinite(v)) cleanNutrition[k] = v;
       });
       const finalItem = {
-          ...editingItem, price: Number(editingItem.price) || 0, juniorPrice: Number(editingItem.juniorPrice) || 0, superPrice: Number(editingItem.superPrice) || 0,
+          // A blank size price is stored as null = "size not offered" (hidden in the bulk
+          // builder). 0 is kept as 0 = "offered, same price as Regular". Number-coerce the rest.
+          ...editingItem, price: Number(editingItem.price) || 0,
+          juniorPrice: editingItem.juniorPrice == null || Number.isNaN(Number(editingItem.juniorPrice)) ? null : Number(editingItem.juniorPrice),
+          superPrice: editingItem.superPrice == null || Number.isNaN(Number(editingItem.superPrice)) ? null : Number(editingItem.superPrice),
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
@@ -2668,14 +2672,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Junior Price</label>
-                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.juniorPrice} onChange={e => setEditingItem({...editingItem, juniorPrice: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" placeholder="—" value={editingItem.juniorPrice ?? ''} onChange={e => setEditingItem({...editingItem, juniorPrice: e.target.value === '' ? null : parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
                                                 </div>
                                                 <div>
                                                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-2 block">Super Price</label>
-                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.superPrice ?? ''} onChange={e => setEditingItem({...editingItem, superPrice: e.target.value === '' ? undefined : parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
+                                                    <div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" placeholder="—" value={editingItem.superPrice ?? ''} onChange={e => setEditingItem({...editingItem, superPrice: e.target.value === '' ? null : parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-7 pr-2 font-black text-stone-800 text-xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
                                                 </div>
                                             </div>
-                                            <p className="-mt-4 text-[11px] text-stone-400 font-medium ml-1">Leave Junior / Super blank (or 0) to charge the Regular price for that size.</p>
+                                            <p className="-mt-4 text-[11px] text-stone-400 font-medium ml-1">Leave a size <b>blank</b> to hide it (not offered — e.g. one-size milk). Enter <b>0</b> to offer it at the Regular price.</p>
                                             {/* Paid upgrades (Halal / Organic / …) — sits right under the prices */}
                                             <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-100">
                                                 <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Paid Upgrades</label>

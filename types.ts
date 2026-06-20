@@ -27,8 +27,9 @@ export interface MenuItem {
   description: string;
   category: 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray';
   price: number;
-  juniorPrice?: number;   // smaller "Junior" portion
-  superPrice?: number;    // larger "Super" portion
+  juniorPrice?: number | null;   // smaller "Junior" portion. null/absent = size NOT offered (hidden
+                                 // in the bulk builder); 0 = offered at the same price as Regular.
+  superPrice?: number | null;    // larger "Super" portion. Same null vs 0 rule as juniorPrice.
   // Optional paid upgrades a parent can add per order (e.g. Halal +$2, Organic +$1.50).
   // `id` is a canonical slug (e.g. 'halal') shared across items so a child's saved
   // preference can auto-apply the matching upgrade wherever it's offered.

@@ -739,6 +739,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                 <span className="text-[9px] font-bold text-stone-400 mt-1">${item.price.toFixed(2)}</span>
             </div>
             
+            {/* Only show a size when it's offered: a price was entered (incl 0). A blank
+                (null) price means the item is one-size — e.g. a standard milk box. */}
+            {item.juniorPrice != null && (
             <div className="flex flex-col items-center border-l border-stone-200 pl-4">
                 <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Junior</span>
                 <input
@@ -751,7 +754,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     ${portionPrice(item, 'Junior').toFixed(2)}
                 </span>
             </div>
+            )}
 
+            {item.superPrice != null && (
             <div className="flex flex-col items-center border-l border-stone-200 pl-4">
                 <span className="text-[9px] font-black text-stone-400 uppercase tracking-widest mb-1">Super</span>
                 <input
@@ -764,6 +769,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     ${portionPrice(item, 'Super').toFixed(2)}
                 </span>
             </div>
+            )}
         </div>
     </div>
   );
@@ -1459,6 +1465,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                               </div>
                                           </td>
                                           <td className="p-4">
+                                              {entree.juniorPrice != null ? (
                                               <div className="relative">
                                                   <input
                                                       type="number" min="0" placeholder="0"
@@ -1468,8 +1475,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                   />
                                                   <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">JR</span>
                                               </div>
+                                              ) : <span className="text-stone-300 font-black pl-4">—</span>}
                                           </td>
                                           <td className="p-4">
+                                              {entree.superPrice != null ? (
                                               <div className="relative">
                                                   <input
                                                       type="number" min="0" placeholder="0"
@@ -1479,6 +1488,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                   />
                                                   <span className="absolute right-3 top-3 text-[10px] font-black text-stone-300 uppercase tracking-widest pointer-events-none">SUP</span>
                                               </div>
+                                              ) : <span className="text-stone-300 font-black pl-4">—</span>}
                                           </td>
                                       </tr>
                                       );
