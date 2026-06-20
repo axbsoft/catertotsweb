@@ -1878,52 +1878,63 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const openDays = monthDaysData.length;
       return (
           <div className="max-w-6xl mx-auto pb-40 animate-in fade-in slide-in-from-bottom-4 pt-4 px-1">
-              {/* Header */}
-              <div className="flex items-center gap-3 mb-6">
-                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-greenDark hover:border-emerald-100 transition-colors shrink-0" title="Back to calendar">
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                  </button>
-                  <div>
-                      <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">Easy Fill ⚡</h2>
-                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">Plan {activeStudent?.name?.split(' ')[0] || 'your child'}'s whole month at once</p>
+              {/* Header / Global Controls — mirrors the school Bulk Fill banner */}
+              <div className="relative group rounded-[2.5rem] mb-8">
+                  <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
+                      <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
+                      <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
                   </div>
-              </div>
 
-              {/* Brand hero — set defaults & apply to every open day */}
-              <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-greenDark via-brand-green to-brand-lime text-white p-6 sm:p-7 mb-6">
-                  <div className="absolute -top-12 -right-12 w-52 h-52 bg-white/10 rounded-full" />
-                  <div className="absolute -bottom-16 -left-10 w-44 h-44 bg-white/10 rounded-full" />
-                  <div className="relative">
-                      <div className="flex items-center gap-2.5 mb-1">
-                          <span className="w-9 h-9 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-lg shrink-0">⚡</span>
-                          <p className="font-black font-display text-xl leading-tight">Set your go-to sides &amp; drink</p>
+                  <div className="relative z-10 p-6 md:p-8 flex flex-col xl:flex-row items-start xl:items-center gap-6">
+                      <div className="flex items-center gap-4 shrink-0">
+                        <button
+                            onClick={() => setViewMode('planner')}
+                            className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
+                            title="Back to calendar"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                        </button>
+
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 font-bold text-xl shadow-sm border border-orange-200">⚡</div>
+                            <div>
+                                <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
+                                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">
+                                    {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}
+                                </p>
+                            </div>
+                        </div>
                       </div>
-                      <p className="text-sm font-medium text-white/80 mb-4">Apply them to all {openDays} open {openDays === 1 ? 'day' : 'days'} this month, then fine-tune any day below.</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          <div className="bg-white rounded-xl p-1"><CustomFoodSelect value={globalSide1} onChange={setGlobalSide1} options={availableSides} placeholder="Side 1" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
-                          <div className="bg-white rounded-xl p-1"><CustomFoodSelect value={globalSide2} onChange={setGlobalSide2} options={availableSides} placeholder="Side 2" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
-                          <div className="bg-white rounded-xl p-1"><CustomFoodSelect value={globalDrink} onChange={setGlobalDrink} options={availableDrinks} placeholder="Drink" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
+
+                      <div className="flex flex-col md:flex-row items-center gap-3 w-full bg-stone-50/80 backdrop-blur-sm p-3 rounded-2xl border border-stone-100">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
+                              <CustomFoodSelect value={globalSide1} onChange={setGlobalSide1} options={availableSides} placeholder="Side 1" allowNone={true} activeStudent={activeStudent} className="w-full" />
+                              <CustomFoodSelect value={globalSide2} onChange={setGlobalSide2} options={availableSides} placeholder="Side 2" allowNone={true} activeStudent={activeStudent} className="w-full" />
+                              <CustomFoodSelect value={globalDrink} onChange={setGlobalDrink} options={availableDrinks} placeholder="Drink" allowNone={true} activeStudent={activeStudent} className="w-full" />
+                          </div>
+
                           <button
                               onClick={() => applyGlobalDefaults(allDateStrings)}
-                              className="h-full min-h-[46px] px-6 bg-white text-brand-greenDark rounded-xl font-black uppercase text-[11px] tracking-widest shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 whitespace-nowrap"
+                              title={`Sets these sides & drink on every open day this month (${openDays} ${openDays === 1 ? 'day' : 'days'})`}
+                              className="h-[42px] px-6 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-brand-green/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center"
                           >
-                              ✓ Apply to all
+                              ✓ Apply to All
                           </button>
                       </div>
                   </div>
               </div>
 
               {/* Per-day grid */}
-              <div className="bg-white rounded-[2rem] shadow-sm border border-stone-100 overflow-hidden">
+              <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-visible">
                   <div className="overflow-x-auto custom-scrollbar">
                       <table className="w-full text-left border-collapse min-w-[1000px]">
-                          <thead className="bg-emerald-50/70 border-b border-emerald-100">
+                          <thead className="bg-orange-50/50 border-b border-stone-100">
                               <tr>
-                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-brand-greenDark/70 w-28 sticky left-0 bg-emerald-50/70 z-10">Day</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-brand-greenDark/70 w-64">Entrée</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-brand-greenDark/70 w-48">Side 1</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-brand-greenDark/70 w-48">Side 2</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-brand-greenDark/70 w-48">Drink</th>
+                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-28 sticky left-0 bg-orange-50/50 z-10">Day</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-64">Entrée</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 1</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 2</th>
+                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Drink</th>
                               </tr>
                           </thead>
                           <tbody className="divide-y divide-stone-100">
