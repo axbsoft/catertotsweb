@@ -532,7 +532,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   src={usdaOrganicSeal}
                   alt="USDA Certified Organic"
                   title={`Every meal at ${activeSchoolName || 'this school'} is USDA Certified Organic`}
-                  className="shrink-0 w-11 h-11 rounded-full object-contain shadow-sm"
+                  className="shrink-0 w-8 h-8 rounded-full object-contain shadow-sm"
               />
           );
       }
@@ -540,12 +540,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           <div
               key={std}
               title={`Every meal at ${activeSchoolName || 'this school'} is Certified ${std}`}
-              className="shrink-0 w-11 h-11 rounded-full border-2 border-emerald-500 text-emerald-600 bg-white flex flex-col items-center justify-center -rotate-12 shadow-sm"
+              className="shrink-0 w-8 h-8 rounded-full border-2 border-emerald-500 text-emerald-600 bg-white flex flex-col items-center justify-center -rotate-12 shadow-sm"
               style={{ boxShadow: 'inset 0 0 0 2px rgba(16,185,129,0.2)' }}
           >
-              <span className="text-[6px] font-black tracking-tighter leading-none">100%</span>
-              <span className="text-[9px] font-black uppercase leading-none mt-px">{std}</span>
-              <span className="text-[4.5px] font-bold uppercase tracking-[0.15em] leading-none mt-px">Certified</span>
+              <span className="text-[5px] font-black tracking-tighter leading-none">100%</span>
+              <span className="text-[8px] font-black uppercase leading-none mt-px">{std}</span>
+              <span className="text-[3.5px] font-bold uppercase tracking-[0.15em] leading-none mt-px">Certified</span>
           </div>
       );
   };
