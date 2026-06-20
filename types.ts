@@ -55,9 +55,6 @@ export interface MenuItem {
     sugarG?: number;
     sodiumMg?: number;
   };
-  portionUnit: 'count' | 'oz' | 'cup' | 'slice' | 'bag' | 'tbsp';
-  portionRegular: number;
-  portionJunior: number;
 }
 
 export interface Student {

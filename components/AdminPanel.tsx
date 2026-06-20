@@ -290,7 +290,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // We initialize nutrition structure to avoid undefined errors
   const [editingItem, setEditingItem] = useState<Partial<MenuItem>>({
       nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] },
-      portionUnit: 'count', portionRegular: 1, portionJunior: 1
   });
   
   const [csvText, setCsvText] = useState('');
@@ -433,9 +432,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               tags: tagsVal,
               image: imageVal || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
               juniorPrice: juniorPriceVal,
-              portionUnit: 'count' as const,
-              portionRegular: 1,
-              portionJunior: 1,
               nutrition: { calories: caloriesVal, protein: '0g', carbs: '0g', fat: '0g', allergens: [] },
               warnings,
               errors,
@@ -1700,7 +1696,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const newId = Math.random().toString(36).substr(2, 9);
       setEditingItem({
           id: newId, name: '', description: '', category: 'entree', price: 0, juniorPrice: 0, tags: [],
-          image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c', portionUnit: 'count', portionRegular: 1, portionJunior: 1, nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
+          image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c', nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
       });
       setWizardStep(1);
       setShowItemModal(true);
@@ -1710,8 +1706,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setEditingItem({
           id: item.id, name: item.name, description: item.description || '', category: item.category,
           price: Number(item.price) || 0, juniorPrice: Number(item.juniorPrice) || 0, tags: Array.isArray(item.tags) ? [...item.tags] : [],
-          image: item.image || '', portionUnit: item.portionUnit || 'count', portionRegular: Number(item.portionRegular) || 1,
-          portionJunior: Number(item.portionJunior) || 1,
+          image: item.image || '',
           // Carry these through so reopening the editor doesn't silently wipe them on save.
           isEmergency: !!item.isEmergency,
           isBirthdayTreat: !!item.isBirthdayTreat,
@@ -1836,9 +1831,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   description: cols[3]?.trim() || '',
                   tags: cols[4] ? cols[4].split('|').map(t => t.trim()) : [],
                   image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
-                  portionUnit: 'count',
-                  portionRegular: 1,
-                  portionJunior: 1,
                   nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
               };
               onAddMenuItem(newItem);
@@ -4521,9 +4513,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     tags: item.tags,
                                                     image: item.image,
                                                     juniorPrice: item.juniorPrice,
-                                                    portionUnit: item.portionUnit,
-                                                    portionRegular: item.portionRegular,
-                                                    portionJunior: item.portionJunior,
                                                     nutrition: item.nutrition
                                                 });
                                             });
