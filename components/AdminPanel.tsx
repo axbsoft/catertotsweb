@@ -871,6 +871,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return days;
   }, [currentPlannerMonth]);
 
+  // PRE-PUBLISH ALLERGY COVERAGE: for the current menu context, find days where an
+  // allergic student would have NO safe entrée. In GLOBAL we check every allergic kid
+  // who eats the global menu that day (i.e. whose school hasn't overridden it); in a
+  // school context we check that school's allergic kids against their effective menu.
+  const allergyCoverage = useMemo(() => {
+    const empty = { problems: [] as { dateStr: string; day: Date; students: { name: string; allergies: string[] }[] }[], checkedKids: 0 };
+    if (menuContext === 'FAMILY_TRAY' || menuContext === 'EMERGENCY') return empty;
+    const isGlobal = menuContext === 'GLOBAL';
+    const allergicKids = users.flatMap(u => (u.students || []))
+      .filter(s => (s.allergies || []).length > 0);
+    const relevantKids = isGlobal ? allergicKids : allergicKids.filter(s => s.schoolId === menuContext);
+    if (relevantKids.length === 0) return empty;
+
+    const entreesOf = (ids: string[]) => ids.map(id => menuItems.find(i => i.id === id)).filter(i => i && i.category === 'entree') as MenuItem[];
+    const problems: typeof empty.problems = [];
+    for (const day of plannerDays) {
+      const dateStr = formatDateKey(day);
+      const globalItems = (menuSchedule[dateStr] || []) as string[];
+      const dayKids: { name: string; allergies: string[] }[] = [];
+      for (const kid of relevantKids) {
+        const override = menuSchedule[`${dateStr}::${kid.schoolId}`] as string[] | undefined;
+        const hasOverride = !!override && override.length > 0;
+        if (isGlobal && hasOverride) continue; // covered by that school's own context
+        const entrees = entreesOf(hasOverride && !isGlobal ? override! : globalItems);
+        if (entrees.length === 0) continue; // no menu scheduled that day → not a gap
+        if (!entrees.some(e => isItemSafe(kid.allergies, e))) dayKids.push({ name: kid.name || 'A student', allergies: kid.allergies });
+      }
+      if (dayKids.length) problems.push({ dateStr, day, students: dayKids });
+    }
+    return { problems, checkedKids: relevantKids.length };
+  }, [menuContext, users, menuSchedule, menuItems, plannerDays]);
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, setContent: (val: string) => void) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1436,12 +1468,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [menuItems, databaseSearch, databaseCategory]);
 
   const handleSyncMenu = async () => {
+      // Safety net: warn if publishing would leave an allergic student without a safe
+      // entrée on some day (they'd otherwise have nothing to order).
+      const probs = allergyCoverage.problems;
+      if (probs.length > 0) {
+          const days = probs.length;
+          const kids = new Set(probs.flatMap(p => p.students.map(s => s.name))).size;
+          const sample = probs.slice(0, 4).map(p => `• ${p.day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} — ${p.students.length} student${p.students.length > 1 ? 's' : ''}`).join('\n');
+          const ok = window.confirm(
+              `⚠️ Allergy gap: ${days} day${days > 1 ? 's' : ''} leave ${kids} allergic student${kids > 1 ? 's' : ''} with no safe entrée.\n\n${sample}${probs.length > 4 ? `\n…and ${probs.length - 4} more` : ''}\n\nPublish anyway?`
+          );
+          if (!ok) return;
+      }
       setIsSyncing(true);
       setIsPublished(false);
       await new Promise(r => setTimeout(r, 800));
       setIsSyncing(false);
       setIsPublished(true);
-      
+
       // Reset published state after 3 seconds
       setTimeout(() => {
           setIsPublished(false);
@@ -2286,6 +2330,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <span key={label} className="flex items-center gap-1.5 text-[10px] font-bold text-stone-500"><span className={`w-2.5 h-2.5 rounded-full ${dot}`} />{label}</span>
                                             ))}
                                         </div>
+
+                                        {/* Allergy coverage — flags days an allergic student would have no safe entrée */}
+                                        {allergyCoverage.checkedKids > 0 && (
+                                            allergyCoverage.problems.length === 0 ? (
+                                                <div className="mb-5 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-100">
+                                                    <span className="text-base">🛡️</span>
+                                                    <p className="text-xs font-bold text-emerald-700">Allergy-safe — every allergic student ({allergyCoverage.checkedKids}) has a safe entrée on each menu day{menuContext === 'GLOBAL' ? ' (global menu)' : ''}.</p>
+                                                </div>
+                                            ) : (
+                                                <details className="mb-5 rounded-2xl border-2 border-brand-red/30 bg-rose-50 overflow-hidden">
+                                                    <summary className="cursor-pointer list-none flex items-center gap-2 px-4 py-3">
+                                                        <span className="text-base">⚠️</span>
+                                                        <p className="text-xs font-black text-brand-red flex-1">{allergyCoverage.problems.length} day{allergyCoverage.problems.length > 1 ? 's' : ''} leave allergic students with no safe entrée</p>
+                                                        <span className="text-[10px] font-black uppercase tracking-wide text-brand-red/70">Review</span>
+                                                    </summary>
+                                                    <div className="px-4 pb-3 space-y-2">
+                                                        {allergyCoverage.problems.map(p => (
+                                                            <button key={p.dateStr} onClick={() => setSelectedDay(p.day)} className="w-full text-left bg-white rounded-xl border border-rose-100 px-3 py-2 hover:border-brand-red transition-colors">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="text-xs font-black text-stone-700">{p.day.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                                                                    <span className="text-[10px] font-black uppercase tracking-wide text-brand-red bg-rose-100 px-2 py-0.5 rounded-full shrink-0">{p.students.length} at risk</span>
+                                                                </div>
+                                                                <p className="text-[11px] text-stone-500 font-medium mt-0.5 truncate">{p.students.map(s => `${s.name} (${s.allergies.join(', ')})`).join(' · ')}</p>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </details>
+                                            )
+                                        )}
                                         <div className="grid grid-cols-5 gap-4">
                                             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => <div key={d} className="text-center text-xs font-black text-stone-300 uppercase tracking-widest mb-2">{d}</div>)}
                                             {plannerDays.map(day => {
