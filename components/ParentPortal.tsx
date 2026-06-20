@@ -1672,7 +1672,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       }
       return (
           <NutritionReport
-              variant="page"
               student={activeStudent}
               orders={orders}
               menuItems={menuItems}
@@ -1684,7 +1683,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   if (viewMode === 'recap') {
       return (
           <YearInReview
-              variant="page"
               students={students}
               orders={orders}
               menuItems={menuItems}

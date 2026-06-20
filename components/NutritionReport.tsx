@@ -6,7 +6,7 @@ import { NUTRIENTS, NutrientKey, itemNutrient, formatDateKey } from '../constant
 // of every confirmed/delivered meal (entrée + sides + drink) the child has eaten in the
 // chosen window, then shows totals, per-meal averages, and a macro breakdown. Reads the
 // numeric nutrition fields admins enter on each menu item (falling back to the legacy
-// "24g" strings), so it needs no new data on the order itself.
+// "24g" strings), so it needs no new data on the order itself. Full-page layout.
 
 type Period = 'week' | 'month' | '90';
 
@@ -26,9 +26,7 @@ const NutritionReport: React.FC<{
   orders: OrderDetail[];
   menuItems: MenuItem[];
   onClose: () => void;
-  variant?: 'modal' | 'page';
-}> = ({ student, orders, menuItems, onClose, variant = 'modal' }) => {
-  const isPage = variant === 'page';
+}> = ({ student, orders, menuItems, onClose }) => {
   const [period, setPeriod] = useState<Period>('month');
 
   const byId = useMemo(() => {
@@ -43,7 +41,6 @@ const NutritionReport: React.FC<{
     start.setDate(start.getDate() - (PERIODS.find(p => p.id === period)?.days ?? 30));
     const startKey = formatDateKey(start);
 
-    // Meals the child has already eaten in the window.
     const meals = orders.filter(o =>
       o.studentId === student.id &&
       (o.status === 'confirmed' || o.status === 'delivered') &&
@@ -51,18 +48,16 @@ const NutritionReport: React.FC<{
     );
 
     const totals = Object.fromEntries(NUTRIENTS.map(d => [d.key, 0])) as Record<NutrientKey, number>;
-    let withData = 0; // meals that had at least some nutrition info
+    let withData = 0;
 
     meals.forEach(o => {
       let any = false;
       if (o.nutritionSnapshot) {
-        // Captured at confirm time — accurate even if the menu later changed.
         NUTRIENTS.forEach(d => {
           const v = Number((o.nutritionSnapshot as Record<string, number>)[d.key]) || 0;
           if (v) { totals[d.key] += v; any = true; }
         });
       } else {
-        // Older orders (pre-snapshot): fall back to the current menu item by id.
         const items = [o.entreeId, ...(o.sideIds || []), o.drinkId]
           .filter(Boolean)
           .map(id => byId.get(id as string))
@@ -91,121 +86,102 @@ const NutritionReport: React.FC<{
 
   const firstName = student.name?.split(' ')[0] || 'your child';
 
-  const card = (
-    <div className={isPage
-      ? "bg-white rounded-[2rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden"
-      : "w-full max-w-lg bg-white rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col"}
-      onClick={isPage ? undefined : (e => e.stopPropagation())}>
-        {/* Header */}
-        <div className="bg-gradient-to-br from-brand-greenDark via-brand-green to-brand-lime text-white p-6 relative shrink-0">
-          <button onClick={onClose} aria-label={isPage ? 'Back' : 'Close'} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
-            {isPage ? (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-            ) : (
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            )}
+  return (
+    <div className="max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24 px-1">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 mb-8 flex-wrap">
+        <div className="flex items-center gap-3">
+          <button onClick={onClose} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-greenDark hover:border-emerald-100 transition-colors shrink-0" title="Back">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <p className="text-[10px] font-black uppercase tracking-widest text-white/70">Nutrition report</p>
-          <h2 className="text-2xl font-black font-display leading-tight">{firstName}'s plate 🥦</h2>
-          <p className="text-sm font-medium text-white/80 mt-0.5">What {firstName} has eaten lately.</p>
+          <div>
+            <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">{firstName}'s Nutrition 🥦</h2>
+            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">What {firstName} has eaten lately</p>
+          </div>
         </div>
-
-        {/* Period tabs */}
-        <div className="flex gap-1 p-1.5 m-4 mb-2 bg-stone-100 rounded-2xl shrink-0">
+        <div className="flex gap-1 p-1.5 bg-stone-100 rounded-2xl">
           {PERIODS.map(p => (
             <button
               key={p.id}
               onClick={() => setPeriod(p.id)}
-              className={`flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-all ${period === p.id ? 'bg-white text-brand-greenDark shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+              className={`px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-all ${period === p.id ? 'bg-white text-brand-greenDark shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
             >
               {p.label}
             </button>
           ))}
         </div>
+      </div>
 
-        <div className={isPage ? "px-5 pb-6" : "overflow-y-auto px-5 pb-6 custom-scrollbar"}>
-          {meals === 0 ? (
-            <div className="text-center py-12">
-              <div className="text-4xl mb-3">🍽️</div>
-              <p className="font-black text-stone-500">No meals eaten in this window yet</p>
-              <p className="text-sm text-stone-400 font-medium mt-1">Once {firstName} has lunches in this period, the breakdown shows up here.</p>
-            </div>
-          ) : (
-            <>
-              {/* Meal count + calories headline */}
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="bg-emerald-50 rounded-2xl p-4 text-center">
-                  <p className="text-3xl font-black text-emerald-700 font-display leading-none">{meals}</p>
-                  <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mt-1">Lunches eaten</p>
+      {meals === 0 ? (
+        <div className="bg-white rounded-[2.5rem] p-16 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+          <div className="text-5xl mb-4">🍽️</div>
+          <p className="font-black text-stone-500 text-lg font-display">No meals eaten in this window yet</p>
+          <p className="text-sm text-stone-400 font-medium mt-1">Once {firstName} has lunches in this period, the breakdown shows up here.</p>
+        </div>
+      ) : (
+        <>
+          <div className="grid lg:grid-cols-3 gap-6 items-start">
+            {/* LEFT: headline + macros */}
+            <div className="lg:col-span-1 space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-white rounded-3xl p-6 text-center shadow-sm border border-stone-100">
+                  <p className="text-4xl font-black text-emerald-600 font-display leading-none">{meals}</p>
+                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mt-1.5">Lunches eaten</p>
                 </div>
-                <div className="bg-orange-50 rounded-2xl p-4 text-center">
-                  <p className="text-3xl font-black text-orange-600 font-display leading-none">{round(totals.calories)}</p>
-                  <p className="text-[10px] font-black text-orange-500 uppercase tracking-widest mt-1">Total calories</p>
+                <div className="bg-white rounded-3xl p-6 text-center shadow-sm border border-stone-100">
+                  <p className="text-4xl font-black text-orange-500 font-display leading-none">{round(totals.calories)}</p>
+                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mt-1.5">Total calories</p>
                 </div>
               </div>
 
-              {/* Macro split bar */}
               {macroCal > 0 && (
-                <div className="mb-4">
-                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Where the calories came from</p>
-                  <div className="flex h-3 rounded-full overflow-hidden bg-stone-100">
+                <div className="bg-white rounded-3xl p-6 shadow-sm border border-stone-100">
+                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-3">Where the calories came from</p>
+                  <div className="flex h-4 rounded-full overflow-hidden bg-stone-100">
                     <div className="bg-sky-400" style={{ width: `${pct(pCal)}%` }} title={`Protein ${pct(pCal)}%`} />
                     <div className="bg-amber-400" style={{ width: `${pct(cCal)}%` }} title={`Carbs ${pct(cCal)}%`} />
                     <div className="bg-rose-400" style={{ width: `${pct(fCal)}%` }} title={`Fat ${pct(fCal)}%`} />
                   </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] font-bold">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-[11px] font-bold">
                     <span className="flex items-center gap-1.5 text-stone-500"><span className="w-2.5 h-2.5 rounded-full bg-sky-400" />Protein {pct(pCal)}%</span>
                     <span className="flex items-center gap-1.5 text-stone-500"><span className="w-2.5 h-2.5 rounded-full bg-amber-400" />Carbs {pct(cCal)}%</span>
                     <span className="flex items-center gap-1.5 text-stone-500"><span className="w-2.5 h-2.5 rounded-full bg-rose-400" />Fat {pct(fCal)}%</span>
                   </div>
                 </div>
               )}
+            </div>
 
-              {/* Nutrient table: total + per-meal average */}
-              <div className="rounded-2xl border border-stone-100 overflow-hidden">
-                <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-4 py-2.5 bg-stone-50 text-[10px] font-black text-stone-400 uppercase tracking-widest">
-                  <span>Nutrient</span>
-                  <span className="text-right w-16">Total</span>
-                  <span className="text-right w-20">Avg / meal</span>
-                </div>
-                {NUTRIENTS.filter(d => d.key !== 'calories').map((d, i) => {
-                  const total = totals[d.key];
-                  const avg = meals > 0 ? total / meals : 0;
-                  return (
-                    <div key={d.key} className={`grid grid-cols-[1fr_auto_auto] gap-3 px-4 py-2.5 items-center ${i % 2 ? 'bg-white' : 'bg-stone-50/40'}`}>
-                      <span className="text-sm font-bold text-stone-700">{d.label}</span>
-                      <span className="text-right w-16 text-sm font-black text-stone-800">{round(total, 1)}{d.unit}</span>
-                      <span className="text-right w-20 text-sm font-bold text-stone-500">{round(avg, 1)}{d.unit}</span>
-                    </div>
-                  );
-                })}
-                <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-4 py-2.5 items-center bg-orange-50/60">
-                  <span className="text-sm font-black text-stone-700">Calories</span>
-                  <span className="text-right w-16 text-sm font-black text-stone-800">{round(totals.calories)}</span>
-                  <span className="text-right w-20 text-sm font-bold text-stone-500">{meals > 0 ? round(totals.calories / meals) : 0}</span>
-                </div>
+            {/* RIGHT: nutrient table */}
+            <div className="lg:col-span-2 bg-white rounded-3xl shadow-sm border border-stone-100 overflow-hidden">
+              <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-3.5 bg-stone-50 text-[10px] font-black text-stone-400 uppercase tracking-widest">
+                <span>Nutrient</span>
+                <span className="text-right w-20">Total</span>
+                <span className="text-right w-24">Avg / meal</span>
               </div>
+              {NUTRIENTS.filter(d => d.key !== 'calories').map((d, i) => {
+                const total = totals[d.key];
+                const avg = meals > 0 ? total / meals : 0;
+                return (
+                  <div key={d.key} className={`grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-3.5 items-center border-t border-stone-50 ${i % 2 ? 'bg-white' : 'bg-stone-50/30'}`}>
+                    <span className="text-sm font-bold text-stone-700">{d.label}</span>
+                    <span className="text-right w-20 text-sm font-black text-stone-800">{round(total, 1)}{d.unit}</span>
+                    <span className="text-right w-24 text-sm font-bold text-stone-500">{round(avg, 1)}{d.unit}</span>
+                  </div>
+                );
+              })}
+              <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-4 items-center bg-orange-50/60 border-t border-stone-100">
+                <span className="text-sm font-black text-stone-700">Calories</span>
+                <span className="text-right w-20 text-base font-black text-stone-800">{round(totals.calories)}</span>
+                <span className="text-right w-24 text-sm font-bold text-stone-500">{meals > 0 ? round(totals.calories / meals) : 0}</span>
+              </div>
+            </div>
+          </div>
 
-              <p className="text-[11px] text-stone-400 font-medium mt-3 leading-snug">
-                Based on {withData} of {meals} {meals === 1 ? 'meal' : 'meals'} with nutrition info on file. Figures are estimates from our menu data and don't include extras a child may not finish.
-              </p>
-            </>
-          )}
-        </div>
-    </div>
-  );
-
-  if (isPage) {
-    return (
-      <div className="max-w-lg mx-auto w-full animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
-        {card}
-      </div>
-    );
-  }
-
-  return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={onClose}>
-      {card}
+          <p className="text-[11px] text-stone-400 font-medium mt-5 leading-snug max-w-2xl">
+            Based on {withData} of {meals} {meals === 1 ? 'meal' : 'meals'} with nutrition info on file. Figures are estimates from our menu data and don't include extras a child may not finish.
+          </p>
+        </>
+      )}
     </div>
   );
 };
