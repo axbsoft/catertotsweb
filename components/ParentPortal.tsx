@@ -11,6 +11,7 @@ import LunchFundCard from './LunchFundCard';
 import WalletTopUp from './WalletTopUp';
 import RedeemGiftCard from './RedeemGiftCard';
 import NutritionReport from './NutritionReport';
+import YearInReview from './YearInReview';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -260,6 +261,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [showRecap, setShowRecap] = useState(false); // Family "Year in Review" modal
 
   // Opening a day's build-a-lunch should start at the top of the page (not wherever
   // the calendar was scrolled). Same when switching major views.
@@ -553,6 +555,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               title="Nutrition report"
           >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>
+          </button>
+          <button
+              onClick={() => setShowRecap(true)}
+              className="p-2 rounded-lg transition-all text-violet-500 hover:bg-violet-50 hover:text-violet-600"
+              title="Family Year in Review"
+          >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
           </button>
           <button
               onClick={() => setViewMode('quick-fill')}
@@ -4213,6 +4222,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     );
                 })()}
             </div>
+        )}
+
+        {showRecap && (
+            <YearInReview
+                students={students}
+                orders={orders}
+                menuItems={menuItems}
+                user={user}
+                onClose={() => setShowRecap(false)}
+            />
         )}
     </div>
   );
