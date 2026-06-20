@@ -17,7 +17,26 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 
 // Compact per-row actions menu (kebab → portal popover) so the Customers table
 // isn't a wall of buttons. Rendered to <body> so it never clips inside the table.
-type RowAction = { label: string; onClick: () => void; danger?: boolean; divider?: boolean };
+type RowAction = { label: string; onClick: () => void; danger?: boolean; divider?: boolean; icon?: React.ReactNode };
+// Small outline icon for a row-action menu item.
+const riIcon = (d: string) => (
+  <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+  </svg>
+);
+const RA_ICON = {
+  accessCode: 'M15 7a2 2 0 012 2m4-2a6 6 0 01-7.743 5.743L11 14H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z',
+  standard: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+  team: 'M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-6 0M21 13a4 4 0 00-3-3.87',
+  orders: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4',
+  membership: 'M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z',
+  credit: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  view: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
+  role: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm6 0h-3v-1a6 6 0 00-3-5.197',
+  archive: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
+  email: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  trash: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
+};
 const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
   const [open, setOpen] = React.useState(false);
   const btnRef = React.useRef<HTMLButtonElement>(null);
@@ -38,7 +57,7 @@ const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
             {items.map((it, i) => (
               <React.Fragment key={i}>
                 {it.divider && <div className="my-1 border-t border-stone-100" />}
-                <button onClick={() => { setOpen(false); it.onClick(); }} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-colors ${it.danger ? 'text-brand-red hover:bg-rose-50' : 'text-stone-600 hover:bg-stone-50'}`}>{it.label}</button>
+                <button onClick={() => { setOpen(false); it.onClick(); }} className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2.5 ${it.danger ? 'text-brand-red hover:bg-rose-50' : 'text-stone-600 hover:bg-stone-50'}`}>{it.icon && <span className={it.danger ? 'text-brand-red' : 'text-stone-400'}>{it.icon}</span>}{it.label}</button>
               </React.Fragment>
             ))}
           </div>
@@ -168,6 +187,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('orders');
+  // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
+  // shared reportView pointed at a view that belongs to the current tab.
+  useEffect(() => {
+      if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production') setReportView('orders');
+      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production')) setReportView('activity');
+  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
   const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
@@ -523,7 +548,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'support' || activeTab === 'menu') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -1895,7 +1920,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
       </div>
   );
-  
+
+  // One Customers-table row — shared by the active and archived tables.
+  const renderUserRow = (u: User) => (
+    <tr key={u.id} className={`hover:bg-stone-50 transition-colors group ${u.archived ? 'opacity-60' : ''}`}><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
+                        const acts: RowAction[] = [];
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
+                        if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
+                        if (u.role === Role.PARENT) acts.push({ label: 'Membership', icon: riIcon(RA_ICON.membership), onClick: () => setMembershipUser(u) });
+                        acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
+                        acts.push({ label: 'View as user', icon: riIcon(RA_ICON.view), onClick: () => onImpersonate(u.id) });
+                        if (isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN) {
+                            ([[Role.STAFF, 'Make staff'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
+                                .filter(([r]) => r !== u.role)
+                                .forEach(([r, label], idx) => acts.push({ label, icon: riIcon(RA_ICON.role), divider: idx === 0, onClick: () => { if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); } }));
+                        }
+                        if (isSupportAdmin && u.id !== currentUser?.id) {
+                            acts.push({ label: u.archived ? 'Unarchive' : 'Archive', icon: riIcon(RA_ICON.archive), divider: true, onClick: () => handleArchiveCustomer(u) });
+                            if (u.role === Role.SCHOOL_ADMIN || u.role === Role.PARENT) acts.push({ label: 'Change login email', icon: riIcon(RA_ICON.email), onClick: () => handleReassignAccount(u) });
+                            acts.push({ label: 'Delete…', icon: riIcon(RA_ICON.trash), danger: true, onClick: () => handleDeleteCustomer(u) });
+                        }
+                        return <RowActionsMenu items={acts} />;
+                    })()}</div></td></tr>
+  );
+
   return (
     <div className="h-full">
         {/* ... (Dashboard, Menu Tabs preserved) ... */}
@@ -2600,35 +2648,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
-                    <table className="w-full text-left border-collapse"><thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead><tbody className="divide-y divide-stone-50">{users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase()))).map(u => (<tr key={u.id} className={`hover:bg-stone-50 transition-colors group ${u.archived ? 'opacity-50' : ''}`}><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
-                        const acts: RowAction[] = [];
-                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', onClick: () => openDietModal(u) }); acts.push({ label: 'Manage team', onClick: () => setTeamSchoolId(u.id) }); }
-                        if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
-                        if (u.role === Role.PARENT) acts.push({ label: 'Membership', onClick: () => setMembershipUser(u) });
-                        acts.push({ label: 'Adjust credit', onClick: () => openCreditModal(u) });
-                        acts.push({ label: 'View as user', onClick: () => onImpersonate(u.id) });
-                        if (isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN) {
-                            ([[Role.STAFF, 'Make staff'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
-                                .filter(([r]) => r !== u.role)
-                                .forEach(([r, label], idx) => acts.push({ label, divider: idx === 0, onClick: () => { if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); } }));
-                        }
-                        if (isSupportAdmin && u.id !== currentUser?.id) {
-                            acts.push({ label: u.archived ? 'Unarchive' : 'Archive', divider: true, onClick: () => handleArchiveCustomer(u) });
-                            if (u.role === Role.SCHOOL_ADMIN || u.role === Role.PARENT) acts.push({ label: 'Change login email', onClick: () => handleReassignAccount(u) });
-                            acts.push({ label: 'Delete…', danger: true, onClick: () => handleDeleteCustomer(u) });
-                        }
-                        return <RowActionsMenu items={acts} />;
-                    })()}</div></td></tr>))}</tbody></table>
+                    {(() => {
+                        const matched = users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase())));
+                        const activeRows = matched.filter(u => !u.archived);
+                        const archivedRows = matched.filter(u => u.archived);
+                        const head = (<thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead>);
+                        return (
+                          <>
+                            <table className="w-full text-left border-collapse">{head}<tbody className="divide-y divide-stone-50">{activeRows.map(renderUserRow)}</tbody></table>
+                            {activeRows.length === 0 && <p className="text-center text-stone-400 font-bold text-sm py-10">No active accounts match.</p>}
+                            {archivedRows.length > 0 && (
+                              <details className="mt-6 group/arch">
+                                <summary className="cursor-pointer list-none flex items-center gap-2 px-4 py-3 rounded-2xl bg-stone-50 hover:bg-stone-100 transition-colors">
+                                  <span className="text-base">🗄️</span>
+                                  <span className="text-xs font-black uppercase tracking-widest text-stone-500">Archived accounts</span>
+                                  <span className="text-[10px] font-black bg-stone-200 text-stone-500 px-2 py-0.5 rounded-full">{archivedRows.length}</span>
+                                  <span className="ml-auto text-[10px] font-bold text-stone-400 group-open/arch:hidden">Tap to view</span>
+                                </summary>
+                                <table className="w-full text-left border-collapse mt-2">{head}<tbody className="divide-y divide-stone-50">{archivedRows.map(renderUserRow)}</tbody></table>
+                              </details>
+                            )}
+                          </>
+                        );
+                    })()}
                 </div>
             </div>
         )}
 
-        {activeTab === 'reports' && (
+        {(activeTab === 'reports' || activeTab === 'kitchen') && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
-                    <h1 className="text-3xl font-black text-stone-800 font-display">Reports</h1>
+                    <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {['orders', 'support', 'production', 'feedback', 'activity', 'fund'].map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production'] : ['support', 'feedback', 'activity', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
