@@ -21,6 +21,7 @@ interface LayoutProps {
   onOpenPlanner: () => void;
   onOpenMenu: () => void;
   onOpenHistory: () => void;
+  onOpenNutrition?: () => void;
   onOpenCart?: () => void;
   onOpenMembership?: () => void;
   currentView: ViewMode;
@@ -35,7 +36,7 @@ interface LayoutProps {
   onNotificationNavigate?: (n: AppNotification) => void;
 }
 
-type NavItem = { label: string; onClick: () => void; active: boolean };
+type NavItem = { label: string; onClick: () => void; active: boolean; icon?: React.ReactNode; report?: boolean };
 
 const Layout: React.FC<LayoutProps> = ({
   children,
@@ -46,6 +47,7 @@ const Layout: React.FC<LayoutProps> = ({
   onOpenPlanner,
   onOpenMenu,
   onOpenHistory,
+  onOpenNutrition,
   onOpenCart,
   onOpenMembership,
   currentView,
@@ -155,7 +157,7 @@ const Layout: React.FC<LayoutProps> = ({
 
   const hasStudents = user.students && user.students.length > 0;
 
-  const isOrderMenuActive = userRole === Role.PARENT && !['menu-view', 'history', 'checkout', 'membership'].includes(currentView);
+  const isOrderMenuActive = userRole === Role.PARENT && !['menu-view', 'history', 'checkout', 'membership', 'nutrition'].includes(currentView);
   const isSchoolOrderActive = userRole === Role.SCHOOL_ADMIN && !['menu-view', 'history', 'checkout'].includes(currentView);
 
   const allAdminTabs: { id: AdminTab; label: string; roles: Role[] }[] = [
@@ -174,6 +176,18 @@ const Layout: React.FC<LayoutProps> = ({
       { label: 'Order Menu', onClick: onOpenPlanner, active: isOrderMenuActive },
       { label: 'History', onClick: onOpenHistory, active: currentView === 'history' },
       { label: 'Full Menu', onClick: onOpenMenu, active: currentView === 'menu-view' },
+      {
+        label: 'Nutrition',
+        onClick: () => onOpenNutrition?.(),
+        active: currentView === 'nutrition',
+        report: true,
+        icon: (
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M7 14l3-3 3 3 4-5" />
+          </svg>
+        ),
+      },
     ];
   } else if (userRole === Role.SCHOOL_ADMIN) {
     navItems = [
@@ -245,12 +259,17 @@ const Layout: React.FC<LayoutProps> = ({
     <button
       key={item.label}
       onClick={() => { item.onClick(); setIsMobileMenuOpen(false); }}
-      className={`${full ? 'w-full text-left' : ''} px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-all ${
-        item.active
-          ? 'bg-brand-green text-white shadow-md shadow-brand-green/25'
-          : 'text-stone-500 hover:bg-brand-green/10 hover:text-brand-greenDark dark:text-stone-300 dark:hover:bg-stone-700'
+      className={`${full ? 'w-full text-left justify-start' : ''} inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-all ${
+        item.report
+          ? (item.active
+              ? 'bg-gradient-to-r from-brand-greenDark to-brand-green text-white shadow-md shadow-brand-green/25'
+              : 'text-brand-greenDark bg-emerald-50 ring-1 ring-emerald-100 hover:bg-emerald-100 dark:text-emerald-300 dark:bg-emerald-900/20 dark:ring-emerald-900/30')
+          : (item.active
+              ? 'bg-brand-green text-white shadow-md shadow-brand-green/25'
+              : 'text-stone-500 hover:bg-brand-green/10 hover:text-brand-greenDark dark:text-stone-300 dark:hover:bg-stone-700')
       }`}
     >
+      {item.icon && <span className="shrink-0">{item.icon}</span>}
       {item.label}
     </button>
   );

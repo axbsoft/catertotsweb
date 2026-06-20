@@ -739,6 +739,7 @@ const App: React.FC = () => {
             onOpenPlanner={() => { setCurrentView('planner'); setPlannerHomeSignal(n => n + 1); }}
             onOpenMenu={() => setCurrentView('menu-view')}
             onOpenHistory={() => setCurrentView('history')}
+            onOpenNutrition={() => setCurrentView('nutrition')}
             onOpenCart={() => setCurrentView('checkout')}
             onOpenMembership={() => setCurrentView('membership')}
             currentView={currentView}
