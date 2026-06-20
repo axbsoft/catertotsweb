@@ -9,7 +9,9 @@
    zoom out"). Clamp the document to the screen width and block sideways scroll. */
 html, body, #root {
   max-width: 100%;
-  overflow-x: hidden;
+  /* `clip` prevents horizontal overflow like `hidden` BUT — unlike hidden — it doesn't
+     create a scroll container, so it doesn't break `position: sticky` on the summary cards. */
+  overflow-x: clip;
 }
 * {
   box-sizing: border-box;
@@ -152,3 +154,6 @@ html.dark .border-orange-100, html.dark .border-orange-200, html.dark .border-ro
 html.dark .border-red-100, html.dark .border-pink-100, html.dark .border-pink-200, html.dark .border-amber-100,
 html.dark .border-sky-100, html.dark .border-blue-100, html.dark .border-indigo-100, html.dark .border-purple-100,
 html.dark .border-violet-100 { border-color: rgba(255,255,255,0.08) !important; }
+
+/* Light "stone" shadows read as a white glow/halo on dark — neutralize them. */
+html.dark [class*="shadow-stone-"] { --tw-shadow-color: rgba(0,0,0,0.5) !important; }

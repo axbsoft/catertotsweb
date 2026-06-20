@@ -1216,7 +1216,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                               onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }}
                                               onKeyDown={e => { if (e.key === 'Enter') handleApplyCoupon(ordersTotal); }}
                                               placeholder="Promo code"
-                                              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-bold uppercase tracking-wide outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400"
+                                              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-800 text-sm font-bold uppercase tracking-wide outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400"
                                           />
                                           <button
                                               onClick={() => handleApplyCoupon(ordersTotal)}
