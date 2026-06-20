@@ -2,18 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { MenuItem, OrderDetail, Student } from '../types';
 import { NUTRIENTS, NutrientKey, itemNutrient, formatDateKey } from '../constants';
 
-// Per-child nutrition report: "here's what your child actually ate." Sums the nutrition
-// of every confirmed/delivered meal (entrée + sides + drink) the child has eaten in the
-// chosen window, then shows totals, per-meal averages, and a macro breakdown. Reads the
-// numeric nutrition fields admins enter on each menu item (falling back to the legacy
-// "24g" strings), so it needs no new data on the order itself. Full-page layout.
+// Per-child lunch report: what this child ate over the chosen window — a recap (lunches,
+// spend, favourite meal) plus the full nutrition breakdown (macros, fiber/sugar/sodium,
+// per-meal averages). Reads each meal's nutrition snapshot (captured at confirm time),
+// falling back to the current menu item, so it needs no extra data. Full-page layout.
 
 type Period = 'week' | 'month' | '90';
 
-const PERIODS: { id: Period; label: string; days: number }[] = [
-  { id: 'week', label: 'This week', days: 7 },
-  { id: 'month', label: 'This month', days: 30 },
-  { id: '90', label: 'Last 90 days', days: 90 },
+const PERIODS: { id: Period; label: string; days: number; phrase: string }[] = [
+  { id: 'week', label: 'This week', days: 7, phrase: 'this week' },
+  { id: 'month', label: 'This month', days: 30, phrase: 'this month' },
+  { id: '90', label: 'Last 90 days', days: 90, phrase: 'in the last 90 days' },
 ];
 
 const round = (n: number, dp = 0) => {
@@ -49,8 +48,20 @@ const NutritionReport: React.FC<{
 
     const totals = Object.fromEntries(NUTRIENTS.map(d => [d.key, 0])) as Record<NutrientKey, number>;
     let withData = 0;
+    let spent = 0;
+    const entreeCount: Record<string, { count: number; name: string; image?: string }> = {};
 
     meals.forEach(o => {
+      spent += Number(o.totalPrice) || 0;
+
+      if (o.entreeId) {
+        const mi = byId.get(o.entreeId);
+        const name = o.entreeName || mi?.name || 'Lunch';
+        const e = (entreeCount[o.entreeId] = entreeCount[o.entreeId] || { count: 0, name, image: mi?.image });
+        e.count++;
+        if (mi?.image && !e.image) e.image = mi.image;
+      }
+
       let any = false;
       if (o.nutritionSnapshot) {
         NUTRIENTS.forEach(d => {
@@ -72,10 +83,12 @@ const NutritionReport: React.FC<{
       if (any) withData++;
     });
 
-    return { meals: meals.length, withData, totals };
+    const topEntrees = Object.values(entreeCount).sort((a, b) => b.count - a.count).slice(0, 4);
+    return { meals: meals.length, withData, spent, totals, topEntrees };
   }, [orders, student.id, byId, period]);
 
-  const { meals, withData, totals } = report;
+  const { meals, withData, spent, totals, topEntrees } = report;
+  const fave = topEntrees[0];
 
   // Macro split by calories (protein 4 / carbs 4 / fat 9 kcal per gram).
   const pCal = totals.proteinG * 4;
@@ -85,6 +98,14 @@ const NutritionReport: React.FC<{
   const pct = (n: number) => (macroCal > 0 ? Math.round((n / macroCal) * 100) : 0);
 
   const firstName = student.name?.split(' ')[0] || 'your child';
+  const phrase = PERIODS.find(p => p.id === period)?.phrase || 'this month';
+
+  const tile = (value: React.ReactNode, label: string, color: string) => (
+    <div className="bg-white rounded-3xl p-6 text-center shadow-sm border border-stone-100">
+      <p className={`text-4xl font-black font-display leading-none ${color}`}>{value}</p>
+      <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mt-1.5">{label}</p>
+    </div>
+  );
 
   return (
     <div className="max-w-6xl mx-auto w-full animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24 px-1">
@@ -95,8 +116,8 @@ const NutritionReport: React.FC<{
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
           </button>
           <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">{firstName}'s Nutrition 🥦</h2>
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">What {firstName} has eaten lately</p>
+            <h2 className="text-2xl sm:text-3xl font-black text-stone-800 uppercase tracking-tighter font-display leading-none">{firstName}'s Report 🥦</h2>
+            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-widest mt-1">Lunches & nutrition</p>
           </div>
         </div>
         <div className="flex gap-1 p-1.5 bg-stone-100 rounded-2xl">
@@ -116,23 +137,54 @@ const NutritionReport: React.FC<{
         <div className="bg-white rounded-[2.5rem] p-16 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
           <div className="text-5xl mb-4">🍽️</div>
           <p className="font-black text-stone-500 text-lg font-display">No meals eaten in this window yet</p>
-          <p className="text-sm text-stone-400 font-medium mt-1">Once {firstName} has lunches in this period, the breakdown shows up here.</p>
+          <p className="text-sm text-stone-400 font-medium mt-1">Once {firstName} has lunches in this period, the report fills up here.</p>
         </div>
       ) : (
         <>
+          {/* Hero band */}
+          <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-greenDark via-brand-green to-brand-lime text-white p-7 mb-6">
+            <div className="absolute -top-12 -right-12 w-52 h-52 bg-white/10 rounded-full" />
+            <div className="absolute -bottom-16 -left-10 w-44 h-44 bg-white/10 rounded-full" />
+            <div className="relative">
+              <p className="text-[11px] font-black uppercase tracking-[0.2em] text-white/70">Lunch report</p>
+              <p className="text-2xl sm:text-3xl font-black font-display leading-tight mt-1 max-w-2xl">
+                {firstName} ate <span className="text-brand-limeLight">{meals}</span> healthy {meals === 1 ? 'lunch' : 'lunches'} {phrase} 🎉
+              </p>
+            </div>
+          </div>
+
+          {/* Stat tiles */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            {tile(meals, 'Lunches eaten', 'text-emerald-600')}
+            {tile(`$${spent.toFixed(0)}`, 'Spent on lunch', 'text-orange-500')}
+            {tile(round(totals.calories), 'Total calories', 'text-amber-500')}
+            {tile(<>{round(totals.proteinG)}<span className="text-xl">g</span></>, 'Protein fuelled', 'text-sky-600')}
+          </div>
+
           <div className="grid lg:grid-cols-3 gap-6 items-start">
-            {/* LEFT: headline + macros */}
+            {/* LEFT: favourite + macros */}
             <div className="lg:col-span-1 space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-white rounded-3xl p-6 text-center shadow-sm border border-stone-100">
-                  <p className="text-4xl font-black text-emerald-600 font-display leading-none">{meals}</p>
-                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mt-1.5">Lunches eaten</p>
+              {fave && (
+                <div className="bg-white rounded-3xl p-6 shadow-sm border border-stone-100">
+                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-3">⭐ Favourite meal</p>
+                  <div className="flex items-center gap-4">
+                    {fave.image
+                      ? <img src={fave.image} className="w-16 h-16 rounded-2xl object-cover shadow-sm bg-stone-100 shrink-0" alt={fave.name} />
+                      : <div className="w-16 h-16 rounded-2xl bg-emerald-100 flex items-center justify-center text-3xl shrink-0">🍱</div>}
+                    <div className="min-w-0">
+                      <p className="font-black text-stone-800 leading-tight break-words">{fave.name}</p>
+                      <p className="text-sm text-brand-green font-black mt-0.5">Ordered {fave.count} {fave.count === 1 ? 'time' : 'times'}</p>
+                    </div>
+                  </div>
+                  {topEntrees.length > 1 && (
+                    <div className="flex flex-wrap gap-2 mt-4">
+                      {topEntrees.slice(1).map((e, i) => (
+                        <span key={i} className="text-[11px] font-bold text-stone-500 bg-stone-50 border border-stone-100 rounded-full px-3 py-1">{e.name} · {e.count}×</span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="bg-white rounded-3xl p-6 text-center shadow-sm border border-stone-100">
-                  <p className="text-4xl font-black text-orange-500 font-display leading-none">{round(totals.calories)}</p>
-                  <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mt-1.5">Total calories</p>
-                </div>
-              </div>
+              )}
 
               {macroCal > 0 && (
                 <div className="bg-white rounded-3xl p-6 shadow-sm border border-stone-100">

@@ -11,7 +11,6 @@ import LunchFundCard from './LunchFundCard';
 import WalletTopUp from './WalletTopUp';
 import RedeemGiftCard from './RedeemGiftCard';
 import NutritionReport from './NutritionReport';
-import YearInReview from './YearInReview';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -1675,18 +1674,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               student={activeStudent}
               orders={orders}
               menuItems={menuItems}
-              onClose={() => setViewMode('planner')}
-          />
-      );
-  }
-
-  if (viewMode === 'recap') {
-      return (
-          <YearInReview
-              students={students}
-              orders={orders}
-              menuItems={menuItems}
-              user={user}
               onClose={() => setViewMode('planner')}
           />
       );
