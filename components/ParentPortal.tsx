@@ -515,18 +515,33 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // A circular "certification stamp" shown beside the school name when the whole school is
   // certified to a meal standard (e.g. Halal) — replaces the old full-width banner.
-  const renderStandardStamp = (std: string) => (
-      <div
-          key={std}
-          title={`Every meal at ${activeSchoolName || 'this school'} is Certified ${std}`}
-          className="shrink-0 w-11 h-11 rounded-full border-2 border-emerald-500 text-emerald-600 bg-white flex flex-col items-center justify-center -rotate-12 shadow-sm"
-          style={{ boxShadow: 'inset 0 0 0 2px rgba(16,185,129,0.2)' }}
-      >
-          <span className="text-[6px] font-black tracking-tighter leading-none">100%</span>
-          <span className="text-[9px] font-black uppercase leading-none mt-px">{std}</span>
-          <span className="text-[4.5px] font-bold uppercase tracking-[0.15em] leading-none mt-px">Certified</span>
-      </div>
-  );
+  const renderStandardStamp = (std: string) => {
+      // USDA Organic gets the recognizable two-tone seal (white "USDA" over green "ORGANIC").
+      if (std === 'Organic') {
+          return (
+              <div
+                  key={std}
+                  title={`Every meal at ${activeSchoolName || 'this school'} is USDA Certified Organic`}
+                  className="shrink-0 w-11 h-11 rounded-full overflow-hidden border-2 border-brand-greenDark bg-brand-greenDark flex flex-col shadow-sm -rotate-12"
+              >
+                  <div className="flex-1 bg-white flex items-end justify-center pb-px"><span className="text-[8px] font-black text-brand-greenDark tracking-tight leading-none">USDA</span></div>
+                  <div className="flex-1 flex items-start justify-center pt-px"><span className="text-[6.5px] font-black text-white uppercase tracking-tight leading-none">Organic</span></div>
+              </div>
+          );
+      }
+      return (
+          <div
+              key={std}
+              title={`Every meal at ${activeSchoolName || 'this school'} is Certified ${std}`}
+              className="shrink-0 w-11 h-11 rounded-full border-2 border-emerald-500 text-emerald-600 bg-white flex flex-col items-center justify-center -rotate-12 shadow-sm"
+              style={{ boxShadow: 'inset 0 0 0 2px rgba(16,185,129,0.2)' }}
+          >
+              <span className="text-[6px] font-black tracking-tighter leading-none">100%</span>
+              <span className="text-[9px] font-black uppercase leading-none mt-px">{std}</span>
+              <span className="text-[4.5px] font-bold uppercase tracking-[0.15em] leading-none mt-px">Certified</span>
+          </div>
+      );
+  };
 
   // Month / Week / List view switcher + Quick Fill. Rendered in the header on desktop and
   // below the calendar on tablet/mobile (see wrapperClass to toggle visibility per breakpoint).

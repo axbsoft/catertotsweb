@@ -18,7 +18,7 @@ export const portionShort = (p?: PortionSize): string => (p === 'Junior' ? 'Jr' 
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 
 // School-wide meal standards a kitchen can be certified to (set per school by admin).
-export const MEAL_STANDARDS = ['Halal', 'Kosher'];
+export const MEAL_STANDARDS = ['Halal', 'Kosher', 'Organic'];
 
 // --- PAID ITEM UPGRADES (e.g. Halal +$2, Organic +$1.50) ---
 // Canonical slug for an upgrade label, so the same upgrade shares an id across items

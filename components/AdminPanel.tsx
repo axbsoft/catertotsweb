@@ -41,10 +41,26 @@ const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
   const [open, setOpen] = React.useState(false);
   const btnRef = React.useRef<HTMLButtonElement>(null);
   const [pos, setPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const reposition = React.useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setPos({ top: r.bottom + 6, left: Math.max(8, r.right - 208) });
+  }, []);
   const toggle = () => {
-    if (!open) { const r = btnRef.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 6, left: Math.max(8, r.right - 208) }); }
+    if (!open) reposition();
     setOpen(o => !o);
   };
+  // While open, keep the menu glued to the three-dots button as the page or table
+  // scrolls/resizes — otherwise the fixed-position menu drifts away from its trigger.
+  React.useEffect(() => {
+    if (!open) return;
+    const onMove = () => reposition();
+    window.addEventListener('scroll', onMove, true); // capture: catches scroll in any container
+    window.addEventListener('resize', onMove);
+    return () => {
+      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onMove);
+    };
+  }, [open, reposition]);
   return (
     <>
       <button ref={btnRef} onClick={toggle} title="Actions" className="w-9 h-9 inline-flex items-center justify-center bg-white border border-stone-200 rounded-xl text-stone-500 hover:bg-stone-50 hover:border-stone-300 transition-colors">
@@ -4844,7 +4860,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button onClick={() => setDietSchool(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
                     </div>
                     <div className="p-7 space-y-4">
-                        <p className="text-sm text-stone-500 font-medium">Certify that <b>every meal</b> served to this school meets a standard. Parents will see a trust badge throughout their portal. Leave both off if not certified.</p>
+                        <p className="text-sm text-stone-500 font-medium">Certify that <b>every meal</b> served to this school meets a standard. Parents will see a trust badge throughout their portal. Leave all off if not certified.</p>
                         <div className="flex flex-col gap-2">
                             {MEAL_STANDARDS.map(std => {
                                 const on = dietSel.includes(std);
