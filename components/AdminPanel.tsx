@@ -2525,45 +2525,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 font-black text-stone-400 text-lg">$</span><input type="number" step="0.01" value={editingItem.juniorPrice} onChange={e => setEditingItem({...editingItem, juniorPrice: parseFloat(e.target.value)})} className="w-full bg-white border-2 border-stone-100 rounded-2xl py-4 pl-8 pr-4 font-black text-stone-800 text-2xl focus:border-stone-800 focus:ring-0 outline-none" /></div>
                                                 </div>
                                             </div>
-                                            <div className="p-4 rounded-2xl bg-orange-50 border border-orange-100 flex items-start gap-3"><div className="text-xl">💡</div><div><p className="text-orange-800 font-bold text-sm">Pricing Tip</p><p className="text-orange-700 text-xs mt-1">Review the junior vs. regular portions before pricing your items.</p></div></div>
-
-                                            {/* Emergency Meal toggle */}
-                                            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-between gap-3">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="text-xl">🚨</div>
-                                                    <div>
-                                                        <p className="text-rose-800 font-bold text-sm">Emergency Meal</p>
-                                                        <p className="text-rose-700 text-xs mt-1">Offered as a last-minute $9 lunch after the normal cut-off. Replaces the scheduled menu during the emergency window (served with apples, carrots & water).</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingItem({ ...editingItem, isEmergency: !editingItem.isEmergency })}
-                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isEmergency ? 'bg-rose-500' : 'bg-stone-200'}`}
-                                                >
-                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
-                                                </button>
-                                            </div>
-
-                                            {/* Birthday Treat toggle */}
-                                            <div className="p-4 rounded-2xl bg-pink-50 border border-pink-100 flex items-center justify-between gap-3">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="text-xl">🎂</div>
-                                                    <div>
-                                                        <p className="text-pink-800 font-bold text-sm">Birthday Treat</p>
-                                                        <p className="text-pink-700 text-xs mt-1">Eligible as a "happy birthday" treat. Free for members near their child's birthday (once a year), or addable for the listed price otherwise.</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingItem({ ...editingItem, isBirthdayTreat: !editingItem.isBirthdayTreat })}
-                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isBirthdayTreat ? 'bg-pink-500' : 'bg-stone-200'}`}
-                                                >
-                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isBirthdayTreat ? 'translate-x-6' : ''}`}></div>
-                                                </button>
-                                            </div>
-
-                                            {/* Paid upgrades (Halal / Organic / …) */}
+                                            {/* Paid upgrades (Halal / Organic / …) — sits right under the prices */}
                                             <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-100">
                                                 <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Paid Upgrades</label>
                                                 <p className="text-emerald-700/70 text-xs mb-3">Optional add-ons a parent can choose for this item (e.g. Halal, Organic). Each adds its price on top.</p>
@@ -2605,6 +2567,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         <button type="button" onClick={() => addItemOption(newOptionLabel)} disabled={!newOptionLabel.trim()} className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase bg-emerald-500 text-white disabled:opacity-40">Add</button>
                                                     </div>
                                                 </div>
+                                            </div>
+
+                                            {/* Emergency Meal toggle */}
+                                            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-between gap-3">
+                                                <div className="flex items-start gap-3">
+                                                    <div className="text-xl">🚨</div>
+                                                    <div>
+                                                        <p className="text-rose-800 font-bold text-sm">Emergency Meal</p>
+                                                        <p className="text-rose-700 text-xs mt-1">Offered as a last-minute $9 lunch after the normal cut-off. Replaces the scheduled menu during the emergency window (served with apples, carrots & water).</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingItem({ ...editingItem, isEmergency: !editingItem.isEmergency })}
+                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isEmergency ? 'bg-rose-500' : 'bg-stone-200'}`}
+                                                >
+                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
+                                                </button>
+                                            </div>
+
+                                            {/* Birthday Treat toggle */}
+                                            <div className="p-4 rounded-2xl bg-pink-50 border border-pink-100 flex items-center justify-between gap-3">
+                                                <div className="flex items-start gap-3">
+                                                    <div className="text-xl">🎂</div>
+                                                    <div>
+                                                        <p className="text-pink-800 font-bold text-sm">Birthday Treat</p>
+                                                        <p className="text-pink-700 text-xs mt-1">Eligible as a "happy birthday" treat. Free for members near their child's birthday (once a year), or addable for the listed price otherwise.</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingItem({ ...editingItem, isBirthdayTreat: !editingItem.isBirthdayTreat })}
+                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isBirthdayTreat ? 'bg-pink-500' : 'bg-stone-200'}`}
+                                                >
+                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isBirthdayTreat ? 'translate-x-6' : ''}`}></div>
+                                                </button>
                                             </div>
                                         </div>
                                     )}
