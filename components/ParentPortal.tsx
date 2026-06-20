@@ -2123,13 +2123,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               const parts = [...sides, drink].filter(Boolean) as MenuItem[];
                                               if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-0.5">No sides</p>;
                                               return (
-                                                  <div className="mt-1">
+                                                  <div className="mt-2 space-y-1.5">
                                                       {parts.map((it, idx) => (
-                                                          <p key={idx} className="text-[11px] text-stone-500 font-medium leading-snug flex items-center gap-1.5">
-                                                              <span className="text-stone-300 font-mono">{idx === parts.length - 1 ? '└' : '├'}</span>
-                                                              {it.image && <img src={it.image} alt="" className="w-4 h-4 rounded object-cover bg-stone-100 shrink-0" />}
+                                                          <div key={idx} className="text-xs text-stone-500 font-medium flex items-center gap-2">
+                                                              <span className="text-stone-300 font-mono text-sm">{idx === parts.length - 1 ? '└' : '├'}</span>
+                                                              <img src={it.image} alt="" className="w-9 h-9 rounded-lg object-cover bg-stone-100 border border-stone-100 shrink-0" />
                                                               <span className="truncate">{it.name}</span>
-                                                          </p>
+                                                          </div>
                                                       ))}
                                                   </div>
                                               );
