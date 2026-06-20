@@ -2375,49 +2375,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
                                             
-                                            {/* Portion Sizing - NEW */}
-                                            <div className="bg-indigo-50 p-5 rounded-[2rem] border border-indigo-100">
-                                                <label className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-4 block">Portion Sizing</label>
-                                                <div className="grid grid-cols-3 gap-4">
-                                                    <div>
-                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Unit</label>
-                                                        <select
-                                                            value={editingItem.portionUnit}
-                                                            onChange={e => setEditingItem({...editingItem, portionUnit: e.target.value as any})}
-                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                                        >
-                                                            <option value="count">Count (ea)</option>
-                                                            <option value="oz">Ounces (oz)</option>
-                                                            <option value="cup">Cup (c)</option>
-                                                            <option value="slice">Slice</option>
-                                                            <option value="bag">Bag</option>
-                                                            <option value="tbsp">Tbsp</option>
-                                                        </select>
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Regular Qty</label>
-                                                        <input
-                                                            type="number" step="0.25"
-                                                            value={editingItem.portionRegular}
-                                                            onChange={e => setEditingItem({...editingItem, portionRegular: parseFloat(e.target.value)})}
-                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[9px] font-bold text-indigo-300 uppercase mb-1 block">Junior Qty</label>
-                                                        <input
-                                                            type="number" step="0.25"
-                                                            value={editingItem.portionJunior}
-                                                            onChange={e => setEditingItem({...editingItem, portionJunior: parseFloat(e.target.value)})}
-                                                            className="w-full bg-white rounded-xl p-3 text-xs font-bold border border-indigo-100 text-indigo-900 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <p className="text-[9px] text-indigo-400 font-bold mt-3 ml-1 bg-white/50 p-2 rounded-lg inline-block">
-                                                    Example: "0.75 cup" for Pasta. (0.25 = 1/4c, 0.5 = 1/2c, 0.75 = 3/4c)
-                                                </p>
-                                            </div>
-
                                             {/* Nutrition */}
                                             <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
                                                 <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-4 block">Nutrition Facts</label>
