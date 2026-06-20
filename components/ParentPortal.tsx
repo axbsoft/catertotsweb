@@ -254,6 +254,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [newStudentOptions, setNewStudentOptions] = useState<string[]>([]);
   // Weekdays (1=Mon … 5=Fri) this child gets school lunch — drives the order reminders.
   const [newStudentLunchDays, setNewStudentLunchDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  // "Open lunch days" one-tap-fill card — dismissable for the session.
+  const [unbookedDismissed, setUnbookedDismissed] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [onboardingError, setOnboardingError] = useState('');
   const [validatingCode, setValidatingCode] = useState(false);
@@ -1152,6 +1154,79 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           }
       }
       setViewMode('checkout');
+  };
+
+  // "Open lunch days" — the active child's upcoming school days (next 2 weeks) that are still
+  // orderable, on their Lunch-Reminders schedule, and have no order yet. Each gets a one-tap
+  // "fill" using the child's usual meal (most recent order) intersected with that day's menu,
+  // so a parent can convert an empty day into an order without opening the builder.
+  const unbookedSuggestions = useMemo(() => {
+      if (!activeStudent) return [] as { dateStr: string; date: Date; entreeId: string; entreeName: string; sideIds: string[]; drinkId?: string; total: number }[];
+      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+      const lunchDays = activeStudent.lunchDays;
+      const wantsLunchOn = (wd: number) => (!Array.isArray(lunchDays) ? (wd >= 1 && wd <= 5) : lunchDays.includes(wd));
+      const getPrice = (it: MenuItem) => portionPrice(it, activeStudent.portionSize);
+
+      // The child's "usual" meal from their most recent active order.
+      const usual = orders
+          .filter(o => o.studentId === activeStudent.id && o.status !== 'cancelled' && o.entreeId)
+          .sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)))[0];
+      const usualEntree = usual ? menuItems.find(i => i.id === usual.entreeId) : null;
+
+      const out: { dateStr: string; date: Date; entreeId: string; entreeName: string; sideIds: string[]; drinkId?: string; total: number }[] = [];
+      for (let i = 0; i < 14 && out.length < 8; i++) {
+          const d = new Date(todayStart); d.setDate(d.getDate() + i);
+          if (!wantsLunchOn(d.getDay())) continue;
+          const dateStr = formatDateKey(d);
+          if (!isOrderEditable(dateStr)) continue;
+          if (orders.some(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled')) continue;
+          const menu = getDailyMenu(d);
+          const entrees = menu.filter(i => i.category === 'entree' && !i.isEmergency);
+          if (entrees.length === 0) continue;
+
+          // Prefer the usual entrée when it's on the menu; otherwise the day's first.
+          let entree = (usualEntree && entrees.find(e => e.id === usualEntree.id)) || entrees[0];
+          // Never suggest an unsafe entrée for an allergic child.
+          if ((activeStudent.allergies || []).length && !isItemSafe(activeStudent.allergies, entree)) {
+              const safe = entrees.find(e => isItemSafe(activeStudent.allergies, e));
+              if (safe) entree = safe; else continue; // no safe entrée this day → skip
+          }
+
+          // Sides/drink: reuse the usual ones (generic items, not day-bound); else the day's.
+          const menuSideIds = menu.filter(i => i.category === 'side' || i.category === 'snack').map(i => i.id);
+          let sideIds = (usual?.sideIds || []).filter(id => menuItems.find(i => i.id === id));
+          if (sideIds.length === 0) sideIds = menuSideIds.slice(0, 1);
+          let drinkId = (usual?.drinkId && menuItems.find(i => i.id === usual.drinkId)) ? usual.drinkId : menu.find(i => i.category === 'drink')?.id;
+
+          let total = getPrice(entree);
+          sideIds.forEach(id => { const it = menuItems.find(x => x.id === id); if (it) total += getPrice(it); });
+          if (drinkId) { const it = menuItems.find(x => x.id === drinkId); if (it) total += getPrice(it); }
+
+          out.push({ dateStr, date: new Date(d), entreeId: entree.id, entreeName: entree.name, sideIds, drinkId, total });
+      }
+      return out;
+  }, [activeStudent, orders, menuItems, menuSchedule]);
+
+  const buildFillOrder = (s: { dateStr: string; entreeId: string; entreeName: string; sideIds: string[]; drinkId?: string; total: number }): OrderDetail => ({
+      id: Math.random().toString(36).substr(2, 9),
+      studentId: activeStudent!.id,
+      schoolId: activeStudent!.schoolId,
+      date: s.dateStr,
+      createdAt: new Date().toISOString(),
+      entreeId: s.entreeId,
+      entreeName: s.entreeName,
+      sideIds: s.sideIds,
+      drinkId: s.drinkId,
+      status: 'pending',
+      totalPrice: s.total,
+      portionSize: activeStudent!.portionSize,
+      userId: user.id,
+  });
+  const fillUnbookedDay = (s: typeof unbookedSuggestions[number]) => { if (activeStudent) onAddOrder(buildFillOrder(s)); };
+  const fillAllUnbooked = () => {
+      if (!activeStudent || unbookedSuggestions.length === 0) return;
+      const built = unbookedSuggestions.map(buildFillOrder);
+      if (onAddMultipleOrders) onAddMultipleOrders(built); else built.forEach(onAddOrder);
   };
 
   const handleSaveOrder = () => {
@@ -2678,6 +2753,44 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                          </div>
                      );
                  })()}
+                 {/* Open lunch days — one-tap fill the child's upcoming empty school days */}
+                 {!unbookedDismissed && unbookedSuggestions.length > 0 && (
+                     <div className="mb-6 bg-gradient-to-br from-emerald-50 to-lime-50 border-2 border-emerald-100 rounded-[2rem] p-5 sm:p-6">
+                         <div className="flex items-start justify-between gap-3 mb-4">
+                             <div className="flex items-center gap-3 min-w-0">
+                                 <div className="w-11 h-11 rounded-2xl bg-white flex items-center justify-center text-xl shadow-sm shrink-0">📅</div>
+                                 <div className="min-w-0">
+                                     <p className="font-black text-stone-800 text-sm sm:text-base font-display leading-tight">{unbookedSuggestions.length} open lunch {unbookedSuggestions.length === 1 ? 'day' : 'days'} for {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
+                                     <p className="text-[11px] sm:text-xs text-stone-500 font-bold mt-0.5">Tap to add {unbookedSuggestions.length === 1 ? 'their usual meal' : 'their usual meals'} — done in seconds.</p>
+                                 </div>
+                             </div>
+                             <button onClick={() => setUnbookedDismissed(true)} aria-label="Dismiss" className="shrink-0 w-7 h-7 rounded-full text-stone-400 hover:text-stone-700 hover:bg-white/70 flex items-center justify-center transition-colors">
+                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                             </button>
+                         </div>
+                         <div className="space-y-2">
+                             {unbookedSuggestions.map(s => (
+                                 <div key={s.dateStr} className="flex items-center gap-3 bg-white rounded-2xl border border-stone-100 px-3 py-2.5">
+                                     <div className="w-12 h-12 bg-stone-50 rounded-xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
+                                         <span className="text-[8px] text-stone-400 font-black uppercase tracking-wider">{s.date.toLocaleDateString('en-US', { month: 'short' })}</span>
+                                         <span className="text-lg font-black text-brand-greenDark font-display leading-none">{s.date.getDate()}</span>
+                                     </div>
+                                     <div className="min-w-0 flex-1">
+                                         <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{s.date.toLocaleDateString('en-US', { weekday: 'long' })}</p>
+                                         <p className="font-bold text-stone-800 text-sm truncate">{s.entreeName}</p>
+                                     </div>
+                                     <span className="text-sm font-black text-stone-700 font-display shrink-0">${s.total.toFixed(2)}</span>
+                                     <button onClick={() => fillUnbookedDay(s)} className="shrink-0 px-4 py-2 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-[10px] font-black uppercase tracking-widest shadow-sm transition-colors">Add</button>
+                                 </div>
+                             ))}
+                         </div>
+                         {unbookedSuggestions.length > 1 && (
+                             <button onClick={fillAllUnbooked} className="w-full mt-3 py-3 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white text-xs font-black uppercase tracking-widest shadow-lg shadow-brand-green/20 transition-colors">
+                                 Add all {unbookedSuggestions.length} to bag →
+                             </button>
+                         )}
+                     </div>
+                 )}
                  {/* Pending Orders Checkout Reminder */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-orange-50 to-lime-50 rounded-3xl border border-orange-100 flex flex-col sm:flex-row justify-between items-center gap-4 shadow-sm">
