@@ -31,13 +31,6 @@ async function startServer() {
     res.json({ status: "alive" });
   });
 
-  // Fetch public stripe publishable config
-  app.get("/api/stripe/config", (req, res) => {
-    res.json({
-      publishableKey: process.env.VITE_STRIPE_PUBLISHABLE_KEY || ""
-    });
-  });
-
   // Create a secure PaymentIntent for an order checkout
   app.post("/api/stripe/create-payment-intent", async (req, res) => {
     try {
