@@ -34,7 +34,9 @@ export interface MenuItem {
   // preference can auto-apply the matching upgrade wherever it's offered.
   // `excludeStandards`: meal standards this upgrade can't be offered at (set by CaterTots
   // admin) — e.g. mark 'Organic Grass Fed' as ['Halal'] since halal grass-fed is unsourceable.
-  options?: { id: string; label: string; priceDelta: number; excludeStandards?: string[] }[];
+  // `image`: an optional product photo used in place of the base image when this upgrade is
+  // a school's certified standard (e.g. show the organic carton at an Organic school).
+  options?: { id: string; label: string; priceDelta: number; excludeStandards?: string[]; image?: string }[];
   tags: string[];
   isEmergency?: boolean; // Offered as a last-minute emergency lunch after the normal cutoff
   isBirthdayTreat?: boolean; // Eligible as a "happy birthday" treat (free for members near

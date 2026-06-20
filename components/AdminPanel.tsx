@@ -1831,7 +1831,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           isBirthdayTreat: !!item.isBirthdayTreat,
           options: Array.isArray(item.options) ? item.options.map(o => ({
               id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0,
-              ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {})
+              ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {}),
+              ...(o.image ? { image: o.image } : {})
           })) : [],
           nutrition: item.nutrition ? {
               ...item.nutrition, // keep structured numeric fields (proteinG, fiberG, …)
@@ -1861,9 +1862,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const cleanOptions = (editingItem.options || [])
           .filter(o => o && o.id && o.label)
           .map(o => {
-              const base: { id: string; label: string; priceDelta: number; excludeStandards?: string[] } =
+              const base: { id: string; label: string; priceDelta: number; excludeStandards?: string[]; image?: string } =
                   { id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0 };
               if (Array.isArray(o.excludeStandards) && o.excludeStandards.length) base.excludeStandards = o.excludeStandards;
+              if (o.image) base.image = o.image;
               return base;
           });
       // Build a clean nutrition object — Firestore rejects `undefined`, so only write
@@ -1906,6 +1908,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const removeItemOption = (id: string) => setEditingItem(prev => ({ ...prev, options: (prev.options || []).filter(o => o.id !== id) }));
   const setItemOptionPrice = (id: string, price: number) =>
       setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, priceDelta: price } : o) }));
+  // Optional product photo for a standard upgrade (e.g. the organic carton) — shown in place
+  // of the base image at schools certified to that standard.
+  const setItemOptionImage = (id: string, image: string) =>
+      setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, image: image || undefined } : o) }));
   // Mark an upgrade as unavailable at schools certified to a given standard (e.g. hide
   // 'Organic Grass Fed' from Halal schools where it can't be sourced).
   const toggleItemOptionExclude = (id: string, standard: string) =>
@@ -2675,7 +2681,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                             {/* A standard-named upgrade (e.g. 'Halal') auto-hides at that standard's
                                                                 schools; this lets you hide OTHER upgrades (e.g. Organic Grass Fed)
                                                                 where they can't be sourced for a standard. */}
-                                                            {!MEAL_STANDARDS.some(s => slugifyOption(s) === slugifyOption(o.label)) && (
+                                                            {!MEAL_STANDARDS.some(s => slugifyOption(s) === slugifyOption(o.label)) ? (
                                                                 <div className="flex items-center flex-wrap gap-1.5 mt-2 pl-1">
                                                                     <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide">Hide at:</span>
                                                                     {MEAL_STANDARDS.map(std => {
@@ -2684,6 +2690,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                             <button key={std} type="button" onClick={() => toggleItemOptionExclude(o.id, std)} className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wide border transition-colors ${on ? 'bg-rose-50 border-rose-200 text-brand-red' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>{std} schools</button>
                                                                         );
                                                                     })}
+                                                                </div>
+                                                            ) : (
+                                                                /* For a standard upgrade (e.g. Organic) the photo replaces the base
+                                                                   image at certified schools — parents recognize the real organic
+                                                                   product, so a branded carton beats a stamped conventional one. */
+                                                                <div className="flex items-center gap-2 mt-2 pl-1">
+                                                                    <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide shrink-0">{o.label} photo</span>
+                                                                    <input placeholder="https://… (shown at certified schools)" value={o.image || ''} onChange={e => setItemOptionImage(o.id, e.target.value)} className="flex-1 min-w-0 bg-stone-50 rounded-lg py-1.5 px-2 text-xs font-bold border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                                    {o.image && <img src={o.image} className="w-7 h-7 rounded-md object-cover border border-stone-200 shrink-0" />}
                                                                 </div>
                                                             )}
                                                         </div>

@@ -74,6 +74,9 @@ export const foldStandardsIntoMenu = (items: MenuItem[], schoolStandards: string
         const inc = (it.options || []).filter(o => stds.includes(o.id));
         if (!inc.length) return it;
         const delta = inc.reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
+        // If the certified standard's upgrade carries its own product photo (e.g. the actual
+        // organic carton parents recognize), show it in place of the base image.
+        const overrideImage = inc.map(o => o.image).find(Boolean);
         // Bump jr/super only when they're set (truthy) — a 0/blank value means "same as
         // Regular", and portionPrice already falls back to the bumped base price.
         return {
@@ -83,6 +86,7 @@ export const foldStandardsIntoMenu = (items: MenuItem[], schoolStandards: string
             superPrice: it.superPrice ? (Number(it.superPrice) || 0) + delta : it.superPrice,
             options: (it.options || []).filter(o => !stds.includes(o.id)),
             includedStandards: inc.map(o => o.label),
+            ...(overrideImage ? { image: overrideImage } : {}),
         };
     });
 };
