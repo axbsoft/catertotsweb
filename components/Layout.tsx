@@ -11,9 +11,6 @@ import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
 import DarkModeToggle from './DarkModeToggle';
 import logo from '../src/assets/images/Webp.svg';
-// Same logo with the white "sticker" knocked out — used in dark mode so it doesn't
-// sit in a white box on the dark header.
-import logoDark from '../src/assets/images/logo-knockout.png';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -296,8 +293,10 @@ const Layout: React.FC<LayoutProps> = ({
             className={`flex items-center gap-2.5 select-none shrink-0 ${canNavigateBrand ? 'cursor-pointer group' : 'cursor-default'}`}
             onClick={canNavigateBrand ? onOpenPlanner : undefined}
           >
-            <img src={logo} alt="CaterTots" className="h-10 sm:h-14 w-auto object-contain group-hover:scale-105 transition-transform dark:hidden" referrerPolicy="no-referrer" />
-            <img src={logoDark} alt="CaterTots" className="hidden dark:block h-10 sm:h-14 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
+            {/* Dark mode frames the logo in a small white chip so the colourful art pops. */}
+            <div className="dark:bg-white dark:p-2 dark:rounded-2xl dark:shadow-sm transition-colors">
+              <img src={logo} alt="CaterTots" className="h-10 sm:h-14 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
+            </div>
           </div>
 
           {/* Desktop nav */}
@@ -618,8 +617,9 @@ const Layout: React.FC<LayoutProps> = ({
 
       {/* Footer */}
       <footer className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 text-center">
-        <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain mx-auto mb-2 dark:hidden" referrerPolicy="no-referrer" />
-        <img src={logoDark} alt="CaterTots" className="hidden dark:block h-9 w-auto object-contain mx-auto mb-2" referrerPolicy="no-referrer" />
+        <div className="inline-block mb-2 dark:bg-white dark:p-2 dark:rounded-2xl">
+          <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain" referrerPolicy="no-referrer" />
+        </div>
         <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
       </footer>
     </div>
