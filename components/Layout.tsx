@@ -10,8 +10,10 @@ import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
 import DarkModeToggle from './DarkModeToggle';
-// Trimmed logo (transparent margin removed) so the dark-mode white chip hugs the art.
+// Trimmed logo (transparent margin removed). In dark mode we swap to a version with the
+// white "sticker" knocked out so it sits cleanly on the dark header — no white box.
 import logo from '../src/assets/images/logo-trim.png';
+import logoKnockout from '../src/assets/images/logo-knockout.png';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -295,9 +297,8 @@ const Layout: React.FC<LayoutProps> = ({
             onClick={canNavigateBrand ? onOpenPlanner : undefined}
           >
             {/* Dark mode frames the logo in a small white chip so the colourful art pops. */}
-            <div className="dark:bg-white dark:p-2 dark:rounded-2xl dark:shadow-sm transition-colors">
-              <img src={logo} alt="CaterTots" className="h-10 sm:h-12 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
-            </div>
+            <img src={logo} alt="CaterTots" className="h-10 sm:h-12 w-auto object-contain group-hover:scale-105 transition-transform dark:hidden" referrerPolicy="no-referrer" />
+            <img src={logoKnockout} alt="CaterTots" className="hidden dark:block h-10 sm:h-12 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
           </div>
 
           {/* Desktop nav */}
@@ -618,9 +619,8 @@ const Layout: React.FC<LayoutProps> = ({
 
       {/* Footer */}
       <footer className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 text-center">
-        <div className="inline-block mb-2 dark:bg-white dark:p-2 dark:rounded-2xl">
-          <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain" referrerPolicy="no-referrer" />
-        </div>
+        <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain mx-auto mb-2 dark:hidden" referrerPolicy="no-referrer" />
+        <img src={logoKnockout} alt="CaterTots" className="hidden dark:block h-9 w-auto object-contain mx-auto mb-2" referrerPolicy="no-referrer" />
         <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
       </footer>
     </div>
