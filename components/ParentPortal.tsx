@@ -532,7 +532,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   src={usdaOrganicSeal}
                   alt="USDA Certified Organic"
                   title={`Every meal at ${activeSchoolName || 'this school'} is USDA Certified Organic`}
-                  className="shrink-0 w-8 h-8 rounded-full object-contain shadow-sm"
+                  className="shrink-0 w-8 h-8 rounded-full object-contain shadow-sm dark:bg-white dark:p-0.5 dark:ring-1 dark:ring-white"
               />
           );
       }
@@ -2363,7 +2363,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       return (
           <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-6">
-              <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter mb-6 font-display">Order History</h2>
 
               {/* WALLET */}
               <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2rem] p-6 mb-8 shadow-xl shadow-green-900/20 text-white relative overflow-hidden">
@@ -2408,6 +2407,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       )}
                   </div>
               </div>
+
+              <h2 className="text-3xl font-black text-stone-800 uppercase tracking-tighter mb-6 font-display">Order History</h2>
 
               {sortedMonthKeys.length === 0 ? (
                   <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
@@ -2694,7 +2695,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 pl-4 pr-2 py-2 bg-orange-50 rounded-2xl border border-orange-100 flex items-center justify-between gap-3">
                          <p className="font-bold text-stone-700 text-sm truncate">
-                             🛍️ <b className="font-black">{orders.filter(o => o.status === 'pending').length}</b> {orders.filter(o => o.status === 'pending').length === 1 ? 'lunch' : 'lunches'} in your bag
+                             🍎 <b className="font-black">{orders.filter(o => o.status === 'pending').length}</b> {orders.filter(o => o.status === 'pending').length === 1 ? 'lunch' : 'lunches'} in your bag
                          </p>
                          <button
                              onClick={() => setViewMode('checkout')}

@@ -214,14 +214,14 @@ const NutritionReport: React.FC<{
                 const total = totals[d.key];
                 const avg = meals > 0 ? total / meals : 0;
                 return (
-                  <div key={d.key} className={`grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-3.5 items-center border-t border-stone-50 ${i % 2 ? 'bg-white' : 'bg-stone-50/30'}`}>
+                  <div key={d.key} className={`grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-3.5 items-center border-t border-stone-100 ${i % 2 ? 'bg-white' : 'bg-stone-50'}`}>
                     <span className="text-sm font-bold text-stone-700">{d.label}</span>
                     <span className="text-right w-20 text-sm font-black text-stone-800">{round(total, 1)}{d.unit}</span>
                     <span className="text-right w-24 text-sm font-bold text-stone-500">{round(avg, 1)}{d.unit}</span>
                   </div>
                 );
               })}
-              <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-4 items-center bg-orange-50/60 border-t border-stone-100">
+              <div className="grid grid-cols-[1fr_auto_auto] gap-3 px-6 py-4 items-center bg-orange-50 border-t border-stone-100">
                 <span className="text-sm font-black text-stone-700">Calories</span>
                 <span className="text-right w-20 text-base font-black text-stone-800">{round(totals.calories)}</span>
                 <span className="text-right w-24 text-sm font-bold text-stone-500">{meals > 0 ? round(totals.calories / meals) : 0}</span>
