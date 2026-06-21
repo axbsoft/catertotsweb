@@ -145,6 +145,8 @@ interface ParentPortalProps {
   menuSchedule: Record<string, string[]>;
   onUpdateUser: (updates: Partial<User>) => void;
   announcements?: Announcement[];
+  feedbackOrderId?: string | null;   // from a label QR (?feedback=…) — rate this meal
+  onFeedbackHandled?: () => void;
 }
 
 interface QuickFillItem {
@@ -169,7 +171,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   menuItems: rawMenuItems,
   menuSchedule,
   onUpdateUser,
-  announcements = []
+  announcements = [],
+  feedbackOrderId,
+  onFeedbackHandled,
 }) => {
   const students = user.students || [];
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
@@ -492,6 +496,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       { v: 'neutral', emoji: '😐', label: 'It was okay' },
       { v: 'disliked', emoji: '🤢', label: 'Not a fan' },
   ];
+
+  // "Thanks!" state for the label-QR feedback modal (?feedback=<orderId>).
+  const [fbThanks, setFbThanks] = useState(false);
 
   // Compact "How was it?" control shown on served meals (in the list view & history).
   const renderMealRating = (order: OrderDetail, compact = false) => {
@@ -2579,6 +2586,50 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // ... (rest of the file remains unchanged, just need to return null or the view)
   return (
     <div className="pb-20 animate-in fade-in duration-500">
+        {/* Meal feedback from a label QR (?feedback=<orderId>) — rate this meal. The
+            order only resolves if it's on the signed-in family's account. */}
+        {feedbackOrderId && (() => {
+            const o = orders.find(x => x.id === feedbackOrderId);
+            const close = () => { setFbThanks(false); onFeedbackHandled && onFeedbackHandled(); };
+            const meal = o ? (o.entreeName || menuItems.find(i => i.id === o.entreeId)?.name || 'your meal') : '';
+            return (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={close}>
+                    <div className="relative bg-white rounded-[2rem] shadow-2xl border border-stone-100 w-full max-w-sm p-8 text-center animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                        <button onClick={close} className="absolute top-4 right-4 w-9 h-9 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center">✕</button>
+                        {!o ? (
+                            <>
+                                <p className="text-4xl mb-3">🤔</p>
+                                <h3 className="font-black text-stone-800 text-lg font-display">{orders.length === 0 ? 'Loading…' : 'Meal not found'}</h3>
+                                <p className="text-sm text-stone-500 mt-1">{orders.length === 0 ? 'One moment…' : "We couldn't find that meal on your account. Make sure you're signed in to the right family."}</p>
+                                <button onClick={close} className="mt-5 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Close</button>
+                            </>
+                        ) : fbThanks ? (
+                            <>
+                                <p className="text-4xl mb-3">🎉</p>
+                                <h3 className="font-black text-stone-800 text-lg font-display">Thanks for the feedback!</h3>
+                                <p className="text-sm text-stone-500 mt-1">It helps us plan tastier menus.</p>
+                                <button onClick={close} className="mt-5 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-3xl mb-2">🍽️</p>
+                                <h3 className="font-black text-stone-800 text-xl font-display leading-tight">How was {meal}?</h3>
+                                <p className="text-sm text-stone-500 mt-1 mb-6">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+                                <div className="flex justify-center gap-4">
+                                    {RATING_OPTIONS.map(opt => (
+                                        <button key={opt.v} onClick={() => { rateMeal(o, opt.v); setFbThanks(true); }} className="flex flex-col items-center gap-2 group">
+                                            <span className="w-16 h-16 rounded-2xl bg-stone-50 group-hover:bg-orange-50 group-hover:ring-2 group-hover:ring-orange-300 flex items-center justify-center text-3xl transition-all">{opt.emoji}</span>
+                                            <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{opt.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </>
+                        )}
+                    </div>
+                </div>
+            );
+        })()}
+
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="parent" viewerSchoolIds={students.map(s => s.schoolId)} />
 

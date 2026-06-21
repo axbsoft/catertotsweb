@@ -46,6 +46,14 @@ const App: React.FC = () => {
   // Stash any ?ref=<referrerId> from an invite link before the visitor signs up.
   useEffect(() => { captureReferralFromUrl(); }, []);
 
+  // A label QR (?feedback=<orderId>) deep-links here to rate that meal. Stash the id
+  // so it survives sign-in, then ParentPortal opens the rating once they're in.
+  const [feedbackOrderId, setFeedbackOrderId] = useState<string | null>(null);
+  useEffect(() => {
+    const fb = new URLSearchParams(window.location.search).get('feedback');
+    if (fb) { setFeedbackOrderId(fb); window.history.replaceState({}, document.title, window.location.pathname); }
+  }, []);
+
   // App Data State
   const [orders, setOrders] = useState<OrderDetail[]>([]);
   const [bulkOrders, setBulkOrders] = useState<BulkOrder[]>([]);
@@ -796,6 +804,8 @@ const App: React.FC = () => {
                     menuSchedule={menuSchedule}
                     onUpdateUser={handleUpdateUser}
                     announcements={announcements}
+                    feedbackOrderId={feedbackOrderId}
+                    onFeedbackHandled={() => setFeedbackOrderId(null)}
                 />
             )}
 

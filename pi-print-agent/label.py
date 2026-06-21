@@ -3,7 +3,9 @@
 # reads along the long (90mm) edge.
 #
 # Label kinds (by the "kind" field):
-#   "child"        — a kid's lunch: DATE / NAME (big) / School·Grade / Meal / portion
+#   "child"        — a kid's lunch: DATE / NAME (big) / School·Grade / Meal / portion.
+#                    If a "feedbackUrl" is present, a QR is added on the right — scan
+#                    it (box goes home) to open the app and rate the meal.
 #   "family_tray"  — like child, but the tray name headlines and a FAMILY TRAY chip
 #   "box"          — a nameless bulk box: DATE / MEAL (big) / School / portion + BOX n OF N
 #   "school_header"— an inverted "title card" that tops each school's strip:
@@ -20,6 +22,8 @@ WIDTH = 991    # along the 90mm length
 HEIGHT = 306   # across the 29mm width
 MARGIN = 14
 GAP = 7        # vertical space between lines
+QR_BOX = 150   # rendered QR size (px); ~12.7mm — comfortable to scan
+QR_LANE = 172  # horizontal space reserved on the right when a QR is shown
 
 
 def _font(size, bold=False):
@@ -46,12 +50,31 @@ def _fit(draw, text, max_w, start, bold=True, min_size=16):
     return _font(min_size, bold)
 
 
-def _draw_stack(lines, invert=False):
-    """Draw a vertically-centred stack of (text, font, is_chip) lines.
-    invert=True → black card with white text (used for the school header)."""
+def _qr_image(data):
+    """A QR PNG for `data`, or None if the qrcode lib isn't installed (so a missing
+    dependency degrades to a normal label instead of breaking printing)."""
+    try:
+        import qrcode
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=4, border=2)
+        qr.add_data(data)
+        qr.make(fit=True)
+        return qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((QR_BOX, QR_BOX))
+    except Exception:
+        return None
+
+
+def _compose(lines, invert=False, qr=None):
+    """Draw a vertically-centred stack of (text, font, is_chip) lines. When `qr` is
+    given, reserve a lane on the right for it and centre the text in what's left."""
     bg, fg = ("black", "white") if invert else ("white", "black")
     img = Image.new("RGB", (WIDTH, HEIGHT), bg)
     draw = ImageDraw.Draw(img)
+
+    lane = QR_LANE if qr is not None else 0
+    if qr is not None:
+        img.paste(qr, (WIDTH - QR_LANE + (QR_LANE - QR_BOX) // 2, (HEIGHT - QR_BOX) // 2))
+    x0, x1 = MARGIN, WIDTH - MARGIN - lane
+    cx = (x0 + x1) // 2
 
     heights = []
     for _, font, _is_chip in lines:
@@ -62,9 +85,8 @@ def _draw_stack(lines, invert=False):
 
     for i, (text, font, is_chip) in enumerate(lines):
         w = _text_w(draw, text, font)
-        x = (WIDTH - w) // 2
+        x = cx - w // 2
         if is_chip:
-            # A filled pill; colours flip with the card so it stays high-contrast.
             pill, ink = ("white", "black") if invert else ("black", "white")
             draw.rounded_rectangle([x - 16, y - 2, x + w + 16, y + heights[i] + 4], radius=14, fill=pill)
             draw.text((x, y), text, font=font, fill=ink)
@@ -76,8 +98,6 @@ def _draw_stack(lines, invert=False):
 
 def render(label: dict) -> Image.Image:
     kind = label.get("kind", "child")
-    inner = WIDTH - 2 * MARGIN
-    # A throwaway draw context for text measurement while choosing font sizes.
     probe = ImageDraw.Draw(Image.new("RGB", (WIDTH, HEIGHT), "white"))
     date = label.get("deliveryDateLabel", "")
     school = label.get("schoolName", "")
@@ -86,13 +106,15 @@ def render(label: dict) -> Image.Image:
     if kind == "school_header":
         count = label.get("count")
         bits = [b for b in [date, (f"{count} lunches" if count else "")] if b]
+        inner = WIDTH - 2 * MARGIN
         lines = [(school.upper() or "SCHOOL", _fit(probe, school.upper() or "SCHOOL", inner, 90, True, 36), False)]
         if bits:
             lines.append(("   •   ".join(bits), _font(32, bold=False), False))
-        return _draw_stack(lines, invert=True)
+        return _compose(lines, invert=True)
 
-    # ---- Nameless bulk box ----
+    # ---- Nameless bulk box (never has a QR) ----
     if kind == "box":
+        inner = WIDTH - 2 * MARGIN
         meal = label.get("meal", "") or "Lunch"
         lines = []
         if date:
@@ -109,24 +131,26 @@ def render(label: dict) -> Image.Image:
             chips.append(f"{label.get('unit', 'BOX')} {idx} OF {tot}")
         if chips:
             lines.append(("    ".join(chips), _font(24, bold=True), True))
-        return _draw_stack(lines)
+        return _compose(lines)
 
-    # ---- Child / family-tray lunch ----
+    # ---- Child / family-tray lunch (child labels may carry a feedback QR) ----
+    qr = _qr_image(label["feedbackUrl"]) if (kind == "child" and label.get("feedbackUrl")) else None
+    text_w = WIDTH - 2 * MARGIN - (QR_LANE if qr is not None else 0)
     lines = []
     if date:
-        lines.append((date, _font(26, bold=True), False))
+        lines.append((date, _font(24, bold=True), False))
     if kind == "family_tray":
         name = label.get("childName") or "FAMILY TRAY"
     else:
         name = label.get("childName") or "—"
-    lines.append((name, _fit(probe, name, inner, 80, True, 30), False))
+    lines.append((name, _fit(probe, name, text_w, 76, True, 28), False))
     grade = label.get("grade", "")
     sub = " · ".join([s for s in [school, (f"Grade {grade}" if grade else "")] if s])
     if sub:
-        lines.append((sub, _fit(probe, sub, inner, 26, False, 14), False))
+        lines.append((sub, _fit(probe, sub, text_w, 24, False, 13), False))
     meal = label.get("meal", "")
     if meal:
-        lines.append((meal, _fit(probe, meal, inner, 38, True, 18), False))
+        lines.append((meal, _fit(probe, meal, text_w, 36, True, 16), False))
     chips = []
     portion = (label.get("portion") or "").upper()
     if portion:
@@ -136,5 +160,5 @@ def render(label: dict) -> Image.Image:
     if label.get("emergency"):
         chips.append("EMERGENCY")
     if chips:
-        lines.append(("   ".join(chips), _font(24, bold=True), True))
-    return _draw_stack(lines)
+        lines.append(("   ".join(chips), _font(22, bold=True), True))
+    return _compose(lines, qr=qr)

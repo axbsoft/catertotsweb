@@ -21,6 +21,9 @@ export function addDays(dateStr: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+// Where the QR feedback link points (the app). Override with APP_PUBLIC_URL.
+const APP_URL = () => (process.env.APP_PUBLIC_URL || "https://app.catertots.com").replace(/\/$/, "");
+
 // Friendly date for the label, e.g. "Mon, Jun 22".
 function labelDate(dateStr: string): string {
   const d = new Date(dateStr + "T12:00:00Z");
@@ -37,6 +40,7 @@ type Label = {
   meal?: string;
   portion?: string;
   emergency?: boolean;
+  feedbackUrl?: string; // QR target on a child label → app, rate this meal
   // box (nameless bulk)
   boxIndex?: number;
   boxTotal?: number;
@@ -70,7 +74,7 @@ async function loadContext(db: any) {
 
 // Build the label(s) for one order: the child's meal, plus a family-tray label if
 // the order includes one. Returns [] if we can't resolve a meal name.
-function labelsForOrder(order: any, ctx: { usersById: Map<string, any>; schoolNameById: Map<string, string>; itemNameById: Map<string, string> }, emergency: boolean): Label[] {
+function labelsForOrder(orderId: string, order: any, ctx: { usersById: Map<string, any>; schoolNameById: Map<string, string>; itemNameById: Map<string, string> }, emergency: boolean): Label[] {
   const parent = order.userId ? ctx.usersById.get(order.userId) : null;
   const student = (parent?.students || []).find((s: any) => s.id === order.studentId);
   const childName = (student?.name || "Student").trim();
@@ -81,7 +85,9 @@ function labelsForOrder(order: any, ctx: { usersById: Map<string, any>; schoolNa
 
   const meal = order.entreeName || ctx.itemNameById.get(order.entreeId) || "";
   if (meal) {
-    out.push({ deliveryDateLabel, childName, schoolName, grade, meal, portion: order.portionSize || "Regular", kind: "child", emergency });
+    // QR → app, where the parent/kid (box goes home) logs in and rates this meal.
+    const feedbackUrl = `${APP_URL()}/?feedback=${orderId}`;
+    out.push({ deliveryDateLabel, childName, schoolName, grade, meal, portion: order.portionSize || "Regular", kind: "child", emergency, feedbackUrl });
   }
   if (order.familyTrayId) {
     const trayName = ctx.itemNameById.get(order.familyTrayId) || "Family Tray";
@@ -101,7 +107,7 @@ async function queueOrders(
   // Group by school, accumulating labels and the order ids that contributed.
   const bySchool = new Map<string, { schoolName: string; deliveryDate: string; labels: Label[]; orderIds: string[] }>();
   for (const { id, data } of orders) {
-    const labels = labelsForOrder(data, ctx, emergency);
+    const labels = labelsForOrder(id, data, ctx, emergency);
     if (!labels.length) continue;
     const key = `${data.date}__${data.schoolId}`;
     let g = bySchool.get(key);
