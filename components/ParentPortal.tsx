@@ -2356,7 +2356,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   {/* Mobile: compact icon buttons */}
                                                   <button
                                                       onClick={(e) => { e.stopPropagation(); openEditor(); }}
-                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-orange-500 transition-colors"
+                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 transition-colors"
                                                       title="Edit this lunch"
                                                       aria-label="Edit this lunch"
                                                   >
@@ -2364,7 +2364,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   </button>
                                                   <button
                                                       onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
-                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
+                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-brand-red hover:text-white bg-rose-50 hover:bg-brand-red transition-colors"
                                                       title="Remove from bag"
                                                       aria-label="Remove from bag"
                                                   >
@@ -2378,7 +2378,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   >Edit</button>
                                                   <button
                                                       onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
-                                                      className="hidden sm:inline-flex text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors"
+                                                      className="hidden sm:inline-flex text-[10px] font-black uppercase tracking-wider text-brand-red hover:text-white bg-rose-50 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors"
                                                       title="Remove from bag"
                                                   >Remove</button>
                                               </div>
@@ -2393,12 +2393,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-2.5 pl-1">No sides added</p>;
                                         return (
                                             <div className="mt-3 flex flex-wrap gap-2">
-                                                {parts.map((it, idx) => (
-                                                    <span key={idx} className="flex items-center gap-2 bg-stone-50 border border-stone-100 rounded-2xl pl-1.5 pr-3 py-1.5">
-                                                        <img src={it.image} alt="" className="w-8 h-8 rounded-xl object-cover bg-stone-100 shrink-0" />
-                                                        <span className="text-xs font-bold text-stone-600">{it.name}</span>
-                                                    </span>
-                                                ))}
+                                                {parts.map((it, idx) => {
+                                                    // Category colour — drinks blue, sides lime (matches the meal page).
+                                                    const c = it.id === order.drinkId
+                                                        ? 'bg-sky-50 border-sky-100 text-sky-700'
+                                                        : 'bg-lime-50 border-lime-100 text-lime-700';
+                                                    return (
+                                                        <span key={idx} className={`flex items-center gap-2 border rounded-2xl pl-1.5 pr-3 py-1.5 ${c}`}>
+                                                            <img src={it.image} alt="" className="w-8 h-8 rounded-xl object-cover bg-white/60 shrink-0" />
+                                                            <span className="text-xs font-bold">{it.name}</span>
+                                                        </span>
+                                                    );
+                                                })}
                                             </div>
                                         );
                                     })()}
