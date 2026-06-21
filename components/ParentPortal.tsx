@@ -2485,23 +2485,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       <div className="min-w-0 bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
                           <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
 
-                          {/* Tots Club upsell — only when joining would genuinely save this family money */}
-                          {showClubUpsell && (
-                              <button
-                                  onClick={() => setViewMode('membership')}
-                                  className="w-full mb-5 p-3 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20 hover:-translate-y-0.5 transition-transform text-left"
-                              >
-                                  <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                      <span className="block text-sm font-black leading-tight">Join Tots Club &amp; save ~${clubMonthlySavings}/mo</span>
-                                      <span className="block text-[11px] font-bold text-white/85 leading-tight">Cover every lunch for one flat monthly price.</span>
-                                  </span>
-                                  <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-                              </button>
-                          )}
-
                           {/* Pay It Forward — compact, so parents with long lists still see it */}
                           <div className="mb-5 p-3 bg-rose-50 rounded-2xl border border-rose-100">
                               <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-1">❤️ Pay It Forward</p>
@@ -2533,6 +2516,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   {donationAmount > 0 && (
                                       <button onClick={() => { setDonationAmount(0); setCustomDonation(''); }} className="text-[10px] font-black uppercase tracking-wide text-rose-400 hover:text-brand-red px-1">Clear</button>
                                   )}
+                              </div>
+                              <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-rose-100">
+                                  <span className="text-[9px] font-black text-rose-400 uppercase tracking-widest shrink-0">Supporting</span>
+                                  <img src="https://crescentfoodbank.org/wp-content/uploads/2025/06/logo-cfb-2019-5.png" alt="Crescent Food Bank" className="h-6 w-auto object-contain dark:bg-white dark:rounded dark:px-1" />
                               </div>
                           </div>
 
@@ -2624,6 +2611,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
                               <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
                           </div>
+
+                          {/* Tots Club upsell — only when joining would genuinely save this family money */}
+                          {showClubUpsell && (
+                              <button
+                                  onClick={() => setViewMode('membership')}
+                                  className="w-full mt-4 p-3 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20 hover:-translate-y-0.5 transition-transform text-left"
+                              >
+                                  <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                      <span className="block text-sm font-black leading-tight">Join Tots Club &amp; save ~${clubMonthlySavings}/mo</span>
+                                      <span className="block text-[11px] font-bold text-white/85 leading-tight">Cover every lunch for one flat monthly price.</span>
+                                  </span>
+                                  <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+                              </button>
+                          )}
 
                           {totalDue <= 0 && pendingOrders.length > 0 && (
                               <div className="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-center">
