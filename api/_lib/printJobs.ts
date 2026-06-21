@@ -28,15 +28,27 @@ function labelDate(dateStr: string): string {
 }
 
 type Label = {
-  deliveryDateLabel: string;
-  childName: string;
-  schoolName: string;
-  grade: string;
-  meal: string;
-  portion: string;
-  kind: "child" | "family_tray";
-  emergency: boolean;
+  kind: "child" | "family_tray" | "box" | "school_header";
+  deliveryDateLabel?: string;
+  schoolName?: string;
+  // child / family_tray
+  childName?: string;
+  grade?: string;
+  meal?: string;
+  portion?: string;
+  emergency?: boolean;
+  // box (nameless bulk)
+  boxIndex?: number;
+  boxTotal?: number;
+  unit?: string;
+  // school_header
+  count?: number;
 };
+
+// The bold inverted "title card" that tops each school's strip.
+function headerLabel(schoolName: string, deliveryDate: string, count: number): Label {
+  return { kind: "school_header", schoolName, deliveryDateLabel: labelDate(deliveryDate), count };
+}
 
 // Load helper maps once per run: users (parents + schools) and menu item names.
 async function loadContext(db: any) {
@@ -102,12 +114,14 @@ async function queueOrders(
   const stampedAt = new Date().toISOString();
   for (const [, g] of bySchool) {
     if (!g.labels.length) continue;
+    // Top each school's strip with the header card (school name + date + count).
+    const labels = [headerLabel(g.schoolName, g.deliveryDate, g.labels.length), ...g.labels];
     const jobRef = await db.collection("print_jobs").add({
       status: "queued",
       batch,
       deliveryDate: g.deliveryDate,
       schoolName: g.schoolName,
-      labels: g.labels,
+      labels,
       copies: 1,
       createdAt: stampedAt,
       attempts: 0,
@@ -123,17 +137,60 @@ async function queueOrders(
   return queued;
 }
 
+// Bulk (school) orders: one strip per school, headed by the title card, then a
+// nameless label per box (meal headline + BOX n OF N). Each box label is expanded
+// from the line quantity. Stamped on the bulk_order doc so it's never re-queued.
+async function queueBulkOrders(db: any, bulkOrders: { id: string; data: any }[], ctx: any, batch: string): Promise<number> {
+  if (!bulkOrders.length) return 0;
+  let queued = 0;
+  const stampedAt = new Date().toISOString();
+  for (const { id, data } of bulkOrders) {
+    const schoolName = ctx.schoolNameById.get(data.schoolId) || "";
+    const family = data.serviceStyle === "family";
+    const unit = family ? "TRAY" : "BOX";
+    const boxes: Label[] = [];
+    for (const it of (data.items || [])) {
+      const meal = ctx.itemNameById.get(it.itemId) || "Lunch";
+      const qty = Math.max(0, Number(it.quantity) || 0);
+      for (let i = 1; i <= qty; i++) {
+        boxes.push({
+          kind: "box", deliveryDateLabel: labelDate(data.date), meal, schoolName,
+          portion: family ? "" : (it.portionSize || "Regular"), unit, boxIndex: i, boxTotal: qty,
+        });
+      }
+    }
+    if (!boxes.length) continue;
+    const labels = [headerLabel(schoolName, data.date, boxes.length), ...boxes];
+    const jobRef = await db.collection("print_jobs").add({
+      status: "queued", batch, deliveryDate: data.date, schoolName, labels, copies: 1,
+      createdAt: stampedAt, attempts: 0,
+    });
+    await db.collection("bulk_orders").doc(id).update({ labelQueuedAt: stampedAt, labelJobId: jobRef.id });
+    queued += boxes.length;
+  }
+  return queued;
+}
+
 // CRON: queue all confirmed, not-yet-queued meals for a given delivery date,
-// grouped by school. `batch` distinguishes the day-before run from the
-// service-morning catch-up (purely informational on the job).
+// grouped by school. Covers BOTH parent (named) orders and bulk (school) orders,
+// each as their own per-school strips. `batch` distinguishes the day-before run
+// from the service-morning catch-up (purely informational on the job).
 export async function runLabelPrintBatch(adminSdk: any, targetDate: string, batch: "preorder" | "morning"): Promise<number> {
   const db = adminSdk.firestore();
-  const snap = await db.collection("orders").where("date", "==", targetDate).where("status", "==", "confirmed").get();
+  const [orderSnap, bulkSnap] = await Promise.all([
+    db.collection("orders").where("date", "==", targetDate).where("status", "==", "confirmed").get(),
+    db.collection("bulk_orders").where("date", "==", targetDate).where("status", "==", "confirmed").get(),
+  ]);
   const orders: { id: string; data: any }[] = [];
-  snap.forEach((d: any) => { const data = d.data() || {}; if (!data.labelQueuedAt) orders.push({ id: d.id, data }); });
-  if (!orders.length) return 0;
+  orderSnap.forEach((d: any) => { const data = d.data() || {}; if (!data.labelQueuedAt) orders.push({ id: d.id, data }); });
+  const bulk: { id: string; data: any }[] = [];
+  bulkSnap.forEach((d: any) => { const data = d.data() || {}; if (!data.labelQueuedAt) bulk.push({ id: d.id, data }); });
+  if (!orders.length && !bulk.length) return 0;
   const ctx = await loadContext(db);
-  return queueOrders(adminSdk, db, orders, ctx, batch, false);
+  let n = 0;
+  if (orders.length) n += await queueOrders(adminSdk, db, orders, ctx, batch, false);
+  if (bulk.length) n += await queueBulkOrders(db, bulk, ctx, batch);
+  return n;
 }
 
 // LIVE: called from the Stripe webhook right after a checkout is confirmed. Queues

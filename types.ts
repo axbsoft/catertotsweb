@@ -208,6 +208,8 @@ export interface BulkOrder {
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)
+  labelQueuedAt?: string; // when this bulk order's box labels were queued to print (dedupe)
+  labelJobId?: string;    // the print_jobs doc that carried this order's labels
 }
 
 export interface MenuTemplateDay {
