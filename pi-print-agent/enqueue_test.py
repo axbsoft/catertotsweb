@@ -5,7 +5,8 @@
 #   python enqueue_test.py             # one child label
 #   python enqueue_test.py --tray      # a family-tray label
 #   python enqueue_test.py --emergency # an emergency label
-#   python enqueue_test.py --batch     # a 3-label "school" job (tests cutting)
+#   python enqueue_test.py --batch     # header card + 3 student labels (tests cutting)
+#   python enqueue_test.py --bulk      # header card + 5 numbered bulk boxes
 
 import sys
 from datetime import datetime, timezone
@@ -21,6 +22,7 @@ db = firestore.client()
 tray = "--tray" in sys.argv
 emergency = "--emergency" in sys.argv
 batch = "--batch" in sys.argv
+bulk = "--bulk" in sys.argv
 today = datetime.now().strftime("%a, %b %-d")
 
 
@@ -31,7 +33,27 @@ def child(name, grade, meal, portion="Regular"):
     }
 
 
-if batch:
+if bulk:
+    # A school bulk order: header card + numbered nameless boxes (one cut at end).
+    total = 5
+    boxes = [{
+        "kind": "box", "deliveryDateLabel": today, "meal": "Macaroni & Cheese",
+        "schoolName": "Sunnybrook Elementary", "portion": "Regular",
+        "unit": "BOX", "boxIndex": i, "boxTotal": total,
+    } for i in range(1, total + 1)]
+    header = {
+        "kind": "school_header", "schoolName": "Sunnybrook Elementary",
+        "deliveryDateLabel": today, "count": total,
+    }
+    job = {
+        "status": "queued", "batch": "test", "copies": 1,
+        "printerTarget": config.PRINTER_TARGET or None,
+        "deliveryDate": datetime.now().strftime("%Y-%m-%d"),
+        "schoolName": "Sunnybrook Elementary",
+        "createdAt": datetime.now(timezone.utc).isoformat(), "attempts": 0,
+        "labels": [header] + boxes,
+    }
+elif batch:
     # One job: a header card + three labels — prints as a strip with one cut at end.
     kids = [
         child("Zayd Amara", "2", "Macaroni & Cheese"),
