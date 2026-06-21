@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -687,6 +687,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       );
   };
 
+  // Compact certification badge (USDA seal for Organic, a small certified stamp for
+  // others) used inline on the child's "Always prefer" preference chips — the real
+  // logo badge in place of the generic 🛡️ emoji.
+  const renderPresetBadge = (std: string) => {
+      if (std === 'Organic') {
+          return <img src={usdaOrganicSeal} alt="USDA Organic" className="shrink-0 w-5 h-5 rounded-full object-contain dark:bg-white dark:p-px" />;
+      }
+      return (
+          <span
+              className="shrink-0 w-5 h-5 rounded-full border border-emerald-500 text-emerald-600 bg-white flex items-center justify-center -rotate-12"
+              style={{ boxShadow: 'inset 0 0 0 1.5px rgba(16,185,129,0.2)' }}
+          >
+              <span className="text-[6px] font-black uppercase leading-none">{std}</span>
+          </span>
+      );
+  };
+
   // Month / Week / List view switcher + Quick Fill. Rendered in the header on desktop and
   // below the calendar on tablet/mobile (see wrapperClass to toggle visibility per breakpoint).
   const renderViewSwitcher = (wrapperClass: string) => (
@@ -708,7 +725,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
           <button
               onClick={() => { setQfStep(1); setViewMode('quick-fill'); }}
-              className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
+              className="p-2 rounded-lg transition-all text-brand-red hover:bg-rose-50 hover:text-red-600"
               title="Quick Fill"
           >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
@@ -1936,7 +1953,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     </div>
                     
                     <div className="grid grid-cols-2 gap-4">
-                        <input required value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800 placeholder:text-stone-400" placeholder="Grade (e.g. 2nd)" />
+                        <select required value={newStudentGrade} onChange={e => setNewStudentGrade(e.target.value)} className={`w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold ${newStudentGrade ? 'text-stone-800' : 'text-stone-400'}`}>
+                            <option value="" disabled>Grade</option>
+                            {GRADE_OPTIONS.map(g => (
+                                <option key={g} value={g} className="text-stone-800">{g === 'Pre-K' || g === 'K' ? g : `${g} Grade`}</option>
+                            ))}
+                        </select>
                         <input type="date" value={newStudentBirthday} onChange={e => setNewStudentBirthday(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-4 px-6 font-bold text-stone-800" />
                     </div>
 
@@ -1990,7 +2012,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     const id = slugifyOption(p);
                                     const on = newStudentOptions.includes(id);
                                     return (
-                                        <button key={id} type="button" onClick={() => setNewStudentOptions(prev => on ? prev.filter(x => x !== id) : [...prev, id])} className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all border ${on ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>🛡️ {p}</button>
+                                        <button key={id} type="button" onClick={() => setNewStudentOptions(prev => on ? prev.filter(x => x !== id) : [...prev, id])} className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${on ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-sm' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>{renderPresetBadge(p)} {p}</button>
                                     );
                                 })}
                             </div>
@@ -2066,7 +2088,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back to calendar">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
                   </button>
-                  <div className="w-9 h-9 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 font-bold text-lg shadow-sm border border-orange-200 shrink-0">⚡</div>
+                  <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center text-brand-red font-bold text-lg shadow-sm border border-rose-200 shrink-0">⚡</div>
                   <div className="min-w-0">
                       <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
                       <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}</p>

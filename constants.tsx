@@ -29,6 +29,9 @@ export const slugifyOption = (label: string): string =>
 // Suggested upgrades for quick-add in the admin editor and child preferences.
 export const UPGRADE_PRESETS = ['Halal', 'Organic'];
 
+// Grade options for the child profile (Pre-K, K, then 1st–12th).
+export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
+
 // Sum the price deltas for an item's selected upgrade options.
 export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] = []): number =>
     (item?.options || []).filter(o => selectedIds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
