@@ -1,0 +1,7 @@
+# Never commit the Firebase service-account key or rendered test labels.
+serviceAccount.json
+out/
+__pycache__/
+*.pyc
+.venv/
+logo.png
