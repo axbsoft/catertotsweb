@@ -214,6 +214,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // Which bag card's portion dropdown is open (custom menu — a native <select> would be
   // forced to 16px on mobile by the global iOS-zoom rule and blow up the tiny pill).
   const [portionMenuId, setPortionMenuId] = useState<string | null>(null);
+  // Tots Club upsell banner: dismissible, and only re-appears once per calendar month
+  // (until the family joins). We store the month it was last dismissed in localStorage.
+  const upsellMonthKey = new Date().toISOString().slice(0, 7); // YYYY-MM
+  const [clubUpsellClosed, setClubUpsellClosed] = useState<boolean>(() => {
+      try { return localStorage.getItem('ct_club_upsell_month') === upsellMonthKey; } catch { return false; }
+  });
+  const dismissClubUpsell = () => {
+      try { localStorage.setItem('ct_club_upsell_month', upsellMonthKey); } catch { /* ignore */ }
+      setClubUpsellClosed(true);
+  };
 
   // Subscribe to this parent's wallet ledger (credits & usage).
   useEffect(() => {
@@ -2319,6 +2329,22 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   </div>
               </div>
 
+              {/* Tots Club upsell — dismissible badge, re-appears at most once a month until they join */}
+              {showClubUpsell && !clubUpsellClosed && (
+                  <div className="mb-6 flex items-center gap-3 p-3 pr-2 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white shadow-md shadow-brand-red/20 animate-in fade-in slide-in-from-top-2">
+                      <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+                      </span>
+                      <button onClick={() => setViewMode('membership')} className="min-w-0 flex-1 text-left">
+                          <span className="block text-sm font-black leading-tight">Join Tots Club &amp; save ~${clubMonthlySavings}/mo</span>
+                          <span className="block text-[11px] font-bold text-white/85 leading-tight">Cover every lunch for one flat monthly price.</span>
+                      </button>
+                      <button onClick={dismissClubUpsell} aria-label="Dismiss" className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/15 transition-colors">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                  </div>
+              )}
+
               {isEmpty ? (
                   <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
                       <div className="w-20 h-20 bg-orange-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
@@ -2611,23 +2637,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
                               <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
                           </div>
-
-                          {/* Tots Club upsell — only when joining would genuinely save this family money */}
-                          {showClubUpsell && (
-                              <button
-                                  onClick={() => setViewMode('membership')}
-                                  className="w-full mt-4 p-3 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20 hover:-translate-y-0.5 transition-transform text-left"
-                              >
-                                  <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                      <span className="block text-sm font-black leading-tight">Join Tots Club &amp; save ~${clubMonthlySavings}/mo</span>
-                                      <span className="block text-[11px] font-bold text-white/85 leading-tight">Cover every lunch for one flat monthly price.</span>
-                                  </span>
-                                  <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-                              </button>
-                          )}
 
                           {totalDue <= 0 && pendingOrders.length > 0 && (
                               <div className="mt-4 bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-center">
