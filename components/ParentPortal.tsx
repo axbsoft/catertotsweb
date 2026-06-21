@@ -2298,17 +2298,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               const isEmergencyMeal = !!entree?.isEmergency;
                               // Family tray is shown as its own line, so the meal price excludes it.
                               const mealPrice = Math.max(0, order.totalPrice - (familyTray?.price || 0));
+                              // Reopen the build page for this exact child + day to edit the order.
+                              const openEditor = () => {
+                                  const [y, m, d] = order.date.split('-').map(Number);
+                                  setSelectedStudentId(order.studentId);
+                                  setSelectedDay(new Date(y, m - 1, d));
+                                  setViewMode('planner');
+                              };
 
                               return (
                                   <React.Fragment key={order.id}>
                                   <div
-                                    onClick={() => {
-                                        // Tap the card to edit: reopen the build page for this exact child + day.
-                                        const [y, m, d] = order.date.split('-').map(Number);
-                                        setSelectedStudentId(order.studentId);
-                                        setSelectedDay(new Date(y, m - 1, d));
-                                        setViewMode('planner');
-                                    }}
+                                    onClick={openEditor}
                                     title="Tap to edit this lunch"
                                     className={`group p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors cursor-pointer ${isEmergencyMeal ? 'border-red-100 hover:border-red-200' : 'border-stone-100 hover:border-orange-200'}`}
                                   >
@@ -2351,16 +2352,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                       )}
                                                   </div>
                                               </div>
-                                              <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
+                                              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 -mt-1 -mr-1 sm:mt-0 sm:mr-0">
+                                                  {/* Mobile: compact icon buttons */}
                                                   <button
-                                                      onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          const [y, m, d] = order.date.split('-').map(Number);
-                                                          setSelectedStudentId(order.studentId);
-                                                          setSelectedDay(new Date(y, m - 1, d));
-                                                          setViewMode('planner');
-                                                      }}
-                                                      className="w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-orange-500 transition-colors"
+                                                      onClick={(e) => { e.stopPropagation(); openEditor(); }}
+                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-orange-500 transition-colors"
                                                       title="Edit this lunch"
                                                       aria-label="Edit this lunch"
                                                   >
@@ -2368,12 +2364,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                   </button>
                                                   <button
                                                       onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
-                                                      className="w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
+                                                      className="sm:hidden w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
                                                       title="Remove from bag"
                                                       aria-label="Remove from bag"
                                                   >
                                                       <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                                                   </button>
+                                                  {/* Tablet / desktop: text buttons */}
+                                                  <button
+                                                      onClick={(e) => { e.stopPropagation(); openEditor(); }}
+                                                      className="hidden sm:inline-flex text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 px-2.5 py-1 rounded-full transition-colors"
+                                                      title="Edit this lunch"
+                                                  >Edit</button>
+                                                  <button
+                                                      onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
+                                                      className="hidden sm:inline-flex text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors"
+                                                      title="Remove from bag"
+                                                  >Remove</button>
                                               </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words mt-1.5">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
