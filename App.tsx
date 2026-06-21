@@ -50,7 +50,8 @@ const App: React.FC = () => {
   // so it survives sign-in, then ParentPortal opens the rating once they're in.
   const [feedbackOrderId, setFeedbackOrderId] = useState<string | null>(null);
   useEffect(() => {
-    const fb = new URLSearchParams(window.location.search).get('feedback');
+    const sp = new URLSearchParams(window.location.search);
+    const fb = sp.get('f') || sp.get('feedback');
     if (fb) { setFeedbackOrderId(fb); window.history.replaceState({}, document.title, window.location.pathname); }
   }, []);
 

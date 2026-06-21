@@ -79,7 +79,7 @@ elif qr:
             "kind": "child", "deliveryDateLabel": today, "childName": "Zayd Amara",
             "schoolName": "Sunnybrook Elementary", "grade": "2", "meal": "Macaroni & Cheese",
             "portion": "Regular", "emergency": False,
-            "feedbackUrl": f"{APP_URL}/?feedback={order_id}",
+            "feedbackUrl": f"{APP_URL}/?f={order_id}",
         },
     }
 elif batch:

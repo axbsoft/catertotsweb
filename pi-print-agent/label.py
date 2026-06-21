@@ -22,8 +22,8 @@ WIDTH = 991    # along the 90mm length
 HEIGHT = 306   # across the 29mm width
 MARGIN = 14
 GAP = 7        # vertical space between lines
-QR_BOX = 150   # rendered QR size (px); ~12.7mm — comfortable to scan
-QR_LANE = 172  # horizontal space reserved on the right when a QR is shown
+QR_BOX = 240   # target QR size (px); ~20mm — big enough to scan off thermal stock
+QR_LANE = 262  # horizontal space reserved on the right when a QR is shown
 
 
 def _font(size, bold=False):
@@ -51,14 +51,18 @@ def _fit(draw, text, max_w, start, bold=True, min_size=16):
 
 
 def _qr_image(data):
-    """A QR PNG for `data`, or None if the qrcode lib isn't installed (so a missing
-    dependency degrades to a normal label instead of breaking printing)."""
+    """A crisp QR for `data`, or None if the qrcode lib isn't installed (so a missing
+    dependency degrades to a normal label instead of breaking printing). Uses integer
+    module pixels (no blurry resize) and low error-correction so the squares stay big
+    and scannable when printed on thermal stock."""
     try:
         import qrcode
-        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=4, border=2)
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
         qr.add_data(data)
         qr.make(fit=True)
-        return qr.make_image(fill_color="black", back_color="white").convert("RGB").resize((QR_BOX, QR_BOX))
+        modules = qr.modules_count + 2 * qr.border
+        qr.box_size = max(4, QR_BOX // modules)  # whole-pixel modules → sharp edges
+        return qr.make_image(fill_color="black", back_color="white").convert("RGB")
     except Exception:
         return None
 
@@ -72,7 +76,8 @@ def _compose(lines, invert=False, qr=None):
 
     lane = QR_LANE if qr is not None else 0
     if qr is not None:
-        img.paste(qr, (WIDTH - QR_LANE + (QR_LANE - QR_BOX) // 2, (HEIGHT - QR_BOX) // 2))
+        qw, qh = qr.size
+        img.paste(qr, (WIDTH - QR_LANE + (QR_LANE - qw) // 2, (HEIGHT - qh) // 2))
     x0, x1 = MARGIN, WIDTH - MARGIN - lane
     cx = (x0 + x1) // 2
 

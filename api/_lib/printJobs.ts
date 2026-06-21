@@ -86,7 +86,7 @@ function labelsForOrder(orderId: string, order: any, ctx: { usersById: Map<strin
   const meal = order.entreeName || ctx.itemNameById.get(order.entreeId) || "";
   if (meal) {
     // QR → app, where the parent/kid (box goes home) logs in and rates this meal.
-    const feedbackUrl = `${APP_URL()}/?feedback=${orderId}`;
+    const feedbackUrl = `${APP_URL()}/?f=${orderId}`;
     out.push({ deliveryDateLabel, childName, schoolName, grade, meal, portion: order.portionSize || "Regular", kind: "child", emergency, feedbackUrl });
   }
   if (order.familyTrayId) {
