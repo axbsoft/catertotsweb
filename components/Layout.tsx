@@ -313,7 +313,7 @@ const Layout: React.FC<LayoutProps> = ({
                 onClick={onOpenMembership}
                 title="Tots Club membership"
                 aria-label="Tots Club membership"
-                className="w-11 sm:w-auto h-11 sm:px-4 rounded-2xl bg-brand-red text-white flex items-center justify-center gap-1.5 shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
+                className="hidden sm:flex sm:w-auto h-11 sm:px-4 rounded-2xl bg-brand-red text-white items-center justify-center gap-1.5 shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
               >
                 <svg className="w-5 h-5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
                 <span className="hidden sm:inline text-[11px] font-black uppercase tracking-widest whitespace-nowrap">Tots Club</span>
@@ -459,10 +459,16 @@ const Layout: React.FC<LayoutProps> = ({
             {userRole === Role.PARENT && hasStudents && (
               <button
                 onClick={() => { onOpenMembership?.(); setIsMobileMenuOpen(false); }}
-                className="w-full text-left px-4 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-brand-red flex items-center gap-2"
+                className="w-full text-left px-3 py-2.5 mt-1 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20"
               >
-                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                Tots Club
+                <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-black leading-tight">Join Tots Club</span>
+                  <span className="block text-[11px] font-bold text-white/80 leading-tight">Cover every lunch — one simple price</span>
+                </span>
+                <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
               </button>
             )}
             {userRole === Role.SCHOOL_ADMIN && user?.schoolCode && (
