@@ -2274,7 +2274,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                               return (
                                   <React.Fragment key={order.id}>
-                                  <div className={`p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
+                                  <div
+                                    onClick={() => {
+                                        // Tap the card to edit: reopen the build page for this exact child + day.
+                                        const [y, m, d] = order.date.split('-').map(Number);
+                                        setSelectedStudentId(order.studentId);
+                                        setSelectedDay(new Date(y, m - 1, d));
+                                        setViewMode('planner');
+                                    }}
+                                    title="Tap to edit this lunch"
+                                    className={`group p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors cursor-pointer ${isEmergencyMeal ? 'border-red-100 hover:border-red-200' : 'border-stone-100 hover:border-orange-200'}`}
+                                  >
                                     <div className="flex items-start gap-3 sm:gap-4">
                                       {/* Date chip */}
                                       <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
@@ -2286,43 +2296,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <img src={entree.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={entree?.name || 'Meal'} />
                                       )}
                                       <div className="min-w-0 flex-1">
-                                          {/* Badge(s) on the left, price on the right — title gets the full width below */}
+                                          {/* Child + portion tags on the left, a single ✕ remove on the right */}
                                           <div className="flex items-start justify-between gap-2">
                                               <div className="flex flex-wrap items-center gap-1.5">
                                                   <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
                                                   {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
+                                                  <span className="bg-stone-100 text-stone-500 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{order.portionSize}</span>
                                               </div>
-                                              <span className="font-black text-stone-800 text-base sm:text-lg font-display shrink-0">${mealPrice.toFixed(2)}</span>
+                                              <button
+                                                  onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
+                                                  className="shrink-0 -mt-1 -mr-1 w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
+                                                  title="Remove from bag"
+                                                  aria-label="Remove from bag"
+                                              >
+                                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                              </button>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words mt-1.5">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
-                                          {/* Action row: portion toggle on the left, Edit/Remove pushed to the right */}
-                                          <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                                              <div className="inline-flex items-center bg-stone-100 rounded-full p-0.5" title="Change portion">
-                                                  {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
-                                                      <button
-                                                          key={p}
-                                                          onClick={() => handleChangeOrderPortion(order, p)}
-                                                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
-                                                      >
-                                                          {portionShort(p)}
-                                                      </button>
-                                                  ))}
-                                              </div>
-                                              <div className="flex items-center gap-1.5 ml-auto">
-                                                  <button
-                                                      onClick={() => {
-                                                          // Reopen the build page for this exact child + day to edit the order.
-                                                          const [y, m, d] = order.date.split('-').map(Number);
-                                                          setSelectedStudentId(order.studentId);
-                                                          setSelectedDay(new Date(y, m - 1, d));
-                                                          setViewMode('planner');
-                                                      }}
-                                                      className="text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 px-2.5 py-1 rounded-full transition-colors"
-                                                      title="Edit this lunch"
-                                                  >Edit</button>
-                                                  <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
-                                              </div>
-                                          </div>
+                                          <span className="block font-black text-stone-800 text-base sm:text-lg font-display mt-1">${mealPrice.toFixed(2)}</span>
                                       </div>
                                     </div>
                                     {/* Sides + drink — full-width chips so the names are readable on mobile */}
