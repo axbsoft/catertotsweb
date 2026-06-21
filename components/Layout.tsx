@@ -335,9 +335,6 @@ const Layout: React.FC<LayoutProps> = ({
             <SupportChat user={user} userRole={userRole} />
             <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />
 
-            {/* Light / dark theme toggle */}
-            <DarkModeToggle />
-
             {/* Notification bell */}
             <div className="relative" ref={bellRef}>
               <button
@@ -431,6 +428,7 @@ const Layout: React.FC<LayoutProps> = ({
                     <span className="inline-block mt-2 px-2 py-0.5 rounded-md bg-brand-lime/20 text-brand-greenDark text-[10px] font-black uppercase tracking-widest">{user?.role?.replace('_', ' ') || 'User'}</span>
                   </div>
                   <button onClick={() => { setIsProfileOpen(false); openAccount('profile'); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">Account &amp; Settings</button>
+                  <DarkModeToggle variant="menu" />
                   <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
                   <button onClick={() => { setIsProfileOpen(false); if (onLogout) onLogout(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-brand-red hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">Sign Out</button>
                 </div>

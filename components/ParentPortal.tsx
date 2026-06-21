@@ -1995,9 +1995,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-visible">
                   <div className="overflow-x-auto custom-scrollbar">
                       <table className="w-full text-left border-collapse min-w-[1000px]">
-                          <thead className="bg-orange-50/50 border-b border-stone-100">
+                          <thead className="bg-orange-50 border-b border-stone-100">
                               <tr>
-                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-28 sticky left-0 bg-orange-50/50 z-10">Day</th>
+                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-28 sticky left-0 bg-orange-50 z-10">Day</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-64">Entrée</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 1</th>
                                   <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 2</th>
@@ -2116,7 +2116,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                               return (
                                   <React.Fragment key={order.id}>
-                                  <div className={`flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
+                                  <div className={`p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
+                                    <div className="flex items-center gap-3 sm:gap-4">
                                       {/* Date chip */}
                                       <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
                                           <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
@@ -2144,21 +2145,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
-                                          {(() => {
-                                              const parts = [...sides, drink].filter(Boolean) as MenuItem[];
-                                              if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-0.5">No sides</p>;
-                                              return (
-                                                  <div className="mt-2 space-y-1.5">
-                                                      {parts.map((it, idx) => (
-                                                          <div key={idx} className="text-xs text-stone-500 font-medium flex items-center gap-2">
-                                                              <span className="text-stone-300 font-mono text-sm">{idx === parts.length - 1 ? '└' : '├'}</span>
-                                                              <img src={it.image} alt="" className="w-9 h-9 rounded-lg object-cover bg-stone-100 border border-stone-100 shrink-0" />
-                                                              <span className="truncate">{it.name}</span>
-                                                          </div>
-                                                      ))}
-                                                  </div>
-                                              );
-                                          })()}
                                       </div>
                                       <div className="flex flex-col items-end gap-2 shrink-0">
                                           <span className="font-black text-stone-800 text-base sm:text-lg font-display">${mealPrice.toFixed(2)}</span>
@@ -2177,6 +2163,22 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                               <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
                                           </div>
                                       </div>
+                                    </div>
+                                    {/* Sides + drink — full-width chips so the names are readable on mobile */}
+                                    {(() => {
+                                        const parts = [...sides, drink].filter(Boolean) as MenuItem[];
+                                        if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-2.5 pl-1">No sides added</p>;
+                                        return (
+                                            <div className="mt-3 flex flex-wrap gap-2">
+                                                {parts.map((it, idx) => (
+                                                    <span key={idx} className="flex items-center gap-2 bg-stone-50 border border-stone-100 rounded-2xl pl-1.5 pr-3 py-1.5">
+                                                        <img src={it.image} alt="" className="w-8 h-8 rounded-xl object-cover bg-stone-100 shrink-0" />
+                                                        <span className="text-xs font-bold text-stone-600">{it.name}</span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        );
+                                    })()}
                                   </div>
 
                                   {/* Family tray — its own line item */}
