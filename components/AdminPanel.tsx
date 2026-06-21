@@ -7,6 +7,7 @@ import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
 import { marketingService } from '../services/marketingService';
+import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
@@ -207,12 +208,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund'>('orders');
+  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels'>('orders');
   // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
-      if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production') setReportView('orders');
-      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production')) setReportView('activity');
+      if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production' && reportView !== 'labels') setReportView('orders');
+      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('activity');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
@@ -317,6 +318,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }, () => {});
     return () => unsub();
   }, []);
+
+  // Label print queue (Kitchen → Labels): live view of jobs heading to the Pi.
+  type PrintJob = { id: string; status?: string; batch?: string; deliveryDate?: string; schoolName?: string; labels?: any[]; copies?: number; createdAt?: string; printedAt?: string; error?: string; attempts?: number };
+  const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
+  const [reprintingId, setReprintingId] = useState<string | null>(null);
+  useEffect(() => {
+    const q = query(collection(db, 'print_jobs'), orderBy('createdAt', 'desc'), limit(100));
+    const unsub = onSnapshot(q, snap => {
+      setPrintJobs(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PrintJob)));
+    }, (err) => { console.warn('print_jobs listener error:', (err as any)?.code || err); });
+    return () => unsub();
+  }, []);
+  const handleReprint = async (job: PrintJob) => {
+    if (!confirm(`Re-print ${job.schoolName || 'this job'}? (${(job.labels || []).length} labels)`)) return;
+    setReprintingId(job.id);
+    const res = await reprintJob(job.id);
+    setReprintingId(null);
+    if (!res.ok) alert(res.error || 'Could not re-print.');
+  };
+
   const sendCampaign = async () => {
       if (!campaign.message.trim()) { setCampaignMsg('Enter a message.'); return; }
       const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
@@ -2938,7 +2959,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production'] : ['support', 'feedback', 'activity', 'fund']).map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['support', 'feedback', 'activity', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -3413,6 +3434,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                     );
                 })()}
+
+                {reportView === 'labels' && (
+                    <div className="animate-in fade-in">
+                        <div className="flex items-center justify-between mb-6">
+                            <div>
+                                <h2 className="text-2xl font-black text-stone-800 font-display">🖨 Label print queue</h2>
+                                <p className="text-sm font-medium text-stone-500 mt-0.5">Box-lunch labels heading to the kitchen printer, grouped by school. Newest first.</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                {(['queued', 'printing', 'printed', 'error'] as const).map(st => {
+                                    const n = printJobs.filter(j => (j.status || 'queued') === st).length;
+                                    const c = st === 'printed' ? 'text-emerald-600' : st === 'error' ? 'text-brand-red' : st === 'printing' ? 'text-sky-600' : 'text-stone-500';
+                                    return <div key={st} className="text-center px-3"><p className={`text-xl font-black ${c}`}>{n}</p><p className="text-[9px] font-black uppercase tracking-widest text-stone-400">{st}</p></div>;
+                                })}
+                            </div>
+                        </div>
+
+                        {printJobs.length === 0 ? (
+                            <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200">
+                                <p className="text-stone-400 font-bold">No print jobs yet.</p>
+                                <p className="text-stone-300 text-xs font-medium mt-1">Jobs appear here automatically — the day-before batch, morning catch-up, and live emergencies. (If this stays empty, the print-queue Firestore rule may need publishing.)</p>
+                            </div>
+                        ) : (
+                            <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                                <table className="w-full text-left">
+                                    <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest">
+                                        <tr><th className="px-5 py-3">School</th><th className="px-5 py-3">For</th><th className="px-5 py-3">Labels</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">When</th><th className="px-5 py-3 text-right">Actions</th></tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-stone-50">
+                                        {printJobs.map(job => {
+                                            const status = job.status || 'queued';
+                                            const count = (job.labels || []).filter((l: any) => l && l.kind !== 'school_header').length || (job.labels || []).length;
+                                            const badge = status === 'printed' ? 'bg-emerald-100 text-emerald-700' : status === 'error' ? 'bg-rose-100 text-brand-red' : status === 'printing' ? 'bg-sky-100 text-sky-700' : 'bg-stone-100 text-stone-500';
+                                            const emoji = status === 'printed' ? '✅' : status === 'error' ? '⚠️' : status === 'printing' ? '🖨' : '⏳';
+                                            const when = job.printedAt || job.createdAt;
+                                            return (
+                                                <tr key={job.id} className="hover:bg-stone-50 transition-colors">
+                                                    <td className="px-5 py-3"><p className="font-bold text-stone-800 text-sm">{job.schoolName || '—'}</p>{job.batch && <p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{job.batch === 'preorder' ? 'Day-before' : job.batch === 'morning' ? 'Morning' : job.batch === 'emergency' ? '🚨 Emergency' : job.batch}</p>}</td>
+                                                    <td className="px-5 py-3 text-sm font-bold text-stone-600">{job.deliveryDate ? new Date(job.deliveryDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—'}</td>
+                                                    <td className="px-5 py-3 font-black text-stone-800">{count}</td>
+                                                    <td className="px-5 py-3"><span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${badge}`}>{emoji} {status}</span>{status === 'error' && job.error && <p className="text-[10px] text-brand-red font-medium mt-1 max-w-[200px] truncate" title={job.error}>{job.error}</p>}</td>
+                                                    <td className="px-5 py-3 text-xs font-medium text-stone-400">{when ? new Date(when).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'}</td>
+                                                    <td className="px-5 py-3 text-right"><button onClick={() => handleReprint(job)} disabled={reprintingId === job.id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-900 hover:text-stone-900 transition-colors disabled:opacity-40">{reprintingId === job.id ? '…' : '↻ Reprint'}</button></td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {reportView === 'production' && (
                     <div className="animate-in fade-in">
