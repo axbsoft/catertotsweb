@@ -17,6 +17,18 @@ html, body, #root {
   box-sizing: border-box;
 }
 
+/* iOS auto-zooms when you focus an input whose font-size is < 16px. Force 16px on
+   all text inputs at mobile widths so tapping a field never zooms the page — while
+   leaving pinch-zoom fully intact (unlike the maximum-scale hack). Desktop keeps
+   its designed sizes. */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 body {
   font-family: 'Inter', sans-serif;
   background-color: #FFFCF4; /* brand cream */

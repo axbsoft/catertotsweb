@@ -2993,7 +2993,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                 {/* MENU-CHANGE ALERTS — a paid meal's dish was swapped off the menu */}
                 {menuChangedOrders.length > 0 && (
-                    <div className="space-y-3">
+                    <div className="space-y-3 mb-6">
                         {menuChangedOrders.map(o => {
                             const stu = students.find(s => s.id === o.studentId);
                             const scheduled = scheduledEntreeIdsForOrder(o);
