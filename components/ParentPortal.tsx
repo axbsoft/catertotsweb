@@ -553,7 +553,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const entree = o ? menuItems.find(i => i.id === o.entreeId) : undefined;
       const meal = o ? (o.entreeName || entree?.name || 'your meal') : '';
       const childName = o ? (students.find(s => s.id === o.studentId)?.name || '') : '';
-      const inside = o ? [o.entreeName || entree?.name, ...(o.sideIds || []).map(id => menuItems.find(i => i.id === id)?.name), menuItems.find(i => i.id === o.drinkId)?.name].filter(Boolean) : [];
+      const inside = o ? [
+          { name: o.entreeName || entree?.name, kind: 'entree' as const },
+          ...(o.sideIds || []).map(id => ({ name: menuItems.find(i => i.id === id)?.name, kind: 'side' as const })),
+          ...(o.familyTrayId ? [{ name: menuItems.find(i => i.id === o.familyTrayId)?.name, kind: 'tray' as const }] : []),
+          { name: menuItems.find(i => i.id === o.drinkId)?.name, kind: 'drink' as const },
+      ].filter(x => x.name) : [];
+      // Same category palette as the meal-selection rows: entrée green, sides lime,
+      // drinks blue, family tray red.
+      const insideChip: Record<string, string> = {
+          entree: 'bg-orange-50 border-orange-100 text-orange-700',
+          side:   'bg-lime-50 border-lime-100 text-lime-700',
+          drink:  'bg-sky-50 border-sky-100 text-sky-700',
+          tray:   'bg-rose-50 border-rose-100 text-rose-700',
+      };
       const nut = o ? mealNutrition(o) : null;
       const current = o?.entreeId ? o.itemRatings?.[o.entreeId] : undefined;
       const macro = (label: string, val: number, unit: string, accent = false) => (
@@ -588,7 +601,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-green mb-2">What's inside</h4>
                                       <div className="flex flex-wrap gap-1.5">
                                           {inside.map((item, i) => (
-                                              <span key={i} className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-100 text-xs font-bold text-emerald-700">{item}</span>
+                                              <span key={i} className={`px-2.5 py-1 rounded-full border text-xs font-bold ${insideChip[item.kind]}`}>{item.name}</span>
                                           ))}
                                       </div>
                                   </div>
@@ -2721,6 +2734,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-center">
                                           <p className="text-sm font-bold text-emerald-700">${(r.refundAmount ?? 0).toFixed(2)} credited to your wallet</p>
                                       </div>
+                                  )}
+                                  {!isCancelled && (
+                                      <button
+                                          onClick={() => { setReceiptOrder(null); setPreviewOrderId(r.id); }}
+                                          className="mt-4 w-full py-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-700 font-black text-xs uppercase tracking-widest hover:bg-emerald-100 transition-colors"
+                                      >
+                                          🍎 Meal &amp; nutrition
+                                      </button>
                                   )}
                                   {r.createdAt && (
                                       <p className="mt-4 text-[10px] font-bold text-stone-400 uppercase tracking-widest text-center">
