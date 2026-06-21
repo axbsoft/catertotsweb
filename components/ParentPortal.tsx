@@ -3649,7 +3649,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const isEmergencyOrder = selectedDayWindow === 'emergency' && !editingExisting;
                     // A past / closed day opens read-only: the parent can review what was
                     // ordered, but can't change a meal that's already locked in or served.
-                    const dayLocked = !isOrderEditable(formatDateKey(selectedDay));
+                    // EXCEPTION: during the emergency window (incl. the Fri→Sun stretch for a
+                    // Monday) a NEW emergency order is still allowed, so don't lock those.
+                    const dayLocked = !isOrderEditable(formatDateKey(selectedDay)) && !isEmergencyOrder;
                     const dayServed = isMealOver(formatDateKey(selectedDay));
                     // PREPARED FOR YOU: our team curated this day. The parent is locked to the
                     // offered entrées (pick one) + the fixed sides/drink/tray, then pays as usual.
