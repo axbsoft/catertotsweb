@@ -714,6 +714,33 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       );
   };
 
+  // Colour-coded chips (small thumbnail + name) for an order's sides / drink / family
+  // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
+  // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
+  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; compact?: boolean } = {}) => {
+      const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
+      (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
+      if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
+      if (order.familyTrayId) { const it = menuItems.find(i => i.id === order.familyTrayId); if (it) chips.push({ item: it, kind: 'tray' }); }
+      if (chips.length === 0) return null;
+      const color: Record<string, string> = {
+          side: 'bg-lime-50 border-lime-100 text-lime-700',
+          drink: 'bg-sky-50 border-sky-100 text-sky-700',
+          tray: 'bg-rose-50 border-rose-100 text-rose-700',
+      };
+      const thumb = opts.compact ? 'w-5 h-5' : 'w-6 h-6';
+      return (
+          <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
+              {chips.map((c, i) => (
+                  <span key={i} className={`flex items-center gap-1.5 border rounded-xl pl-1 pr-2 py-0.5 ${color[c.kind]}`}>
+                      <img src={c.item.image} alt="" className={`${thumb} rounded-lg object-cover bg-white/60 shrink-0`} />
+                      <span className="text-[10px] font-bold">{c.item.name}</span>
+                  </span>
+              ))}
+          </div>
+      );
+  };
+
   // Compact certification badge (USDA seal for Organic, a small certified stamp for
   // others) used inline on the child's "Always prefer" preference chips — the real
   // logo badge in place of the generic 🛡️ emoji.
@@ -3438,35 +3465,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         {((order.sideIds && order.sideIds.length > 0) || order.drinkId || order.familyTrayId) && (
                                                             <div className="p-3 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl space-y-2 border border-stone-100/30 dark:border-stone-800/20">
                                                                 <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Selected Sides, Drinks &amp; Trays</p>
-                                                                <div className="flex flex-wrap gap-1.5">
-                                                                    {order.sideIds && order.sideIds.map((sideId, sIdx) => {
-                                                                        const sItem = menuItems.find(i => i.id === sideId);
-                                                                        if (!sItem) return null;
-                                                                        return (
-                                                                            <span key={sIdx} className="bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-bold px-2 py-1 rounded-lg border border-stone-200/30 dark:border-stone-800/30 shadow-xs">
-                                                                                🍟 {sItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })}
-                                                                    {order.drinkId && (() => {
-                                                                        const dItem = menuItems.find(i => i.id === order.drinkId);
-                                                                        if (!dItem) return null;
-                                                                        return (
-                                                                            <span className="bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold px-2 py-1 rounded-lg border border-amber-100/30 dark:border-amber-900/10 shadow-xs">
-                                                                                🥤 {dItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })()}
-                                                                    {order.familyTrayId && (() => {
-                                                                        const ftItem = menuItems.find(i => i.id === order.familyTrayId);
-                                                                        if (!ftItem) return null;
-                                                                        return (
-                                                                            <span className="bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-405 text-[10px] font-bold px-2 py-1 rounded-lg border border-rose-100/30 dark:border-rose-900/10 shadow-xs">
-                                                                                {ftItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })()}
-                                                                </div>
+                                                                {renderSelectedChips(order)}
                                                             </div>
                                                         )}
 
@@ -3600,6 +3599,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 </div>
                                                             ) : (
                                                                 <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
+                                                            )}
+                                                            {renderSelectedChips(order, { center: true, compact: true }) && (
+                                                                <div className="mt-3 w-full">{renderSelectedChips(order, { center: true, compact: true })}</div>
                                                             )}
                                                             {isMealOver(order.date) && order.status !== 'cancelled' ? (
                                                                 <div className="mt-3">{renderMealRating(order, true)}</div>
@@ -3746,35 +3748,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         {((order.sideIds && order.sideIds.length > 0) || order.drinkId || order.familyTrayId) && (
                                                             <div className="p-3 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl space-y-2 border border-stone-100/30 dark:border-stone-800/20">
                                                                 <p className="text-[9px] font-black uppercase tracking-wider text-stone-400">Selected Sides, Drinks &amp; Trays</p>
-                                                                <div className="flex flex-wrap gap-1.5">
-                                                                    {order.sideIds && order.sideIds.map((sideId, sIdx) => {
-                                                                        const sItem = menuItems.find(i => i.id === sideId);
-                                                                        if (!sItem) return null;
-                                                                        return (
-                                                                            <span key={sIdx} className="bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 text-[10px] font-bold px-2 py-1 rounded-lg border border-stone-200/30 dark:border-stone-800/30 shadow-xs">
-                                                                                🍟 {sItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })}
-                                                                    {order.drinkId && (() => {
-                                                                        const dItem = menuItems.find(i => i.id === order.drinkId);
-                                                                        if (!dItem) return null;
-                                                                        return (
-                                                                            <span className="bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold px-2 py-1 rounded-lg border border-amber-100/30 dark:border-amber-900/10 shadow-xs">
-                                                                                🥤 {dItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })()}
-                                                                    {order.familyTrayId && (() => {
-                                                                        const ftItem = menuItems.find(i => i.id === order.familyTrayId);
-                                                                        if (!ftItem) return null;
-                                                                        return (
-                                                                            <span className="bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-405 text-[10px] font-bold px-2 py-1 rounded-lg border border-rose-100/30 dark:border-rose-900/10 shadow-xs">
-                                                                                {ftItem.name}
-                                                                            </span>
-                                                                        );
-                                                                    })()}
-                                                                </div>
+                                                                {renderSelectedChips(order)}
                                                             </div>
                                                         )}
 
