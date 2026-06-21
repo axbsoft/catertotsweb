@@ -312,11 +312,10 @@ const Layout: React.FC<LayoutProps> = ({
               <button
                 onClick={onOpenMembership}
                 title="Tots Club membership"
-                className="flex items-center gap-1.5 sm:gap-2 bg-brand-red text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                aria-label="Tots Club membership"
+                className="w-11 h-11 rounded-2xl bg-brand-red text-white flex items-center justify-center shadow-md shadow-brand-red/30 hover:bg-red-600 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
               >
-                <svg className="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                <span className="hidden sm:inline">Tots Club</span>
-                <span className="sm:hidden">Club</span>
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
               </button>
             )}
 
