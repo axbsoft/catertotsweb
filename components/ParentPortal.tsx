@@ -332,7 +332,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // NEW: Quick Fill Grid State
   const [quickFillCart, setQuickFillCart] = useState<Record<string, QuickFillItem>>({});
-  
+  const [qfStep, setQfStep] = useState<1 | 2 | 3>(1);  // Easy Fill wizard step
+  const [qfExpandedDay, setQfExpandedDay] = useState<string | null>(null);  // which day's sides are open
+
   // Global defaults for the "Apply to All" feature
   const [globalSide1, setGlobalSide1] = useState('');
   const [globalSide2, setGlobalSide2] = useState('');
@@ -595,7 +597,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           ))}
           <div className="w-[1px] h-6 bg-stone-200 mx-1"></div>
           <button
-              onClick={() => setViewMode('quick-fill')}
+              onClick={() => { setQfStep(1); setViewMode('quick-fill'); }}
               className="p-2 rounded-lg transition-all text-orange-500 hover:bg-orange-50 hover:text-orange-600"
               title="Quick Fill"
           >
@@ -1554,7 +1556,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           if (daysInWeek.length > 0) {
               const start = daysInWeek[0];
               const end = daysInWeek[daysInWeek.length - 1];
-              return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+              const sM = start.toLocaleDateString('en-US', { month: 'short' });
+              const eM = end.toLocaleDateString('en-US', { month: 'short' });
+              // Same month → "Jun 22-26"; spanning months → "Jun 28 – Jul 2". Compact so
+              // the nav arrows don't crowd the title.
+              return sM === eM ? `${sM} ${start.getDate()}-${end.getDate()}` : `${sM} ${start.getDate()} – ${eM} ${end.getDate()}`;
           }
           return 'Current Week';
       }
@@ -1944,126 +1950,146 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       const openDays = monthDaysData.length;
       return (
-          <div className="max-w-6xl mx-auto pb-40 animate-in fade-in slide-in-from-bottom-4 pt-4 px-1">
-              {/* Header / Global Controls — mirrors the school Bulk Fill banner */}
-              <div className="relative group rounded-[2.5rem] mb-8">
-                  <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
-                      <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
-                      <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
-                  </div>
-
-                  <div className="relative z-10 p-6 md:p-8 flex flex-col xl:flex-row items-start xl:items-center gap-6">
-                      <div className="flex items-center gap-4 shrink-0">
-                        <button
-                            onClick={() => setViewMode('planner')}
-                            className="w-12 h-12 rounded-full bg-brand-red text-white flex items-center justify-center hover:bg-red-600 shadow-md shadow-brand-red/30 hover:-translate-y-0.5 active:translate-y-0 transition-all shrink-0"
-                            title="Back to calendar"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                        </button>
-
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 font-bold text-xl shadow-sm border border-orange-200">⚡</div>
-                            <div>
-                                <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
-                                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">
-                                    {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}
-                                </p>
-                            </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col md:flex-row items-center gap-3 w-full bg-stone-50/80 backdrop-blur-sm p-3 rounded-2xl border border-stone-100">
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
-                              <CustomFoodSelect value={globalSide1} onChange={setGlobalSide1} options={availableSides} placeholder="Side 1" allowNone={true} activeStudent={activeStudent} className="w-full" />
-                              <CustomFoodSelect value={globalSide2} onChange={setGlobalSide2} options={availableSides} placeholder="Side 2" allowNone={true} activeStudent={activeStudent} className="w-full" />
-                              <CustomFoodSelect value={globalDrink} onChange={setGlobalDrink} options={availableDrinks} placeholder="Drink" allowNone={true} activeStudent={activeStudent} className="w-full" />
-                          </div>
-
-                          <button
-                              onClick={() => applyGlobalDefaults(allDateStrings)}
-                              title={`Sets these sides & drink on every open day this month (${openDays} ${openDays === 1 ? 'day' : 'days'})`}
-                              className="h-[42px] px-6 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl font-black uppercase text-[10px] tracking-widest shadow-lg shadow-brand-green/20 active:scale-95 transition-all flex items-center gap-2 whitespace-nowrap shrink-0 w-full md:w-auto justify-center"
-                          >
-                              ✓ Apply to All
-                          </button>
-                      </div>
+          <div className="max-w-2xl mx-auto pb-40 animate-in fade-in slide-in-from-bottom-4 pt-4 px-1">
+              {/* Header */}
+              <div className="flex items-center gap-3 mb-6 px-1">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back to calendar">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <div className="w-9 h-9 rounded-xl bg-orange-100 flex items-center justify-center text-orange-500 font-bold text-lg shadow-sm border border-orange-200 shrink-0">⚡</div>
+                  <div className="min-w-0">
+                      <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
+                      <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
                   </div>
               </div>
 
-              {/* Per-day grid */}
-              <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-visible">
-                  <div className="overflow-x-auto custom-scrollbar">
-                      <table className="w-full text-left border-collapse min-w-[1000px]">
-                          <thead className="bg-orange-50 border-b border-stone-100">
-                              <tr>
-                                  <th className="p-4 pl-6 text-[10px] font-black uppercase tracking-widest text-stone-400 w-28 sticky left-0 bg-orange-50 z-10">Day</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-64">Entrée</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 1</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Side 2</th>
-                                  <th className="p-4 text-[10px] font-black uppercase tracking-widest text-stone-400 w-48">Drink</th>
-                              </tr>
-                          </thead>
-                          <tbody className="divide-y divide-stone-100">
-                              {monthDaysData.map((dayData) => {
-                                  const { dateStr, date, entrees } = dayData;
-                                  const selection: QuickFillItem = quickFillCart[dateStr] || { entreeId: '', side1Id: '', side2Id: '', drinkId: '' };
-                                  const isSelected = !!selection.entreeId;
+              {/* Step indicator */}
+              <div className="flex items-center gap-2 mb-6 px-1">
+                  {[{ n: 1, l: 'Defaults' }, { n: 2, l: 'Entrées' }, { n: 3, l: 'Review' }].map((s, i) => (
+                      <React.Fragment key={s.n}>
+                          <div className={`flex items-center gap-2 ${qfStep === s.n ? '' : 'opacity-50'}`}>
+                              <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black ${qfStep > s.n ? 'bg-brand-green text-white' : qfStep === s.n ? 'bg-stone-900 text-white' : 'bg-stone-200 text-stone-500'}`}>{qfStep > s.n ? '✓' : s.n}</span>
+                              <span className="text-[11px] font-black uppercase tracking-widest text-stone-500 hidden sm:inline">{s.l}</span>
+                          </div>
+                          {i < 2 && <div className="flex-1 h-0.5 bg-stone-200 rounded-full" />}
+                      </React.Fragment>
+                  ))}
+              </div>
 
-                                  return (
-                                      <tr key={dateStr} className={`group transition-colors ${isSelected ? 'bg-emerald-50/40' : 'hover:bg-stone-50/70'}`}>
-                                          <td className={`p-3 pl-4 sticky left-0 z-10 transition-colors border-r border-stone-100/70 ${isSelected ? 'bg-emerald-50/60' : 'bg-white group-hover:bg-stone-50/70'}`}>
-                                              <div className="flex items-center gap-2.5">
-                                                  <span className={`w-1.5 h-10 rounded-full shrink-0 transition-colors ${isSelected ? 'bg-brand-green' : 'bg-stone-100'}`} />
-                                                  <div className="flex flex-col">
-                                                      <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                      <span className={`text-xl font-black font-display leading-none ${isSelected ? 'text-brand-greenDark' : 'text-stone-800'}`}>{date.getDate()}</span>
-                                                  </div>
-                                              </div>
-                                          </td>
-                                          <td className="p-4">
-                                              <CustomFoodSelect value={selection.entreeId} onChange={(val) => handleQuickFillChange(dateStr, 'entreeId', val)} options={entrees} placeholder="Pick an entrée…" activeStudent={activeStudent} className={isSelected ? "" : "opacity-70 hover:opacity-100"} />
-                                          </td>
-                                          <td className="p-4">
-                                              <CustomFoodSelect value={selection.side1Id} onChange={(val) => handleQuickFillChange(dateStr, 'side1Id', val)} options={availableSides} placeholder="(None)" activeStudent={activeStudent} className="opacity-80" />
-                                          </td>
-                                          <td className="p-4">
-                                              <CustomFoodSelect value={selection.side2Id} onChange={(val) => handleQuickFillChange(dateStr, 'side2Id', val)} options={availableSides} placeholder="(None)" activeStudent={activeStudent} className="opacity-80" />
-                                          </td>
-                                          <td className="p-4">
-                                              <CustomFoodSelect value={selection.drinkId} onChange={(val) => handleQuickFillChange(dateStr, 'drinkId', val)} options={availableDrinks} placeholder="(None)" activeStudent={activeStudent} alignRight={true} className="opacity-80" />
-                                          </td>
-                                      </tr>
-                                  );
-                              })}
-                          </tbody>
-                      </table>
+              {monthDaysData.length === 0 ? (
+                  <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+                      <div className="text-3xl mb-2">📅</div>
+                      <p className="font-black text-stone-500">No open ordering days left this month</p>
+                      <p className="text-sm text-stone-400 font-medium mt-1">Flip to next month from the calendar to plan ahead.</p>
                   </div>
-                  {monthDaysData.length === 0 && (
-                      <div className="p-12 text-center">
-                          <div className="text-3xl mb-2">📅</div>
-                          <p className="font-black text-stone-500">No open ordering days left this month</p>
-                          <p className="text-sm text-stone-400 font-medium mt-1">Flip to next month from the calendar to plan ahead.</p>
+              ) : (
+              <>
+                  {/* STEP 1 — defaults */}
+                  {qfStep === 1 && (
+                      <div className="bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-stone-100 p-6 sm:p-8 animate-in fade-in">
+                          <h3 className="font-black text-stone-800 text-xl font-display">Your usual sides &amp; drink</h3>
+                          <p className="text-sm text-stone-500 font-medium mt-1 mb-6">We'll pre-fill these on every open day ({openDays} {openDays === 1 ? 'day' : 'days'}). You can change any day in the next step.</p>
+                          <div className="space-y-3">
+                              <div><label className="text-[10px] font-black uppercase tracking-widest text-stone-400 ml-1 mb-1 block">Side 1</label><CustomFoodSelect value={globalSide1} onChange={setGlobalSide1} options={availableSides} placeholder="(None)" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
+                              <div><label className="text-[10px] font-black uppercase tracking-widest text-stone-400 ml-1 mb-1 block">Side 2</label><CustomFoodSelect value={globalSide2} onChange={setGlobalSide2} options={availableSides} placeholder="(None)" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
+                              <div><label className="text-[10px] font-black uppercase tracking-widest text-stone-400 ml-1 mb-1 block">Drink</label><CustomFoodSelect value={globalDrink} onChange={setGlobalDrink} options={availableDrinks} placeholder="(None)" allowNone={true} activeStudent={activeStudent} className="w-full" /></div>
+                          </div>
                       </div>
                   )}
-              </div>
 
-              {/* Sticky confirm bar */}
-              <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-stone-200 p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
-                  <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-                      <div>
-                          <p className="text-[11px] font-black text-stone-400 uppercase tracking-widest">{totalSelectedDays} {totalSelectedDays === 1 ? 'day' : 'days'} ready</p>
-                          <p className="text-2xl sm:text-3xl font-black text-stone-800 font-display leading-none">${grandTotal.toFixed(2)}</p>
+                  {/* STEP 2 — pick an entrée for each day (single scrollable list) */}
+                  {qfStep === 2 && (
+                      <div className="space-y-3 animate-in fade-in">
+                          <p className="text-sm text-stone-500 font-medium px-1">Pick an entrée for each day. Sides &amp; drink are pre-filled from your defaults — tap “Sides &amp; drink” on a day to tweak.</p>
+                          {monthDaysData.map(dayData => {
+                              const { dateStr, date, entrees } = dayData;
+                              const selection: QuickFillItem = quickFillCart[dateStr] || { entreeId: '', side1Id: '', side2Id: '', drinkId: '' };
+                              const isSelected = !!selection.entreeId;
+                              const expanded = qfExpandedDay === dateStr;
+                              return (
+                                  <div key={dateStr} className={`bg-white rounded-3xl border shadow-sm p-4 transition-colors ${isSelected ? 'border-emerald-200' : 'border-stone-100'}`}>
+                                      <div className="flex items-center gap-3">
+                                          <div className={`w-12 h-14 rounded-2xl flex flex-col items-center justify-center shrink-0 border ${isSelected ? 'bg-emerald-50 border-emerald-100' : 'bg-stone-50 border-stone-100'}`}>
+                                              <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                              <span className={`text-xl font-black font-display leading-none ${isSelected ? 'text-brand-greenDark' : 'text-stone-800'}`}>{date.getDate()}</span>
+                                          </div>
+                                          <div className="flex-1 min-w-0">
+                                              <CustomFoodSelect value={selection.entreeId} onChange={(val) => handleQuickFillChange(dateStr, 'entreeId', val)} options={entrees} placeholder="Pick an entrée…" activeStudent={activeStudent} className="w-full" />
+                                          </div>
+                                      </div>
+                                      <button onClick={() => setQfExpandedDay(expanded ? null : dateStr)} className="mt-2 text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600">
+                                          {expanded ? '▾ Hide sides' : '▸ Sides & drink'}
+                                      </button>
+                                      {expanded && (
+                                          <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+                                              <CustomFoodSelect value={selection.side1Id} onChange={(val) => handleQuickFillChange(dateStr, 'side1Id', val)} options={availableSides} placeholder="Side 1 (None)" allowNone={true} activeStudent={activeStudent} />
+                                              <CustomFoodSelect value={selection.side2Id} onChange={(val) => handleQuickFillChange(dateStr, 'side2Id', val)} options={availableSides} placeholder="Side 2 (None)" allowNone={true} activeStudent={activeStudent} />
+                                              <CustomFoodSelect value={selection.drinkId} onChange={(val) => handleQuickFillChange(dateStr, 'drinkId', val)} options={availableDrinks} placeholder="Drink (None)" allowNone={true} activeStudent={activeStudent} />
+                                          </div>
+                                      )}
+                                  </div>
+                              );
+                          })}
                       </div>
-                      <button
-                          onClick={submitQuickFill}
-                          disabled={totalSelectedDays === 0}
-                          className="px-6 sm:px-8 py-4 bg-brand-green text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-brand-greenDark disabled:opacity-50 disabled:cursor-not-allowed shadow-xl shadow-brand-green/25 hover:-translate-y-0.5 active:translate-y-0 transition-all"
-                      >
-                          Add {totalSelectedDays > 0 ? `${totalSelectedDays} ` : ''}to bag →
-                      </button>
+                  )}
+
+                  {/* STEP 3 — review & add */}
+                  {qfStep === 3 && (
+                      <div className="animate-in fade-in">
+                          {totalSelectedDays === 0 ? (
+                              <div className="bg-white rounded-[2.5rem] p-10 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
+                                  <div className="text-3xl mb-2">🍽️</div>
+                                  <p className="font-black text-stone-500">No entrées picked yet</p>
+                                  <p className="text-sm text-stone-400 font-medium mt-1">Go back and choose an entrée for the days you want.</p>
+                              </div>
+                          ) : (
+                              <div className="space-y-3">
+                                  {monthDaysData.filter(d => quickFillCart[d.dateStr]?.entreeId).map(dayData => {
+                                      const sel = quickFillCart[dayData.dateStr];
+                                      const nm = (id: string) => menuItems.find(i => i.id === id)?.name;
+                                      const parts = [nm(sel.side1Id), nm(sel.side2Id), nm(sel.drinkId)].filter(Boolean);
+                                      return (
+                                          <div key={dayData.dateStr} className="bg-white rounded-3xl border border-stone-100 shadow-sm p-4 flex items-center gap-3">
+                                              <div className="w-12 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex flex-col items-center justify-center shrink-0">
+                                                  <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{dayData.date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                  <span className="text-xl font-black font-display leading-none text-brand-greenDark">{dayData.date.getDate()}</span>
+                                              </div>
+                                              <div className="min-w-0 flex-1">
+                                                  <p className="font-black text-stone-800 text-sm break-words">{nm(sel.entreeId)}</p>
+                                                  {parts.length > 0 && <p className="text-[11px] text-stone-400 font-medium">{parts.join(' · ')}</p>}
+                                              </div>
+                                          </div>
+                                      );
+                                  })}
+                              </div>
+                          )}
+                      </div>
+                  )}
+              </>
+              )}
+
+              {/* Sticky step bar */}
+              {monthDaysData.length > 0 && (
+                  <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-stone-200 p-4 z-40 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
+                      <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+                          {qfStep > 1 ? (
+                              <button onClick={() => setQfStep((qfStep - 1) as 1 | 2 | 3)} className="px-4 py-3.5 rounded-2xl border border-stone-200 text-stone-600 font-black uppercase text-[11px] tracking-widest hover:bg-stone-50 transition-colors">← Back</button>
+                          ) : <span />}
+                          <div className="flex items-center gap-3">
+                              {qfStep >= 2 && <div className="text-right"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest leading-none">{totalSelectedDays} {totalSelectedDays === 1 ? 'day' : 'days'}</p><p className="text-xl font-black text-stone-800 font-display leading-tight">${grandTotal.toFixed(2)}</p></div>}
+                              {qfStep === 1 && (
+                                  <button onClick={() => { applyGlobalDefaults(allDateStrings); setQfStep(2); }} className="px-6 py-3.5 bg-brand-green text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-brand-greenDark shadow-xl shadow-brand-green/25 transition-all">Next: pick entrées →</button>
+                              )}
+                              {qfStep === 2 && (
+                                  <button onClick={() => setQfStep(3)} disabled={totalSelectedDays === 0} className="px-6 py-3.5 bg-stone-900 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-black disabled:opacity-40 shadow-xl transition-all">Review →</button>
+                              )}
+                              {qfStep === 3 && (
+                                  <button onClick={submitQuickFill} disabled={totalSelectedDays === 0} className="px-6 py-3.5 bg-brand-green text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-brand-greenDark disabled:opacity-40 shadow-xl shadow-brand-green/25 transition-all">Add {totalSelectedDays > 0 ? `${totalSelectedDays} ` : ''}to bag →</button>
+                              )}
+                          </div>
+                      </div>
                   </div>
-              </div>
+              )}
           </div>
       );
   }
