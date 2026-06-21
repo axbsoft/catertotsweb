@@ -69,12 +69,22 @@ def print_images(images, job_id):
 
     cut_each = getattr(config, "CUT_EACH_LABEL", False)
     if not cut_each and len(images) > 1:
-        # convert() hard-codes "cut after EVERY label". Override the cut-frequency
-        # command so the printer cuts once, after the whole batch — i.e. one strip
-        # per school. (Die-cut labels still peel off individually within the strip.)
+        # convert() makes the printer cut after EVERY label, two ways: it sets the
+        # cut-frequency to 1, AND sets a "cut at end of page" flag on every page.
+        # Override BOTH so the cutter fires once, after the last label only — i.e.
+        # one strip per school. (Die-cut labels still peel individually within it.)
         n = len(images)
         _orig_cut_every = qlr.add_cut_every
         qlr.add_cut_every = lambda _n=1: _orig_cut_every(n)
+        _orig_expanded = qlr.add_expanded_mode
+        _seen = {"i": 0}
+
+        def _expanded_last_only():
+            _seen["i"] += 1
+            qlr.cut_at_end = (_seen["i"] == n)   # cut only at the very end
+            _orig_expanded()
+
+        qlr.add_expanded_mode = _expanded_last_only
 
     instructions = convert(
         qlr=qlr,
