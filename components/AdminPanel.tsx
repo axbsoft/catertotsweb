@@ -1243,42 +1243,60 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   // Plan B for when Zapier is down: print one meal label per order from the browser.
+  // Manual fallback labels — printed straight from the browser to the Brother
+  // QL-820NWB if the Pi/automation is ever down. Matches the Pi label design:
+  // DK-1201 (90mm x 29mm landscape), one label per page, a school header card at
+  // the top of each school's run, then date / NAME / school·grade / meal / portion.
   const printOrderLabels = () => {
       const he = (s: string) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
-      const labels = sortedOrderRows.map(r => {
-          const dateStr = new Date(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-          const extras = [r.sides, r.drink].filter(Boolean).join(' · ');
-          return `<div class="label">
-              <div class="top"><span class="name">${he(r.studentName)}</span><span class="portion">${he(r.portion)}</span></div>
-              <div class="sub">${he(r.schoolName)}${r.grade ? ' · ' + he(r.grade) : ''} · ${he(dateStr)}</div>
-              <div class="meal">${he(r.entree)}</div>
-              ${extras ? `<div class="extras">${he(extras)}</div>` : ''}
-              ${r.treat ? `<div class="treat">🎂 ${he(r.treat)}</div>` : ''}
-              ${r.allergies ? `<div class="allergy">⚠ Contains: ${he(r.allergies)}</div>` : ''}
-              ${r.notes ? `<div class="notes">Note: ${he(r.notes)}</div>` : ''}
-          </div>`;
-      }).join('');
+      const dateLabel = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+
+      // Group by school + delivery date so each run gets its own header + count.
+      const groups = new Map<string, { school: string; date: string; rows: OrderRow[] }>();
+      for (const r of sortedOrderRows) {
+          const key = `${r.schoolName}__${r.date}`;
+          if (!groups.has(key)) groups.set(key, { school: r.schoolName, date: r.date, rows: [] });
+          groups.get(key)!.rows.push(r);
+      }
+
+      let body = '';
+      for (const g of groups.values()) {
+          const dateStr = dateLabel(g.date);
+          body += `<div class="card header"><div class="school">${he(g.school || 'School')}</div><div class="meta">${he(dateStr)} &bull; ${g.rows.length} lunch${g.rows.length === 1 ? '' : 'es'}</div></div>`;
+          for (const r of g.rows) {
+              const sub = [r.schoolName, r.grade ? `Grade ${r.grade}` : ''].filter(Boolean).join(' · ');
+              body += `<div class="card label">
+                  <div class="date">${he(dateStr)}</div>
+                  <div class="name">${he(r.studentName)}</div>
+                  ${sub ? `<div class="sub">${he(sub)}</div>` : ''}
+                  <div class="meal">${he(r.entree)}</div>
+                  <div class="chip">${he((r.portion || 'Regular'))}</div>
+              </div>`;
+          }
+      }
+
       const win = window.open('', '_blank');
       if (!win) { alert('Please allow pop-ups to print labels.'); return; }
       win.document.write(`<!doctype html><html><head><title>Meal Labels (${sortedOrderRows.length})</title>
           <style>
-              * { box-sizing: border-box; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
-              body { margin: 0; padding: 12px; }
-              .sheet { display: flex; flex-wrap: wrap; gap: 8px; }
-              .label { width: 3.4in; min-height: 1.9in; border: 1.5px solid #111; border-radius: 8px; padding: 10px 12px; page-break-inside: avoid; display: flex; flex-direction: column; }
-              .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-              .name { font-size: 19px; font-weight: 800; }
-              .portion { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; border: 1px solid #999; border-radius: 999px; padding: 1px 7px; }
-              .sub { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #555; margin-top: 2px; }
-              .meal { font-size: 15px; font-weight: 700; margin-top: 8px; }
-              .extras { font-size: 12px; color: #444; margin-top: 2px; }
-              .treat { font-size: 12px; font-weight: 800; color: #be185d; margin-top: 4px; }
-              .allergy { font-size: 12px; font-weight: 800; color: #b91c1c; margin-top: auto; padding-top: 6px; }
-              .notes { font-size: 11px; color: #444; margin-top: 4px; font-style: italic; }
-              @media print { @page { margin: 0.3in; } }
+              @page { size: 90mm 29mm; margin: 0; }
+              * { box-sizing: border-box; font-family: 'Outfit', -apple-system, Segoe UI, Roboto, sans-serif; }
+              html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              .card { width: 90mm; height: 29mm; overflow: hidden; padding: 1.5mm 4mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; page-break-after: always; }
+              .card:last-child { page-break-after: auto; }
+              /* School header / divider card — inverted, tops each school's run. */
+              .header { background: #000; color: #fff; }
+              .header .school { font-weight: 900; font-size: 19pt; line-height: 1.02; text-transform: uppercase; }
+              .header .meta { font-size: 10pt; font-weight: 600; margin-top: 1.5mm; }
+              /* Lunch label. */
+              .label .date { font-weight: 800; font-size: 10pt; }
+              .label .name { font-weight: 900; font-size: 24pt; line-height: 1.02; margin: 0.5mm 0; }
+              .label .sub { font-size: 9.5pt; font-weight: 600; }
+              .label .meal { font-weight: 800; font-size: 13pt; margin-top: 1mm; }
+              .label .chip { margin-top: 1.5mm; background: #000; color: #fff; font-weight: 900; font-size: 9.5pt; letter-spacing: .04em; text-transform: uppercase; padding: 1mm 3.5mm; border-radius: 4mm; }
           </style></head><body>
-          <div class="sheet">${labels || '<p>No orders match the current filters.</p>'}</div>
-          <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+          ${body || '<p style="padding:12px">No orders match the current filters.</p>'}
+          <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 300); };</script>
           </body></html>`);
       win.document.close();
   };
@@ -3445,7 +3463,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 )}
                             </div>
                         </div>
-                        <p className="text-[11px] text-stone-400 font-medium px-1">Plan-B label printing — works straight from the browser if Zapier is down. Use the date range, school and status filters, then <b>Print Labels</b> (one label per order) or <b>Export CSV</b>.</p>
+                        <p className="text-[11px] text-stone-400 font-medium px-1">Manual fallback if the Pi/automation is down — <b>Print Labels</b> sends the same Brother DK-1201 design (header card per school, then one label per order) straight to the printer from your browser. Pick the Brother printer + the DK-1201 (29×90mm) label in the print dialog. Use the filters to scope it, or <b>Export CSV</b>.</p>
                     </div>
                     );
                 })()}
