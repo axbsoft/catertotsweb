@@ -501,6 +501,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // "Thanks!" state for the label-QR feedback modal (?f=<orderId>).
   const [fbThanks, setFbThanks] = useState(false);
+  // Same meal page, opened from Order History (tap "Meal & nutrition").
+  const [previewOrderId, setPreviewOrderId] = useState<string | null>(null);
 
   // Nutrition for a meal: prefer the snapshot frozen at confirm; else sum the
   // entrée + sides + drink from the current menu items.
@@ -2527,6 +2529,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                               {!isCancelled && o.status !== 'pending' && isMealOver(o.date) && (
                                                                   <div className="mt-2">{renderMealRating(o)}</div>
                                                               )}
+                                                              {!isCancelled && (
+                                                                  <button onClick={(e) => { e.stopPropagation(); setPreviewOrderId(o.id); }} className="mt-2 inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wide text-emerald-600 hover:text-emerald-700">🍎 Meal &amp; nutrition</button>
+                                                              )}
                                                           </div>
                                                       </div>
                                                       <div className="flex flex-col items-end">
@@ -2634,9 +2639,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     <div className="pb-20 animate-in fade-in duration-500">
         {/* Meal feedback from a label QR (?feedback=<orderId>) — rate this meal. The
             order only resolves if it's on the signed-in family's account. */}
-        {feedbackOrderId && (() => {
-            const o = orders.find(x => x.id === feedbackOrderId);
-            const close = () => { setFbThanks(false); onFeedbackHandled && onFeedbackHandled(); };
+        {(feedbackOrderId || previewOrderId) && (() => {
+            const o = orders.find(x => x.id === (feedbackOrderId || previewOrderId));
+            const close = () => { setFbThanks(false); setPreviewOrderId(null); onFeedbackHandled && onFeedbackHandled(); };
             const entree = o ? menuItems.find(i => i.id === o.entreeId) : undefined;
             const meal = o ? (o.entreeName || entree?.name || 'your meal') : '';
             const childName = o ? (students.find(s => s.id === o.studentId)?.name || '') : '';
