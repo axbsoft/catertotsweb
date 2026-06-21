@@ -2275,7 +2275,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               return (
                                   <React.Fragment key={order.id}>
                                   <div className={`p-4 sm:p-5 bg-white rounded-3xl border shadow-sm transition-colors ${isEmergencyMeal ? 'border-red-100' : 'border-stone-100 hover:border-orange-200'}`}>
-                                    <div className="flex items-center gap-3 sm:gap-4">
+                                    <div className="flex items-start gap-3 sm:gap-4">
                                       {/* Date chip */}
                                       <div className="w-14 h-16 sm:w-16 sm:h-[4.5rem] bg-stone-50 rounded-2xl flex flex-col items-center justify-center border border-stone-100 shrink-0">
                                           <span className="text-[9px] text-stone-400 font-black uppercase tracking-wider">{new Date(order.date).toLocaleDateString('en-US', { month: 'short' })}</span>
@@ -2289,20 +2289,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                               <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
                                               {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
-                                              {/* Portion toggle — editable right in the cart */}
-                                              <div className="flex items-center bg-stone-100 rounded-full p-0.5" title="Change portion">
-                                                  {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
-                                                      <button
-                                                          key={p}
-                                                          onClick={() => handleChangeOrderPortion(order, p)}
-                                                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
-                                                      >
-                                                          {portionShort(p)}
-                                                      </button>
-                                                  ))}
-                                              </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
+                                          {/* Portion toggle — on its own line so it doesn't crowd the Edit button */}
+                                          <div className="inline-flex items-center bg-stone-100 rounded-full p-0.5 mt-2" title="Change portion">
+                                              {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
+                                                  <button
+                                                      key={p}
+                                                      onClick={() => handleChangeOrderPortion(order, p)}
+                                                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                                                  >
+                                                      {portionShort(p)}
+                                                  </button>
+                                              ))}
+                                          </div>
                                       </div>
                                       <div className="flex flex-col items-end gap-2 shrink-0">
                                           <span className="font-black text-stone-800 text-base sm:text-lg font-display">${mealPrice.toFixed(2)}</span>
@@ -2327,10 +2327,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const parts = [...sides, drink].filter(Boolean) as MenuItem[];
                                         if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-2.5 pl-1">No sides added</p>;
                                         return (
-                                            <div className="mt-3 flex flex-wrap gap-1.5">
+                                            <div className="mt-3 flex flex-wrap gap-2">
                                                 {parts.map((it, idx) => (
-                                                    <span key={idx} className="inline-flex items-center gap-1.5 bg-stone-50 border border-stone-100 rounded-full px-3 py-1">
-                                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.id === order.drinkId ? 'bg-sky-400' : 'bg-lime-400'}`} />
+                                                    <span key={idx} className="flex items-center gap-2 bg-stone-50 border border-stone-100 rounded-2xl pl-1.5 pr-3 py-1.5">
+                                                        <img src={it.image} alt="" className="w-8 h-8 rounded-xl object-cover bg-stone-100 shrink-0" />
                                                         <span className="text-xs font-bold text-stone-600">{it.name}</span>
                                                     </span>
                                                 ))}
