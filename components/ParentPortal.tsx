@@ -2714,6 +2714,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <p className="text-sm font-bold text-emerald-700">${(r.refundAmount ?? 0).toFixed(2)} credited to your wallet</p>
                                       </div>
                                   )}
+                                  {r.createdAt && (
+                                      <p className="mt-4 text-[10px] font-bold text-stone-400 uppercase tracking-widest text-center">
+                                          Ordered {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {new Date(r.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                                      </p>
+                                  )}
                               </div>
                           </div>
                       </div>
