@@ -294,8 +294,8 @@ const Layout: React.FC<LayoutProps> = ({
             onClick={canNavigateBrand ? onOpenPlanner : undefined}
           >
             {/* Dark mode frames the logo in a small white chip so the colourful art pops. */}
-            <div className="dark:bg-white dark:p-2 dark:rounded-2xl dark:shadow-sm transition-colors">
-              <img src={logo} alt="CaterTots" className="h-10 sm:h-14 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
+            <div className="dark:bg-white dark:p-1.5 dark:rounded-2xl dark:shadow-sm transition-colors">
+              <img src={logo} alt="CaterTots" className="h-12 sm:h-16 w-auto object-contain group-hover:scale-105 transition-transform" referrerPolicy="no-referrer" />
             </div>
           </div>
 
