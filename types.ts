@@ -122,6 +122,10 @@ export interface User {
   state?: string;
   zip?: string;
   kidModePin?: string; // New field for security
+  // True once the user has turned on push notifications at least once. Stored on the
+  // profile (not just per-device) so the "Turn on notifications" prompt in the bell
+  // dropdown stops nagging across their devices once they've opted in.
+  pushEnabled?: boolean;
   archived?: boolean;  // soft-deleted: Auth login disabled, data kept (reversible)
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once

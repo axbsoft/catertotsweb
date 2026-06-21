@@ -95,20 +95,22 @@ export const disablePush = async (): Promise<void> => {
 // On load, automatically turn push ON for a signed-in user — unless they've turned it
 // off, the browser already blocked it, or we've already auto-prompted on this device.
 // Once granted it simply refreshes the (rotating) token so pushes keep landing.
-export const autoEnablePush = async (): Promise<void> => {
+// Returns true if push ended up enabled (already granted or freshly granted) so the
+// caller can record the opt-in on the user's profile.
+export const autoEnablePush = async (): Promise<boolean> => {
   try {
-    if (!auth.currentUser || pushOptedOut()) return;
-    if (!(await pushSupported())) return;
+    if (!auth.currentUser || pushOptedOut()) return false;
+    if (!(await pushSupported())) return false;
     const perm = pushPermission();
-    if (perm === 'granted') { await refreshPushTokenIfGranted(); return; }
-    if (perm === 'denied') return;
+    if (perm === 'granted') { await refreshPushTokenIfGranted(); return true; }
+    if (perm === 'denied') return false;
     // perm === 'default': prompt automatically, but only once per device.
     try {
-      if (localStorage.getItem(AUTOTRY_KEY) === '1') return;
+      if (localStorage.getItem(AUTOTRY_KEY) === '1') return false;
       localStorage.setItem(AUTOTRY_KEY, '1');
     } catch { /* ignore */ }
-    await enablePush();
-  } catch (e) { /* ignore */ }
+    return await enablePush();
+  } catch (e) { return false; }
 };
 
 // On app load, if the user already granted permission, silently refresh their token

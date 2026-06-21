@@ -157,7 +157,11 @@ const App: React.FC = () => {
   // we've already auto-prompted on this device — see autoEnablePush.
   useEffect(() => {
       if (!user?.id) return;
-      autoEnablePush();
+      autoEnablePush().then(ok => {
+          // Record the opt-in on the profile so the "Turn on notifications" prompt
+          // stops nagging across devices once they're enabled anywhere.
+          if (ok && !user.pushEnabled) setDoc(doc(db, 'users', user.id), { pushEnabled: true }, { merge: true });
+      });
   }, [user?.id]);
 
   // --- 2. DATA SUBSCRIPTIONS ---

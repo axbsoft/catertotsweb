@@ -360,7 +360,7 @@ const Layout: React.FC<LayoutProps> = ({
                       </button>
                     </div>
                   </div>
-                  <PushOptIn />
+                  <PushOptIn pushEnabled={user.pushEnabled} onEnabled={() => onUpdateUser({ pushEnabled: true })} />
                   <div className="max-h-96 overflow-y-auto custom-scrollbar">
                     {notifications.length === 0 ? (
                       <div className="px-5 py-12 text-center">

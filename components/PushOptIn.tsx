@@ -3,8 +3,9 @@ import { pushSupported, pushPermission, enablePush, pushOptedOut } from '../serv
 
 // A compact "turn on push" row shown at the top of the notifications dropdown as a
 // fallback — e.g. when the automatic prompt couldn't run (iOS needs a tap) or was
-// dismissed. Hidden once granted, or if the user turned push off on purpose.
-const PushOptIn: React.FC = () => {
+// dismissed. Hidden once granted, if the user turned push off on purpose, or once
+// they've opted in on their profile (so it stops nagging across devices).
+const PushOptIn: React.FC<{ pushEnabled?: boolean; onEnabled?: () => void }> = ({ pushEnabled, onEnabled }) => {
   const [supported, setSupported] = useState(false);
   const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>('unsupported');
   const [optedOut, setOptedOut] = useState(false);
@@ -12,14 +13,15 @@ const PushOptIn: React.FC = () => {
 
   useEffect(() => { pushSupported().then(s => { setSupported(s); setPerm(pushPermission()); setOptedOut(pushOptedOut()); }); }, []);
 
-  if (!supported || perm === 'granted' || optedOut) return null;
+  if (!supported || perm === 'granted' || optedOut || pushEnabled) return null;
 
   const turnOn = async () => {
     setBusy(true);
     const ok = await enablePush();
     setBusy(false);
     setPerm(pushPermission());
-    if (!ok && Notification.permission === 'denied') setPerm('denied');
+    if (ok) onEnabled?.();
+    else if (Notification.permission === 'denied') setPerm('denied');
   };
 
   return (
