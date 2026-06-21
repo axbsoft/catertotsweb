@@ -2838,7 +2838,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                  {/* Pending Orders — slim one-line checkout bar */}
                  {orders.filter(o => o.status === 'pending').length > 0 && (
                      <div className="mb-6 pl-4 pr-2 py-2 bg-orange-50 rounded-2xl border border-orange-100 flex items-center justify-between gap-3">
-                         <p className="font-bold text-stone-700 text-sm truncate">
+                         <p className="font-bold text-stone-700 text-sm">
                              🍎 <b className="font-black">{orders.filter(o => o.status === 'pending').length}</b> {orders.filter(o => o.status === 'pending').length === 1 ? 'lunch' : 'lunches'} in your bag
                          </p>
                          <button

@@ -286,7 +286,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                   onKeyDown={onKeyDown}
                   rows={1}
                   placeholder="Type a message…"
-                  className="flex-1 resize-none max-h-28 bg-stone-100 dark:bg-stone-700 rounded-2xl px-4 py-2.5 text-sm font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-lime outline-none"
+                  className="flex-1 resize-none max-h-28 bg-stone-100 dark:bg-stone-700 rounded-2xl px-4 py-2.5 text-base font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 focus:ring-2 focus:ring-brand-lime outline-none"
                 />
                 <button
                   onClick={send}
