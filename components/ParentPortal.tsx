@@ -2327,10 +2327,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const parts = [...sides, drink].filter(Boolean) as MenuItem[];
                                         if (parts.length === 0) return <p className="text-[11px] text-stone-400 font-medium mt-2.5 pl-1">No sides added</p>;
                                         return (
-                                            <div className="mt-3 flex flex-wrap gap-2">
+                                            <div className="mt-3 flex flex-wrap gap-1.5">
                                                 {parts.map((it, idx) => (
-                                                    <span key={idx} className="flex items-center gap-2 bg-stone-50 border border-stone-100 rounded-2xl pl-1.5 pr-3 py-1.5">
-                                                        <img src={it.image} alt="" className="w-8 h-8 rounded-xl object-cover bg-stone-100 shrink-0" />
+                                                    <span key={idx} className="inline-flex items-center gap-1.5 bg-stone-50 border border-stone-100 rounded-full px-3 py-1">
+                                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.id === order.drinkId ? 'bg-sky-400' : 'bg-lime-400'}`} />
                                                         <span className="text-xs font-bold text-stone-600">{it.name}</span>
                                                     </span>
                                                 ))}
