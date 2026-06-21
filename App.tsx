@@ -497,7 +497,7 @@ const App: React.FC = () => {
       return res;
   };
 
-  const handleCancelOrder = async (id: string, fullCredit?: boolean) => {
+  const handleCancelOrder = async (id: string, fullCredit?: boolean, silent?: boolean) => {
       const orderToCancel = orders.find(o => o.id === id);
 
       if (orderToCancel && user) {
@@ -529,7 +529,13 @@ const App: React.FC = () => {
                   }
               }
 
-              if (orderToCancel.status !== 'confirmed') {
+              if (silent) {
+                  // Auto-removal (e.g. an expired in-bag item) — no popups, but still credit
+                  // a confirmed meal if one somehow qualified.
+                  if (orderToCancel.status === 'confirmed' && refundAmount > 0) {
+                      handleUpdateUser({ creditBalance: (user.creditBalance || 0) + refundAmount });
+                  }
+              } else if (orderToCancel.status !== 'confirmed') {
                   // Unpaid (in-bag) item — just removed, no credit involved.
                   alert("Removed from your bag.");
               } else if (refundAmount > 0) {
@@ -544,7 +550,7 @@ const App: React.FC = () => {
               console.error("Error cancelling order:", error);
               // Revert optimistic update
               setOrders(prev => prev.map(o => affectedIds.includes(o.id) ? (orders.find(x => x.id === o.id) || o) : o));
-              alert("Failed to cancel order: " + (error instanceof Error ? error.message : String(error)));
+              if (!silent) alert("Failed to cancel order: " + (error instanceof Error ? error.message : String(error)));
           }
       }
   };

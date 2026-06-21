@@ -135,7 +135,7 @@ interface ParentPortalProps {
   onAddOrder: (order: OrderDetail) => void;
   onAddMultipleOrders?: (orders: OrderDetail[]) => void;
   onEditPaidOrder?: (order: OrderDetail, opts?: { menuChange?: boolean }) => Promise<{ ok?: boolean; refund?: number; totalPrice?: number; requiresPayment?: boolean; delta?: number; configured?: boolean; error?: string }>;
-  onCancelOrder: (orderId: string, fullCredit?: boolean) => void;
+  onCancelOrder: (orderId: string, fullCredit?: boolean, silent?: boolean) => void;
   onConfirmOrders: (creditUsed?: number) => void;
   onRateOrder: (orderId: string, ratings: Record<string, MealRating>) => void;
   viewMode: ViewMode;
@@ -211,6 +211,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [walletTxns, setWalletTxns] = useState<WalletTxn[]>([]);
   const [walletOpen, setWalletOpen] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<OrderDetail | null>(null);
+  // Which bag card's portion dropdown is open (custom menu — a native <select> would be
+  // forced to 16px on mobile by the global iOS-zoom rule and blow up the tiny pill).
+  const [portionMenuId, setPortionMenuId] = useState<string | null>(null);
 
   // Subscribe to this parent's wallet ledger (credits & usage).
   useEffect(() => {
@@ -224,7 +227,31 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return () => unsub();
   }, [user?.id]);
 
+  // Auto-clear stale bag items: a pending (unconfirmed) meal whose ordering window has
+  // fully closed (past the day-before emergency cut-off / a past date) can never be
+  // checked out, so silently drop it from the bag. A ref guards against re-firing for
+  // the same id while the optimistic cancel propagates.
+  const autoRemovedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+      orders.forEach(o => {
+          if (o.status !== 'pending') return;
+          if (autoRemovedRef.current.has(o.id)) return;
+          if (getOrderWindow(o.date) === 'closed') {
+              autoRemovedRef.current.add(o.id);
+              onCancelOrder(o.id, false, true);
+          }
+      });
+  }, [orders]);
+
   // Row Refs for Quick Fill Scrolling
+
+  // Close the portion dropdown on any outside click (its own controls stopPropagation).
+  useEffect(() => {
+      if (!portionMenuId) return;
+      const close = () => setPortionMenuId(null);
+      document.addEventListener('click', close);
+      return () => document.removeEventListener('click', close);
+  }, [portionMenuId]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -2296,21 +2323,58 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <img src={entree.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={entree?.name || 'Meal'} />
                                       )}
                                       <div className="min-w-0 flex-1">
-                                          {/* Child + portion tags on the left, a single ✕ remove on the right */}
+                                          {/* Child + editable portion on the left; edit + remove on the right */}
                                           <div className="flex items-start justify-between gap-2">
                                               <div className="flex flex-wrap items-center gap-1.5">
                                                   <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
                                                   {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
-                                                  <span className="bg-stone-100 text-stone-500 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{order.portionSize}</span>
+                                                  {/* Portion — tap to change (compact custom dropdown) */}
+                                                  <div className="relative">
+                                                      <button
+                                                          onClick={(e) => { e.stopPropagation(); setPortionMenuId(id => id === order.id ? null : order.id); }}
+                                                          className="flex items-center gap-1 bg-stone-100 hover:bg-stone-200 text-stone-500 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide transition-colors"
+                                                          title="Change portion"
+                                                      >
+                                                          {order.portionSize}
+                                                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                                                      </button>
+                                                      {portionMenuId === order.id && (
+                                                          <div className="absolute z-20 left-0 mt-1 bg-white rounded-xl shadow-xl border border-stone-100 p-1 w-28" onClick={(e) => e.stopPropagation()}>
+                                                              {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
+                                                                  <button
+                                                                      key={p}
+                                                                      onClick={(e) => { e.stopPropagation(); handleChangeOrderPortion(order, p); setPortionMenuId(null); }}
+                                                                      className={`w-full text-left px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${order.portionSize === p ? 'bg-orange-500 text-white' : 'text-stone-600 hover:bg-stone-100'}`}
+                                                                  >{p}</button>
+                                                              ))}
+                                                          </div>
+                                                      )}
+                                                  </div>
                                               </div>
-                                              <button
-                                                  onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
-                                                  className="shrink-0 -mt-1 -mr-1 w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
-                                                  title="Remove from bag"
-                                                  aria-label="Remove from bag"
-                                              >
-                                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                                              </button>
+                                              <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
+                                                  <button
+                                                      onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          const [y, m, d] = order.date.split('-').map(Number);
+                                                          setSelectedStudentId(order.studentId);
+                                                          setSelectedDay(new Date(y, m - 1, d));
+                                                          setViewMode('planner');
+                                                      }}
+                                                      className="w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-orange-500 transition-colors"
+                                                      title="Edit this lunch"
+                                                      aria-label="Edit this lunch"
+                                                  >
+                                                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                                  </button>
+                                                  <button
+                                                      onClick={(e) => { e.stopPropagation(); onCancelOrder(order.id); }}
+                                                      className="w-7 h-7 rounded-full flex items-center justify-center text-stone-300 hover:text-white hover:bg-brand-red transition-colors"
+                                                      title="Remove from bag"
+                                                      aria-label="Remove from bag"
+                                                  >
+                                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                                                  </button>
+                                              </div>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight break-words mt-1.5">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
                                           <span className="block font-black text-stone-800 text-base sm:text-lg font-display mt-1">${mealPrice.toFixed(2)}</span>
