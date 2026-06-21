@@ -19,11 +19,11 @@ PRINTER_TARGET = ""
 # --- Printer ----------------------------------------------------------------
 # Your Brother model and the loaded label stock. Run `brother_ql discover` on the
 # Pi to find the USB identifier (looks like usb://0x04f9:0xXXXX).
-PRINTER_MODEL = "QL-800"          # e.g. QL-800, QL-810W, QL-820NWB, QL-1100
-LABEL_SIZE = "62"                 # brother_ql label name: "62" = 62mm continuous
-PRINTER_BACKEND = "usb://0x04f9:0x209b"   # from `brother_ql discover`
-PRINTER_ROTATE = "0"              # "0" or "90" — flip if text comes out sideways
-PRINTER_RED = False               # True only for the black/red 62mm stock on QL-8xx
+PRINTER_MODEL = "QL-820NWB"       # your model
+LABEL_SIZE = "29x90"              # DK-1201 die-cut, 29mm x 90mm (1.1 x 3.5 in)
+PRINTER_BACKEND = "usb://0x04f9:0x209c"   # run `brother_ql discover` to confirm
+PRINTER_ROTATE = "90"             # 29x90 is landscape; flip to "270" if upside down
+PRINTER_RED = False               # DK-1201 is black only
 
 # --- Behaviour --------------------------------------------------------------
 # DRY_RUN: True = render each label to ./out/<id>.png instead of printing.
