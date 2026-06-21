@@ -32,6 +32,11 @@ export const UPGRADE_PRESETS = ['Halal', 'Organic'];
 // Grade options for the child profile (Pre-K, K, then 1st–12th).
 export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
 
+// Tots Club monthly membership price (per child) and a typical number of school
+// lunches per month — used to estimate the savings shown in the bag upsell.
+export const MEMBERSHIP_MONTHLY_PRICE = 175;
+export const LUNCHES_PER_MONTH = 20;
+
 // Sum the price deltas for an item's selected upgrade options.
 export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] = []): number =>
     (item?.options || []).filter(o => selectedIds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);

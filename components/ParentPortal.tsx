@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -2290,6 +2290,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const totalDue = Math.max(0, discountedSubtotal + donationAmount - creditApplied);
       const isEmpty = pendingOrders.length === 0 && (user.creditBalance || 0) <= 0;
 
+      // --- Tots Club upsell: estimate monthly savings for non-member families ---
+      // Only meals that are actually being billed (not already covered) count. We take
+      // the average base-meal price (excluding the family tray) and project a typical
+      // month of lunches against the flat membership price.
+      const billedBagOrders = pendingOrders.filter(o => !o.subscription);
+      const billedStudentIds = Array.from(new Set(billedBagOrders.map(o => o.studentId)));
+      const hasNonMemberInBag = billedStudentIds.some(sid => user.students?.find(s => s.id === sid)?.subscription?.status !== 'active');
+      const bagBasePrices = billedBagOrders
+          .map(o => Math.max(0, o.totalPrice - (menuItems.find(i => i.id === o.familyTrayId)?.price || 0)))
+          .filter(p => p > 0);
+      const avgBagMeal = bagBasePrices.length ? bagBasePrices.reduce((a, b) => a + b, 0) / bagBasePrices.length : 0;
+      const clubMonthlySavings = Math.round(avgBagMeal * LUNCHES_PER_MONTH - MEMBERSHIP_MONTHLY_PRICE);
+      const showClubUpsell = hasNonMemberInBag && clubMonthlySavings >= 10;
+
       return (
           <div className="max-w-6xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-4 pb-24">
               {/* Marketing banners — handy here for any coupon code to use below */}
@@ -2470,6 +2484,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       {/* RIGHT: order summary (sticky on desktop) */}
                       <div className="min-w-0 bg-white rounded-[2rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 lg:sticky lg:top-6">
                           <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest mb-5">Order Summary</h3>
+
+                          {/* Tots Club upsell — only when joining would genuinely save this family money */}
+                          {showClubUpsell && (
+                              <button
+                                  onClick={() => setViewMode('membership')}
+                                  className="w-full mb-5 p-3 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20 hover:-translate-y-0.5 transition-transform text-left"
+                              >
+                                  <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                      <span className="block text-sm font-black leading-tight">Join Tots Club &amp; save ~${clubMonthlySavings}/mo</span>
+                                      <span className="block text-[11px] font-bold text-white/85 leading-tight">Cover every lunch for one flat monthly price.</span>
+                                  </span>
+                                  <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+                              </button>
+                          )}
 
                           {/* Pay It Forward — compact, so parents with long lists still see it */}
                           <div className="mb-5 p-3 bg-rose-50 rounded-2xl border border-rose-100">
