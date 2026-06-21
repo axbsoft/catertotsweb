@@ -159,6 +159,9 @@ export const marketingService = {
       const data = await resp.json().catch(() => ({}));
       if (data.configured === false) return { ok: false, error: 'Scheduling isn’t available yet.' };
       if (!resp.ok) return { ok: false, error: data.error || 'Could not schedule the campaign.' };
+      // Guard against a non-JSON / SPA-shell 200 that would otherwise read as success:
+      // the real endpoint always returns { ok: true, id }.
+      if (!data.id) return { ok: false, error: 'Could not schedule the campaign (no confirmation from the server).' };
       return { ok: true, id: data.id };
     } catch (e: any) {
       return { ok: false, error: e?.message || 'Could not schedule the campaign.' };

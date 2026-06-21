@@ -286,7 +286,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const q = query(collection(db, 'scheduled_campaigns'), where('status', '==', 'scheduled'));
     const unsub = onSnapshot(q, snap => {
       setScheduledCampaigns(snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as ScheduledCampaign)).sort((a, b) => String(a.sendAt).localeCompare(String(b.sendAt))));
-    }, () => {});
+    }, (err) => { console.warn('scheduled_campaigns listener error:', (err as any)?.code || err); });
     return () => unsub();
   }, []);
   const cancelScheduled = async (id: string) => {
