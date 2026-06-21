@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 
 import firebase_admin
 from firebase_admin import credentials, firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 import config
 import label as label_render
@@ -131,7 +132,7 @@ def process_queued(db):
         # Filter by status only (no order_by) so Firestore needs no composite index;
         # sort oldest-first in Python instead.
         snaps = list(db.collection("print_jobs")
-                       .where("status", "==", "queued")
+                       .where(filter=FieldFilter("status", "==", "queued"))
                        .limit(25)
                        .stream())
         snaps.sort(key=lambda s: (s.to_dict() or {}).get("createdAt", ""))
@@ -161,7 +162,7 @@ def main():
 
     # Realtime listener for instant emergency prints.
     watch = (_DB.collection("print_jobs")
-                .where("status", "==", "queued")
+                .where(filter=FieldFilter("status", "==", "queued"))
                 .on_snapshot(on_snapshot))
 
     # Clean shutdown on Ctrl-C / systemd stop.
