@@ -74,7 +74,7 @@ def print_image(img, job_id):
         cut=True,
     )
     send(instructions=instructions, printer_identifier=config.PRINTER_BACKEND,
-         backend_identifier="pyusb", blocking=True)
+         backend_identifier="linux_kernel", blocking=True)
     log("printed", job_id)
 
 

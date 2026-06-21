@@ -21,7 +21,7 @@ PRINTER_TARGET = ""
 # Pi to find the USB identifier (looks like usb://0x04f9:0xXXXX).
 PRINTER_MODEL = "QL-820NWB"       # your model
 LABEL_SIZE = "29x90"              # DK-1201 die-cut, 29mm x 90mm (1.1 x 3.5 in)
-PRINTER_BACKEND = "usb://0x04f9:0x209c"   # run `brother_ql discover` to confirm
+PRINTER_BACKEND = "/dev/usb/lp0"   # kernel printer device (run: ls /dev/usb/lp0)
 PRINTER_ROTATE = "90"             # 29x90 is landscape; flip to "270" if upside down
 PRINTER_RED = False               # DK-1201 is black only
 
