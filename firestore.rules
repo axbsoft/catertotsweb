@@ -186,6 +186,14 @@ service cloud.firestore {
       allow read, write: if isStaff();
     }
 
+    // Box-lunch label print queue. Created by the server (cron + Stripe webhook)
+    // and consumed by the kitchen Raspberry Pi via a service account (Admin SDK
+    // bypasses rules). Staff may read it to monitor; the browser never writes.
+    match /print_jobs/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
     // Notifications (in-app bell feed): a user reads their OWN; staff (and the server
     // Admin SDK) create them for any user; the owner may only mark theirs read.
     match /notifications/{id} {

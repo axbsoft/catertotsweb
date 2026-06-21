@@ -44,13 +44,19 @@ def init_db():
     return firestore.client()
 
 
-def print_image(img, job_id):
-    """Send a rendered PIL image to the printer, or save it in DRY_RUN."""
+def print_images(images, job_id):
+    """Print a list of label images as ONE job. In DRY_RUN, save each as a PNG.
+    Live: print them as a single strip and cut once at the end (one strip per
+    school) unless config.CUT_EACH_LABEL is set."""
+    if not images:
+        return
     if config.DRY_RUN:
         os.makedirs(config.OUT_DIR, exist_ok=True)
-        path = os.path.join(config.OUT_DIR, f"{job_id}.png")
-        img.save(path)
-        log("DRY_RUN — saved", path)
+        for i, img in enumerate(images):
+            suffix = "" if len(images) == 1 else f"_{i + 1}"
+            path = os.path.join(config.OUT_DIR, f"{job_id}{suffix}.png")
+            img.save(path)
+            log("DRY_RUN — saved", path)
         return
 
     # Live print via brother_ql.
@@ -60,9 +66,19 @@ def print_image(img, job_id):
 
     qlr = BrotherQLRaster(config.PRINTER_MODEL)
     qlr.exception_on_warning = True
+
+    cut_each = getattr(config, "CUT_EACH_LABEL", False)
+    if not cut_each and len(images) > 1:
+        # convert() hard-codes "cut after EVERY label". Override the cut-frequency
+        # command so the printer cuts once, after the whole batch — i.e. one strip
+        # per school. (Die-cut labels still peel off individually within the strip.)
+        n = len(images)
+        _orig_cut_every = qlr.add_cut_every
+        qlr.add_cut_every = lambda _n=1: _orig_cut_every(n)
+
     instructions = convert(
         qlr=qlr,
-        images=[img],
+        images=list(images),
         label=config.LABEL_SIZE,
         rotate=config.PRINTER_ROTATE,
         threshold=70.0,
@@ -75,7 +91,7 @@ def print_image(img, job_id):
     )
     send(instructions=instructions, printer_identifier=config.PRINTER_BACKEND,
          backend_identifier="linux_kernel", blocking=True)
-    log("printed", job_id)
+    log("printed", job_id, f"({len(images)} label{'s' if len(images) != 1 else ''})")
 
 
 def claim(db, doc_ref):
@@ -105,11 +121,16 @@ def claim(db, doc_ref):
 def handle_job(db, doc_ref, data):
     job_id = doc_ref.id
     copies = int(data.get("copies", 1) or 1)
-    label_data = data.get("label", {})
+    # A job carries either a single `label` (test/emergency) or a list of `labels`
+    # (a school's batch). Normalise to a list.
+    label_list = data.get("labels")
+    if not label_list:
+        single = data.get("label")
+        label_list = [single] if single else []
     try:
-        img = label_render.render(label_data)
+        images = [label_render.render(ld) for ld in label_list if ld]
         for _ in range(max(1, copies)):
-            print_image(img, job_id)
+            print_images(images, job_id)
         doc_ref.update({
             "status": "printed",
             "printedAt": datetime.now(timezone.utc).isoformat(),

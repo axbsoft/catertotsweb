@@ -24,6 +24,9 @@ LABEL_SIZE = "29x90"              # DK-1201 die-cut, 29mm x 90mm (1.1 x 3.5 in)
 PRINTER_BACKEND = "/dev/usb/lp0"   # kernel printer device (run: ls /dev/usb/lp0)
 PRINTER_ROTATE = "90"             # 29x90 is landscape; flip to "270" if upside down
 PRINTER_RED = False               # DK-1201 is black only
+# A school's labels print as one strip with a single cut at the end. Set True to
+# cut after every individual label instead.
+CUT_EACH_LABEL = False
 
 # --- Behaviour --------------------------------------------------------------
 # DRY_RUN: True = render each label to ./out/<id>.png instead of printing.

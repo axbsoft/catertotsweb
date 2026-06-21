@@ -175,6 +175,8 @@ export interface OrderDetail {
   preparedByName?: string;
   preparedAt?: string;
   feedbackPushedAt?: string; // when the "how was lunch?" push was sent (dedupe)
+  labelQueuedAt?: string;    // when this meal's box-lunch label was queued to print (dedupe)
+  labelJobId?: string;       // the print_jobs doc that carried this order's label
   // Nutrition of the meal (entrée + sides + drink) captured at confirm time, so the
   // per-child nutrition report stays accurate even if a menu item is later changed or
   // removed. Numbers in grams (sodium in mg); calories as-is.

@@ -5,6 +5,8 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "crons": [
-    { "path": "/api/cron/run", "schedule": "0 20 * * *" }
+    { "path": "/api/cron/run", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/print?pass=preorder", "schedule": "0 16 * * *" },
+    { "path": "/api/cron/print?pass=morning", "schedule": "0 14 * * *" }
   ]
 }

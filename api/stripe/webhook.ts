@@ -16,6 +16,7 @@ import Stripe from "stripe";
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { getStripe } from "../_lib/stripe.js";
 import { confirmCheckout } from "../_lib/confirmOrders.js";
+import { queueLiveLabelsForUser } from "../_lib/printJobs.js";
 import { creditTopup } from "../_lib/walletTopup.js";
 import { mintGiftCard } from "../_lib/giftCard.js";
 import { notifyStaff } from "../_lib/notify.js";
@@ -115,6 +116,13 @@ export default async function handler(req: any, res: any) {
             // 500 → Stripe retries later (handles transient Firestore hiccups).
             res.status(500).json({ error: e?.message || "confirm failed" });
             return;
+          }
+          // Same-day meals (emergencies) print immediately on the kitchen Pi. Best
+          // effort — never fail the webhook over a label.
+          try {
+            await queueLiveLabelsForUser(adminSdk, uid);
+          } catch (e: any) {
+            console.error("webhook queueLiveLabels failed:", e?.message);
           }
         }
       }
