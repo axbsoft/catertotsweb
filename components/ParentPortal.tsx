@@ -727,12 +727,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // Colour-coded chips (small thumbnail + name) for an order's sides / drink / family
   // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
   // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
-  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; compact?: boolean } = {}) => {
+  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; compact?: boolean; imagesOnly?: boolean } = {}) => {
       const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
       (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
       if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
       if (order.familyTrayId) { const it = menuItems.find(i => i.id === order.familyTrayId); if (it) chips.push({ item: it, kind: 'tray' }); }
       if (chips.length === 0) return null;
+      // Compact, label-free variant for tight spaces (week cards): just thumbnails with a
+      // category-colored ring, so the card isn't cluttered with text tags.
+      if (opts.imagesOnly) {
+          const ring: Record<string, string> = { side: 'ring-lime-300', drink: 'ring-sky-300', tray: 'ring-rose-300' };
+          return (
+              <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
+                  {chips.map((c, i) => (
+                      <img key={i} src={c.item.image} alt={c.item.name} title={c.item.name} className={`w-7 h-7 rounded-full object-cover ring-2 bg-white shrink-0 ${ring[c.kind]}`} />
+                  ))}
+              </div>
+          );
+      }
       const color: Record<string, string> = {
           side: 'bg-lime-50 border-lime-100 text-lime-700',
           drink: 'bg-sky-50 border-sky-100 text-sky-700',
@@ -3644,8 +3656,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ) : (
                                                                 <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
                                                             )}
-                                                            {renderSelectedChips(order, { center: true, compact: true }) && (
-                                                                <div className="mt-3 w-full">{renderSelectedChips(order, { center: true, compact: true })}</div>
+                                                            {renderSelectedChips(order, { center: true, imagesOnly: true }) && (
+                                                                <div className="mt-3 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
                                                             )}
                                                             {isMealOver(order.date) && order.status !== 'cancelled' ? (
                                                                 <div className="mt-3">{renderMealRating(order, true)}</div>
