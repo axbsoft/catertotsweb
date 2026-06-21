@@ -556,10 +556,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const inside = o ? [o.entreeName || entree?.name, ...(o.sideIds || []).map(id => menuItems.find(i => i.id === id)?.name), menuItems.find(i => i.id === o.drinkId)?.name].filter(Boolean) : [];
       const nut = o ? mealNutrition(o) : null;
       const current = o?.entreeId ? o.itemRatings?.[o.entreeId] : undefined;
-      const macro = (label: string, val: number, unit: string) => (
-          <div className="bg-stone-50 p-3 rounded-2xl border border-stone-100 flex flex-col items-center">
-              <span className="text-xl font-black text-stone-800">{val || 0}<span className="text-xs font-bold text-stone-400">{unit}</span></span>
-              <span className="text-[9px] font-black uppercase tracking-wide text-stone-400">{label}</span>
+      const macro = (label: string, val: number, unit: string, accent = false) => (
+          <div className={`p-3 rounded-2xl border flex flex-col items-center ${accent ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
+              <span className={`text-xl font-black ${accent ? 'text-brand-red' : 'text-emerald-700'}`}>{val || 0}<span className="text-xs font-bold opacity-60">{unit}</span></span>
+              <span className={`text-[9px] font-black uppercase tracking-wide ${accent ? 'text-rose-400' : 'text-emerald-600'}`}>{label}</span>
           </div>
       );
       return (
@@ -575,21 +575,29 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       </div>
                   ) : (
                       <>
-                          {entree?.image && <div className="h-40 w-full overflow-hidden rounded-t-[2rem] bg-stone-100"><img src={entree.image} alt={meal} className="w-full h-full object-cover" /></div>}
+                          {entree?.image ? (
+                              <div className="h-40 w-full overflow-hidden rounded-t-[2rem] bg-stone-100"><img src={entree.image} alt={meal} className="w-full h-full object-cover" /></div>
+                          ) : (
+                              <div className="h-32 w-full rounded-t-[2rem] bg-gradient-to-br from-brand-greenDark to-brand-green flex items-center justify-center text-6xl">🍎</div>
+                          )}
                           <div className="p-6">
-                              <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{childName ? ` · ${childName}` : ''}</p>
+                              <p className="text-[10px] font-black uppercase tracking-widest text-brand-green">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{childName ? ` · ${childName}` : ''}</p>
                               <h3 className="font-black text-stone-800 text-2xl font-display leading-tight mt-1">{meal}</h3>
                               {inside.length > 0 && (
                                   <div className="mt-4">
-                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">What's inside</h4>
-                                      <p className="text-sm font-bold text-stone-600">{inside.join(' · ')}</p>
+                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-green mb-2">What's inside</h4>
+                                      <div className="flex flex-wrap gap-1.5">
+                                          {inside.map((item, i) => (
+                                              <span key={i} className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-100 text-xs font-bold text-emerald-700">{item}</span>
+                                          ))}
+                                      </div>
                                   </div>
                               )}
                               {nut && (
                                   <div className="mt-5">
-                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Nutrition facts</h4>
+                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-brand-green mb-2">Nutrition facts</h4>
                                       <div className="grid grid-cols-4 gap-2">
-                                          {macro('Cal', nut.calories, '')}
+                                          {macro('Cal', nut.calories, '', true)}
                                           {macro('Protein', nut.proteinG, 'g')}
                                           {macro('Carbs', nut.carbsG, 'g')}
                                           {macro('Fat', nut.fatG, 'g')}
@@ -605,7 +613,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <p className="text-3xl mb-1">🎉</p>
                                           <h4 className="font-black text-stone-800 font-display">Thanks for the feedback!</h4>
                                           <p className="text-sm text-stone-500 mt-0.5">It helps us plan tastier menus.</p>
-                                          <button onClick={close} className="mt-4 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
+                                          <button onClick={close} className="mt-4 px-5 py-2.5 bg-brand-green text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
                                       </>
                                   ) : (
                                       <>
@@ -613,7 +621,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <div className="flex justify-center gap-4 mt-3">
                                               {RATING_OPTIONS.map(opt => (
                                                   <button key={opt.v} onClick={() => { rateMeal(o, opt.v); setFbThanks(true); }} className="flex flex-col items-center gap-2 group">
-                                                      <span className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl transition-all ${current === opt.v ? 'bg-orange-100 ring-2 ring-orange-300' : 'bg-stone-50 group-hover:bg-orange-50 group-hover:ring-2 group-hover:ring-orange-300'}`}>{opt.emoji}</span>
+                                                      <span className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl transition-all ${current === opt.v ? 'bg-emerald-100 ring-2 ring-brand-green' : 'bg-stone-50 group-hover:bg-emerald-50 group-hover:ring-2 group-hover:ring-brand-green'}`}>{opt.emoji}</span>
                                                       <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{opt.label}</span>
                                                   </button>
                                               ))}
