@@ -5,3 +5,10 @@ __pycache__/
 *.pyc
 .venv/
 logo.png
+
+# Per-Pi settings (printer backend, DRY_RUN, etc.) — copy config.example.py to
+# config.py and edit. Kept out of git so `git pull` never clobbers your printer.
+config.py
+
+# Local systemd unit (has machine-specific paths).
+catertots-print.service

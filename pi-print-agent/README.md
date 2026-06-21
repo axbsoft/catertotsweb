@@ -29,6 +29,7 @@ sudo apt update && sudo apt install -y python3-venv python3-pip libusb-1.0-0
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp config.example.py config.py     # then edit config.py for your printer
 # logo on the label (optional but nice):
 #   copy src/assets/images/logo-trim.png from the app repo to ./logo.png
 ```
