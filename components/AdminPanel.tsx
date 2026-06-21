@@ -189,7 +189,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Database Search & Filter State
   const [databaseSearch, setDatabaseSearch] = useState('');
   const [databaseCategory, setDatabaseCategory] = useState<'ALL' | 'entree' | 'side' | 'drink' | 'snack' | 'condiment' | 'family_tray' | 'emergency'>('ALL');
-  
+  // Bulk selection (item database + customers) for multi-row actions like delete.
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+
   // Customers Tab State
   const [users, setUsers] = useState<User[]>([]);
   const [userSearch, setUserSearch] = useState('');
@@ -1739,6 +1743,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!res.ok) alert(res.error || 'Could not delete the customer.');
   };
 
+  // --- BULK ACTIONS (multi-select) ---------------------------------------
+  // Item database: delete every selected item in one go.
+  const handleBulkDeleteItems = () => {
+      const ids = Array.from(selectedItemIds);
+      if (ids.length === 0) return;
+      if (!window.confirm(`Delete ${ids.length} item${ids.length === 1 ? '' : 's'} from the database?\n\nThis cannot be undone.`)) return;
+      ids.forEach(id => onDeleteMenuItem(id));
+      setSelectedItemIds(new Set());
+  };
+  // Customers: archive (safe/reversible) or delete (blocked if they have history).
+  const handleBulkArchiveCustomers = async () => {
+      const targets = users.filter(u => selectedUserIds.has(u.id) && u.id !== currentUser?.id && !u.archived);
+      if (targets.length === 0) return;
+      if (!window.confirm(`Archive ${targets.length} customer${targets.length === 1 ? '' : 's'}?\n\nThey'll be signed out and unable to log in. Their data is kept and this is reversible.`)) return;
+      setBulkBusy(true);
+      let failed = 0;
+      for (const u of targets) { const res = await archiveCustomer(u.id, true); if (!res.ok) failed++; }
+      setBulkBusy(false);
+      setSelectedUserIds(new Set());
+      if (failed) alert(`${failed} account${failed === 1 ? '' : 's'} could not be archived.`);
+  };
+  const handleBulkDeleteCustomers = async () => {
+      const targets = users.filter(u => selectedUserIds.has(u.id) && u.id !== currentUser?.id);
+      if (targets.length === 0) return;
+      if (!window.confirm(`Permanently DELETE ${targets.length} customer${targets.length === 1 ? '' : 's'}?\n\nThis cannot be undone. Accounts with any order/billing history are skipped automatically — archive those instead.`)) return;
+      setBulkBusy(true);
+      let deleted = 0, skipped = 0;
+      for (const u of targets) { const res = await deleteCustomer(u.id); if (res.ok) deleted++; else skipped++; }
+      setBulkBusy(false);
+      setSelectedUserIds(new Set());
+      if (skipped) alert(`Deleted ${deleted}. ${skipped} were skipped because they have order/billing history — archive those instead.`);
+  };
+
   // --- SCHOOL ONBOARDING: approve/reject requests + share an invite link ---
   const [schoolInviteCopied, setSchoolInviteCopied] = useState(false);
 
@@ -2039,8 +2076,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   );
 
   // One Customers-table row — shared by the active and archived tables.
-  const renderUserRow = (u: User) => (
-    <tr key={u.id} className={`hover:bg-stone-50 transition-colors group ${u.archived ? 'opacity-60' : ''}`}><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
+  const renderUserRow = (u: User) => {
+    const selectable = isSupportAdmin && u.id !== currentUser?.id;
+    const checked = selectedUserIds.has(u.id);
+    return (
+    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
                         const acts: RowAction[] = [];
                         if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
@@ -2060,6 +2100,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         return <RowActionsMenu items={acts} />;
                     })()}</div></td></tr>
   );
+  };
 
   return (
     <div className="h-full">
@@ -2467,8 +2508,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             </div>
                             )
-                        ) : (
+                        ) : (() => {
                             /* DATABASE VIEW */
+                            const allDbSelected = filteredDatabaseItems.length > 0 && filteredDatabaseItems.every(i => selectedItemIds.has(i.id));
+                            const someDbSelected = filteredDatabaseItems.some(i => selectedItemIds.has(i.id));
+                            const toggleAllDb = () => setSelectedItemIds(prev => {
+                                const next = new Set(prev);
+                                if (filteredDatabaseItems.every(i => prev.has(i.id))) filteredDatabaseItems.forEach(i => next.delete(i.id));
+                                else filteredDatabaseItems.forEach(i => next.add(i.id));
+                                return next;
+                            });
+                            return (
                             <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col">
                                 <div className="p-6 border-b border-stone-100 flex items-center gap-4">
                                     <input value={databaseSearch} onChange={e => setDatabaseSearch(e.target.value)} placeholder="Search items..." className="flex-1 bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800" />
@@ -2478,26 +2528,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         ))}
                                     </div>
                                 </div>
+                                {/* Bulk action bar — appears when items are selected */}
+                                {selectedItemIds.size > 0 && (
+                                    <div className="px-6 py-3 bg-rose-50 border-b border-rose-100 flex items-center gap-3 animate-in fade-in slide-in-from-top-1">
+                                        <span className="text-xs font-black uppercase tracking-widest text-brand-red">{selectedItemIds.size} selected</span>
+                                        <button onClick={handleBulkDeleteItems} className="ml-auto px-4 py-2 bg-brand-red text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-red-600 transition-colors shadow-sm">🗑 Delete selected</button>
+                                        <button onClick={() => setSelectedItemIds(new Set())} className="px-3 py-2 bg-white border border-stone-200 text-stone-500 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-stone-50 transition-colors">Clear</button>
+                                    </div>
+                                )}
                                 <div className="flex-1 overflow-y-auto">
                                     <table className="w-full text-left">
                                         <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10">
-                                            <tr><th className="px-6 py-4">Item Name</th><th className="px-6 py-4">Category</th><th className="px-6 py-4">Price / Jr</th><th className="px-6 py-4">Tags</th><th className="px-6 py-4 text-right">Actions</th></tr>
+                                            <tr><th className="pl-6 pr-2 py-4 w-0"><input type="checkbox" checked={allDbSelected} ref={el => { if (el) el.indeterminate = !allDbSelected && someDbSelected; }} onChange={toggleAllDb} title="Select all" className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /></th><th className="px-6 py-4">Item Name</th><th className="px-6 py-4">Category</th><th className="px-6 py-4">Price / Jr</th><th className="px-6 py-4">Tags</th><th className="px-6 py-4 text-right">Actions</th></tr>
                                         </thead>
                                         <tbody className="divide-y divide-stone-50">
-                                            {filteredDatabaseItems.map(item => (
-                                                <tr key={item.id} className="hover:bg-stone-50 transition-colors group">
+                                            {filteredDatabaseItems.map(item => { const checked = selectedItemIds.has(item.id); return (
+                                                <tr key={item.id} className={`transition-colors group ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}>
+                                                    <td className="pl-6 pr-2 py-4"><input type="checkbox" checked={checked} onChange={() => setSelectedItemIds(prev => { const n = new Set(prev); n.has(item.id) ? n.delete(item.id) : n.add(item.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /></td>
                                                     <td className="px-6 py-4"><div className="flex items-center gap-3"><img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" /><div><p className="font-bold text-stone-800 text-sm">{item?.name || 'Unknown'}</p><p className="text-[10px] text-stone-400 line-clamp-1">{item.description}</p></div></div></td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}{item.isBirthdayTreat && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-pink-100 text-pink-600">🎂 Birthday</span>}</div></td>
                                                     <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice ? <span className="text-stone-400 text-xs ml-1">Jr ${item.juniorPrice.toFixed(2)}</span> : null}{item.superPrice ? <span className="text-stone-400 text-xs ml-1">Sup ${item.superPrice.toFixed(2)}</span> : null}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
                                                     <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-70 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} title="Edit" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} title="Delete" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
                                                 </tr>
-                                            ))}
+                                            ); })}
                                         </tbody>
                                     </table>
                                 </div>
                             </div>
-                        )}
+                            );
+                        })()}
                      </>
                  )}
                  {/* ... (Full Page Item Modal) ... */}
@@ -2814,12 +2874,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     </div>
                 )}
+                {selectedUserIds.size > 0 && (
+                    <div className="mb-4 px-5 py-3 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-1">
+                        <span className="text-xs font-black uppercase tracking-widest text-brand-red">{selectedUserIds.size} selected</span>
+                        <button onClick={handleBulkArchiveCustomers} disabled={bulkBusy} className="ml-auto px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-black transition-colors shadow-sm disabled:opacity-40">🗄️ Archive selected</button>
+                        <button onClick={handleBulkDeleteCustomers} disabled={bulkBusy} className="px-4 py-2 bg-brand-red text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-red-600 transition-colors shadow-sm disabled:opacity-40">🗑 Delete selected</button>
+                        <button onClick={() => setSelectedUserIds(new Set())} disabled={bulkBusy} className="px-3 py-2 bg-white border border-stone-200 text-stone-500 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-stone-50 transition-colors disabled:opacity-40">Clear</button>
+                    </div>
+                )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                     {(() => {
                         const matched = users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase())));
                         const activeRows = matched.filter(u => !u.archived);
                         const archivedRows = matched.filter(u => u.archived);
-                        const head = (<thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="px-6 py-4 rounded-tl-2xl">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead>);
+                        const eligible = matched.filter(u => isSupportAdmin && u.id !== currentUser?.id);
+                        const allUsersSelected = eligible.length > 0 && eligible.every(u => selectedUserIds.has(u.id));
+                        const someUsersSelected = eligible.some(u => selectedUserIds.has(u.id));
+                        const toggleAllUsers = () => setSelectedUserIds(prev => {
+                            const n = new Set(prev);
+                            if (eligible.every(u => prev.has(u.id))) eligible.forEach(u => n.delete(u.id));
+                            else eligible.forEach(u => n.add(u.id));
+                            return n;
+                        });
+                        const head = (<thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="pl-6 pr-2 py-4 rounded-tl-2xl w-0">{isSupportAdmin && <input type="checkbox" checked={allUsersSelected} ref={el => { if (el) el.indeterminate = !allUsersSelected && someUsersSelected; }} onChange={toggleAllUsers} title="Select all" className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" />}</th><th className="px-6 py-4">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead>);
                         return (
                           <>
                             <table className="w-full text-left border-collapse">{head}<tbody className="divide-y divide-stone-50">{activeRows.map(renderUserRow)}</tbody></table>
