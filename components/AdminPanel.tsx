@@ -93,6 +93,7 @@ type OrderRow = {
     entree: string; sides: string; drink: string; portion: string; allergies: string;
     notes: string; parentName: string; parentEmail: string; parentPhone: string;
     status: string; totalPrice: number; treat?: string;
+    labelQueuedAt?: string; labelJobId?: string;
 };
 type OrderSortKey = 'date' | 'student' | 'school' | 'entree' | 'portion' | 'status';
 
@@ -1080,6 +1081,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               notes: o.notes || '',
               parentName: s?.parentName || '', parentEmail: s?.parentEmail || '', parentPhone: s?.parentPhone || '',
               status: o.status, totalPrice: o.totalPrice,
+              labelQueuedAt: o.labelQueuedAt, labelJobId: o.labelJobId,
           };
       });
   }, [orders, users, schools, menuItems, orderStart, orderEnd, orderStatusFilter, orderSchoolFilter]);
@@ -3338,6 +3340,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         : s === 'pending' ? 'bg-orange-100 text-orange-700'
                         : s === 'delivered' ? 'bg-indigo-100 text-indigo-700'
                         : 'bg-rose-100 text-rose-600';
+                    // Label print status per order: from labelQueuedAt + the job's live status.
+                    const jobStatusById: Record<string, string> = {};
+                    printJobs.forEach(j => { jobStatusById[j.id] = j.status || 'queued'; });
+                    const labelBadge = (r: OrderRow) => {
+                        if (!r.labelQueuedAt) return { txt: 'Not queued', cls: 'bg-stone-100 text-stone-400', emoji: '—' };
+                        const st = (r.labelJobId && jobStatusById[r.labelJobId]) || 'queued';
+                        if (st === 'printed') return { txt: 'Printed', cls: 'bg-emerald-100 text-emerald-700', emoji: '✅' };
+                        if (st === 'error') return { txt: 'Error', cls: 'bg-rose-100 text-brand-red', emoji: '⚠️' };
+                        if (st === 'printing') return { txt: 'Printing', cls: 'bg-sky-100 text-sky-700', emoji: '🖨' };
+                        return { txt: 'Queued', cls: 'bg-amber-100 text-amber-700', emoji: '⏳' };
+                    };
                     return (
                     <div className="space-y-5">
                         {/* Controls */}
@@ -3407,6 +3420,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         </th>
                                                     );
                                                 })}
+                                                <th className="px-5 py-3.5 whitespace-nowrap border-b border-stone-100">Label</th>
                                                 <th className="px-5 py-3.5 whitespace-nowrap border-b border-stone-100">Allergies</th>
                                             </tr>
                                         </thead>
@@ -3422,6 +3436,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </td>
                                                     <td className="px-5 py-3 text-sm text-stone-600 whitespace-nowrap">{r.portion}</td>
                                                     <td className="px-5 py-3 whitespace-nowrap"><span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${statusColor(r.status)}`}>{r.status}</span></td>
+                                                    <td className="px-5 py-3 whitespace-nowrap">{(() => { const b = labelBadge(r); return <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${b.cls}`}>{b.emoji} {b.txt}</span>; })()}</td>
                                                     <td className="px-5 py-3 whitespace-nowrap">{r.allergies ? <span className="text-[11px] font-black text-brand-red bg-rose-50 px-2 py-1 rounded-full">⚠ {r.allergies}</span> : <span className="text-stone-300">—</span>}</td>
                                                 </tr>
                                             ))}
