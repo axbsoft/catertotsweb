@@ -542,6 +542,93 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       );
   };
 
+  // The meal page (photo · what's inside · nutrition · rate) — opened by a label QR
+  // (?f=<orderId>) OR by tapping "Meal & nutrition" in Order History. Rendered in
+  // every view so it works wherever it's triggered. Resolves only on this family's orders.
+  const renderMealPage = () => {
+      const fid = feedbackOrderId || previewOrderId;
+      if (!fid) return null;
+      const o = orders.find(x => x.id === fid);
+      const close = () => { setFbThanks(false); setPreviewOrderId(null); onFeedbackHandled && onFeedbackHandled(); };
+      const entree = o ? menuItems.find(i => i.id === o.entreeId) : undefined;
+      const meal = o ? (o.entreeName || entree?.name || 'your meal') : '';
+      const childName = o ? (students.find(s => s.id === o.studentId)?.name || '') : '';
+      const inside = o ? [o.entreeName || entree?.name, ...(o.sideIds || []).map(id => menuItems.find(i => i.id === id)?.name), menuItems.find(i => i.id === o.drinkId)?.name].filter(Boolean) : [];
+      const nut = o ? mealNutrition(o) : null;
+      const current = o?.entreeId ? o.itemRatings?.[o.entreeId] : undefined;
+      const macro = (label: string, val: number, unit: string) => (
+          <div className="bg-stone-50 p-3 rounded-2xl border border-stone-100 flex flex-col items-center">
+              <span className="text-xl font-black text-stone-800">{val || 0}<span className="text-xs font-bold text-stone-400">{unit}</span></span>
+              <span className="text-[9px] font-black uppercase tracking-wide text-stone-400">{label}</span>
+          </div>
+      );
+      return (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={close}>
+              <div className="relative bg-white rounded-[2rem] shadow-2xl border border-stone-100 w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                  <button onClick={close} className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-stone-500 shadow flex items-center justify-center">✕</button>
+                  {!o ? (
+                      <div className="p-8 text-center">
+                          <p className="text-4xl mb-3">🤔</p>
+                          <h3 className="font-black text-stone-800 text-lg font-display">{orders.length === 0 ? 'Loading…' : 'Meal not found'}</h3>
+                          <p className="text-sm text-stone-500 mt-1">{orders.length === 0 ? 'One moment…' : "We couldn't find that meal on your account. Make sure you're signed in to the right family."}</p>
+                          <button onClick={close} className="mt-5 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Close</button>
+                      </div>
+                  ) : (
+                      <>
+                          {entree?.image && <div className="h-40 w-full overflow-hidden rounded-t-[2rem] bg-stone-100"><img src={entree.image} alt={meal} className="w-full h-full object-cover" /></div>}
+                          <div className="p-6">
+                              <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{childName ? ` · ${childName}` : ''}</p>
+                              <h3 className="font-black text-stone-800 text-2xl font-display leading-tight mt-1">{meal}</h3>
+                              {inside.length > 0 && (
+                                  <div className="mt-4">
+                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">What's inside</h4>
+                                      <p className="text-sm font-bold text-stone-600">{inside.join(' · ')}</p>
+                                  </div>
+                              )}
+                              {nut && (
+                                  <div className="mt-5">
+                                      <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Nutrition facts</h4>
+                                      <div className="grid grid-cols-4 gap-2">
+                                          {macro('Cal', nut.calories, '')}
+                                          {macro('Protein', nut.proteinG, 'g')}
+                                          {macro('Carbs', nut.carbsG, 'g')}
+                                          {macro('Fat', nut.fatG, 'g')}
+                                          {macro('Fiber', nut.fiberG, 'g')}
+                                          {macro('Sugar', nut.sugarG, 'g')}
+                                          {macro('Sodium', nut.sodiumMg, 'mg')}
+                                      </div>
+                                  </div>
+                              )}
+                              <div className="mt-6 pt-5 border-t border-stone-100 text-center">
+                                  {fbThanks ? (
+                                      <>
+                                          <p className="text-3xl mb-1">🎉</p>
+                                          <h4 className="font-black text-stone-800 font-display">Thanks for the feedback!</h4>
+                                          <p className="text-sm text-stone-500 mt-0.5">It helps us plan tastier menus.</p>
+                                          <button onClick={close} className="mt-4 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
+                                      </>
+                                  ) : (
+                                      <>
+                                          <h4 className="font-black text-stone-800 text-lg font-display">How was it?</h4>
+                                          <div className="flex justify-center gap-4 mt-3">
+                                              {RATING_OPTIONS.map(opt => (
+                                                  <button key={opt.v} onClick={() => { rateMeal(o, opt.v); setFbThanks(true); }} className="flex flex-col items-center gap-2 group">
+                                                      <span className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl transition-all ${current === opt.v ? 'bg-orange-100 ring-2 ring-orange-300' : 'bg-stone-50 group-hover:bg-orange-50 group-hover:ring-2 group-hover:ring-orange-300'}`}>{opt.emoji}</span>
+                                                      <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{opt.label}</span>
+                                                  </button>
+                                              ))}
+                                          </div>
+                                      </>
+                                  )}
+                              </div>
+                          </div>
+                      </>
+                  )}
+              </div>
+          </div>
+      );
+  };
+
   // Confirmation copy for cancelling/removing a meal, reflecting the credit policy.
   const cancelConfirmMessage = (order: OrderDetail): string => {
       if (order.status !== 'confirmed') return 'Remove this lunch from your bag?';
@@ -2418,6 +2505,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       return (
           <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 pt-6">
+              {/* Meal page (opened by "Meal & nutrition" on a past meal) */}
+              {renderMealPage()}
 
               {/* WALLET */}
               <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2rem] p-6 mb-8 shadow-xl shadow-green-900/20 text-white relative overflow-hidden">
@@ -2637,96 +2726,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // ... (rest of the file remains unchanged, just need to return null or the view)
   return (
     <div className="pb-20 animate-in fade-in duration-500">
-        {/* Meal feedback from a label QR (?feedback=<orderId>) — rate this meal. The
-            order only resolves if it's on the signed-in family's account. */}
-        {(feedbackOrderId || previewOrderId) && (() => {
-            const o = orders.find(x => x.id === (feedbackOrderId || previewOrderId));
-            const close = () => { setFbThanks(false); setPreviewOrderId(null); onFeedbackHandled && onFeedbackHandled(); };
-            const entree = o ? menuItems.find(i => i.id === o.entreeId) : undefined;
-            const meal = o ? (o.entreeName || entree?.name || 'your meal') : '';
-            const childName = o ? (students.find(s => s.id === o.studentId)?.name || '') : '';
-            const inside = o ? [o.entreeName || entree?.name, ...(o.sideIds || []).map(id => menuItems.find(i => i.id === id)?.name), menuItems.find(i => i.id === o.drinkId)?.name].filter(Boolean) : [];
-            const nut = o ? mealNutrition(o) : null;
-            const current = o?.entreeId ? o.itemRatings?.[o.entreeId] : undefined;
-            const macro = (label: string, val: number, unit: string) => (
-                <div className="bg-stone-50 p-3 rounded-2xl border border-stone-100 flex flex-col items-center">
-                    <span className="text-xl font-black text-stone-800">{val || 0}<span className="text-xs font-bold text-stone-400">{unit}</span></span>
-                    <span className="text-[9px] font-black uppercase tracking-wide text-stone-400">{label}</span>
-                </div>
-            );
-            return (
-                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={close}>
-                    <div className="relative bg-white rounded-[2rem] shadow-2xl border border-stone-100 w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                        <button onClick={close} className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-stone-500 shadow flex items-center justify-center">✕</button>
-                        {!o ? (
-                            <div className="p-8 text-center">
-                                <p className="text-4xl mb-3">🤔</p>
-                                <h3 className="font-black text-stone-800 text-lg font-display">{orders.length === 0 ? 'Loading…' : 'Meal not found'}</h3>
-                                <p className="text-sm text-stone-500 mt-1">{orders.length === 0 ? 'One moment…' : "We couldn't find that meal on your account. Make sure you're signed in to the right family."}</p>
-                                <button onClick={close} className="mt-5 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Close</button>
-                            </div>
-                        ) : (
-                            <>
-                                {/* Meal header */}
-                                {entree?.image && <div className="h-40 w-full overflow-hidden rounded-t-[2rem] bg-stone-100"><img src={entree.image} alt={meal} className="w-full h-full object-cover" /></div>}
-                                <div className="p-6">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{childName ? ` · ${childName}` : ''}</p>
-                                    <h3 className="font-black text-stone-800 text-2xl font-display leading-tight mt-1">{meal}</h3>
-
-                                    {/* What's inside */}
-                                    {inside.length > 0 && (
-                                        <div className="mt-4">
-                                            <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">What's inside</h4>
-                                            <p className="text-sm font-bold text-stone-600">{inside.join(' · ')}</p>
-                                        </div>
-                                    )}
-
-                                    {/* Nutrition facts */}
-                                    {nut && (
-                                        <div className="mt-5">
-                                            <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Nutrition facts</h4>
-                                            <div className="grid grid-cols-4 gap-2">
-                                                {macro('Cal', nut.calories, '')}
-                                                {macro('Protein', nut.proteinG, 'g')}
-                                                {macro('Carbs', nut.carbsG, 'g')}
-                                                {macro('Fat', nut.fatG, 'g')}
-                                                {macro('Fiber', nut.fiberG, 'g')}
-                                                {macro('Sugar', nut.sugarG, 'g')}
-                                                {macro('Sodium', nut.sodiumMg, 'mg')}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Rate it */}
-                                    <div className="mt-6 pt-5 border-t border-stone-100 text-center">
-                                        {fbThanks ? (
-                                            <>
-                                                <p className="text-3xl mb-1">🎉</p>
-                                                <h4 className="font-black text-stone-800 font-display">Thanks for the feedback!</h4>
-                                                <p className="text-sm text-stone-500 mt-0.5">It helps us plan tastier menus.</p>
-                                                <button onClick={close} className="mt-4 px-5 py-2.5 bg-stone-900 text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <h4 className="font-black text-stone-800 text-lg font-display">How was it?</h4>
-                                                <div className="flex justify-center gap-4 mt-3">
-                                                    {RATING_OPTIONS.map(opt => (
-                                                        <button key={opt.v} onClick={() => { rateMeal(o, opt.v); setFbThanks(true); }} className="flex flex-col items-center gap-2 group">
-                                                            <span className={`w-16 h-16 rounded-2xl flex items-center justify-center text-3xl transition-all ${current === opt.v ? 'bg-orange-100 ring-2 ring-orange-300' : 'bg-stone-50 group-hover:bg-orange-50 group-hover:ring-2 group-hover:ring-orange-300'}`}>{opt.emoji}</span>
-                                                            <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{opt.label}</span>
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-                </div>
-            );
-        })()}
+        {/* Meal page — opened by a label QR or "Meal & nutrition" in history. */}
+        {renderMealPage()}
 
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="parent" viewerSchoolIds={students.map(s => s.schoolId)} />
