@@ -128,12 +128,14 @@ def handle_job(db, doc_ref, data):
 def process_queued(db):
     """Sweep: claim and print every currently-queued job."""
     with _lock:
-        jobs = (db.collection("print_jobs")
-                  .where("status", "==", "queued")
-                  .order_by("createdAt")
-                  .limit(25)
-                  .stream())
-        for snap in jobs:
+        # Filter by status only (no order_by) so Firestore needs no composite index;
+        # sort oldest-first in Python instead.
+        snaps = list(db.collection("print_jobs")
+                       .where("status", "==", "queued")
+                       .limit(25)
+                       .stream())
+        snaps.sort(key=lambda s: (s.to_dict() or {}).get("createdAt", ""))
+        for snap in snaps:
             if _stop.is_set():
                 return
             doc_ref = db.collection("print_jobs").document(snap.id)
