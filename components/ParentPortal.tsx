@@ -517,9 +517,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       });
       return tot;
   };
-  // A gentle, positive "is this a balanced lunch?" signal (no scary red).
-  const mealBalanced = (nut: ReturnType<typeof mealNutrition>) =>
-      nut.sugarG <= 15 && nut.sodiumMg <= 700;
 
   // Compact "How was it?" control shown on served meals (in the list view & history).
   const renderMealRating = (order: OrderDetail, compact = false) => {
@@ -2642,7 +2639,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <div className="p-6">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{new Date(o.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}{childName ? ` · ${childName}` : ''}</p>
                                     <h3 className="font-black text-stone-800 text-2xl font-display leading-tight mt-1">{meal}</h3>
-                                    {nut && mealBalanced(nut) && <span className="inline-block mt-2 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black uppercase tracking-wide">🟢 Balanced lunch</span>}
 
                                     {/* What's inside */}
                                     {inside.length > 0 && (
