@@ -32,18 +32,23 @@ def child(name, grade, meal, portion="Regular"):
 
 
 if batch:
-    # One job, three labels — prints as a strip with a single cut at the end.
+    # One job: a header card + three labels — prints as a strip with one cut at end.
+    kids = [
+        child("Zayd Amara", "2", "Macaroni & Cheese"),
+        child("Lina Okafor", "1", "Chicken & Rice Bowl", "Junior"),
+        child("Theo Park", "3", "Cheese Pizza", "Super"),
+    ]
+    header = {
+        "kind": "school_header", "schoolName": "Sunnybrook Elementary",
+        "deliveryDateLabel": today, "count": len(kids),
+    }
     job = {
         "status": "queued", "batch": "test", "copies": 1,
         "printerTarget": config.PRINTER_TARGET or None,
         "deliveryDate": datetime.now().strftime("%Y-%m-%d"),
         "schoolName": "Sunnybrook Elementary",
         "createdAt": datetime.now(timezone.utc).isoformat(), "attempts": 0,
-        "labels": [
-            child("Zayd Amara", "2", "Macaroni & Cheese"),
-            child("Lina Okafor", "1", "Chicken & Rice Bowl", "Junior"),
-            child("Theo Park", "3", "Cheese Pizza", "Super"),
-        ],
+        "labels": [header] + kids,
     }
 else:
     job = {
