@@ -2286,39 +2286,42 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                           <img src={entree.image} className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-stone-100 shadow-sm bg-stone-50 shrink-0" alt={entree?.name || 'Meal'} />
                                       )}
                                       <div className="min-w-0 flex-1">
-                                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                              <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
-                                              {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
+                                          {/* Badge(s) on the left, price on the right — title gets the full width below */}
+                                          <div className="flex items-start justify-between gap-2">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                  <span className="bg-orange-100 text-orange-700 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">{student?.name?.split(' ')[0] || 'Student'}</span>
+                                                  {isEmergencyMeal && <span className="bg-rose-100 text-brand-red text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide">🚨 Emergency</span>}
+                                              </div>
+                                              <span className="font-black text-stone-800 text-base sm:text-lg font-display shrink-0">${mealPrice.toFixed(2)}</span>
                                           </div>
-                                          <p className="font-black text-stone-800 text-sm leading-tight break-words">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
-                                          {/* Portion toggle — on its own line so it doesn't crowd the Edit button */}
-                                          <div className="inline-flex items-center bg-stone-100 rounded-full p-0.5 mt-2" title="Change portion">
-                                              {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
+                                          <p className="font-black text-stone-800 text-sm leading-tight break-words mt-1.5">{order.entreeName || entree?.name || 'Meal'}{(() => { const u = itemOptionLabels(entree, (order.selectedOptions?.[order.entreeId]) || []); return u.length ? ` · ${u.join(', ')}` : ''; })()}</p>
+                                          {/* Action row: portion toggle on the left, Edit/Remove pushed to the right */}
+                                          <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                                              <div className="inline-flex items-center bg-stone-100 rounded-full p-0.5" title="Change portion">
+                                                  {(['Junior', 'Regular', 'Super'] as PortionSize[]).map(p => (
+                                                      <button
+                                                          key={p}
+                                                          onClick={() => handleChangeOrderPortion(order, p)}
+                                                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
+                                                      >
+                                                          {portionShort(p)}
+                                                      </button>
+                                                  ))}
+                                              </div>
+                                              <div className="flex items-center gap-1.5 ml-auto">
                                                   <button
-                                                      key={p}
-                                                      onClick={() => handleChangeOrderPortion(order, p)}
-                                                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wide transition-all ${order.portionSize === p ? 'bg-orange-500 text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}
-                                                  >
-                                                      {portionShort(p)}
-                                                  </button>
-                                              ))}
-                                          </div>
-                                      </div>
-                                      <div className="flex flex-col items-end gap-2 shrink-0">
-                                          <span className="font-black text-stone-800 text-base sm:text-lg font-display">${mealPrice.toFixed(2)}</span>
-                                          <div className="flex items-center gap-1.5">
-                                              <button
-                                                  onClick={() => {
-                                                      // Reopen the build page for this exact child + day to edit the order.
-                                                      const [y, m, d] = order.date.split('-').map(Number);
-                                                      setSelectedStudentId(order.studentId);
-                                                      setSelectedDay(new Date(y, m - 1, d));
-                                                      setViewMode('planner');
-                                                  }}
-                                                  className="text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 px-2.5 py-1 rounded-full transition-colors"
-                                                  title="Edit this lunch"
-                                              >Edit</button>
-                                              <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
+                                                      onClick={() => {
+                                                          // Reopen the build page for this exact child + day to edit the order.
+                                                          const [y, m, d] = order.date.split('-').map(Number);
+                                                          setSelectedStudentId(order.studentId);
+                                                          setSelectedDay(new Date(y, m - 1, d));
+                                                          setViewMode('planner');
+                                                      }}
+                                                      className="text-[10px] font-black uppercase tracking-wider text-orange-600 hover:text-white bg-orange-50 hover:bg-orange-500 px-2.5 py-1 rounded-full transition-colors"
+                                                      title="Edit this lunch"
+                                                  >Edit</button>
+                                                  <button onClick={() => onCancelOrder(order.id)} className="text-[10px] font-black uppercase tracking-wider text-stone-400 hover:text-white bg-stone-100 hover:bg-brand-red px-2.5 py-1 rounded-full transition-colors" title="Remove from bag">Remove</button>
+                                              </div>
                                           </div>
                                       </div>
                                     </div>
