@@ -40,10 +40,10 @@ def _arg_after(flag):
     return None
 
 
-def child(name, grade, meal, portion="Regular"):
+def child(name, grade, meal, portion="Regular", sides="Carrot Sticks · Apple Slices · Milk"):
     return {
         "deliveryDateLabel": today, "childName": name, "schoolName": "Sunnybrook Elementary",
-        "grade": grade, "meal": meal, "portion": portion, "kind": "child", "emergency": emergency,
+        "grade": grade, "meal": meal, "sides": sides, "portion": portion, "kind": "child", "emergency": emergency,
     }
 
 
@@ -78,7 +78,7 @@ elif qr:
         "label": {
             "kind": "child", "deliveryDateLabel": today, "childName": "Zayd Amara",
             "schoolName": "Sunnybrook Elementary", "grade": "2", "meal": "Macaroni & Cheese",
-            "portion": "Regular", "emergency": False,
+            "sides": "Carrot Sticks · Apple Slices · Milk", "portion": "Regular", "emergency": False,
             "feedbackUrl": f"{APP_URL}/?f={order_id}",
         },
     }
@@ -112,6 +112,7 @@ else:
             "schoolName": "Sunnybrook Elementary",
             "grade": "" if tray else "2",
             "meal": "Lasagna Tray" if tray else "Macaroni & Cheese",
+            "sides": "" if tray else "Carrot Sticks · Apple Slices · Milk",
             "portion": "" if tray else "Regular",
             "kind": "family_tray" if tray else "child",
             "emergency": emergency,
