@@ -168,8 +168,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const billingMethod = user.billingMethod || 'both';
   const canPayBank = billingMethod === 'bank' || billingMethod === 'both';
   const canPayCard = billingMethod === 'card' || billingMethod === 'both';
-  // Default to bank when offered (no fee); card-only schools start on card.
-  const [payMethod, setPayMethod] = useState<'bank' | 'card'>(canPayBank ? 'bank' : 'card');
 
   // Filtered Item Lists
   const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
@@ -619,7 +617,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   // --- Payment / Checkout Logic ---
-  const handlePaymentProcessing = async () => {
+  const handlePaymentProcessing = async (method: 'bank' | 'card') => {
     setPaymentError('');
 
     const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
@@ -635,7 +633,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     const creditToUse = Math.min(afterCoupon, effectiveCredit);
     // Card fee is 3% of the NET amount charged to the card (after credit) — mirrors the server.
     const netCardAmount = afterCoupon - creditToUse;
-    const cardFee = payMethod === 'card' ? Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100 : 0;
+    const cardFee = method === 'card' ? Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100 : 0;
     const amountToCharge = netCardAmount + cardFee;
 
     if (amountToCharge > 0) {
@@ -730,7 +728,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             successUrl,
             cancelUrl,
             metadata,
-            paymentMethod: payMethod,
+            paymentMethod: method,
         });
 
         if (res.url) {
@@ -1176,11 +1174,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       const couponDiscount = couponDiscountFor(ordersTotal);
       const afterCoupon = Math.max(0, ordersTotal - couponDiscount);
       const creditApplied = useCredits ? Math.min(user.creditBalance || 0, afterCoupon) : 0;
-      // Card payments add a processing-fee surcharge on the NET amount actually charged to
-      // the card (after credit/coupon) — bank/ACH is exempt, and a fully-credited order owes none.
-      const netCardAmount = afterCoupon - creditApplied;
-      const cardFee = payMethod === 'card' ? Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100 : 0;
-      const totalDue = Math.max(0, netCardAmount + cardFee);
+      // The fee rides on the CARD pay button only — it's never pre-added to the bag.
+      // Bank pays the net; card pays the net + 3% of that net (a fully-credited order owes none).
+      const netDue = afterCoupon - creditApplied;
+      const cardFee = Math.round(netDue * CARD_SURCHARGE_PCT * 100) / 100;
+      const cardDue = netDue + cardFee;
       const isEmpty = pendingBulk.length === 0 && (user.creditBalance || 0) <= 0;
 
       return (
@@ -1328,22 +1326,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                               )}
                           </div>
 
-                          {/* Payment method — only a choice when the school can use both. Card adds a fee. */}
-                          {canPayBank && canPayCard && (
-                              <div className="mb-4">
-                                  <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Payment method</p>
-                                  <div className="flex gap-2">
-                                      <button onClick={() => setPayMethod('bank')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'bank' ? 'bg-white text-emerald-600 shadow-md ring-1 ring-emerald-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Bank · no fee</button>
-                                      <button onClick={() => setPayMethod('card')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'card' ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Card · +{Math.round(CARD_SURCHARGE_PCT * 100)}%</button>
-                                  </div>
-                                  <p className="text-[11px] font-medium text-stone-400 mt-2 px-1">Card payments add a {Math.round(CARD_SURCHARGE_PCT * 100)}% processing fee. Pay by bank (ACH) to avoid it.</p>
-                              </div>
-                          )}
-                          {/* Card-only schools: no choice, so just disclose the fee. */}
-                          {!canPayBank && canPayCard && (
-                              <p className="text-[11px] font-medium text-stone-400 mb-4 px-1">A {Math.round(CARD_SURCHARGE_PCT * 100)}% card processing fee applies to this order.</p>
-                          )}
-
                           <div className="space-y-2.5 text-sm">
                               <div className="flex justify-between text-stone-500 font-bold">
                                   <span>Subtotal ({pendingBulk.length})</span>
@@ -1355,12 +1337,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                       <span>−${couponDiscount.toFixed(2)}</span>
                                   </div>
                               )}
-                              {cardFee > 0 && (
-                                  <div className="flex justify-between text-stone-500 font-bold">
-                                      <span>Card fee ({Math.round(CARD_SURCHARGE_PCT * 100)}%)</span>
-                                      <span>+${cardFee.toFixed(2)}</span>
-                                  </div>
-                              )}
                               {creditApplied > 0 && (
                                   <div className="flex justify-between text-emerald-600 font-bold">
                                       <span>Wallet credit</span>
@@ -1369,19 +1345,29 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                               )}
                           </div>
 
-                          <div className="flex justify-between items-end pt-4 mt-4 border-t border-stone-100">
-                              <span className="text-xs text-stone-400 font-black uppercase tracking-widest">Total Due</span>
-                              <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
+                          {/* One button per payment method, each carrying its own amount. The 3% card
+                              fee rides on the Card button only — bank-payers never see it, and the
+                              method is final at click (the Stripe session is locked to it). */}
+                          <div className="pt-4 mt-4 border-t border-stone-100 space-y-2.5">
+                              {canPayBank && (
+                                  <button
+                                    onClick={() => handlePaymentProcessing('bank')}
+                                    disabled={isProcessingPayment || pendingBulk.length === 0}
+                                    className="w-full px-6 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2"
+                                  >
+                                      {isProcessingPayment ? 'Processing…' : <>Pay by bank · ${netDue.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-80">· no fee</span></>}
+                                  </button>
+                              )}
+                              {canPayCard && (
+                                  <button
+                                    onClick={() => handlePaymentProcessing('card')}
+                                    disabled={isProcessingPayment || pendingBulk.length === 0}
+                                    className={`w-full px-6 py-4 font-black rounded-2xl uppercase tracking-widest text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2 ${canPayBank ? 'bg-white text-stone-700 border-2 border-stone-200 hover:border-stone-300' : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5'}`}
+                                  >
+                                      {isProcessingPayment ? 'Processing…' : <>Pay by card · ${cardDue.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· incl. {Math.round(CARD_SURCHARGE_PCT * 100)}% fee</span></>}
+                                  </button>
+                              )}
                           </div>
-
-                          <button
-                            onClick={handlePaymentProcessing}
-                            disabled={isProcessingPayment || pendingBulk.length === 0}
-                            className="w-full mt-5 px-6 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-3"
-                          >
-                              {isProcessingPayment && <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                              {isProcessingPayment ? 'Processing...' : `Pay $${totalDue.toFixed(2)}`}
-                          </button>
 
                           <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
