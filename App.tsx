@@ -131,8 +131,12 @@ const App: React.FC = () => {
            setUser(newUser);
         }
       } else {
+        // Signed out: drop the previous account's data so it can't briefly render
+        // for the next account before its own listeners populate.
         setUser(null);
         setImpersonatingAdmin(null);
+        setOrders([]);
+        setBulkOrders([]);
       }
       setLoading(false);
     });
@@ -765,6 +769,7 @@ const App: React.FC = () => {
         )}
         <InstallPrompt />
         <Layout
+            key={user.id}
             userRole={user.role}
             user={user}
             onUpdateUser={handleUpdateUser}
