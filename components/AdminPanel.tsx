@@ -1964,11 +1964,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- SCHOOL MEAL STANDARD (Halal / Kosher certification) ---
   const [dietSchool, setDietSchool] = useState<User | null>(null);
   const [dietSel, setDietSel] = useState<string[]>([]);
-  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietSchool(u); };
+  const [dietFlatPrice, setDietFlatPrice] = useState<string>('');
+  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietFlatPrice(u.flatMealPrice && u.flatMealPrice > 0 ? String(u.flatMealPrice) : ''); setDietSchool(u); };
   const saveDietStandard = async () => {
       if (!dietSchool) return;
+      const flat = parseFloat(dietFlatPrice);
+      const flatMealPrice = dietFlatPrice.trim() !== '' && !Number.isNaN(flat) && flat > 0 ? Math.round(flat * 100) / 100 : 0;
       try {
-          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel });
+          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel, flatMealPrice });
           setDietSchool(null);
       } catch (e) { console.error('Save meal standard failed', e); alert('Failed to save the meal standard.'); }
   };
@@ -5287,6 +5290,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </label>
                                 );
                             })}
+                        </div>
+
+                        {/* Contracted flat per-meal rate (e.g. low-income / family-style schools) */}
+                        <div className="pt-4 border-t border-stone-100">
+                            <label className="text-sm font-black text-stone-800 flex items-center gap-2">💵 Flat meal rate</label>
+                            <p className="text-xs text-stone-500 font-medium mt-1 mb-2">Bills this school’s <b>bulk orders</b> a flat price per meal (one entrée + sides/drink) instead of per item — any portion. Emergency meals still bill normally. Leave blank for standard per-item pricing. <b>Does not affect parent orders.</b></p>
+                            <div className="relative w-40">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400">$</span>
+                                <input type="number" step="0.01" min="0" placeholder="—" value={dietFlatPrice} onChange={e => setDietFlatPrice(e.target.value)} className="w-full bg-stone-50 border-2 border-stone-100 rounded-xl py-2.5 pl-7 pr-3 font-black text-stone-800 focus:border-emerald-400 focus:ring-0 outline-none" />
+                            </div>
                         </div>
                     </div>
                     <div className="px-7 py-5 border-t border-stone-100 flex gap-3">

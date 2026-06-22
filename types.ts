@@ -120,6 +120,12 @@ export interface User {
   schoolYearStart?: string; // ISO date — first day of the school year (drives "On break")
   schoolYearEnd?: string;   // ISO date — last day of the school year
   dietaryCertifications?: string[]; // School-wide meal standard (e.g. ['Halal'] / ['Kosher'])
+  // Contracted flat per-meal rate for this school (set by CaterTots admin) — e.g. a
+  // low-income/family-style school billed $4.90/meal. When set (> 0), school BULK orders
+  // charge this flat rate per standard meal (one entrée + its sides/drink) regardless of
+  // item or portion; emergency meals still bill at their own price. 0/undefined = normal
+  // per-item pricing. Does NOT affect parent orders.
+  flatMealPrice?: number;
   // How a school pays at checkout (set by CaterTots admin). 'bank' = ACH only (cheap, ~$5
   // cap — forced for schools we want on bank), 'card' = card only, 'both'/undefined = offer
   // both and let them choose. Honored by create-checkout-session for bulk orders.

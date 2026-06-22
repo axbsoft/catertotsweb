@@ -15,6 +15,57 @@ export const portionPrice = (item: MenuItem | null | undefined, portion: Portion
 // Short label for a portion (e.g. order names / chips).
 export const portionShort = (p?: PortionSize): string => (p === 'Junior' ? 'Jr' : p === 'Super' ? 'Super' : 'Reg');
 
+// Per-item packaging fee for "boxed" school deliveries (mirrors the server).
+export const BOXED_FEE_PER_ITEM = 0.10;
+
+// Authoritative-shape pricing for a school BULK order, shared by every client cart/
+// breakdown AND mirrored by the server (api/_lib/orderPricing.ts) so the displayed
+// total and the charged total can never drift.
+//
+// Normal school: sum each line (portion price × qty) + a boxed packaging surcharge.
+// Flat-rate school (flatMealPrice > 0): every standard meal (one entrée portion, with
+// its sides/drink included) bills the flat rate regardless of item/portion; emergency
+// meals still bill their own per-portion price. No packaging surcharge (the rate is all-in).
+export interface BulkPriceLine { itemId: string; portionSize: PortionSize; quantity: number; }
+export interface BulkPriceResult {
+  flat: boolean;
+  totalQty: number;
+  meals: number;          // standard entrée portions = number of flat meals
+  mealsSubtotal: number;  // meals × flatMealPrice (0 when not flat)
+  extrasSubtotal: number; // normal-priced lines: every line (normal school) or just emergency meals (flat school)
+  surcharge: number;
+  total: number;
+}
+export const priceBulkLines = (
+  lines: BulkPriceLine[],
+  getItem: (id: string) => MenuItem | null | undefined,
+  opts: { serviceStyle?: 'boxed' | 'family'; flatMealPrice?: number | null }
+): BulkPriceResult => {
+  const flat = !!(opts.flatMealPrice && opts.flatMealPrice > 0);
+  let totalQty = 0, meals = 0, extrasSubtotal = 0;
+  for (const ln of lines) {
+    const it = getItem(ln.itemId);
+    if (!it) continue;
+    const qty = Math.max(0, Number(ln.quantity) || 0);
+    if (qty <= 0) continue;
+    totalQty += qty;
+    if (!flat) { extrasSubtotal += portionPrice(it, ln.portionSize) * qty; continue; }
+    if (it.isEmergency) extrasSubtotal += portionPrice(it, ln.portionSize) * qty; // emergency stays normal-priced
+    else if (it.category === 'entree') meals += qty;                              // a standard meal
+    // standard sides / snacks / drinks / condiments at a flat school are included = $0
+  }
+  const mealsSubtotal = flat ? meals * (Number(opts.flatMealPrice) || 0) : 0;
+  const surcharge = (!flat && opts.serviceStyle === 'boxed') ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return {
+    flat, totalQty, meals,
+    mealsSubtotal: round(mealsSubtotal),
+    extrasSubtotal: round(extrasSubtotal),
+    surcharge,
+    total: round(mealsSubtotal + extrasSubtotal + surcharge),
+  };
+};
+
 export const ALLERGEN_LIST = ['Peanuts', 'Dairy', 'Gluten', 'Soy', 'Egg', 'Fish', 'Shellfish', 'Tree Nuts', 'Wheat'];
 
 // School-wide meal standards a kitchen can be certified to (set per school by admin).

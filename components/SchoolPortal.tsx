@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
@@ -25,8 +25,6 @@ interface SchoolPortalProps {
   onUpdateUser: (updates: Partial<User>) => void;
   announcements?: Announcement[];
 }
-
-const BOXED_FEE_PER_ITEM = 0.10;
 
 // Small item box used in the bulk-fill grid. Pure (depends only on its props), so
 // it lives at module scope to keep a stable identity and avoid remounting on every
@@ -67,7 +65,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       () => foldStandardsIntoMenu(menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS, user.dietaryCertifications || []),
       [menuItems, user.dietaryCertifications]
   );
-  
+  const getItem = (id: string) => ITEMS.find(i => i.id === id);
+  // A contracted flat per-meal rate (e.g. low-income/family-style school). When set, bulk
+  // orders bill this per standard meal instead of per item — see priceBulkLines.
+  const flatMealPrice = Number(user.flatMealPrice) > 0 ? Number(user.flatMealPrice) : 0;
+
   // Calendar State — start on the current month.
   const [currentMonth, setCurrentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
@@ -506,16 +508,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
            return;
       }
 
-      const itemTotal = items.reduce((sum, item) => {
-          const menuItem = ITEMS.find(i => i.id === item.itemId);
-          if (!menuItem) return sum;
-          const price = item.portionSize === 'Junior' && menuItem.juniorPrice ? menuItem.juniorPrice : menuItem.price;
-          return sum + (price * item.quantity);
-      }, 0);
-      
-      const totalQuantity = items.reduce((acc, i) => acc + i.quantity, 0);
-      const surcharge = serviceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
-      const totalPrice = itemTotal + surcharge;
+      const totalPrice = priceBulkLines(items, getItem, { serviceStyle, flatMealPrice }).total;
 
       const existing = bulkOrders.find(o => o.date === dateStr);
 
@@ -536,27 +529,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   const currentStats = useMemo(() => {
-      const cartValues = Object.values(dayCart) as { regular: number; junior: number; super: number }[];
-      const totalQty = cartValues.reduce((acc, c) => {
-           return acc + c.regular + c.junior + c.super;
-      }, 0);
-
-      const cartEntries = Object.entries(dayCart) as [string, { regular: number; junior: number; super: number }][];
-      const itemTotal = cartEntries.reduce((sum, [itemId, c]) => {
-          const item = ITEMS.find(i => i.id === itemId);
-          if (!item) return sum;
-          // ITEMS is already folded for the school's certification; portionPrice handles
-          // Regular/Junior/Super (falling back to Regular when a size price is unset).
-          const cost = c.regular * portionPrice(item, 'Regular')
-                     + c.junior * portionPrice(item, 'Junior')
-                     + c.super * portionPrice(item, 'Super');
-          return sum + cost;
-      }, 0);
-
-      const surcharge = serviceStyle === 'boxed' ? (totalQty * BOXED_FEE_PER_ITEM) : 0;
-
-      return { totalQty, itemTotal, surcharge, grandTotal: itemTotal + surcharge };
-  }, [dayCart, ITEMS, serviceStyle]);
+      // Flatten the {regular,junior,super} cart map into priced lines, then run the shared
+      // pricer so the live total matches saveDayCart, the server, and the receipt exactly.
+      const lines: { itemId: string; portionSize: PortionSize; quantity: number }[] = [];
+      (Object.entries(dayCart) as [string, { regular: number; junior: number; super: number }][]).forEach(([itemId, c]) => {
+          if (c.regular > 0) lines.push({ itemId, portionSize: 'Regular', quantity: c.regular });
+          if (c.junior > 0) lines.push({ itemId, portionSize: 'Junior', quantity: c.junior });
+          if (c.super > 0) lines.push({ itemId, portionSize: 'Super', quantity: c.super });
+      });
+      const r = priceBulkLines(lines, getItem, { serviceStyle, flatMealPrice });
+      return { totalQty: r.totalQty, itemTotal: r.mealsSubtotal + r.extrasSubtotal, mealsSubtotal: r.mealsSubtotal, surcharge: r.surcharge, grandTotal: r.total, meals: r.meals, flat: r.flat };
+  }, [dayCart, ITEMS, serviceStyle, flatMealPrice]);
 
 
   // --- Quick Fill Logic ---
@@ -596,26 +579,18 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       // Generate Bulk Orders for all days with counts — one line item per entrée + portion.
       Object.entries(quickFillCounts).forEach(([dateStr, perEntree]) => {
           const items: BulkOrderItem[] = [];
-          let totalQuantity = 0;
 
           Object.entries(perEntree).forEach(([entreeId, c]) => {
               const counts = c as { regular: number, junior: number, super: number };
               if (!ITEMS.find(i => i.id === entreeId && i.category === 'entree')) return;
-              if (counts.regular > 0) { items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' }); totalQuantity += counts.regular; }
-              if (counts.junior > 0) { items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' }); totalQuantity += counts.junior; }
-              if (counts.super > 0) { items.push({ itemId: entreeId, quantity: counts.super, portionSize: 'Super' }); totalQuantity += counts.super; }
+              if (counts.regular > 0) { items.push({ itemId: entreeId, quantity: counts.regular, portionSize: 'Regular' }); }
+              if (counts.junior > 0) { items.push({ itemId: entreeId, quantity: counts.junior, portionSize: 'Junior' }); }
+              if (counts.super > 0) { items.push({ itemId: entreeId, quantity: counts.super, portionSize: 'Super' }); }
           });
 
           if (items.length === 0) return;
 
-          const itemTotal = items.reduce((sum, item) => {
-              const menuItem = ITEMS.find(i => i.id === item.itemId);
-              if (!menuItem) return sum;
-              // portionPrice handles Regular/Junior/Super on the already-folded menu.
-              return sum + (portionPrice(menuItem, item.portionSize) * item.quantity);
-          }, 0);
-
-          const surcharge = globalServiceStyle === 'boxed' ? (totalQuantity * BOXED_FEE_PER_ITEM) : 0;
+          const totalPrice = priceBulkLines(items, getItem, { serviceStyle: globalServiceStyle, flatMealPrice }).total;
 
           const existing = bulkOrders.find(o => o.date === dateStr);
 
@@ -626,7 +601,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
               createdAt: existing ? existing.createdAt : new Date().toISOString(), // Track transaction time
               items,
               status: existing ? existing.status : 'pending',
-              totalPrice: itemTotal + surcharge,
+              totalPrice,
               serviceStyle: globalServiceStyle
           };
 
@@ -686,6 +661,29 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         const portionTag = (p: PortionSize) => p === 'Junior' ? ' (Jr)' : p === 'Super' ? ' (Super)' : '';
 
         pendingOrders.forEach(o => {
+            // Flat-rate school: bill one "Meal × N" line per day (standard meals included),
+            // plus any emergency meals at their own price — mirrors the server's priceBulkOrder.
+            if (flatMealPrice > 0) {
+                let meals = 0;
+                o.items.forEach(it => {
+                    const item = ITEMS.find(m => m.id === it.itemId);
+                    if (!item) return;
+                    if (item.isEmergency) {
+                        const lineAmt = portionPrice(item, it.portionSize) * it.quantity;
+                        lineItems.push({ name: `🚨 ${item.name}${portionTag(it.portionSize)} ×${it.quantity}`, description: `${school} · ${fmtDate(o.date)}`, amount: lineAmt, image: item.image });
+                        metaIdx += 1;
+                        metadata[`item_${metaIdx}`] = `${school} | ${o.date} | ${item.name} | ${it.portionSize} | qty ${it.quantity}`;
+                    } else if (item.category === 'entree') {
+                        meals += it.quantity;
+                    }
+                });
+                if (meals > 0) {
+                    lineItems.push({ name: `${school} · ${fmtDate(o.date)} · Meal ×${meals}`, description: `Flat $${flatMealPrice.toFixed(2)}/meal`, amount: Math.round(meals * flatMealPrice * 100) / 100 });
+                    metaIdx += 1;
+                    metadata[`item_${metaIdx}`] = `${school} | ${o.date} | Flat meals | qty ${meals} @ ${flatMealPrice.toFixed(2)}`;
+                }
+                return;
+            }
             let itemsSum = 0;
             o.items.forEach(it => {
                 const item = ITEMS.find(m => m.id === it.itemId);
@@ -1689,12 +1687,18 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         </div>
 
                         <div className="border-t-2 border-dashed border-stone-100 pt-6 space-y-2">
+                             {currentStats.flat && (
+                                <div className="flex justify-between items-center text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 mb-1">
+                                    <span>📦 Meals ×{currentStats.meals} @ ${flatMealPrice.toFixed(2)}</span>
+                                    <span>${currentStats.mealsSubtotal?.toFixed(2)}</span>
+                                </div>
+                             )}
                              <div className="flex justify-between items-center text-xs font-bold text-stone-500">
                                 <span>Total Items</span>
                                 <span>{currentStats.totalQty}</span>
                              </div>
                              <div className="flex justify-between items-center text-xs font-bold text-stone-500">
-                                <span>Item Cost</span>
+                                <span>{currentStats.flat ? 'Meals + extras' : 'Item Cost'}</span>
                                 <span>${currentStats.itemTotal.toFixed(2)}</span>
                              </div>
                              {currentStats.surcharge > 0 && (

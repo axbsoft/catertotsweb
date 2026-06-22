@@ -42,16 +42,51 @@ export async function priceBulkOrder(
   };
 
   // A certified school (e.g. Organic) folds its standard's upgrade into every item's price.
+  // A flat-rate school (low-income/family-style) bills a contracted price per standard meal
+  // instead of per item — load both from the school doc in one read.
   let schoolStds: string[] = [];
+  let flatMealPrice = 0;
   try {
     if (order?.schoolId) {
       const ss = await db.collection("users").doc(String(order.schoolId)).get();
-      if (ss.exists) schoolStds = (((ss.data() as any).dietaryCertifications) || []).map(slugify);
+      if (ss.exists) {
+        const sd = ss.data() as any;
+        schoolStds = ((sd.dietaryCertifications) || []).map(slugify);
+        flatMealPrice = Number(sd.flatMealPrice) > 0 ? Number(sd.flatMealPrice) : 0;
+      }
     }
   } catch (e) { console.warn("school standards lookup failed:", e); }
   const incDeltaFor = (mi: any) => (mi.options || [])
     .filter((o: any) => schoolStds.includes(o.id))
     .reduce((s: number, o: any) => s + (Number(o.priceDelta) || 0), 0);
+
+  // Flat-rate school: every standard meal (one entrée portion, sides/drink included) bills
+  // flatMealPrice regardless of item/portion; emergency meals still bill their own price.
+  if (flatMealPrice > 0) {
+    const lineItems: PricedLineItem[] = [];
+    let meals = 0, extras = 0, totalQty = 0;
+    for (const it of items) {
+      const id = String(it?.itemId || "");
+      if (!id) continue;
+      const mi = await getItem(id);
+      if (!mi) continue;
+      const qty = Math.max(0, Number(it.quantity) || 0);
+      if (qty <= 0) continue;
+      totalQty += qty;
+      const p = it.portionSize === "Junior" ? "Junior" : it.portionSize === "Super" ? "Super" : "Regular";
+      if (mi.isEmergency) {
+        const amt = (unitPriceFor(mi, p) + incDeltaFor(mi)) * qty;
+        extras += amt;
+        lineItems.push({ name: `${mi.name}${p === "Junior" ? " (Jr)" : p === "Super" ? " (Super)" : ""} ×${qty}`, amount: Math.round(amt * 100) / 100, image: mi.image });
+      } else if (mi.category === "entree") {
+        meals += qty;
+      }
+      // standard sides / snacks / drinks / condiments are included in the flat meal
+    }
+    if (meals > 0) lineItems.unshift({ name: `Meal × ${meals} @ $${flatMealPrice.toFixed(2)}`, amount: Math.round(meals * flatMealPrice * 100) / 100 });
+    const total = Math.round((meals * flatMealPrice + extras) * 100) / 100;
+    return { total, lineItems, totalQty };
+  }
 
   const lineItems: PricedLineItem[] = [];
   let itemTotal = 0;
