@@ -57,7 +57,16 @@ const KitchenDisplay: React.FC = () => {
   const mutedRef = useRef(muted);
   useEffect(() => { mutedRef.current = muted; }, [muted]);
 
-  useEffect(() => { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {} }, [dark]);
+  useEffect(() => {
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {}
+    // Sync the document's global `.dark` class to OUR theme. index.css does an app-wide
+    // dark remap off that class, so without this the board's light mode gets clobbered
+    // whenever the device's app theme was last set to dark.
+    try {
+      const el = document.documentElement;
+      if (dark) el.classList.add('dark'); else el.classList.remove('dark');
+    } catch {}
+  }, [dark]);
   useEffect(() => { try { localStorage.setItem(STATION_KEY, station); } catch {} }, [station]);
   useEffect(() => { try { localStorage.setItem(VIEW_KEY, view); } catch {} }, [view]);
   useEffect(() => { try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch {} }, [muted]);
