@@ -1915,22 +1915,23 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     const entreeId = dailyMenuIds.find(id => ITEMS.find(i => i.id === id && i.category === 'entree'));
                     const entree = entreeId ? ITEMS.find(i => i.id === entreeId) : null;
 
-                    // Visual State
-                    let cardBg = "bg-white border-transparent hover:border-orange-200 hover:-translate-y-1";
-                    let shadow = "shadow-sm hover:shadow-lg hover:shadow-orange-100";
-                    let dateColor = "text-stone-800";
-                    
+                    // Visual State — subtle outlined cards (matches the parent portal); the
+                    // app remaps Tailwind `orange` to brand-green, so these are green lines.
+                    let cardBg = "bg-white dark:bg-stone-850 border-stone-100 dark:border-stone-800 hover:border-orange-200 dark:hover:border-stone-700 hover:-translate-y-1";
+                    let shadow = "shadow-sm hover:shadow-lg hover:shadow-orange-100 dark:hover:shadow-none";
+                    let dateColor = "text-stone-800 dark:text-stone-100";
+
                     if (isClosed) {
-                        cardBg = "bg-stone-50 border-transparent opacity-80";
+                        cardBg = "bg-stone-50 dark:bg-stone-900 border-stone-200/70 dark:border-stone-800 opacity-90";
                         shadow = "shadow-none";
-                        dateColor = "text-stone-400";
+                        dateColor = "text-stone-400 dark:text-stone-600";
                     } else if (existingOrder) {
                         // Past (delivered) orders use a neutral slate outline so they don't
                         // read like a fresh, upcoming order (which stays green).
-                        cardBg = isPast ? "bg-white border-slate-300 ring-4 ring-slate-50" : "bg-white border-emerald-400 ring-4 ring-emerald-50";
-                        shadow = isPast ? "shadow-lg shadow-slate-100" : "shadow-lg shadow-emerald-100";
+                        cardBg = isPast ? "bg-white dark:bg-stone-850 border-slate-300 dark:border-slate-700 ring-4 ring-slate-50" : "bg-white dark:bg-stone-850 border-emerald-400 ring-4 ring-emerald-50";
+                        shadow = isPast ? "shadow-lg shadow-slate-100 dark:shadow-none" : "shadow-lg shadow-emerald-100 dark:shadow-none";
                     } else if (isToday) {
-                        cardBg = "bg-white border-sky-400 ring-4 ring-sky-100";
+                        cardBg = "bg-white dark:bg-stone-850 border-sky-400 ring-4 ring-sky-100";
                     }
                     // Today always gets a distinct sky outline, even when it has an order.
                     const todayOutline = isToday ? ' !border-sky-400 !ring-sky-200 ring-4' : '';
