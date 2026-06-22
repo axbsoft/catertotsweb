@@ -563,18 +563,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const renderMealRating = (order: OrderDetail, compact = false) => {
       const current = order.entreeId ? order.itemRatings?.[order.entreeId] : undefined;
       return (
-          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-              {!compact && <span className="text-[9px] font-black uppercase tracking-wider text-stone-400 mr-0.5">How was it?</span>}
-              {RATING_OPTIONS.map(o => (
-                  <button
-                      key={o.v}
-                      onClick={() => rateMeal(order, o.v)}
-                      title={o.label}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition-all ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-stone-200 grayscale opacity-60 hover:opacity-100 hover:grayscale-0'}`}
-                  >
-                      {o.emoji}
-                  </button>
-              ))}
+          <div className={compact ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1.5'} onClick={(e) => e.stopPropagation()}>
+              <span className={`text-[9px] font-black uppercase tracking-wider text-stone-400 ${compact ? '' : 'mr-0.5'}`}>How was it?</span>
+              <div className="flex items-center gap-1.5">
+                  {RATING_OPTIONS.map(o => (
+                      <button
+                          key={o.v}
+                          onClick={() => rateMeal(order, o.v)}
+                          title={o.label}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-sm transition-all ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-stone-200 grayscale opacity-60 hover:opacity-100 hover:grayscale-0'}`}
+                      >
+                          {o.emoji}
+                      </button>
+                  ))}
+              </div>
           </div>
       );
   };
