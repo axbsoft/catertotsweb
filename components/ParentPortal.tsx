@@ -3620,12 +3620,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         const isDayOff = !hasMenuScheduled(dateStr);
 
                                         // Visual State
-                                        let cardBg = "bg-white dark:bg-stone-850 border-transparent hover:border-orange-200 dark:hover:border-stone-750 hover:-translate-y-1";
+                                        let cardBg = "bg-white dark:bg-stone-850 border-stone-100 dark:border-stone-800 hover:border-orange-200 dark:hover:border-stone-750 hover:-translate-y-1";
                                         let shadow = "shadow-sm hover:shadow-lg hover:shadow-orange-100 dark:hover:shadow-none";
                                         let dateColor = "text-stone-800 dark:text-stone-100";
-                                        
+
                                         if (isClosed && !order) {
-                                            cardBg = "bg-stone-50 dark:bg-stone-900 border-transparent opacity-80 cursor-default";
+                                            cardBg = "bg-stone-50 dark:bg-stone-900 border-stone-200/70 dark:border-stone-800 opacity-90 cursor-default";
                                             shadow = "shadow-none";
                                             dateColor = "text-stone-300 dark:text-stone-600";
                                         } else if (order) {
