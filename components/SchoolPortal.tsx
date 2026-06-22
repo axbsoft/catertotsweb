@@ -1362,7 +1362,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   <button
                                     onClick={() => handlePaymentProcessing('card')}
                                     disabled={isProcessingPayment || pendingBulk.length === 0}
-                                    className={`w-full px-6 py-4 font-black rounded-2xl uppercase tracking-widest text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2 ${canPayBank ? 'bg-white text-stone-700 border-2 border-stone-200 hover:border-stone-300' : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5'}`}
+                                    className={`w-full px-6 py-4 font-black rounded-2xl uppercase tracking-widest text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2 ${canPayBank ? 'bg-stone-800 text-white hover:bg-stone-900 shadow-lg shadow-stone-800/20 hover:-translate-y-0.5' : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xl shadow-emerald-500/20 hover:-translate-y-0.5'}`}
                                   >
                                       {isProcessingPayment ? 'Processing…' : <>Pay by card · ${cardDue.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· incl. {Math.round(CARD_SURCHARGE_PCT * 100)}% fee</span></>}
                                   </button>
