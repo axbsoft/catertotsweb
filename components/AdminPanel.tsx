@@ -214,9 +214,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
-  const [finActivity, setFinActivity] = useState<'all' | 'order' | 'wallet'>('all'); // Finance → activity filter
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'activity'>('overview'); // Finance sub-tab
-  const [finPeriod, setFinPeriod] = useState<'week' | 'month' | 'all'>('month'); // Finance date range
+  // Finance filter bar (date range + school + status + search).
+  const [finFrom, setFinFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
+  const [finTo, setFinTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [finSchool, setFinSchool] = useState<string>('all');
+  const [finStatus, setFinStatus] = useState<'all' | 'collected' | 'owed' | 'refunded'>('all');
+  const [finSearch, setFinSearch] = useState('');
   // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
@@ -3180,47 +3184,36 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 {reportView === 'finance' && (() => {
-                    // Date range for collected/refunds/activity (A/R is always "as of now").
-                    const periodStart = (() => {
-                        if (finPeriod === 'all') return new Date(0);
-                        const d = new Date(); d.setHours(0, 0, 0, 0);
-                        if (finPeriod === 'week') { const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); } else { d.setDate(1); }
-                        return d;
-                    })();
-                    const inPeriod = (iso?: string) => finPeriod === 'all' || (!!iso && new Date(iso) >= periodStart);
-                    const periodWord = finPeriod === 'week' ? 'this week' : finPeriod === 'month' ? 'this month' : 'all time';
+                    // Date range (inclusive). Empty bound = open-ended.
+                    const fromT = finFrom ? new Date(finFrom + 'T00:00:00').getTime() : 0;
+                    const toT = finTo ? new Date(finTo + 'T23:59:59').getTime() : Infinity;
+                    const inRange = (iso?: string) => { if (!iso) return false; const t = new Date(iso.length <= 10 ? iso + 'T00:00:00' : iso).getTime(); return t >= fromT && t <= toT; };
+                    const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
+                    const fmtD = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+                    const q = finSearch.trim().toLowerCase();
+                    const matchSchool = (sid?: string) => finSchool === 'all' || sid === finSchool;
                     const sum = (arr: any[]) => arr.reduce((a, o) => a + (o.totalPrice || 0), 0);
+
                     const cfParent = orders.filter(o => o.status === 'confirmed');
                     const cfBulk = bulkOrders.filter(o => o.status === 'confirmed');
-                    const owed = cfBulk.filter(o => o.paymentStatus === 'invoiced');
+                    const owedAllList = cfBulk.filter(o => o.paymentStatus === 'invoiced');
                     const collectedBulk = cfBulk.filter(o => o.paymentStatus !== 'invoiced');
                     const collectedOrders = [...cfParent, ...collectedBulk];
-                    const inP = (o: any) => inPeriod(o.paidAt || o.date);
-                    const collectedPeriod = sum(collectedOrders.filter(inP));
-                    const collectedAll = sum(collectedOrders);
-                    const owedAll = sum(owed);
-                    const refundsPeriod = [...orders, ...bulkOrders]
-                        .filter(o => ((o as any).refundAmount || 0) > 0 && inPeriod((o as any).refundedAt || (o as any).createdAt || o.date))
+
+                    // KPIs respect date range + school (status is for the ledger).
+                    const inScope = (o: any) => matchSchool(o.schoolId) && inRange(o.paidAt || o.date);
+                    const collectedScoped = collectedOrders.filter(inScope);
+                    const collectedRange = sum(collectedScoped);
+                    const collectedAll = sum(collectedOrders.filter(o => matchSchool(o.schoolId)));
+                    const owedScopedList = owedAllList.filter(o => matchSchool(o.schoolId));
+                    const owedAll = sum(owedScopedList);
+                    const refundsRange = [...orders, ...bulkOrders]
+                        .filter(o => ((o as any).refundAmount || 0) > 0 && matchSchool(o.schoolId) && inRange((o as any).refundedAt || (o as any).createdAt || o.date))
                         .reduce((a, o) => a + ((o as any).refundAmount || 0), 0);
-                    // A/R aging (point-in-time).
-                    const now = Date.now();
-                    const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
-                    owed.forEach(o => {
-                        const due = o.dueDate ? new Date(o.dueDate).getTime() : now;
-                        const past = Math.floor((now - due) / 86400000);
-                        const amt = o.totalPrice || 0;
-                        if (past <= 0) buckets.current += amt; else if (past <= 30) buckets.d30 += amt;
-                        else if (past <= 60) buckets.d60 += amt; else if (past <= 90) buckets.d90 += amt; else buckets.d90p += amt;
-                    });
-                    const bySchool: Record<string, { owed: number; overdue: boolean; orders: BulkOrder[] }> = {};
-                    owed.forEach(o => {
-                        const k = o.schoolId; const od = o.dueDate ? new Date(o.dueDate) < new Date() : false;
-                        if (!bySchool[k]) bySchool[k] = { owed: 0, overdue: false, orders: [] };
-                        bySchool[k].owed += o.totalPrice || 0; bySchool[k].overdue = bySchool[k].overdue || od; bySchool[k].orders.push(o);
-                    });
-                    // Collected by method (within the period).
+
+                    // Collected by method (date range + school).
                     const methodTotals: Record<string, number> = { card: 0, bank: 0, check: 0, credit: 0, other: 0 };
-                    collectedOrders.filter(inP).forEach(o => {
+                    collectedScoped.forEach(o => {
                         const m = (o as any).paymentMethod;
                         methodTotals[m === 'card' || m === 'bank' || m === 'check' || m === 'credit' ? m : 'other'] += o.totalPrice || 0;
                     });
@@ -3228,8 +3221,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         { k: 'card', label: '💳 Card' }, { k: 'bank', label: '🏦 Bank (ACH)' }, { k: 'check', label: '🧾 Check' },
                         { k: 'credit', label: '👛 Wallet credit' }, { k: 'other', label: '• Unrecorded' },
                     ].filter(m => methodTotals[m.k] > 0);
-                    const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
-                    const fmtD = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+
+                    // A/R aging + owed-by-school (point-in-time; respects school + search).
+                    const now = Date.now();
+                    const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
+                    const bySchool: Record<string, { owed: number; overdue: boolean; orders: BulkOrder[] }> = {};
+                    owedScopedList.filter(o => !q || schoolNm(o.schoolId).toLowerCase().includes(q) || (o.invoiceNumber || '').toLowerCase().includes(q)).forEach(o => {
+                        const due = o.dueDate ? new Date(o.dueDate).getTime() : now;
+                        const past = Math.floor((now - due) / 86400000); const amt = o.totalPrice || 0;
+                        if (past <= 0) buckets.current += amt; else if (past <= 30) buckets.d30 += amt;
+                        else if (past <= 60) buckets.d60 += amt; else if (past <= 90) buckets.d90 += amt; else buckets.d90p += amt;
+                        const k = o.schoolId; const od = o.dueDate ? new Date(o.dueDate) < new Date() : false;
+                        if (!bySchool[k]) bySchool[k] = { owed: 0, overdue: false, orders: [] };
+                        bySchool[k].owed += amt; bySchool[k].overdue = bySchool[k].overdue || od; bySchool[k].orders.push(o);
+                    });
                     const aging = [
                         { k: 'current', label: 'Current', v: buckets.current, c: 'text-stone-700' },
                         { k: 'd30', label: '1–30 days', v: buckets.d30, c: 'text-amber-600' },
@@ -3237,31 +3242,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         { k: 'd90', label: '61–90 days', v: buckets.d90, c: 'text-rose-600' },
                         { k: 'd90p', label: '90+ days', v: buckets.d90p, c: 'text-rose-700' },
                     ];
+
+                    // Unified ledger for the Activity tab (respects every filter).
+                    type Ledger = { id: string; date: Date; kind: 'order' | 'wallet'; status: 'collected' | 'owed' | 'refunded'; account: string; schoolId?: string; method?: string; label: string; amount: number };
+                    const ledger: Ledger[] = [];
+                    cfParent.forEach(o => {
+                        const parent = users.find(u => u.students?.some(s => s.id === o.studentId));
+                        const student = parent?.students?.find(s => s.id === o.studentId);
+                        ledger.push({ id: o.id, date: new Date((o as any).paidAt || o.date), kind: 'order', status: 'collected', account: student?.name || parent?.name || 'Parent', schoolId: o.schoolId, method: (o as any).paymentMethod || 'card', label: `Order · ${student?.name || 'student'}`, amount: o.totalPrice || 0 });
+                    });
+                    cfBulk.forEach(o => {
+                        const owed = o.paymentStatus === 'invoiced';
+                        ledger.push({ id: o.id, date: new Date((o as any).paidAt || (o as any).invoicedAt || o.date), kind: 'order', status: owed ? 'owed' : 'collected', account: schoolNm(o.schoolId), schoolId: o.schoolId, method: (o as any).paymentMethod || (owed ? 'check' : undefined), label: `School order · ${fmtD(o.date)}${o.invoiceNumber ? ' · ' + o.invoiceNumber : ''}`, amount: o.totalPrice || 0 });
+                    });
+                    [...orders, ...bulkOrders].filter(o => ((o as any).refundAmount || 0) > 0).forEach(o => {
+                        ledger.push({ id: o.id + '-r', date: new Date((o as any).refundedAt || (o as any).createdAt || o.date), kind: 'order', status: 'refunded', account: schoolNm(o.schoolId), schoolId: o.schoolId, label: 'Refund', amount: -((o as any).refundAmount || 0) });
+                    });
+                    transactions.forEach(t => {
+                        ledger.push({ id: t.id, date: new Date(t.date), kind: 'wallet', status: t.amount < 0 ? 'refunded' : 'collected', account: t.userName || 'User', method: 'credit', label: t.description || 'Wallet adjustment', amount: t.amount });
+                    });
+                    const ledgerRows = ledger
+                        .filter(l => l.date.getTime() >= fromT && l.date.getTime() <= toT)
+                        .filter(l => matchSchool(l.schoolId))
+                        .filter(l => finStatus === 'all' || l.status === finStatus)
+                        .filter(l => !q || l.account.toLowerCase().includes(q) || l.label.toLowerCase().includes(q))
+                        .sort((a, b) => b.date.getTime() - a.date.getTime())
+                        .slice(0, 100);
+
+                    const schoolOpts = Array.from(new Set([...cfParent, ...cfBulk].map(o => o.schoolId).filter(Boolean))) as string[];
                     const tabBtn = (k: typeof finTab, label: string) => (
                         <button onClick={() => setFinTab(k)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${finTab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
                     );
+                    const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-emerald-200 outline-none";
+                    const statusLabel = finStatus === 'all' ? 'all-time' : finStatus;
                     return (
-                    <div className="space-y-6 animate-in fade-in">
-                        {/* Header: title + period filter + export */}
-                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                            <div>
-                                <h2 className="text-2xl font-black text-stone-800 font-display">💰 Money</h2>
-                                <p className="text-sm font-medium text-stone-500 mt-0.5">Cash collected vs. what's still owed (accounts receivable).</p>
+                    <div className="space-y-5 animate-in fade-in">
+                        {/* Filter bar */}
+                        <div className="bg-white p-4 rounded-[2rem] border border-stone-100 shadow-sm flex flex-wrap items-end gap-3">
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
+                                <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={inputCls}>
+                                    <option value="all">All schools</option>
+                                    {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
+                                </select>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <div className="inline-flex rounded-full p-1 bg-stone-100">
-                                    {([['week', 'Week'], ['month', 'Month'], ['all', 'All time']] as const).map(([k, label]) => (
-                                        <button key={k} onClick={() => setFinPeriod(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finPeriod === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
-                                    ))}
-                                </div>
-                                <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Status</label>
+                                <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className={inputCls}>
+                                    <option value="all">All</option>
+                                    <option value="collected">Collected</option>
+                                    <option value="owed">Owed (A/R)</option>
+                                    <option value="refunded">Refunded</option>
+                                </select>
                             </div>
+                            <div className="flex-1 min-w-[140px]"><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Search</label><input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="School, invoice, name…" className={`${inputCls} w-full`} /></div>
+                            <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
                         </div>
 
                         {/* Sub-tabs */}
                         <div className="inline-flex bg-stone-100 rounded-2xl p-1">
                             {tabBtn('overview', 'Overview')}
-                            {tabBtn('receivables', `Receivables${owed.length ? ` · ${owed.length}` : ''}`)}
+                            {tabBtn('receivables', `Receivables${owedScopedList.length ? ` · ${owedScopedList.length}` : ''}`)}
                             {tabBtn('activity', 'Activity')}
                         </div>
 
@@ -3269,10 +3310,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="space-y-6">
                                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                                     {[
-                                        { label: `Collected (${finPeriod === 'all' ? 'all-time' : finPeriod})`, value: `$${collectedPeriod.toFixed(2)}`, hint: `cash received ${periodWord}`, color: 'text-emerald-600' },
-                                        { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: 'paid orders', color: 'text-stone-800' },
-                                        { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owed.length} unpaid invoice${owed.length === 1 ? '' : 's'} · as of now`, color: 'text-amber-600' },
-                                        { label: `Refunds (${finPeriod === 'all' ? 'all-time' : finPeriod})`, value: `$${refundsPeriod.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
+                                        { label: 'Collected (range)', value: `$${collectedRange.toFixed(2)}`, hint: 'cash received in range', color: 'text-emerald-600' },
+                                        { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: finSchool === 'all' ? 'paid orders' : schoolNm(finSchool), color: 'text-stone-800' },
+                                        { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owedScopedList.length} unpaid · as of now`, color: 'text-amber-600' },
+                                        { label: 'Refunds (range)', value: `$${refundsRange.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
                                     ].map(s => (
                                         <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
                                             <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
@@ -3282,9 +3323,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     ))}
                                 </div>
                                 <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method <span className="text-stone-400 normal-case font-bold tracking-normal">· {periodWord}</span></h3>
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method <span className="text-stone-400 normal-case font-bold tracking-normal">· in range</span></h3>
                                     {methodCards.length === 0 ? (
-                                        <p className="text-sm text-stone-400 font-bold py-2">No payments collected {periodWord}.</p>
+                                        <p className="text-sm text-stone-400 font-bold py-2">No payments collected in this range.</p>
                                     ) : (
                                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                                             {methodCards.map(m => (
@@ -3341,37 +3382,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         {finTab === 'activity' && (
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {periodWord}</span></h3>
-                                    <div className="inline-flex rounded-full p-1 bg-stone-100">
-                                        {([['all', 'All'], ['order', 'Orders'], ['wallet', 'Wallet credit']] as const).map(([k, label]) => (
-                                            <button key={k} onClick={() => setFinActivity(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finActivity === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
-                                        ))}
-                                    </div>
-                                </div>
-                                {(() => {
-                                    const filtered = activityLog
-                                        .filter(l => finActivity === 'all' || (finActivity === 'order' ? l.type === 'ORDER' : l.type === 'CREDIT'))
-                                        .filter(l => finPeriod === 'all' || l.date >= periodStart)
-                                        .slice(0, 60);
-                                    if (filtered.length === 0) return <p className="text-sm text-stone-400 font-bold py-6 text-center">No activity {periodWord}.</p>;
-                                    return (
-                                        <div className="divide-y divide-stone-50">
-                                            {filtered.map((log, idx) => (
-                                                <div key={log.id + idx} className="flex items-center justify-between gap-3 py-2.5">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} {statusLabel} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
+                                {ledgerRows.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No matching activity.</p>
+                                ) : (
+                                    <div className="divide-y divide-stone-50">
+                                        {ledgerRows.map(l => {
+                                            const badge = l.status === 'owed' ? 'bg-amber-50 text-amber-600' : l.status === 'refunded' ? 'bg-rose-50 text-rose-600' : l.kind === 'wallet' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600';
+                                            const tag = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order';
+                                            return (
+                                                <div key={l.id} className="flex items-center justify-between gap-3 py-2.5">
                                                     <div className="min-w-0 flex items-center gap-2.5">
-                                                        <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>{log.type === 'ORDER' ? 'Order' : 'Wallet'}</span>
+                                                        <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${badge}`}>{tag}</span>
                                                         <div className="min-w-0">
-                                                            <p className="text-sm font-bold text-stone-800 truncate">{log.description}</p>
-                                                            <p className="text-[11px] font-bold text-stone-400">{log.user} · {log.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} {log.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+                                                            <p className="text-sm font-bold text-stone-800 truncate">{l.account} <span className="text-stone-400 font-medium">· {l.label}</span></p>
+                                                            <p className="text-[11px] font-bold text-stone-400">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{l.method ? ` · ${l.method}` : ''}</p>
                                                         </div>
                                                     </div>
-                                                    <span className="font-black text-stone-800 shrink-0">{log.amount}</span>
+                                                    <span className={`font-black shrink-0 ${l.amount < 0 ? 'text-rose-600' : 'text-stone-800'}`}>{l.amount < 0 ? '−' : ''}${Math.abs(l.amount).toFixed(2)}</span>
                                                 </div>
-                                            ))}
-                                        </div>
-                                    );
-                                })()}
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
