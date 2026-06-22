@@ -3659,6 +3659,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 cardBg = "bg-white dark:bg-stone-850 border-emerald-400 ring-4 ring-emerald-50 dark:ring-emerald-950/20";
                                                 shadow = "shadow-lg shadow-emerald-100 dark:shadow-none";
                                             }
+                                        } else if (getDayWindow(dateStr) === 'emergency') {
+                                            cardBg = "bg-rose-50/60 dark:bg-rose-950/10 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20 hover:-translate-y-1";
+                                            shadow = "shadow-lg shadow-red-100 dark:shadow-none";
                                         } else if (isToday) {
                                             cardBg = "bg-white dark:bg-stone-850 border-brand-red ring-4 ring-red-50 dark:ring-red-950/20";
                                         }
