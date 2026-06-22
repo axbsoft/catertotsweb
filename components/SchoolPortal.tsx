@@ -106,6 +106,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // History View State
   const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
+  // Which history order row is expanded to show its itemized breakdown.
+  const [expandedHistoryOrderId, setExpandedHistoryOrderId] = useState<string | null>(null);
 
   // School Profile Edit State
   const [showSchoolModal, setShowSchoolModal] = useState(false);
@@ -1076,27 +1078,63 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   {/* Accordion Body */}
                                   {isExpanded && (
                                       <div className="border-t border-stone-100 bg-stone-50/50 p-6 space-y-4 animate-in slide-in-from-top-2">
-                                          {monthOrders.map(o => (
-                                              <div key={o.id} className="p-5 border border-stone-200 rounded-3xl flex flex-col sm:flex-row justify-between items-center gap-4 bg-white hover:border-orange-200 transition-colors shadow-sm">
-                                                  <div className="flex items-center gap-4 w-full sm:w-auto">
-                                                      <div className="w-14 h-14 rounded-2xl bg-stone-100 flex flex-col items-center justify-center font-bold text-stone-600 border border-stone-200 shrink-0">
-                                                          <span className="text-[9px] uppercase">{new Date(o.date).toLocaleDateString('en-US', { month: 'short' })}</span>
-                                                          <span className="text-xl font-black">{new Date(o.date).getDate()}</span>
+                                          {monthOrders.map(o => {
+                                              const isOrderOpen = expandedHistoryOrderId === o.id;
+                                              return (
+                                              <div key={o.id} className="border border-stone-200 rounded-3xl bg-white shadow-sm overflow-hidden">
+                                                  <div
+                                                      onClick={() => setExpandedHistoryOrderId(isOrderOpen ? null : o.id)}
+                                                      className="p-5 flex flex-col sm:flex-row justify-between items-center gap-4 cursor-pointer hover:border-orange-200 hover:bg-stone-50/60 transition-colors select-none"
+                                                  >
+                                                      <div className="flex items-center gap-4 w-full sm:w-auto">
+                                                          <div className="w-14 h-14 rounded-2xl bg-stone-100 flex flex-col items-center justify-center font-bold text-stone-600 border border-stone-200 shrink-0">
+                                                              <span className="text-[9px] uppercase">{new Date(o.date).toLocaleDateString('en-US', { month: 'short' })}</span>
+                                                              <span className="text-xl font-black">{new Date(o.date).getDate()}</span>
+                                                          </div>
+                                                          <div>
+                                                              <div className="font-bold text-stone-800 text-sm mb-1">{new Date(o.date).toLocaleDateString(undefined, {weekday: 'long'})}</div>
+                                                              <div className="flex gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">
+                                                                  <span>{o.items.reduce((acc, i) => acc + i.quantity, 0)} Meals</span>
+                                                                  <span>•</span>
+                                                                  <span>{o.serviceStyle}</span>
+                                                                  <span>•</span>
+                                                                  <span className={o.status === 'confirmed' ? 'text-emerald-500' : o.status === 'cancelled' ? 'text-rose-500' : 'text-orange-500'}>{o.status}</span>
+                                                              </div>
+                                                          </div>
                                                       </div>
-                                                      <div>
-                                                          <div className="font-bold text-stone-800 text-sm mb-1">{new Date(o.date).toLocaleDateString(undefined, {weekday: 'long'})}</div>
-                                                          <div className="flex gap-2 text-[10px] font-bold uppercase tracking-wide text-stone-500">
-                                                              <span>{o.items.reduce((acc, i) => acc + i.quantity, 0)} Meals</span>
-                                                              <span>•</span>
-                                                              <span>{o.serviceStyle}</span>
-                                                              <span>•</span>
-                                                              <span className={o.status === 'confirmed' ? 'text-emerald-500' : o.status === 'cancelled' ? 'text-rose-500' : 'text-orange-500'}>{o.status}</span>
+                                                      <div className="flex items-center gap-3 shrink-0">
+                                                          <span className={`font-black text-lg ${o.status === 'cancelled' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
+                                                          <div className={`w-7 h-7 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 transition-transform duration-300 ${isOrderOpen ? 'rotate-180' : ''}`}>
+                                                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
                                                           </div>
                                                       </div>
                                                   </div>
-                                                  <span className={`font-black text-lg ${o.status === 'cancelled' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
+                                                  {/* Itemized breakdown */}
+                                                  {isOrderOpen && (
+                                                      <div className="border-t border-stone-100 bg-stone-50/50 p-5 space-y-2 animate-in slide-in-from-top-2">
+                                                          <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1">Order details</p>
+                                                          {o.items.map((it, i) => {
+                                                              const item = ITEMS.find(m => m.id === it.itemId);
+                                                              return (
+                                                                  <div key={i} className="flex items-center gap-3">
+                                                                      <div className="w-9 h-9 rounded-lg bg-stone-100 overflow-hidden shrink-0 border border-stone-200">
+                                                                          {item?.image && <img src={item.image} alt="" className="w-full h-full object-cover" />}
+                                                                      </div>
+                                                                      <span className="flex-1 min-w-0 text-sm font-bold text-stone-700 truncate">{item?.name || 'Item'}{it.portionSize && it.portionSize !== 'Regular' ? ` · ${it.portionSize}` : ''}</span>
+                                                                      <span className="text-sm font-black text-stone-500 shrink-0">× {it.quantity}</span>
+                                                                  </div>
+                                                              );
+                                                          })}
+                                                          {o.items.length === 0 && <p className="text-sm text-stone-400 font-medium">No items recorded.</p>}
+                                                          <div className="flex justify-between items-center pt-3 mt-2 border-t border-stone-200/70">
+                                                              <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{o.serviceStyle === 'family' ? 'Family-style' : 'Boxed'} · {o.status}</span>
+                                                              <span className={`font-black text-base ${o.status === 'cancelled' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
+                                                          </div>
+                                                      </div>
+                                                  )}
                                               </div>
-                                          ))}
+                                              );
+                                          })}
                                       </div>
                                   )}
                               </div>
