@@ -170,6 +170,17 @@ html.dark .border-violet-100 { border-color: rgba(255,255,255,0.08) !important; 
 /* Light "stone" shadows read as a white glow/halo on dark — neutralize them. */
 html.dark [class*="shadow-stone-"] { --tw-shadow-color: rgba(0,0,0,0.5) !important; }
 
+/* Pale COLORED shadows (orange/emerald/red/sky/…), used for card hover/selected glows,
+   also read as a bright halo on dark. Neutralize them all to a soft dark shadow so we
+   don't have to add `dark:hover:shadow-none` to every card across the app. */
+html.dark [class*="shadow-orange-"], html.dark [class*="shadow-emerald-"],
+html.dark [class*="shadow-lime-"], html.dark [class*="shadow-green-"], html.dark [class*="shadow-teal-"],
+html.dark [class*="shadow-red-"], html.dark [class*="shadow-rose-"], html.dark [class*="shadow-pink-"],
+html.dark [class*="shadow-amber-"], html.dark [class*="shadow-yellow-"],
+html.dark [class*="shadow-sky-"], html.dark [class*="shadow-blue-"], html.dark [class*="shadow-indigo-"],
+html.dark [class*="shadow-purple-"], html.dark [class*="shadow-violet-"],
+html.dark [class*="shadow-brand-"] { --tw-shadow-color: rgba(0,0,0,0.5) !important; }
+
 /* Common translucent accent surfaces (X-50 at an opacity, e.g. zebra rows) → dark tints. */
 html.dark .bg-stone-50\/30, html.dark .bg-stone-50\/40, html.dark .bg-stone-50\/60 { background-color: rgba(21,24,29,0.6) !important; }
 html.dark .bg-orange-50\/30, html.dark .bg-orange-50\/40, html.dark .bg-orange-50\/60,

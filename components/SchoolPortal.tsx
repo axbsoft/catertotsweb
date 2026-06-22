@@ -392,15 +392,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   const viewTitle = useMemo(() => {
       if (calendarView === 'week') {
-          if (daysInWeek.length > 0) {
-              const start = daysInWeek[0];
-              const end = daysInWeek[daysInWeek.length - 1];
-              return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-          }
-          return 'Current Week';
+          // Derive the Mon–Fri range straight from the displayed week so it's always
+          // correct — not from daysInWeek, which drops past days (a previous week would
+          // be empty and wrongly fall back to "Current Week").
+          const sunday = new Date(currentMonth);
+          sunday.setDate(currentMonth.getDate() - currentMonth.getDay());
+          const start = new Date(sunday); start.setDate(sunday.getDate() + 1); // Monday
+          const end = new Date(sunday); end.setDate(sunday.getDate() + 5);     // Friday
+          return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
       }
       return currentMonth.toLocaleDateString('en-US', { month: 'long' });
-  }, [calendarView, currentMonth, daysInWeek]);
+  }, [calendarView, currentMonth]);
 
   // Opening the Week view should land on the week that contains TODAY, not the
   // first week of the month (currentMonth is pinned to the 1st for the month grid).
@@ -451,7 +453,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       key={o.v}
                       onClick={() => rateBulkMeal(order, o.v)}
                       title={o.label}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center text-base transition-all cursor-pointer ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 hover:bg-orange-100 hover:scale-110 active:scale-95'}`}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-base transition-all cursor-pointer ${current === o.v ? 'bg-orange-100 ring-2 ring-orange-300 scale-110' : 'bg-stone-100 grayscale opacity-60 hover:opacity-100 hover:grayscale-0 hover:bg-stone-200 hover:scale-110 active:scale-95'}`}
                   >
                       {o.emoji}
                   </button>
