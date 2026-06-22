@@ -14,11 +14,14 @@ interface Tally {
   status?: string; recipe?: string; parLevel?: number; emergency?: boolean;
 }
 interface AllergyMeal { child: string; allergies: string[]; meal: string; school: string; strict: boolean; }
-interface Feed { configured: boolean; date?: string; generatedAt?: string; totalMeals?: number; items?: Tally[]; allergyMeals?: AllergyMeal[]; }
+interface SchoolGroup { schoolId: string; school: string; meals: number; items: Tally[]; }
+interface Feed { configured: boolean; date?: string; generatedAt?: string; totalMeals?: number; items?: Tally[]; schools?: SchoolGroup[]; allergyMeals?: AllergyMeal[]; }
 
 const PIN_KEY = 'ct_kitchen_pin';
 const THEME_KEY = 'ct_kitchen_theme';
 const STATION_KEY = 'ct_kitchen_station';
+const VIEW_KEY = 'ct_kitchen_view';
+const MUTE_KEY = 'ct_kitchen_muted';
 const TIMER_KEY = 'ct_kitchen_timers';
 const TIMER_PRESETS = [5, 10, 15, 20, 30, 45];
 
@@ -36,21 +39,48 @@ const KitchenDisplay: React.FC = () => {
   const [pinInput, setPinInput] = useState('');
   const [dark, setDark] = useState<boolean>(() => { try { return localStorage.getItem(THEME_KEY) !== 'light'; } catch { return true; } });
   const [station, setStation] = useState<string>(() => { try { return localStorage.getItem(STATION_KEY) || 'all'; } catch { return 'all'; } });
+  const [view, setView] = useState<'cook' | 'pack'>(() => { try { return localStorage.getItem(VIEW_KEY) === 'pack' ? 'pack' : 'cook'; } catch { return 'cook'; } });
+  const [muted, setMuted] = useState<boolean>(() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } });
   const [feed, setFeed] = useState<Feed | null>(null);
   const [notConfigured, setNotConfigured] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [card, setCard] = useState<Tally | null>(null); // recipe / timer card
+  const [newOrders, setNewOrders] = useState<number | null>(null); // banner: meals added since last poll
   const [timers, setTimers] = useState<Record<string, number>>(() => {
     try { return JSON.parse(localStorage.getItem(TIMER_KEY) || '{}'); } catch { return {}; }
   });
   const [, forceTick] = useState(0);
   const beeped = useRef<Set<string>>(new Set());
+  const prevTotal = useRef<number | null>(null);
+  const mutedRef = useRef(muted);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
 
   useEffect(() => { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {} }, [dark]);
   useEffect(() => { try { localStorage.setItem(STATION_KEY, station); } catch {} }, [station]);
+  useEffect(() => { try { localStorage.setItem(VIEW_KEY, view); } catch {} }, [view]);
+  useEffect(() => { try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch {} }, [muted]);
   useEffect(() => { try { localStorage.setItem(TIMER_KEY, JSON.stringify(timers)); } catch {} }, [timers]);
+
+  // Chime when new orders land between polls (WebAudio — no asset needed).
+  const playChime = useCallback(() => {
+    if (mutedRef.current) return;
+    try {
+      const Ctx = (window.AudioContext || (window as any).webkitAudioContext);
+      const ac = new Ctx();
+      [880, 1175].forEach((freq, i) => {
+        const o = ac.createOscillator(); const g = ac.createGain();
+        o.connect(g); g.connect(ac.destination); o.type = 'sine'; o.frequency.value = freq;
+        const start = ac.currentTime + i * 0.18;
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.exponentialRampToValueAtTime(0.35, start + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.4);
+        o.start(start); o.stop(start + 0.42);
+      });
+      setTimeout(() => { try { ac.close(); } catch {} }, 900);
+    } catch {}
+  }, []);
 
   const load = useCallback(async (thePin: string) => {
     if (!thePin) return;
@@ -61,10 +91,18 @@ const KitchenDisplay: React.FC = () => {
       const data = await res.json();
       if (data.configured === false) { setNotConfigured(true); setError(''); return; }
       setNotConfigured(false); setError(''); setFeed(data); setUpdatedAt(new Date());
+      const total = data.totalMeals || 0;
+      if (prevTotal.current !== null && total > prevTotal.current) {
+        const added = total - prevTotal.current;
+        setNewOrders(added);
+        playChime();
+        setTimeout(() => setNewOrders(null), 12000);
+      }
+      prevTotal.current = total;
     } catch {
       setError('Couldn’t reach the server — retrying…');
     } finally { setLoading(false); }
-  }, []);
+  }, [playChime]);
 
   useEffect(() => {
     if (!pin) return;
@@ -149,6 +187,13 @@ const KitchenDisplay: React.FC = () => {
         : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>}
     </button>
   );
+  const MuteBtn = (
+    <button onClick={() => setMuted(m => !m)} title={muted ? 'Unmute new-order chime' : 'Mute new-order chime'} aria-label="Toggle new-order sound" className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${t.toggle}`}>
+      {muted
+        ? <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path strokeLinecap="round" strokeLinejoin="round" d="M17 9l4 4m0-4l-4 4" /></svg>
+        : <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072M19 5a9 9 0 010 14" /></svg>}
+    </button>
+  );
 
   // ---- PIN entry ----
   if (!pin) {
@@ -207,18 +252,33 @@ const KitchenDisplay: React.FC = () => {
               {updatedAt ? `Updated ${updatedAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Live'}
             </p>
           </div>
+          {MuteBtn}
           {ThemeBtn}
         </div>
       </div>
 
-      {/* Station filter + progress */}
+      {/* New-order alert */}
+      {newOrders !== null && (
+        <div className="mb-5 rounded-2xl px-5 py-4 bg-brand-green text-white flex items-center gap-3 animate-pulse shadow-lg shadow-brand-green/30">
+          <span className="text-2xl">🔔</span>
+          <p className="font-black text-lg">{newOrders} new {newOrders === 1 ? 'order' : 'orders'} just came in — board updated.</p>
+          <button onClick={() => setNewOrders(null)} className="ml-auto text-white/80 hover:text-white text-sm font-black uppercase tracking-widest">Dismiss</button>
+        </div>
+      )}
+
+      {/* View toggle + station filter + progress */}
       {itemCount > 0 && (
         <div className="flex flex-wrap items-center gap-2 mb-6">
+          <div className={`inline-flex rounded-full p-1 border ${dark ? 'border-stone-700 bg-stone-900' : 'border-stone-300 bg-white'}`}>
+            <button onClick={() => setView('cook')} className={`px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest transition-colors ${view === 'cook' ? t.chipOn : 'text-stone-400 hover:text-stone-500'}`}>Cook line</button>
+            <button onClick={() => setView('pack')} className={`px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest transition-colors ${view === 'pack' ? t.chipOn : 'text-stone-400 hover:text-stone-500'}`}>Pack by school</button>
+          </div>
+          <span className={`mx-1 ${t.faint}`}>·</span>
           <button onClick={() => setStation('all')} className={`px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest transition-colors ${station === 'all' ? t.chipOn : t.chip}`}>All stations</button>
           {visibleSections.map(s => (
             <button key={s.key} onClick={() => setStation(s.key)} className={`px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest transition-colors ${station === s.key ? t.chipOn : t.chip}`}>{s.label}</button>
           ))}
-          <span className={`ml-auto text-xs font-black uppercase tracking-widest ${t.muted}`}>{doneCount}/{itemCount} done</span>
+          {view === 'cook' && <span className={`ml-auto text-xs font-black uppercase tracking-widest ${t.muted}`}>{doneCount}/{itemCount} done</span>}
         </div>
       )}
 
@@ -239,7 +299,40 @@ const KitchenDisplay: React.FC = () => {
         </div>
       )}
 
-      {/* Production by section */}
+      {/* Pack by school */}
+      {view === 'pack' && (
+        <div className="space-y-6">
+          {(feed?.schools || []).map(sch => {
+            const rows = sch.items.filter(it => station === 'all' || (SECTIONS.find(s => s.key === station)?.cats || []).includes(it.category));
+            if (rows.length === 0) return null;
+            return (
+              <section key={sch.schoolId} className={`border rounded-3xl p-5 ${t.tile}`}>
+                <div className="flex items-baseline justify-between gap-3 mb-4 border-b pb-3 border-stone-500/15">
+                  <h2 className="text-2xl font-black font-display leading-none">{sch.school}</h2>
+                  <span className={`text-sm font-black uppercase tracking-widest ${t.muted}`}>{sch.meals} {sch.meals === 1 ? 'meal' : 'meals'}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-2.5">
+                  {rows.map(it => (
+                    <div key={it.id} className="flex items-center justify-between gap-3">
+                      <span className="font-bold truncate">{it.emergency && '🚨 '}{it.name}</span>
+                      <span className={`text-2xl font-black font-display shrink-0 ${t.count}`}>{it.total}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+          {feed && (feed.schools || []).length === 0 && !error && (
+            <div className={`text-center py-24 ${t.faint}`}>
+              <p className="text-4xl mb-3">🏫</p>
+              <p className="font-black text-lg">No school deliveries for this day yet.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Production by section (cook line) */}
+      {view === 'cook' && (
       <div className="space-y-7">
         {shownSections.map(sec => {
           const rows = (feed?.items || []).filter(it => sec.cats.includes(it.category));
@@ -297,6 +390,7 @@ const KitchenDisplay: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Recipe / timer card */}
       {card && (
