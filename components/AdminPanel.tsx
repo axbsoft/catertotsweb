@@ -3433,14 +3433,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         : 'bg-rose-100 text-rose-600';
                     // Label print status per order: from labelQueuedAt + the job's live status.
                     const jobStatusById: Record<string, string> = {};
-                    printJobs.forEach(j => { jobStatusById[j.id] = j.status || 'queued'; });
+                    const jobById: Record<string, PrintJob> = {};
+                    printJobs.forEach(j => { jobStatusById[j.id] = j.status || 'queued'; jobById[j.id] = j; });
                     const labelBadge = (r: OrderRow) => {
-                        if (!r.labelQueuedAt) return { txt: 'Not queued', cls: 'bg-stone-100 text-stone-400', emoji: '—' };
+                        if (!r.labelQueuedAt) return { txt: 'Not queued', cls: 'bg-stone-100 text-stone-400', emoji: '—', title: 'No label has been queued for this order yet.' };
                         const st = (r.labelJobId && jobStatusById[r.labelJobId]) || 'queued';
-                        if (st === 'printed') return { txt: 'Printed', cls: 'bg-emerald-100 text-emerald-700', emoji: '✅' };
-                        if (st === 'error') return { txt: 'Error', cls: 'bg-rose-100 text-brand-red', emoji: '⚠️' };
-                        if (st === 'printing') return { txt: 'Printing', cls: 'bg-sky-100 text-sky-700', emoji: '🖨' };
-                        return { txt: 'Queued', cls: 'bg-amber-100 text-amber-700', emoji: '⏳' };
+                        if (st === 'printed') return { txt: 'Printed', cls: 'bg-emerald-100 text-emerald-700', emoji: '✅', title: 'Label printed successfully.' };
+                        if (st === 'error') { const err = (r.labelJobId && jobById[r.labelJobId]?.error) || 'Print failed — check the printer.'; return { txt: 'Error', cls: 'bg-rose-100 text-brand-red', emoji: '⚠️', title: err }; }
+                        if (st === 'printing') return { txt: 'Printing', cls: 'bg-sky-100 text-sky-700', emoji: '🖨', title: 'Printing now…' };
+                        return { txt: 'Queued', cls: 'bg-amber-100 text-amber-700', emoji: '⏳', title: 'Waiting in the print queue.' };
                     };
                     return (
                     <div className="space-y-5">
@@ -3527,7 +3528,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </td>
                                                     <td className="px-5 py-3 text-sm text-stone-600 whitespace-nowrap">{r.portion}</td>
                                                     <td className="px-5 py-3 whitespace-nowrap"><span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${statusColor(r.status)}`}>{r.status}</span></td>
-                                                    <td className="px-5 py-3 whitespace-nowrap">{(() => { const b = labelBadge(r); return <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full ${b.cls}`}>{b.emoji} {b.txt}</span>; })()}</td>
+                                                    <td className="px-5 py-3 whitespace-nowrap">{(() => {
+                                                        const b = labelBadge(r);
+                                                        const job = r.labelJobId ? jobById[r.labelJobId] : null;
+                                                        return (
+                                                            <span className="inline-flex items-center gap-1.5">
+                                                                <span title={b.title} className={`text-[10px] font-black uppercase tracking-wide px-2 py-1 rounded-full cursor-default ${b.cls}`}>{b.emoji} {b.txt}</span>
+                                                                {job && (
+                                                                    <button
+                                                                        onClick={() => handleReprint(job)}
+                                                                        disabled={reprintingId === job.id}
+                                                                        title="Reprint label"
+                                                                        aria-label="Reprint label"
+                                                                        className="w-6 h-6 rounded-full flex items-center justify-center text-stone-400 hover:text-white hover:bg-stone-900 transition-colors disabled:opacity-40"
+                                                                    >
+                                                                        {reprintingId === job.id
+                                                                            ? <span className="text-[10px]">…</span>
+                                                                            : <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>}
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        );
+                                                    })()}</td>
                                                     <td className="px-5 py-3 whitespace-nowrap">{r.allergies ? <span className="text-[11px] font-black text-brand-red bg-rose-50 px-2 py-1 rounded-full">⚠ {r.allergies}</span> : <span className="text-stone-300">—</span>}</td>
                                                 </tr>
                                             ))}
