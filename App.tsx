@@ -5,6 +5,7 @@ import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDat
 import Layout from './components/Layout';
 import InstallPrompt from './components/InstallPrompt';
 import GiftRevealPage from './components/GiftReveal';
+import KitchenDisplay from './components/KitchenDisplay';
 import { autoEnablePush } from './services/pushService';
 import AuthPage from './components/AuthPage';
 // Role portals are code-split — a parent never downloads the admin panel (or recharts),
@@ -761,6 +762,8 @@ const App: React.FC = () => {
   // Public gift-card success/reveal page — works logged-out (the buyer may be a guest
   // who purchased on the marketing site).
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/gift')) return <GiftRevealPage />;
+  // PIN-gated kitchen production board (wall tablet/TV) — works logged-out.
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/kitchen')) return <KitchenDisplay />;
 
   if (loading) return <div className="h-screen flex items-center justify-center bg-stone-50 text-stone-400">Loading...</div>;
   if (!user) return <AuthPage onLogin={() => {}} />;
