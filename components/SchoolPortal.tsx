@@ -664,12 +664,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             // Flat-rate school: bill one "Meal × N" line per day (standard meals included),
             // plus any emergency meals at their own price — mirrors the server's priceBulkOrder.
             if (flatMealPrice > 0) {
-                let meals = 0;
+                let meals = 0, flatSum = 0;
                 o.items.forEach(it => {
                     const item = ITEMS.find(m => m.id === it.itemId);
                     if (!item) return;
                     if (item.isEmergency) {
                         const lineAmt = portionPrice(item, it.portionSize) * it.quantity;
+                        flatSum += lineAmt;
                         lineItems.push({ name: `🚨 ${item.name}${portionTag(it.portionSize)} ×${it.quantity}`, description: `${school} · ${fmtDate(o.date)}`, amount: lineAmt, image: item.image });
                         metaIdx += 1;
                         metadata[`item_${metaIdx}`] = `${school} | ${o.date} | ${item.name} | ${it.portionSize} | qty ${it.quantity}`;
@@ -678,10 +679,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     }
                 });
                 if (meals > 0) {
-                    lineItems.push({ name: `${school} · ${fmtDate(o.date)} · Meal ×${meals}`, description: `Flat $${flatMealPrice.toFixed(2)}/meal`, amount: Math.round(meals * flatMealPrice * 100) / 100 });
+                    const mealAmt = Math.round(meals * flatMealPrice * 100) / 100;
+                    flatSum += mealAmt;
+                    lineItems.push({ name: `${school} · ${fmtDate(o.date)} · Meal ×${meals}`, description: `Flat $${flatMealPrice.toFixed(2)}/meal`, amount: mealAmt });
                     metaIdx += 1;
                     metadata[`item_${metaIdx}`] = `${school} | ${o.date} | Flat meals | qty ${meals} @ ${flatMealPrice.toFixed(2)}`;
                 }
+                // Boxed packaging is a separate add-on on top of the flat rate.
+                const boxed = Math.max(0, Number((o.totalPrice - flatSum).toFixed(2)));
+                if (boxed > 0) lineItems.push({ name: `${school} · ${fmtDate(o.date)} · Boxed service`, amount: boxed });
                 return;
             }
             let itemsSum = 0;

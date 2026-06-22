@@ -84,7 +84,10 @@ export async function priceBulkOrder(
       // standard sides / snacks / drinks / condiments are included in the flat meal
     }
     if (meals > 0) lineItems.unshift({ name: `Meal × ${meals} @ $${flatMealPrice.toFixed(2)}`, amount: Math.round(meals * flatMealPrice * 100) / 100 });
-    const total = Math.round((meals * flatMealPrice + extras) * 100) / 100;
+    // Boxed packaging is a separate add-on, charged on top of the flat meal rate.
+    const surcharge = order?.serviceStyle === "boxed" ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
+    if (surcharge > 0) lineItems.push({ name: `Boxed packaging × ${totalQty}`, amount: surcharge });
+    const total = Math.round((meals * flatMealPrice + extras + surcharge) * 100) / 100;
     return { total, lineItems, totalQty };
   }
 

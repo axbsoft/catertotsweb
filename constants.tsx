@@ -55,7 +55,8 @@ export const priceBulkLines = (
     // standard sides / snacks / drinks / condiments at a flat school are included = $0
   }
   const mealsSubtotal = flat ? meals * (Number(opts.flatMealPrice) || 0) : 0;
-  const surcharge = (!flat && opts.serviceStyle === 'boxed') ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
+  // Boxed packaging is a separate add-on — it applies on top of the flat meal rate too.
+  const surcharge = opts.serviceStyle === 'boxed' ? Math.round(totalQty * BOXED_FEE_PER_ITEM * 100) / 100 : 0;
   const round = (n: number) => Math.round(n * 100) / 100;
   return {
     flat, totalQty, meals,
