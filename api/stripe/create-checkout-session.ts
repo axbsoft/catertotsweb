@@ -10,6 +10,10 @@ import { getStripe } from "../_lib/stripe.js";
 import { getActiveMemberStudentIds, priceParentOrder, priceBulkOrder } from "../_lib/orderPricing.js";
 import { birthdayClaimId, birthdayTreatEligible } from "../_lib/birthday.js";
 
+// Card surcharge for school bulk orders paid by card (offsets processing fees).
+// Mirrors CARD_SURCHARGE_PCT in constants.tsx.
+const CARD_SURCHARGE_PCT = 0.03;
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
@@ -29,6 +33,7 @@ export default async function handler(req: any, res: any) {
       successUrl,
       cancelUrl,
       metadata = {},
+      paymentMethod, // school bulk: 'bank' | 'card' (what they picked in our checkout)
     } = body;
 
     if (!Array.isArray(lineItems) || lineItems.length === 0) {
@@ -181,6 +186,16 @@ export default async function handler(req: any, res: any) {
       couponDiscount = Math.min(couponDiscount, mealSubtotal);
     }
 
+    // Effective payment method for a school bulk order. 'bank'/'card' schools are fixed;
+    // a 'both' school chose in our checkout (default bank = no fee). The card surcharge is
+    // added further below, once the wallet credit is known (it's charged on the NET).
+    const effMethod: "card" | "bank" = !isBulk
+      ? "card"
+      : schoolBillingMethod === "bank" ? "bank"
+      : schoolBillingMethod === "card" ? "card"
+      : (paymentMethod === "card" ? "card" : "bank");
+    const cardChosen = isBulk && effMethod === "card";
+
     if (Number(donationAmount) > 0) {
       line_items.push({
         price_data: {
@@ -206,6 +221,24 @@ export default async function handler(req: any, res: any) {
         }
       } catch (e) {
         console.warn("Could not verify wallet balance; using requested credit:", e);
+      }
+    }
+
+    // Card surcharge (offsets processing fees) on the NET amount actually charged to the
+    // card — i.e. after the promo discount and wallet credit. Added as its own line item so
+    // it sits on top of the meal total; bank/ACH pays none, and a fully-credited order owes none.
+    if (cardChosen) {
+      const netCardAmount = Math.max(0, Math.round((mealSubtotal - couponDiscount - effectiveCredit) * 100) / 100);
+      const fee = Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100;
+      if (fee > 0) {
+        line_items.push({
+          price_data: {
+            currency: "usd",
+            product_data: { name: `Card processing fee (${Math.round(CARD_SURCHARGE_PCT * 100)}%)` },
+            unit_amount: Math.round(fee * 100),
+          },
+          quantity: 1,
+        });
       }
     }
 
@@ -254,12 +287,13 @@ export default async function handler(req: any, res: any) {
     // 'both' offers both (bank listed first). ACH settles async — the webhook confirms the
     // order on checkout.session.async_payment_succeeded. Parents are always card-only (ACH's
     // multi-day clearing is wrong for a single lunch). Bank needs a Customer for the mandate.
-    const wantsBank = isBulk && !isFree && (schoolBillingMethod === "bank" || schoolBillingMethod === "both");
+    // The school already chose bank or card in our checkout (so we could surcharge card),
+    // so lock the Stripe session to that one method rather than showing both.
+    const wantsBank = isBulk && !isFree && effMethod === "bank";
     const methodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = !isBulk || isFree
       ? ["card"]
-      : schoolBillingMethod === "bank" ? ["us_bank_account"]
-      : schoolBillingMethod === "card" ? ["card"]
-      : ["us_bank_account", "card"];
+      : effMethod === "bank" ? ["us_bank_account"]
+      : ["card"];
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",

@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines, CARD_SURCHARGE_PCT } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
@@ -163,6 +163,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [useCredits, setUseCredits] = useState(true);
+  // How this school pays bulk orders (set by CaterTots admin). 'bank'/'card' are fixed;
+  // 'both' (or unset) lets them choose at checkout. Card payments add a processing fee.
+  const billingMethod = user.billingMethod || 'both';
+  const canPayBank = billingMethod === 'bank' || billingMethod === 'both';
+  const canPayCard = billingMethod === 'card' || billingMethod === 'both';
+  // Default to bank when offered (no fee); card-only schools start on card.
+  const [payMethod, setPayMethod] = useState<'bank' | 'card'>(canPayBank ? 'bank' : 'card');
 
   // Filtered Item Lists
   const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
@@ -618,15 +625,18 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     const pendingOrders = bulkOrders.filter(o => o.status === 'pending');
     const ordersSubtotal = pendingOrders.reduce((a, b) => a + b.totalPrice, 0);
     const couponDiscount = couponDiscountFor(ordersSubtotal);
-    const totalAmount = Math.max(0, ordersSubtotal - couponDiscount);
+    const afterCoupon = Math.max(0, ordersSubtotal - couponDiscount);
 
     // Calculate how much needs to be paid via Stripe
     const userCredit = user.creditBalance || 0;
 
-    // Check if user wants to use credits
+    // Check if user wants to use credits (credit applies to the meal, not the card fee).
     const effectiveCredit = useCredits ? userCredit : 0;
-    const creditToUse = Math.min(totalAmount, effectiveCredit);
-    const amountToCharge = Math.max(0, totalAmount - creditToUse);
+    const creditToUse = Math.min(afterCoupon, effectiveCredit);
+    // Card fee is 3% of the NET amount charged to the card (after credit) — mirrors the server.
+    const netCardAmount = afterCoupon - creditToUse;
+    const cardFee = payMethod === 'card' ? Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100 : 0;
+    const amountToCharge = netCardAmount + cardFee;
 
     if (amountToCharge > 0) {
         // Redirect to Stripe's hosted Checkout page. On success Stripe returns to
@@ -720,6 +730,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
             successUrl,
             cancelUrl,
             metadata,
+            paymentMethod: payMethod,
         });
 
         if (res.url) {
@@ -1163,9 +1174,13 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       const pendingBulk = bulkOrders.filter(o => o.status === 'pending');
       const ordersTotal = pendingBulk.reduce((a, b) => a + b.totalPrice, 0);
       const couponDiscount = couponDiscountFor(ordersTotal);
-      const discountedSubtotal = Math.max(0, ordersTotal - couponDiscount);
-      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, discountedSubtotal) : 0;
-      const totalDue = Math.max(0, discountedSubtotal - creditApplied);
+      const afterCoupon = Math.max(0, ordersTotal - couponDiscount);
+      const creditApplied = useCredits ? Math.min(user.creditBalance || 0, afterCoupon) : 0;
+      // Card payments add a processing-fee surcharge on the NET amount actually charged to
+      // the card (after credit/coupon) — bank/ACH is exempt, and a fully-credited order owes none.
+      const netCardAmount = afterCoupon - creditApplied;
+      const cardFee = payMethod === 'card' ? Math.round(netCardAmount * CARD_SURCHARGE_PCT * 100) / 100 : 0;
+      const totalDue = Math.max(0, netCardAmount + cardFee);
       const isEmpty = pendingBulk.length === 0 && (user.creditBalance || 0) <= 0;
 
       return (
@@ -1313,6 +1328,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                               )}
                           </div>
 
+                          {/* Payment method — only a choice when the school can use both. Card adds a fee. */}
+                          {canPayBank && canPayCard && (
+                              <div className="mb-4">
+                                  <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Payment method</p>
+                                  <div className="flex gap-2">
+                                      <button onClick={() => setPayMethod('bank')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'bank' ? 'bg-white text-emerald-600 shadow-md ring-1 ring-emerald-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Bank · no fee</button>
+                                      <button onClick={() => setPayMethod('card')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'card' ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Card · +{Math.round(CARD_SURCHARGE_PCT * 100)}%</button>
+                                  </div>
+                              </div>
+                          )}
+
                           <div className="space-y-2.5 text-sm">
                               <div className="flex justify-between text-stone-500 font-bold">
                                   <span>Subtotal ({pendingBulk.length})</span>
@@ -1322,6 +1348,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   <div className="flex justify-between text-orange-600 font-bold">
                                       <span>Promo ({appliedCoupon?.code})</span>
                                       <span>−${couponDiscount.toFixed(2)}</span>
+                                  </div>
+                              )}
+                              {cardFee > 0 && (
+                                  <div className="flex justify-between text-stone-500 font-bold">
+                                      <span>Card fee ({Math.round(CARD_SURCHARGE_PCT * 100)}%)</span>
+                                      <span>+${cardFee.toFixed(2)}</span>
                                   </div>
                               )}
                               {creditApplied > 0 && (

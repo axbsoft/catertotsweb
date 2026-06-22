@@ -18,6 +18,10 @@ export const portionShort = (p?: PortionSize): string => (p === 'Junior' ? 'Jr' 
 // Per-item packaging fee for "boxed" school deliveries (mirrors the server).
 export const BOXED_FEE_PER_ITEM = 0.10;
 
+// Surcharge added to a school BULK order paid by credit card, to offset card
+// processing fees (bank/ACH is exempt). Mirrored server-side in create-checkout-session.
+export const CARD_SURCHARGE_PCT = 0.03;
+
 // Authoritative-shape pricing for a school BULK order, shared by every client cart/
 // breakdown AND mirrored by the server (api/_lib/orderPricing.ts) so the displayed
 // total and the charged total can never drift.

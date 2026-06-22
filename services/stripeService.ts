@@ -19,6 +19,7 @@ export const stripeService = {
     successUrl: string;
     cancelUrl: string;
     metadata?: Record<string, string>;
+    paymentMethod?: 'bank' | 'card'; // school bulk: which method they chose (drives the card surcharge)
   }): Promise<{ url?: string; mockMode?: boolean; error?: string }> => {
     try {
       // The server pins the payer identity to the verified caller, so this MUST send the
