@@ -173,6 +173,21 @@ const KitchenDisplay: React.FC = () => {
     ? (strict ? 'bg-rose-900/40 border-rose-600' : 'bg-stone-900 border-stone-700')
     : (strict ? 'bg-rose-100 border-rose-300' : 'bg-white border-stone-200');
 
+  // Grab & pack pill colour by category (matches the app: lime sides, sky drinks).
+  const packStyle = (category: string): { pill: string; dot: string } => {
+    const map: Record<string, { d: string; l: string; dot: string }> = {
+      entree: { d: 'bg-emerald-950/40 border-emerald-800 text-emerald-200', l: 'bg-emerald-50 border-emerald-200 text-emerald-800', dot: 'bg-brand-green' },
+      family_tray: { d: 'bg-rose-950/40 border-rose-800 text-rose-200', l: 'bg-rose-50 border-rose-200 text-rose-800', dot: 'bg-rose-500' },
+      drink: { d: 'bg-sky-950/40 border-sky-800 text-sky-200', l: 'bg-sky-50 border-sky-200 text-sky-800', dot: 'bg-sky-500' },
+      side: { d: 'bg-lime-950/40 border-lime-800 text-lime-200', l: 'bg-lime-50 border-lime-200 text-lime-800', dot: 'bg-lime-500' },
+      snack: { d: 'bg-amber-950/40 border-amber-800 text-amber-200', l: 'bg-amber-50 border-amber-200 text-amber-800', dot: 'bg-amber-500' },
+      condiment: { d: 'bg-stone-800 border-stone-700 text-stone-300', l: 'bg-stone-100 border-stone-300 text-stone-600', dot: 'bg-stone-400' },
+      other: { d: 'bg-stone-800 border-stone-700 text-stone-300', l: 'bg-stone-100 border-stone-300 text-stone-600', dot: 'bg-stone-400' },
+    };
+    const c = map[category] || map.other;
+    return { pill: dark ? c.d : c.l, dot: c.dot };
+  };
+
   // Status → tile accent.
   const statusTile = (s?: string) => s === 'done'
     ? (dark ? 'border-emerald-700 bg-emerald-950/30' : 'border-emerald-300 bg-emerald-50')
@@ -320,7 +335,10 @@ const KitchenDisplay: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-2.5">
                   {rows.map(it => (
                     <div key={it.id} className="flex items-center justify-between gap-3">
-                      <span className="font-bold truncate">{it.emergency && '🚨 '}{it.name}</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${packStyle(it.category).dot}`} />
+                        <span className="font-bold truncate">{it.emergency && '🚨 '}{it.name}</span>
+                      </span>
                       <span className={`text-2xl font-black font-display shrink-0 ${t.count}`}>{it.total}</span>
                     </div>
                   ))}
@@ -390,17 +408,33 @@ const KitchenDisplay: React.FC = () => {
           );
         })}
 
-        {/* Grab & pack — no cooking, just box these (drinks, chips, milk…) */}
+        {/* Grab & pack — no cooking, grouped & colour-coded so sides vs drinks read at a glance */}
         {shownPackItems.length > 0 && (
           <section className={`border rounded-3xl p-5 ${dark ? 'bg-stone-900/60 border-stone-800' : 'bg-stone-100/70 border-stone-200'}`}>
-            <h2 className={`text-sm font-black uppercase tracking-[0.25em] mb-3 flex items-center gap-2 ${t.muted}`}>📦 Grab &amp; pack <span className="font-bold normal-case tracking-normal text-[11px]">· no cooking</span></h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-2.5">
-              {shownPackItems.map(it => (
-                <div key={it.id} className="flex items-center justify-between gap-3">
-                  <span className="font-bold truncate">{it.emergency && '🚨 '}{it.name}{typeof it.parLevel === 'number' && it.total < it.parLevel && <span className="text-amber-500 text-xs font-black"> · low</span>}</span>
-                  <span className={`text-2xl font-black font-display shrink-0 ${t.count}`}>{it.total}</span>
-                </div>
-              ))}
+            <h2 className={`text-sm font-black uppercase tracking-[0.25em] mb-4 flex items-center gap-2 ${t.muted}`}>📦 Grab &amp; pack <span className="font-bold normal-case tracking-normal text-[11px]">· no cooking</span></h2>
+            <div className="space-y-4">
+              {SECTIONS.filter(s => s.key !== 'entree' && s.key !== 'tray').map(sec => {
+                const rows = shownPackItems.filter(it => sec.cats.includes(it.category));
+                if (rows.length === 0) return null;
+                return (
+                  <div key={sec.key}>
+                    <p className={`text-[11px] font-black uppercase tracking-[0.2em] mb-2 ${t.faint}`}>{sec.label}</p>
+                    <div className="flex flex-wrap gap-2.5">
+                      {rows.map(it => {
+                        const s = packStyle(it.category);
+                        const low = typeof it.parLevel === 'number' && it.total < it.parLevel;
+                        return (
+                          <span key={it.id} className={`inline-flex items-center gap-2.5 rounded-2xl border pl-3 pr-2.5 py-2 ${s.pill}`}>
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${s.dot}`} />
+                            <span className="font-bold text-base leading-none">{it.emergency && '🚨 '}{it.name}{low && <span className="text-amber-500 font-black"> · low</span>}</span>
+                            <span className="font-black font-display text-2xl leading-none ml-1">{it.total}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
