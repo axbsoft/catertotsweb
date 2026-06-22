@@ -213,7 +213,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels'>('orders');
+  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
   // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
@@ -2004,6 +2004,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       finally { setMarkingPaidId(null); }
   };
 
+  // Export every confirmed order (parent + school) with its money fields for the bookkeeper.
+  const exportFinanceCSV = () => {
+      const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
+      const rows: string[][] = [['Type', 'Date', 'Account', 'Amount', 'Method', 'Status', 'Invoice', 'PO', 'Due', 'Paid']];
+      orders.filter(o => o.status === 'confirmed').forEach(o => rows.push(['Parent', o.date || '', (o as any).studentName || '', (o.totalPrice || 0).toFixed(2), (o as any).subscription ? 'membership' : 'card', 'collected', '', '', '', (o as any).paidAt || '']));
+      bulkOrders.filter(o => o.status === 'confirmed').forEach(o => {
+          const owed = o.paymentStatus === 'invoiced';
+          rows.push(['School', o.date || '', schoolNm(o.schoolId), (o.totalPrice || 0).toFixed(2), owed ? 'check' : 'electronic', owed ? 'owed' : 'collected', o.invoiceNumber || '', o.poNumber || '', o.dueDate || '', o.paidAt || '']);
+      });
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      const a = document.createElement('a'); a.href = url; a.download = `catertots-finance-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+      URL.revokeObjectURL(url);
+  };
+
+  // Email a pay-by-check invoice to the school (server renders + sends via SES).
+  const [emailingInvoiceId, setEmailingInvoiceId] = useState<string | null>(null);
+  const emailInvoice = async (o: BulkOrder) => {
+      setEmailingInvoiceId(o.id);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const resp = await fetch('/api/school/invoice-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              body: JSON.stringify(o.invoiceNumber ? { invoiceNumber: o.invoiceNumber } : { orderId: o.id }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (data.configured === false) alert('Email isn’t configured on the server yet.');
+          else if (resp.ok && data.ok) alert(`Invoice emailed to ${data.to}.`);
+          else alert(data.error || 'Could not email the invoice.');
+      } catch { alert('Could not email the invoice.'); }
+      finally { setEmailingInvoiceId(null); }
+  };
+
   // --- FREE (comped) MEMBERSHIP ---
   const [membershipUser, setMembershipUser] = useState<User | null>(null);
 
@@ -3130,7 +3164,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['support', 'feedback', 'activity', 'fund']).map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'support', 'feedback', 'activity', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -3141,6 +3175,110 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         ))}
                     </div>
                 </div>
+
+                {reportView === 'finance' && (() => {
+                    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+                    const inMonth = (iso?: string) => !!iso && new Date(iso) >= monthStart;
+                    const sum = (arr: any[]) => arr.reduce((a, o) => a + (o.totalPrice || 0), 0);
+                    const cfParent = orders.filter(o => o.status === 'confirmed');
+                    const cfBulk = bulkOrders.filter(o => o.status === 'confirmed');
+                    const owed = cfBulk.filter(o => o.paymentStatus === 'invoiced');
+                    const collectedBulk = cfBulk.filter(o => o.paymentStatus !== 'invoiced');
+                    const collectedAll = sum(cfParent) + sum(collectedBulk);
+                    const collectedMonth = sum(cfParent.filter(o => inMonth((o as any).paidAt || o.date))) + sum(collectedBulk.filter(o => inMonth((o as any).paidAt || o.date)));
+                    const owedAll = sum(owed);
+                    const refundsAll = [...orders, ...bulkOrders].reduce((a, o) => a + ((o as any).refundAmount || 0), 0);
+                    // A/R aging by days past due.
+                    const now = Date.now();
+                    const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
+                    owed.forEach(o => {
+                        const due = o.dueDate ? new Date(o.dueDate).getTime() : now;
+                        const past = Math.floor((now - due) / 86400000);
+                        const amt = o.totalPrice || 0;
+                        if (past <= 0) buckets.current += amt; else if (past <= 30) buckets.d30 += amt;
+                        else if (past <= 60) buckets.d60 += amt; else if (past <= 90) buckets.d90 += amt; else buckets.d90p += amt;
+                    });
+                    const bySchool: Record<string, { owed: number; overdue: boolean; orders: BulkOrder[] }> = {};
+                    owed.forEach(o => {
+                        const k = o.schoolId; const od = o.dueDate ? new Date(o.dueDate) < new Date() : false;
+                        if (!bySchool[k]) bySchool[k] = { owed: 0, overdue: false, orders: [] };
+                        bySchool[k].owed += o.totalPrice || 0; bySchool[k].overdue = bySchool[k].overdue || od; bySchool[k].orders.push(o);
+                    });
+                    const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
+                    const fmtD = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+                    const aging = [
+                        { k: 'current', label: 'Current', v: buckets.current, c: 'text-stone-700' },
+                        { k: 'd30', label: '1–30 days', v: buckets.d30, c: 'text-amber-600' },
+                        { k: 'd60', label: '31–60 days', v: buckets.d60, c: 'text-orange-600' },
+                        { k: 'd90', label: '61–90 days', v: buckets.d90, c: 'text-rose-600' },
+                        { k: 'd90p', label: '90+ days', v: buckets.d90p, c: 'text-rose-700' },
+                    ];
+                    return (
+                    <div className="space-y-6 animate-in fade-in">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h2 className="text-2xl font-black text-stone-800 font-display">💰 Money</h2>
+                                <p className="text-sm font-medium text-stone-500 mt-0.5">Cash collected vs. what's still owed (accounts receivable).</p>
+                            </div>
+                            <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export CSV</button>
+                        </div>
+
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            {[
+                                { label: 'Collected (month)', value: `$${collectedMonth.toFixed(2)}`, hint: 'cash received this month', color: 'text-emerald-600' },
+                                { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: 'paid orders', color: 'text-stone-800' },
+                                { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owed.length} unpaid invoice${owed.length === 1 ? '' : 's'}`, color: 'text-amber-600' },
+                                { label: 'Refunds (all-time)', value: `$${refundsAll.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
+                            ].map(s => (
+                                <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                                    <p className={`text-3xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* A/R aging */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Receivables aging</h3>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                {aging.map(a => (
+                                    <div key={a.k} className="bg-stone-50 rounded-2xl p-4 text-center">
+                                        <p className={`text-xl font-black font-display ${a.v > 0 ? a.c : 'text-stone-300'}`}>${a.v.toFixed(2)}</p>
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{a.label}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Owed by school */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Owed by school</h3>
+                            {Object.keys(bySchool).length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-4 text-center">No outstanding invoices — all caught up. 🎉</p>
+                            ) : (
+                                <div className="divide-y divide-stone-50">
+                                    {Object.entries(bySchool).sort((a, b) => b[1].owed - a[1].owed).map(([sid, info]) => (
+                                        <div key={sid} className="flex items-center justify-between gap-4 py-3">
+                                            <div className="min-w-0">
+                                                <p className="font-bold text-stone-800 text-sm truncate">{schoolNm(sid)} {info.overdue && <span className="text-[10px] font-black uppercase tracking-wide text-rose-500">· overdue</span>}</p>
+                                                <p className="text-[11px] font-bold text-stone-400">{info.orders.length} invoice{info.orders.length === 1 ? '' : 's'} · earliest due {fmtD(info.orders.map(o => o.dueDate).sort()[0])}</p>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <span className="font-black text-stone-800">${info.owed.toFixed(2)}</span>
+                                                <button onClick={() => emailInvoice(info.orders[0])} disabled={emailingInvoiceId === info.orders[0].id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 hover:text-stone-900 transition-colors disabled:opacity-40">{emailingInvoiceId === info.orders[0].id ? '…' : '✉ Email'}</button>
+                                                {info.orders.map(o => (
+                                                    <button key={o.id} onClick={() => markInvoicePaid(o)} disabled={markingPaidId === o.id} title={`Mark ${o.invoiceNumber || fmtD(o.date)} paid`} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === o.id ? '…' : `Paid ${info.orders.length > 1 ? fmtD(o.date) : ''}`.trim()}</button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    );
+                })()}
 
                 {/* LUNCH FUND ("pay it forward") — donations raised, granted, and the grant tool */}
                 {reportView === 'fund' && (() => {
@@ -3546,8 +3684,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <p className="font-bold text-stone-800 text-sm truncate">{schoolNameFor(o.schoolId)}{o.invoiceNumber ? <span className="text-stone-400 font-bold"> · {o.invoiceNumber}</span> : ''}</p>
                                                     <p className="text-[11px] font-bold text-stone-400">Delivery {fmtShort(o.date)} · <span className={overdue ? 'text-rose-500' : 'text-amber-600'}>{overdue ? 'Overdue' : 'Due'} {fmtShort(o.dueDate)}</span>{o.poNumber ? ` · PO ${o.poNumber}` : ''}</p>
                                                 </div>
-                                                <div className="flex items-center gap-3 shrink-0">
+                                                <div className="flex items-center gap-2 shrink-0">
                                                     <span className="font-black text-stone-800">${(o.totalPrice || 0).toFixed(2)}</span>
+                                                    <button onClick={() => emailInvoice(o)} disabled={emailingInvoiceId === o.id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 hover:text-stone-900 transition-colors disabled:opacity-40">{emailingInvoiceId === o.id ? '…' : '✉ Email'}</button>
                                                     <button onClick={() => markInvoicePaid(o)} disabled={markingPaidId === o.id} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === o.id ? '…' : 'Mark paid'}</button>
                                                 </div>
                                             </div>
