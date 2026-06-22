@@ -170,6 +170,9 @@ def render(label: dict) -> Image.Image:
     meal = label.get("meal", "")
     if meal:
         lines.append((meal, _fit(probe, meal, text_w, 36, True, 16), False))
+    sides = label.get("sides", "") if kind == "child" else ""
+    if sides:
+        lines.append((sides, _fit(probe, sides, text_w, 24, False, 12), False))
     chips = []
     portion = (label.get("portion") or "").upper()
     if portion:

@@ -38,6 +38,7 @@ type Label = {
   childName?: string;
   grade?: string;
   meal?: string;
+  sides?: string;       // child label: sides + drink, e.g. "Carrots · Apple · Milk"
   portion?: string;
   emergency?: boolean;
   feedbackUrl?: string; // QR target on a child label → app, rate this meal
@@ -85,9 +86,15 @@ function labelsForOrder(orderId: string, order: any, ctx: { usersById: Map<strin
 
   const meal = order.entreeName || ctx.itemNameById.get(order.entreeId) || "";
   if (meal) {
+    // Sides + drink that came with this meal (so the kitchen/kid sees the full lunch).
+    const sides = [...(order.sideIds || []), order.drinkId]
+      .filter(Boolean)
+      .map((id: string) => ctx.itemNameById.get(id))
+      .filter(Boolean)
+      .join(" · ");
     // QR → app, where the parent/kid (box goes home) logs in and rates this meal.
     const feedbackUrl = `${APP_URL()}/?f=${orderId}`;
-    out.push({ deliveryDateLabel, childName, schoolName, grade, meal, portion: order.portionSize || "Regular", kind: "child", emergency, feedbackUrl });
+    out.push({ deliveryDateLabel, childName, schoolName, grade, meal, sides, portion: order.portionSize || "Regular", kind: "child", emergency, feedbackUrl });
   }
   if (order.familyTrayId) {
     const trayName = ctx.itemNameById.get(order.familyTrayId) || "Family Tray";
