@@ -751,7 +751,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     onChange={e => handleUpdateQty(item.id, 'regular', e.target.value)}
                     className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
                 />
-                <span className="text-[9px] font-bold text-stone-400 mt-1">${item.price.toFixed(2)}</span>
+                {!flatMealPrice && <span className="text-[9px] font-bold text-stone-400 mt-1">${item.price.toFixed(2)}</span>}
             </div>
             
             {/* Only show a size when it's offered: a price was entered (incl 0). A blank
@@ -765,9 +765,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     onChange={e => handleUpdateQty(item.id, 'junior', e.target.value)}
                     className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
                 />
-                <span className="text-[9px] font-bold text-stone-400 mt-1">
+                {!flatMealPrice && <span className="text-[9px] font-bold text-stone-400 mt-1">
                     ${portionPrice(item, 'Junior').toFixed(2)}
-                </span>
+                </span>}
             </div>
             )}
 
@@ -780,9 +780,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     onChange={e => handleUpdateQty(item.id, 'super', e.target.value)}
                     className="w-16 bg-white border border-stone-200 rounded-xl py-2 px-1 text-center text-lg font-black focus:ring-2 focus:ring-orange-200 no-spinner"
                 />
-                <span className="text-[9px] font-bold text-stone-400 mt-1">
+                {!flatMealPrice && <span className="text-[9px] font-bold text-stone-400 mt-1">
                     ${portionPrice(item, 'Super').toFixed(2)}
-                </span>
+                </span>}
             </div>
             )}
         </div>
