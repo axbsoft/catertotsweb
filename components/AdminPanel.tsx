@@ -105,6 +105,8 @@ interface AdminPanelProps {
   bulkOrders: BulkOrder[];
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
+  holidays: Record<string, string>;
+  onSetHoliday: (date: string, label: string | null) => void;
   onUpdateMenuItem: (item: MenuItem) => void;
   onAddMenuItem: (item: MenuItem) => void;
   onDeleteMenuItem: (id: string) => void;
@@ -144,6 +146,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   bulkOrders,
   menuItems,
   menuSchedule,
+  holidays,
+  onSetHoliday,
   onUpdateMenuItem,
   onAddMenuItem,
   onDeleteMenuItem,
@@ -1745,6 +1749,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
       onUpdateSchedule(key, currentItems);
   };
+
+  // Mark/clear a day as a day off (holiday). It's global — parents and schools all see
+  // the day as closed with the label shown here.
+  const togglePlannerHoliday = (day: Date) => {
+      const dateStr = formatDateKey(day);
+      const when = day.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      const existing = holidays[dateStr];
+      if (existing) {
+          if (window.confirm(`Remove the day off ("${existing}") on ${when}? Lunch ordering reopens for this day.`)) {
+              onSetHoliday(dateStr, null);
+          }
+          return;
+      }
+      const label = window.prompt(`Mark ${when} as a day off?\n\nEnter the label parents & schools will see (e.g. "Holiday", "Teacher Work Day", "Snow Day").`, 'Holiday');
+      if (label && label.trim()) onSetHoliday(dateStr, label.trim());
+  };
   
   const openCreditModal = (user: User) => {
       setSelectedUserForCredit(user);
@@ -2548,12 +2568,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         allergyGap = kids.filter(s => !dayEntrees.some(e => isItemSafe(s.allergies, e))).length;
                                                     }
                                                 }
+                                                const holidayLabel = holidays[dateStr];
                                                 return (
-                                                    <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
-                                                        <div className="flex justify-between items-start">
-                                                            <span className={`text-sm font-black ${isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span>
-                                                            {allergyGap > 0 && <span title={`${allergyGap} allergic ${allergyGap > 1 ? 'kids have' : 'kid has'} no safe entrée this day`} className="text-[8px] font-black uppercase tracking-wide bg-brand-red text-white px-1.5 py-0.5 rounded-full">⚠ {allergyGap}</span>}
+                                                    <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${holidayLabel ? 'border-rose-200 bg-rose-50/40' : isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                                                        <div className="flex justify-between items-start gap-1">
+                                                            <span className={`text-sm font-black ${holidayLabel ? 'text-brand-red' : isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                {allergyGap > 0 && <span title={`${allergyGap} allergic ${allergyGap > 1 ? 'kids have' : 'kid has'} no safe entrée this day`} className="text-[8px] font-black uppercase tracking-wide bg-brand-red text-white px-1.5 py-0.5 rounded-full">⚠ {allergyGap}</span>}
+                                                                {/* Pen: mark this day as a day off / holiday */}
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); togglePlannerHoliday(day); }}
+                                                                    title={holidayLabel ? `Day off: ${holidayLabel} — click to change` : 'Mark as a day off / holiday'}
+                                                                    aria-label="Mark as day off"
+                                                                    className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${holidayLabel ? 'bg-brand-red text-white' : 'text-stone-300 hover:text-white hover:bg-stone-400'}`}
+                                                                >
+                                                                    <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                                                                </button>
+                                                            </div>
                                                         </div>
+                                                        {holidayLabel && (
+                                                            <div className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wide text-brand-red bg-rose-100 px-2 py-1 rounded-lg">
+                                                                <span>🚫</span><span className="truncate">{holidayLabel}</span>
+                                                            </div>
+                                                        )}
                                                         <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded flex items-center gap-1 ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : item.category === 'side' ? 'bg-lime-100 text-lime-700 shadow-sm' : item.category === 'drink' ? 'bg-sky-100 text-sky-700 shadow-sm' : item.category === 'snack' ? 'bg-purple-100 text-purple-700 shadow-sm' : item.category === 'condiment' ? 'bg-amber-100 text-amber-700 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}><span onClick={isSelected ? (e) => { e.stopPropagation(); openEditModal(item); } : undefined} title={isSelected ? `Edit ${item.name}` : undefined} className={`truncate flex-1 ${isSelected ? 'cursor-pointer hover:underline' : ''}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</span>{isSelected && (<button onClick={(e) => { e.stopPropagation(); togglePlannerItem(id); }} title={`Remove ${item.name} from this day`} aria-label="Remove item" className="shrink-0 w-4 h-4 -mr-0.5 rounded-full bg-black/10 hover:bg-brand-red hover:text-white flex items-center justify-center transition-colors"><svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>)}</div> })}</div>
                                                     </div>
                                                 );

@@ -19,6 +19,7 @@ interface SchoolPortalProps {
   setViewMode: (mode: ViewMode) => void;
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
+  holidays?: Record<string, string>;
   onUpdateUser: (updates: Partial<User>) => void;
   announcements?: Announcement[];
 }
@@ -53,6 +54,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   setViewMode,
   menuItems,
   menuSchedule,
+  holidays = {},
   onUpdateUser,
   announcements = []
 }) => {
@@ -337,12 +339,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   };
 
   const getDailyMenuIds = (dateStr: string) => {
+      if (holidays[dateStr]) return []; // a day off is never orderable
       const globalKey = dateStr;
       const schoolKey = `${dateStr}::${activeSchoolId}`;
       const globalItems = (menuSchedule[globalKey] || []) as string[];
       const specificItems = (menuSchedule[schoolKey] || []) as string[];
       return specificItems.length > 0 ? specificItems : globalItems;
   };
+  // Label for an empty day: the day-off/holiday name if the kitchen marked one, else the fallback.
+  const dayOffLabel = (dateStr: string, fallback: string) => holidays[dateStr] || fallback;
 
   // --- Calendar Helpers ---
   const handlePrevDate = () => {
@@ -1850,7 +1855,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             </div>
                                         </div>
                                     ) : (
-                                        <p className={`font-bold text-xs uppercase tracking-widest ${clickable ? 'text-stone-400 group-hover:text-orange-500 transition-colors' : 'text-stone-300'}`}>{clickable ? 'Tap to order' : (isPast || isWeekend ? 'Closed' : 'Menu Coming Soon')}</p>
+                                        <p className={`font-bold text-xs uppercase tracking-widest ${clickable ? 'text-stone-400 group-hover:text-orange-500 transition-colors' : 'text-stone-300'}`}>{clickable ? 'Tap to order' : (isPast || isWeekend ? 'Closed' : dayOffLabel(dateStr, 'Menu Coming Soon'))}</p>
                                     )}
                                 </div>
 
@@ -1878,7 +1883,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             +
                                         </div>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</span>
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : dayOffLabel(dateStr, 'Menu Coming Soon')}</span>
                                     )}
                                 </div>
                             </div>
@@ -1970,7 +1975,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             <span className="text-[11px] font-black uppercase tracking-widest text-stone-400 group-hover:text-orange-500 transition-colors">Tap to order</span>
                                         </div>
                                     ) : (
-                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : 'Menu Coming Soon'}</p>
+                                        <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">{isPast || isWeekend ? 'Closed' : dayOffLabel(dateStr, 'Menu Coming Soon')}</p>
                                     )}
                                 </div>
                             </div>
@@ -2017,7 +2022,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                             <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 group-hover:text-orange-500 transition-colors">Tap to order</span>
                                         </div>
                                     ) : (
-                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">Menu Coming Soon</span>
+                                        <span className="text-[10px] font-bold text-stone-300 uppercase tracking-widest">{dayOffLabel(dateStr, 'Menu Coming Soon')}</span>
                                     )}
                                 </div>
                             )}

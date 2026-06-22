@@ -60,6 +60,9 @@ const App: React.FC = () => {
   const [bulkOrders, setBulkOrders] = useState<BulkOrder[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [menuSchedule, setMenuSchedule] = useState<Record<string, string[]>>({});
+  // Days marked as "day off / holiday" (no service): date string (YYYY-MM-DD) → label.
+  // Stored alongside the menu in daily_menus so it needs no extra collection/rules.
+  const [holidays, setHolidays] = useState<Record<string, string>>({});
   // Admin/staff stream only recent orders live (date >= ordersSince) so the listener
   // doesn't load the whole collection. Reports widen this window on demand when an
   // older date range is picked (onNeedOrdersSince below). Default: last 120 days.
@@ -263,10 +266,14 @@ const App: React.FC = () => {
               await batch.commit();
           } else {
               const newSchedule: Record<string, string[]> = {};
+              const newHolidays: Record<string, string> = {};
               snapshot.forEach(doc => {
-                  newSchedule[doc.id] = doc.data().items;
+                  const data = doc.data();
+                  newSchedule[doc.id] = data.items || [];
+                  if (data.holiday) newHolidays[doc.id] = data.holidayLabel || 'Day Off';
               });
               setMenuSchedule(newSchedule);
+              setHolidays(newHolidays);
           }
       });
       return () => unsubscribe();
@@ -682,7 +689,18 @@ const App: React.FC = () => {
   };
 
   const handleUpdateSchedule = async (date: string, items: string[]) => {
-      await setDoc(doc(db, 'daily_menus', date), { items });
+      // Merge so it never clobbers a day-off flag stored on the same doc.
+      await setDoc(doc(db, 'daily_menus', date), { items }, { merge: true });
+  };
+
+  // Mark/clear a day as a day off (holiday). Stored on the global daily_menus doc for
+  // that date so parents and schools both see it. Pass null to clear.
+  const handleSetHoliday = async (date: string, label: string | null) => {
+      await setDoc(
+          doc(db, 'daily_menus', date),
+          label ? { holiday: true, holidayLabel: label } : { holiday: false, holidayLabel: null },
+          { merge: true }
+      );
   };
 
   const handleIssueCredit = (studentId: string, amount: number) => {
@@ -818,6 +836,7 @@ const App: React.FC = () => {
                     homeSignal={plannerHomeSignal}
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
+                    holidays={holidays}
                     onUpdateUser={handleUpdateUser}
                     announcements={announcements}
                     feedbackOrderId={feedbackOrderId}
@@ -837,6 +856,7 @@ const App: React.FC = () => {
                     setViewMode={setCurrentView}
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
+                    holidays={holidays}
                     onUpdateUser={handleUpdateUser}
                     announcements={announcements}
                 />
@@ -849,6 +869,8 @@ const App: React.FC = () => {
                     bulkOrders={bulkOrders}
                     menuItems={menuItems}
                     menuSchedule={menuSchedule}
+                    holidays={holidays}
+                    onSetHoliday={handleSetHoliday}
                     onUpdateMenuItem={handleUpdateMenuItem}
                     onAddMenuItem={handleAddMenuItem}
                     onDeleteMenuItem={handleDeleteMenuItem}

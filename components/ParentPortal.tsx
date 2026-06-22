@@ -143,6 +143,7 @@ interface ParentPortalProps {
   homeSignal?: number;
   menuItems: MenuItem[];
   menuSchedule: Record<string, string[]>;
+  holidays?: Record<string, string>;
   onUpdateUser: (updates: Partial<User>) => void;
   announcements?: Announcement[];
   feedbackOrderId?: string | null;   // from a label QR (?feedback=…) — rate this meal
@@ -170,6 +171,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   homeSignal,
   menuItems: rawMenuItems,
   menuSchedule,
+  holidays = {},
   onUpdateUser,
   announcements = [],
   feedbackOrderId,
@@ -449,8 +451,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // A service day is "open" only when a menu has actually been scheduled for it.
   // No scheduled menu => it's a day off (closed), regardless of the weekday or time.
+  // A day explicitly marked off (holiday/day off) by the kitchen — closed for everyone.
+  const isHoliday = (dateStr: string): boolean => !!holidays[dateStr];
   const hasMenuScheduled = (dateStr: string): boolean => {
       if (!activeStudent) return false;
+      if (isHoliday(dateStr)) return false; // a day off is never orderable
       const schoolKey = `${dateStr}::${activeStudent.schoolId}`;
       return (menuSchedule[schoolKey]?.length || 0) > 0 || (menuSchedule[dateStr]?.length || 0) > 0;
   };
@@ -503,7 +508,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   // Wording for a day that has no menu: an unpublished month reads "Menu Coming Soon",
   // an isolated empty day inside a scheduled month reads "No Lunch".
-  const emptyDayLabel = (date: Date): string => monthHasAnyMenu(date) ? 'No Lunch' : 'Menu Coming Soon';
+  const emptyDayLabel = (date: Date): string => holidays[formatDateKey(date)] || (monthHasAnyMenu(date) ? 'No Lunch' : 'Menu Coming Soon');
   const emptyDaySubtext = (date: Date): string => monthHasAnyMenu(date)
       ? 'No lunch is scheduled for this day.'
       : "This month's menu hasn't been published yet — check back soon!";
