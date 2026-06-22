@@ -214,6 +214,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
+  const [finActivity, setFinActivity] = useState<'all' | 'order' | 'wallet'>('all'); // Finance → activity filter
   // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
@@ -2008,10 +2009,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const exportFinanceCSV = () => {
       const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
       const rows: string[][] = [['Type', 'Date', 'Account', 'Amount', 'Method', 'Status', 'Invoice', 'PO', 'Due', 'Paid']];
-      orders.filter(o => o.status === 'confirmed').forEach(o => rows.push(['Parent', o.date || '', (o as any).studentName || '', (o.totalPrice || 0).toFixed(2), (o as any).subscription ? 'membership' : 'card', 'collected', '', '', '', (o as any).paidAt || '']));
+      orders.filter(o => o.status === 'confirmed').forEach(o => rows.push(['Parent', o.date || '', (o as any).studentName || '', (o.totalPrice || 0).toFixed(2), (o as any).paymentMethod || ((o as any).subscription ? 'membership' : 'card'), 'collected', '', '', '', (o as any).paidAt || '']));
       bulkOrders.filter(o => o.status === 'confirmed').forEach(o => {
           const owed = o.paymentStatus === 'invoiced';
-          rows.push(['School', o.date || '', schoolNm(o.schoolId), (o.totalPrice || 0).toFixed(2), owed ? 'check' : 'electronic', owed ? 'owed' : 'collected', o.invoiceNumber || '', o.poNumber || '', o.dueDate || '', o.paidAt || '']);
+          rows.push(['School', o.date || '', schoolNm(o.schoolId), (o.totalPrice || 0).toFixed(2), o.paymentMethod || (owed ? 'check' : '—'), owed ? 'owed' : 'collected', o.invoiceNumber || '', o.poNumber || '', o.dueDate || '', o.paidAt || '']);
       });
       const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -3204,6 +3205,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         if (!bySchool[k]) bySchool[k] = { owed: 0, overdue: false, orders: [] };
                         bySchool[k].owed += o.totalPrice || 0; bySchool[k].overdue = bySchool[k].overdue || od; bySchool[k].orders.push(o);
                     });
+                    // Collected, split by how it was paid (captured at confirm; older orders → "other").
+                    const methodTotals: Record<string, number> = { card: 0, bank: 0, check: 0, credit: 0, other: 0 };
+                    [...cfParent, ...collectedBulk].forEach(o => {
+                        const m = (o as any).paymentMethod;
+                        methodTotals[m === 'card' || m === 'bank' || m === 'check' || m === 'credit' ? m : 'other'] += o.totalPrice || 0;
+                    });
+                    const methodCards = [
+                        { k: 'card', label: '💳 Card', c: 'text-stone-800' },
+                        { k: 'bank', label: '🏦 Bank (ACH)', c: 'text-stone-800' },
+                        { k: 'check', label: '🧾 Check', c: 'text-stone-800' },
+                        { k: 'credit', label: '👛 Wallet credit', c: 'text-stone-800' },
+                        { k: 'other', label: '• Unrecorded', c: 'text-stone-400' },
+                    ].filter(m => methodTotals[m.k] > 0);
                     const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
                     const fmtD = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
                     const aging = [
@@ -3237,6 +3251,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             ))}
                         </div>
+
+                        {/* Collected by method */}
+                        {methodCards.length > 0 && (
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method</h3>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                                    {methodCards.map(m => (
+                                        <div key={m.k} className="bg-stone-50 rounded-2xl p-4">
+                                            <p className={`text-xl font-black font-display ${m.c}`}>${methodTotals[m.k].toFixed(2)}</p>
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{m.label}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         {/* A/R aging */}
                         <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
@@ -3275,6 +3304,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     ))}
                                 </div>
                             )}
+                        </div>
+
+                        {/* Activity — orders vs wallet-credit movements */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity</h3>
+                                <div className="inline-flex rounded-full p-1 bg-stone-100">
+                                    {([['all', 'All'], ['order', 'Orders'], ['wallet', 'Wallet credit']] as const).map(([k, label]) => (
+                                        <button key={k} onClick={() => setFinActivity(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finActivity === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                                    ))}
+                                </div>
+                            </div>
+                            {(() => {
+                                const filtered = activityLog.filter(l => finActivity === 'all' || (finActivity === 'order' ? l.type === 'ORDER' : l.type === 'CREDIT')).slice(0, 40);
+                                if (filtered.length === 0) return <p className="text-sm text-stone-400 font-bold py-6 text-center">No activity yet.</p>;
+                                return (
+                                    <div className="divide-y divide-stone-50">
+                                        {filtered.map((log, idx) => (
+                                            <div key={log.id + idx} className="flex items-center justify-between gap-3 py-2.5">
+                                                <div className="min-w-0 flex items-center gap-2.5">
+                                                    <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>{log.type === 'ORDER' ? 'Order' : 'Wallet'}</span>
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-bold text-stone-800 truncate">{log.description}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400">{log.user} · {log.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} {log.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+                                                    </div>
+                                                </div>
+                                                <span className="font-black text-stone-800 shrink-0">{log.amount}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                );
+                            })()}
                         </div>
                     </div>
                     );

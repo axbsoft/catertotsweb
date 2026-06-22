@@ -276,6 +276,14 @@ export async function confirmCheckout(
 
     const nowIso = new Date().toISOString();
     const dueIso = invoiceMode ? new Date(Date.now() + 30 * 86400000).toISOString() : null;
+    // How this was paid, for the finance breakdown. Stripe sessions are locked to one
+    // method, so payment_method_types[0] reliably tells card vs bank.
+    const pmTypes: string[] = session ? (session.payment_method_types || []) : [];
+    const paymentMethod = invoiceMode
+      ? "check"
+      : creditOnly
+        ? "credit"
+        : (pmTypes.includes("us_bank_account") && !pmTypes.includes("card") ? "bank" : "card");
     // One invoice number for the whole batch (covers every delivery on this checkout).
     let invoiceNumber = "";
     if (invoiceMode) {
@@ -286,6 +294,7 @@ export async function confirmCheckout(
     for (const w of writes) {
       tx.update(w.ref, {
         status: "confirmed",
+        paymentMethod,
         // Pay-by-check confirms the order for the kitchen but leaves it owed on Net-30
         // terms; everything else is paid here and now.
         ...(invoiceMode

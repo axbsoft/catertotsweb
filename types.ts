@@ -181,6 +181,7 @@ export interface OrderDetail {
   selectedOptions?: Record<string, string[]>;
   status: 'pending' | 'confirmed' | 'cancelled' | 'delivered';
   totalPrice: number;
+  paymentMethod?: 'card' | 'bank' | 'check' | 'credit'; // how it was paid, captured at confirm
   portionSize: PortionSize;
   notes?: string;
   rating?: MealRating; // Deprecated, kept for backward compatibility
@@ -238,6 +239,7 @@ export interface BulkOrder {
   checkNumber?: string;  // check #, recorded by CaterTots admin when marking paid
   invoiceNumber?: string; // human invoice no. (e.g. INV-00042), assigned at invoice time
   poNumber?: string;     // the school's purchase-order number, entered at checkout
+  paymentMethod?: 'card' | 'bank' | 'check' | 'credit'; // how it was paid, captured at confirm
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)
