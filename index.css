@@ -181,6 +181,18 @@ html.dark [class*="shadow-sky-"], html.dark [class*="shadow-blue-"], html.dark [
 html.dark [class*="shadow-purple-"], html.dark [class*="shadow-violet-"],
 html.dark [class*="shadow-brand-"] { --tw-shadow-color: rgba(0,0,0,0.5) !important; }
 
+/* Solid white borders (banner outline, meal-photo rings) read as a bright glowing
+   line on dark — soften to a barely-there light border. */
+html.dark .border-white { border-color: rgba(255,255,255,0.08) !important; }
+
+/* Pale ring "halos" (ring-4 ring-X-50/100 on selected/today cards) glow white on
+   dark. Drop the halo — the colored border already signals selection. */
+html.dark .ring-orange-50, html.dark .ring-orange-100,
+html.dark .ring-emerald-50, html.dark .ring-emerald-100,
+html.dark .ring-red-50, html.dark .ring-rose-50, html.dark .ring-rose-100,
+html.dark .ring-sky-50, html.dark .ring-sky-100,
+html.dark .ring-amber-50, html.dark .ring-lime-50 { --tw-ring-color: transparent !important; }
+
 /* Common translucent accent surfaces (X-50 at an opacity, e.g. zebra rows) → dark tints. */
 html.dark .bg-stone-50\/30, html.dark .bg-stone-50\/40, html.dark .bg-stone-50\/60 { background-color: rgba(21,24,29,0.6) !important; }
 html.dark .bg-orange-50\/30, html.dark .bg-orange-50\/40, html.dark .bg-orange-50\/60,
