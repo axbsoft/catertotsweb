@@ -1336,7 +1336,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                       <button onClick={() => setPayMethod('bank')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'bank' ? 'bg-white text-emerald-600 shadow-md ring-1 ring-emerald-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Bank · no fee</button>
                                       <button onClick={() => setPayMethod('card')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide transition-all ${payMethod === 'card' ? 'bg-white text-orange-600 shadow-md ring-1 ring-orange-100' : 'bg-stone-100 text-stone-400 hover:text-stone-600'}`}>Card · +{Math.round(CARD_SURCHARGE_PCT * 100)}%</button>
                                   </div>
+                                  <p className="text-[11px] font-medium text-stone-400 mt-2 px-1">Card payments add a {Math.round(CARD_SURCHARGE_PCT * 100)}% processing fee. Pay by bank (ACH) to avoid it.</p>
                               </div>
+                          )}
+                          {/* Card-only schools: no choice, so just disclose the fee. */}
+                          {!canPayBank && canPayCard && (
+                              <p className="text-[11px] font-medium text-stone-400 mb-4 px-1">A {Math.round(CARD_SURCHARGE_PCT * 100)}% card processing fee applies to this order.</p>
                           )}
 
                           <div className="space-y-2.5 text-sm">
