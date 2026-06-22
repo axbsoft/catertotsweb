@@ -4574,9 +4574,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* School team management (CaterTots admin) */}
         {teamSchoolId && (
             <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => setTeamSchoolId(null)}>
-                <div className="w-full max-w-lg animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
-                    <div className="flex justify-end mb-2"><button onClick={() => setTeamSchoolId(null)} className="w-9 h-9 rounded-full bg-white/90 text-stone-500 hover:bg-white flex items-center justify-center shadow">✕</button></div>
-                    <SchoolTeam schoolId={teamSchoolId} />
+                <div className="relative w-full max-w-lg bg-white rounded-[2rem] shadow-2xl border border-stone-100 p-7 max-h-[90vh] overflow-y-auto animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <button onClick={() => setTeamSchoolId(null)} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
+                    <SchoolTeam schoolId={teamSchoolId} bare />
                 </div>
             </div>
         )}
