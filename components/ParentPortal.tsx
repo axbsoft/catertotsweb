@@ -1341,19 +1341,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
       for (const [dateStr, selections] of Object.entries(quickFillCart)) {
           const sel = selections as QuickFillItem;
-          if (!sel.entreeId) continue; 
+          if (!sel.entreeId) continue;
 
-          // STRICT CUTOFF CHECK
-          if (!isOrderEditable(dateStr)) {
-              console.warn(`Order for ${dateStr} skipped due to cutoff time.`);
+          // Skip only fully-closed days; emergency-window days are still orderable
+          // (as the fixed emergency bundle).
+          const dayWindow = getDayWindow(dateStr);
+          if (dayWindow === 'closed') {
+              console.warn(`Order for ${dateStr} skipped — ordering window closed.`);
               continue;
           }
+          const isEmergency = dayWindow === 'emergency';
 
           // Check if there's an active order (ignore cancelled)
           const existing = orders.find(o => o.studentId === activeStudent.id && o.date === dateStr && o.status !== 'cancelled');
-          
-          const sideIds = [sel.side1Id, sel.side2Id].filter(Boolean);
-          const drinkId = sel.drinkId || undefined;
+
+          // Emergency lunches are a fixed bundle (apples, carrots & water); regular days
+          // use the parent's chosen sides/drink.
+          const sideIds = isEmergency ? [...EMERGENCY_SIDE_IDS] : [sel.side1Id, sel.side2Id].filter(Boolean);
+          const drinkId = isEmergency ? EMERGENCY_DRINK_ID : (sel.drinkId || undefined);
 
           let total = 0;
           const findItem = (id: string) => menuItems.find(i => i.id === id);
@@ -2130,31 +2135,39 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const monthDaysData = daysInMonth.map(d => {
           const isPast = d < new Date(new Date().setHours(0,0,0,0));
           const dateStr = formatDateKey(d);
-          const isClosed = d.getDay() === 0 || d.getDay() === 6 || !isOrderEditable(dateStr);
+          const dayWindow = getDayWindow(dateStr); // normal | emergency | closed
+          const isEmergency = dayWindow === 'emergency';
+          // A day is fillable while its window is open (normal OR emergency). Emergency
+          // days offer the fixed emergency entrées instead of the regular menu.
+          const isClosed = d.getDay() === 0 || d.getDay() === 6 || dayWindow === 'closed';
           const menu = getDailyMenu(d);
-          const dailyEntrees = menu.filter(i => i.category === 'entree');
+          const dailyEntrees = isEmergency ? emergencyEntrees : menu.filter(i => i.category === 'entree');
           return {
               date: d,
               isPast,
               isClosed,
+              isEmergency,
               entrees: dailyEntrees,
               dateStr
           };
       }).filter(d => !d.isPast && !d.isClosed && d.entrees.length > 0);
 
       const allDateStrings = monthDaysData.map(d => d.dateStr);
+      const emergencyDates = new Set(monthDaysData.filter(d => d.isEmergency).map(d => d.dateStr));
 
       let grandTotal = 0;
       let totalSelectedDays = 0;
 
       Object.entries(quickFillCart).forEach(([dateStr, selections]) => {
           const sel = selections as QuickFillItem;
-          if (!sel.entreeId) return; 
+          if (!sel.entreeId) return;
           totalSelectedDays++;
+          const isEmergency = emergencyDates.has(dateStr);
           const entree = menuItems.find(i => i.id === sel.entreeId);
-          const side1 = menuItems.find(i => i.id === sel.side1Id);
-          const side2 = menuItems.find(i => i.id === sel.side2Id);
-          const drink = menuItems.find(i => i.id === sel.drinkId);
+          // Emergency days are billed as the fixed bundle, not the carried-over defaults.
+          const side1 = menuItems.find(i => i.id === (isEmergency ? EMERGENCY_SIDE_IDS[0] : sel.side1Id));
+          const side2 = menuItems.find(i => i.id === (isEmergency ? EMERGENCY_SIDE_IDS[1] : sel.side2Id));
+          const drink = menuItems.find(i => i.id === (isEmergency ? EMERGENCY_DRINK_ID : sel.drinkId));
 
           const getPrice = (item: MenuItem) => portionPrice(item, activeStudent.portionSize);
 
@@ -2218,30 +2231,38 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       <div className="space-y-3 animate-in fade-in">
                           <p className="text-sm text-stone-500 font-medium px-1">Pick an entrée for each day. Sides &amp; drink are pre-filled from your defaults — tap “Sides &amp; drink” on a day to tweak.</p>
                           {monthDaysData.map(dayData => {
-                              const { dateStr, date, entrees } = dayData;
+                              const { dateStr, date, entrees, isEmergency } = dayData;
                               const selection: QuickFillItem = quickFillCart[dateStr] || { entreeId: '', side1Id: '', side2Id: '', drinkId: '' };
                               const isSelected = !!selection.entreeId;
                               const expanded = qfExpandedDay === dateStr;
                               return (
-                                  <div key={dateStr} className={`bg-white rounded-3xl border shadow-sm p-4 transition-colors ${isSelected ? 'border-emerald-200' : 'border-stone-100'}`}>
+                                  <div key={dateStr} className={`bg-white rounded-3xl border shadow-sm p-4 transition-colors ${isEmergency ? 'border-rose-200' : isSelected ? 'border-emerald-200' : 'border-stone-100'}`}>
                                       <div className="flex items-center gap-3">
-                                          <div className={`w-12 h-14 rounded-2xl flex flex-col items-center justify-center shrink-0 border ${isSelected ? 'bg-emerald-50 border-emerald-100' : 'bg-stone-50 border-stone-100'}`}>
+                                          <div className={`w-12 h-14 rounded-2xl flex flex-col items-center justify-center shrink-0 border ${isEmergency ? 'bg-rose-50 border-rose-100' : isSelected ? 'bg-emerald-50 border-emerald-100' : 'bg-stone-50 border-stone-100'}`}>
                                               <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                              <span className={`text-xl font-black font-display leading-none ${isSelected ? 'text-brand-greenDark' : 'text-stone-800'}`}>{date.getDate()}</span>
+                                              <span className={`text-xl font-black font-display leading-none ${isEmergency ? 'text-brand-red' : isSelected ? 'text-brand-greenDark' : 'text-stone-800'}`}>{date.getDate()}</span>
                                           </div>
                                           <div className="flex-1 min-w-0">
-                                              <CustomFoodSelect value={selection.entreeId} onChange={(val) => handleQuickFillChange(dateStr, 'entreeId', val)} options={entrees} placeholder="Pick an entrée…" activeStudent={activeStudent} className="w-full" />
+                                              {isEmergency && <p className="text-[9px] font-black uppercase tracking-widest text-brand-red mb-1">🚨 Emergency lunch</p>}
+                                              <CustomFoodSelect value={selection.entreeId} onChange={(val) => handleQuickFillChange(dateStr, 'entreeId', val)} options={entrees} placeholder={isEmergency ? 'Pick an emergency entrée…' : 'Pick an entrée…'} activeStudent={activeStudent} className="w-full" />
                                           </div>
                                       </div>
-                                      <button onClick={() => setQfExpandedDay(expanded ? null : dateStr)} className="mt-2 text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600">
-                                          {expanded ? '▾ Hide sides' : '▸ Sides & drink'}
-                                      </button>
-                                      {expanded && (
-                                          <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
-                                              <CustomFoodSelect value={selection.side1Id} onChange={(val) => handleQuickFillChange(dateStr, 'side1Id', val)} options={availableSides} placeholder="Side 1 (None)" allowNone={true} activeStudent={activeStudent} />
-                                              <CustomFoodSelect value={selection.side2Id} onChange={(val) => handleQuickFillChange(dateStr, 'side2Id', val)} options={availableSides} placeholder="Side 2 (None)" allowNone={true} activeStudent={activeStudent} />
-                                              <CustomFoodSelect value={selection.drinkId} onChange={(val) => handleQuickFillChange(dateStr, 'drinkId', val)} options={availableDrinks} placeholder="Drink (None)" allowNone={true} activeStudent={activeStudent} />
-                                          </div>
+                                      {isEmergency ? (
+                                          // Emergency lunches are a fixed bundle — no side/drink choices.
+                                          <p className="mt-2 text-[10px] font-bold text-stone-400 tracking-wide">Includes apples, carrots &amp; water.</p>
+                                      ) : (
+                                          <>
+                                              <button onClick={() => setQfExpandedDay(expanded ? null : dateStr)} className="mt-2 text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600">
+                                                  {expanded ? '▾ Hide sides' : '▸ Sides & drink'}
+                                              </button>
+                                              {expanded && (
+                                                  <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
+                                                      <CustomFoodSelect value={selection.side1Id} onChange={(val) => handleQuickFillChange(dateStr, 'side1Id', val)} options={availableSides} placeholder="Side 1 (None)" allowNone={true} activeStudent={activeStudent} />
+                                                      <CustomFoodSelect value={selection.side2Id} onChange={(val) => handleQuickFillChange(dateStr, 'side2Id', val)} options={availableSides} placeholder="Side 2 (None)" allowNone={true} activeStudent={activeStudent} />
+                                                      <CustomFoodSelect value={selection.drinkId} onChange={(val) => handleQuickFillChange(dateStr, 'drinkId', val)} options={availableDrinks} placeholder="Drink (None)" allowNone={true} activeStudent={activeStudent} />
+                                                  </div>
+                                              )}
+                                          </>
                                       )}
                                   </div>
                               );
@@ -2263,15 +2284,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                   {monthDaysData.filter(d => quickFillCart[d.dateStr]?.entreeId).map(dayData => {
                                       const sel = quickFillCart[dayData.dateStr];
                                       const nm = (id: string) => menuItems.find(i => i.id === id)?.name;
-                                      const parts = [nm(sel.side1Id), nm(sel.side2Id), nm(sel.drinkId)].filter(Boolean);
+                                      const parts = dayData.isEmergency
+                                          ? [...EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID].map(nm).filter(Boolean)
+                                          : [nm(sel.side1Id), nm(sel.side2Id), nm(sel.drinkId)].filter(Boolean);
                                       return (
-                                          <div key={dayData.dateStr} className="bg-white rounded-3xl border border-stone-100 shadow-sm p-4 flex items-center gap-3">
-                                              <div className="w-12 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex flex-col items-center justify-center shrink-0">
+                                          <div key={dayData.dateStr} className={`bg-white rounded-3xl border shadow-sm p-4 flex items-center gap-3 ${dayData.isEmergency ? 'border-rose-200' : 'border-stone-100'}`}>
+                                              <div className={`w-12 h-14 rounded-2xl border flex flex-col items-center justify-center shrink-0 ${dayData.isEmergency ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
                                                   <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{dayData.date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                  <span className="text-xl font-black font-display leading-none text-brand-greenDark">{dayData.date.getDate()}</span>
+                                                  <span className={`text-xl font-black font-display leading-none ${dayData.isEmergency ? 'text-brand-red' : 'text-brand-greenDark'}`}>{dayData.date.getDate()}</span>
                                               </div>
                                               <div className="min-w-0 flex-1">
-                                                  <p className="font-black text-stone-800 text-sm break-words">{nm(sel.entreeId)}</p>
+                                                  <p className="font-black text-stone-800 text-sm break-words">{dayData.isEmergency && '🚨 '}{nm(sel.entreeId)}</p>
                                                   {parts.length > 0 && <p className="text-[11px] text-stone-400 font-medium">{parts.join(' · ')}</p>}
                                               </div>
                                           </div>
@@ -3651,6 +3674,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 onClick={() => !isClosed && setSelectedDay(day)}
                                                 className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow} ${isClosed && !order ? '' : 'cursor-pointer'}`}
                                             >
+                                                {!order && getDayWindow(dateStr) === 'emergency' && (
+                                                    <span className="absolute top-3 right-4 text-2xl animate-pulse" title="Emergency lunch available">🚨</span>
+                                                )}
                                                 <div className="text-center mb-6 mt-2">
                                                     <p className="text-xs font-black uppercase tracking-widest text-stone-400 dark:text-stone-500 mb-1">{day.toLocaleDateString('en-US', { weekday: 'long' })}</p>
                                                     <p className={`text-5xl font-black font-display ${isClosed && !order ? 'text-stone-300 dark:text-stone-600' : dateColor}`}>{day.getDate()}</p>
@@ -3884,6 +3910,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const order = orders.find(o => o.studentId === selectedStudentId && o.date === dateStr && o.status !== 'cancelled');
                                 const isEditable = isOrderEditable(dateStr);
                                 const isClosed = !order && getDayWindow(dateStr) === 'closed';
+                                const isEmergencyDay = !order && getDayWindow(dateStr) === 'emergency';
                                 const isDayOff = !hasMenuScheduled(dateStr);
                                 const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
                                 const mealServed = !!order && isMealOver(dateStr) && order.status !== 'cancelled';
@@ -3920,6 +3947,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         {sideChips && <div className="mt-1.5">{sideChips}</div>}
                                                     </div>
                                                 </div>
+                                            ) : isEmergencyDay ? (
+                                                <p className="text-brand-red font-black text-xs uppercase tracking-widest">Emergency lunch available · tap to order</p>
                                             ) : (
                                                 <p className="text-stone-300 font-bold text-xs uppercase tracking-widest">No Selection</p>
                                             )}
@@ -3947,6 +3976,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 ) : (
                                                     <button onClick={(e) => { e.stopPropagation(); setLockedOrder(order); }} className="text-sm text-stone-400 hover:text-brand-red transition-colors px-1" title="Why is this locked?">🔒</button>
                                                 )
+                                            ) : isEmergencyDay ? (
+                                                <span className="px-3 py-1.5 rounded-full bg-brand-red text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 group-hover:bg-red-600 transition-colors">🚨 Emergency</span>
                                             ) : !isClosed ? (
                                                 <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-stone-100 flex items-center justify-center text-stone-400 group-hover:bg-orange-100 group-hover:text-orange-500 transition-colors">
                                                     +
