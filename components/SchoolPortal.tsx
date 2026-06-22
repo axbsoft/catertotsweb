@@ -1759,7 +1759,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         )}
 
         {/* Banner — month, school name & view switcher (matches the parent portal) */}
-        <div className="relative group rounded-[2.5rem]">
+        <div className="relative group rounded-[2.5rem] mb-4">
             <div className="absolute inset-0 bg-white rounded-[2.5rem] shadow-xl shadow-stone-200/50 border border-white overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform duration-700"></div>
                 <div className="absolute bottom-0 left-0 w-32 h-32 bg-lime-50 rounded-full translate-y-1/2 -translate-x-1/2 group-hover:scale-110 transition-transform duration-700 delay-100"></div>
