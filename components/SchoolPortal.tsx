@@ -997,18 +997,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             </div>
                         )}
                         
-                        {viewItemDetails.tags && viewItemDetails.tags.length > 0 && (
-                            <div>
-                                <h4 className="text-xs font-black uppercase tracking-widest text-stone-400 mb-3">Tags</h4>
-                                <div className="flex flex-wrap gap-2">
-                                    {viewItemDetails.tags.map(t => (
-                                        <span key={t} className="px-3 py-1 bg-stone-100 text-stone-500 rounded-lg text-xs font-bold border border-stone-200 uppercase tracking-wide">
-                                            {t}
-                                        </span>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
                     </div>
                     </div>
                 </div>
