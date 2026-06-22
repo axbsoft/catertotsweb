@@ -154,9 +154,8 @@ const NutritionReport: React.FC<{
           </div>
 
           {/* Stat tiles */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
             {tile(meals, 'Lunches eaten', 'text-emerald-600')}
-            {tile(`$${spent.toFixed(0)}`, 'Spent on lunch', 'text-orange-500')}
             {tile(round(totals.calories), 'Total calories', 'text-amber-500')}
             {tile(<>{round(totals.proteinG)}<span className="text-xl">g</span></>, 'Protein fuelled', 'text-sky-600')}
           </div>

@@ -3674,9 +3674,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 onClick={() => !isClosed && setSelectedDay(day)}
                                                 className={`min-h-[24rem] rounded-[3rem] p-4 flex flex-col transition-all group relative overflow-hidden border-2 shrink-0 ${cardBg} ${shadow} ${isClosed && !order ? '' : 'cursor-pointer'}`}
                                             >
-                                                {!order && getDayWindow(dateStr) === 'emergency' && (
-                                                    <span className="absolute top-3 right-4 text-2xl animate-pulse" title="Emergency lunch available">🚨</span>
-                                                )}
                                                 <div className="text-center mb-6 mt-2">
                                                     <p className="text-xs font-black uppercase tracking-widest text-stone-400 dark:text-stone-500 mb-1">{day.toLocaleDateString('en-US', { weekday: 'long' })}</p>
                                                     <p className={`text-5xl font-black font-display ${isClosed && !order ? 'text-stone-300 dark:text-stone-600' : dateColor}`}>{day.getDate()}</p>
@@ -3719,7 +3716,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                         </>
                                                     ) : !isClosed ? (
                                                         getDayWindow(dateStr) === 'emergency' ? (
-                                                            <span className="mt-4 px-4 py-1.5 bg-brand-red text-white text-[10px] font-black uppercase tracking-widest rounded-full">🚨 Emergency</span>
+                                                            <div className="flex flex-col items-center text-center">
+                                                                <div className="w-14 h-14 rounded-full bg-rose-100 flex items-center justify-center text-2xl mb-3">🚨</div>
+                                                                <span className="inline-flex items-center gap-1 bg-brand-red text-white text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full">Emergency</span>
+                                                                <p className="text-[9px] font-black uppercase tracking-wider text-brand-red mt-1.5">Tap to order</p>
+                                                            </div>
                                                         ) : (
                                                             <span className="mt-4 px-4 py-1.5 bg-stone-100 dark:bg-stone-800 text-stone-500 hover:bg-orange-100 hover:text-orange-600 text-[10px] font-black uppercase tracking-widest rounded-full transition-colors">+ Order</span>
                                                         )
