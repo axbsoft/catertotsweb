@@ -20,8 +20,9 @@ import os
 # We draw landscape (long edge horizontal); the printer rotation is set in config.
 WIDTH = 991    # along the 90mm length
 HEIGHT = 306   # across the 29mm width
-MARGIN = 20
-GAP = 16       # vertical space between lines — roomy so the stack fills the label
+MARGIN = 14
+GAP = 7        # vertical space between lines
+CHIP_GAP = 16  # extra space above a chip line (e.g. portion) so it's set apart
 QR_BOX = 240   # target QR size (px); ~20mm — big enough to scan off thermal stock
 QR_LANE = 262  # horizontal space reserved on the right when a QR is shown
 
@@ -99,10 +100,13 @@ def _compose(lines, invert=False, qr=None, qr_caption=None):
     for _, font, _is_chip in lines:
         ascent, descent = font.getmetrics()
         heights.append(ascent + descent)
-    total = sum(heights) + GAP * (len(lines) - 1)
+    chip_extra = sum(CHIP_GAP for i, (_, _, c) in enumerate(lines) if c and i > 0)
+    total = sum(heights) + GAP * (len(lines) - 1) + chip_extra
     y = max(MARGIN, (HEIGHT - total) // 2)
 
     for i, (text, font, is_chip) in enumerate(lines):
+        if is_chip and i > 0:
+            y += CHIP_GAP  # set the portion chip apart from the sides line
         w = _text_w(draw, text, font)
         x = cx - w // 2
         if is_chip:
