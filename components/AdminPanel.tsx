@@ -215,6 +215,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
   const [finActivity, setFinActivity] = useState<'all' | 'order' | 'wallet'>('all'); // Finance → activity filter
+  const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'activity'>('overview'); // Finance sub-tab
+  const [finPeriod, setFinPeriod] = useState<'week' | 'month' | 'all'>('month'); // Finance date range
   // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
@@ -3178,18 +3180,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 {reportView === 'finance' && (() => {
-                    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-                    const inMonth = (iso?: string) => !!iso && new Date(iso) >= monthStart;
+                    // Date range for collected/refunds/activity (A/R is always "as of now").
+                    const periodStart = (() => {
+                        if (finPeriod === 'all') return new Date(0);
+                        const d = new Date(); d.setHours(0, 0, 0, 0);
+                        if (finPeriod === 'week') { const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); } else { d.setDate(1); }
+                        return d;
+                    })();
+                    const inPeriod = (iso?: string) => finPeriod === 'all' || (!!iso && new Date(iso) >= periodStart);
+                    const periodWord = finPeriod === 'week' ? 'this week' : finPeriod === 'month' ? 'this month' : 'all time';
                     const sum = (arr: any[]) => arr.reduce((a, o) => a + (o.totalPrice || 0), 0);
                     const cfParent = orders.filter(o => o.status === 'confirmed');
                     const cfBulk = bulkOrders.filter(o => o.status === 'confirmed');
                     const owed = cfBulk.filter(o => o.paymentStatus === 'invoiced');
                     const collectedBulk = cfBulk.filter(o => o.paymentStatus !== 'invoiced');
-                    const collectedAll = sum(cfParent) + sum(collectedBulk);
-                    const collectedMonth = sum(cfParent.filter(o => inMonth((o as any).paidAt || o.date))) + sum(collectedBulk.filter(o => inMonth((o as any).paidAt || o.date)));
+                    const collectedOrders = [...cfParent, ...collectedBulk];
+                    const inP = (o: any) => inPeriod(o.paidAt || o.date);
+                    const collectedPeriod = sum(collectedOrders.filter(inP));
+                    const collectedAll = sum(collectedOrders);
                     const owedAll = sum(owed);
-                    const refundsAll = [...orders, ...bulkOrders].reduce((a, o) => a + ((o as any).refundAmount || 0), 0);
-                    // A/R aging by days past due.
+                    const refundsPeriod = [...orders, ...bulkOrders]
+                        .filter(o => ((o as any).refundAmount || 0) > 0 && inPeriod((o as any).refundedAt || (o as any).createdAt || o.date))
+                        .reduce((a, o) => a + ((o as any).refundAmount || 0), 0);
+                    // A/R aging (point-in-time).
                     const now = Date.now();
                     const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
                     owed.forEach(o => {
@@ -3205,18 +3218,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         if (!bySchool[k]) bySchool[k] = { owed: 0, overdue: false, orders: [] };
                         bySchool[k].owed += o.totalPrice || 0; bySchool[k].overdue = bySchool[k].overdue || od; bySchool[k].orders.push(o);
                     });
-                    // Collected, split by how it was paid (captured at confirm; older orders → "other").
+                    // Collected by method (within the period).
                     const methodTotals: Record<string, number> = { card: 0, bank: 0, check: 0, credit: 0, other: 0 };
-                    [...cfParent, ...collectedBulk].forEach(o => {
+                    collectedOrders.filter(inP).forEach(o => {
                         const m = (o as any).paymentMethod;
                         methodTotals[m === 'card' || m === 'bank' || m === 'check' || m === 'credit' ? m : 'other'] += o.totalPrice || 0;
                     });
                     const methodCards = [
-                        { k: 'card', label: '💳 Card', c: 'text-stone-800' },
-                        { k: 'bank', label: '🏦 Bank (ACH)', c: 'text-stone-800' },
-                        { k: 'check', label: '🧾 Check', c: 'text-stone-800' },
-                        { k: 'credit', label: '👛 Wallet credit', c: 'text-stone-800' },
-                        { k: 'other', label: '• Unrecorded', c: 'text-stone-400' },
+                        { k: 'card', label: '💳 Card' }, { k: 'bank', label: '🏦 Bank (ACH)' }, { k: 'check', label: '🧾 Check' },
+                        { k: 'credit', label: '👛 Wallet credit' }, { k: 'other', label: '• Unrecorded' },
                     ].filter(m => methodTotals[m.k] > 0);
                     const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
                     const fmtD = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
@@ -3227,116 +3237,143 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         { k: 'd90', label: '61–90 days', v: buckets.d90, c: 'text-rose-600' },
                         { k: 'd90p', label: '90+ days', v: buckets.d90p, c: 'text-rose-700' },
                     ];
+                    const tabBtn = (k: typeof finTab, label: string) => (
+                        <button onClick={() => setFinTab(k)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${finTab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                    );
                     return (
                     <div className="space-y-6 animate-in fade-in">
-                        <div className="flex items-center justify-between">
+                        {/* Header: title + period filter + export */}
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
                             <div>
                                 <h2 className="text-2xl font-black text-stone-800 font-display">💰 Money</h2>
                                 <p className="text-sm font-medium text-stone-500 mt-0.5">Cash collected vs. what's still owed (accounts receivable).</p>
                             </div>
-                            <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export CSV</button>
-                        </div>
-
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                            {[
-                                { label: 'Collected (month)', value: `$${collectedMonth.toFixed(2)}`, hint: 'cash received this month', color: 'text-emerald-600' },
-                                { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: 'paid orders', color: 'text-stone-800' },
-                                { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owed.length} unpaid invoice${owed.length === 1 ? '' : 's'}`, color: 'text-amber-600' },
-                                { label: 'Refunds (all-time)', value: `$${refundsAll.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
-                            ].map(s => (
-                                <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
-                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
-                                    <p className={`text-3xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
-                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
+                            <div className="flex items-center gap-2">
+                                <div className="inline-flex rounded-full p-1 bg-stone-100">
+                                    {([['week', 'Week'], ['month', 'Month'], ['all', 'All time']] as const).map(([k, label]) => (
+                                        <button key={k} onClick={() => setFinPeriod(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finPeriod === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                                    ))}
                                 </div>
-                            ))}
+                                <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
+                            </div>
                         </div>
 
-                        {/* Collected by method */}
-                        {methodCards.length > 0 && (
-                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method</h3>
-                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                                    {methodCards.map(m => (
-                                        <div key={m.k} className="bg-stone-50 rounded-2xl p-4">
-                                            <p className={`text-xl font-black font-display ${m.c}`}>${methodTotals[m.k].toFixed(2)}</p>
-                                            <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{m.label}</p>
+                        {/* Sub-tabs */}
+                        <div className="inline-flex bg-stone-100 rounded-2xl p-1">
+                            {tabBtn('overview', 'Overview')}
+                            {tabBtn('receivables', `Receivables${owed.length ? ` · ${owed.length}` : ''}`)}
+                            {tabBtn('activity', 'Activity')}
+                        </div>
+
+                        {finTab === 'overview' && (
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                    {[
+                                        { label: `Collected (${finPeriod === 'all' ? 'all-time' : finPeriod})`, value: `$${collectedPeriod.toFixed(2)}`, hint: `cash received ${periodWord}`, color: 'text-emerald-600' },
+                                        { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: 'paid orders', color: 'text-stone-800' },
+                                        { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owed.length} unpaid invoice${owed.length === 1 ? '' : 's'} · as of now`, color: 'text-amber-600' },
+                                        { label: `Refunds (${finPeriod === 'all' ? 'all-time' : finPeriod})`, value: `$${refundsPeriod.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
+                                    ].map(s => (
+                                        <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                                            <p className={`text-3xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                                            <p className="text-[11px] font-bold text-stone-400 mt-0.5">{s.hint}</p>
                                         </div>
                                     ))}
+                                </div>
+                                <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method <span className="text-stone-400 normal-case font-bold tracking-normal">· {periodWord}</span></h3>
+                                    {methodCards.length === 0 ? (
+                                        <p className="text-sm text-stone-400 font-bold py-2">No payments collected {periodWord}.</p>
+                                    ) : (
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                                            {methodCards.map(m => (
+                                                <div key={m.k} className="bg-stone-50 rounded-2xl p-4">
+                                                    <p className={`text-xl font-black font-display ${m.k === 'other' ? 'text-stone-400' : 'text-stone-800'}`}>${methodTotals[m.k].toFixed(2)}</p>
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{m.label}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}
 
-                        {/* A/R aging */}
-                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Receivables aging</h3>
-                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                                {aging.map(a => (
-                                    <div key={a.k} className="bg-stone-50 rounded-2xl p-4 text-center">
-                                        <p className={`text-xl font-black font-display ${a.v > 0 ? a.c : 'text-stone-300'}`}>${a.v.toFixed(2)}</p>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{a.label}</p>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Owed by school */}
-                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Owed by school</h3>
-                            {Object.keys(bySchool).length === 0 ? (
-                                <p className="text-sm text-stone-400 font-bold py-4 text-center">No outstanding invoices — all caught up. 🎉</p>
-                            ) : (
-                                <div className="divide-y divide-stone-50">
-                                    {Object.entries(bySchool).sort((a, b) => b[1].owed - a[1].owed).map(([sid, info]) => (
-                                        <div key={sid} className="flex items-center justify-between gap-4 py-3">
-                                            <div className="min-w-0">
-                                                <p className="font-bold text-stone-800 text-sm truncate">{schoolNm(sid)} {info.overdue && <span className="text-[10px] font-black uppercase tracking-wide text-rose-500">· overdue</span>}</p>
-                                                <p className="text-[11px] font-bold text-stone-400">{info.orders.length} invoice{info.orders.length === 1 ? '' : 's'} · earliest due {fmtD(info.orders.map(o => o.dueDate).sort()[0])}</p>
-                                            </div>
-                                            <div className="flex items-center gap-2 shrink-0">
-                                                <span className="font-black text-stone-800">${info.owed.toFixed(2)}</span>
-                                                <button onClick={() => emailInvoice(info.orders[0])} disabled={emailingInvoiceId === info.orders[0].id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 hover:text-stone-900 transition-colors disabled:opacity-40">{emailingInvoiceId === info.orders[0].id ? '…' : '✉ Email'}</button>
-                                                {info.orders.map(o => (
-                                                    <button key={o.id} onClick={() => markInvoicePaid(o)} disabled={markingPaidId === o.id} title={`Mark ${o.invoiceNumber || fmtD(o.date)} paid`} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === o.id ? '…' : `Paid ${info.orders.length > 1 ? fmtD(o.date) : ''}`.trim()}</button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Activity — orders vs wallet-credit movements */}
-                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity</h3>
-                                <div className="inline-flex rounded-full p-1 bg-stone-100">
-                                    {([['all', 'All'], ['order', 'Orders'], ['wallet', 'Wallet credit']] as const).map(([k, label]) => (
-                                        <button key={k} onClick={() => setFinActivity(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finActivity === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
-                                    ))}
-                                </div>
-                            </div>
-                            {(() => {
-                                const filtered = activityLog.filter(l => finActivity === 'all' || (finActivity === 'order' ? l.type === 'ORDER' : l.type === 'CREDIT')).slice(0, 40);
-                                if (filtered.length === 0) return <p className="text-sm text-stone-400 font-bold py-6 text-center">No activity yet.</p>;
-                                return (
-                                    <div className="divide-y divide-stone-50">
-                                        {filtered.map((log, idx) => (
-                                            <div key={log.id + idx} className="flex items-center justify-between gap-3 py-2.5">
-                                                <div className="min-w-0 flex items-center gap-2.5">
-                                                    <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>{log.type === 'ORDER' ? 'Order' : 'Wallet'}</span>
-                                                    <div className="min-w-0">
-                                                        <p className="text-sm font-bold text-stone-800 truncate">{log.description}</p>
-                                                        <p className="text-[11px] font-bold text-stone-400">{log.user} · {log.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} {log.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
-                                                    </div>
-                                                </div>
-                                                <span className="font-black text-stone-800 shrink-0">{log.amount}</span>
+                        {finTab === 'receivables' && (
+                            <div className="space-y-6">
+                                <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Receivables aging <span className="text-stone-400 normal-case font-bold tracking-normal">· as of now</span></h3>
+                                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                        {aging.map(a => (
+                                            <div key={a.k} className="bg-stone-50 rounded-2xl p-4 text-center">
+                                                <p className={`text-xl font-black font-display ${a.v > 0 ? a.c : 'text-stone-300'}`}>${a.v.toFixed(2)}</p>
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{a.label}</p>
                                             </div>
                                         ))}
                                     </div>
-                                );
-                            })()}
-                        </div>
+                                </div>
+                                <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Owed by school</h3>
+                                    {Object.keys(bySchool).length === 0 ? (
+                                        <p className="text-sm text-stone-400 font-bold py-4 text-center">No outstanding invoices — all caught up. 🎉</p>
+                                    ) : (
+                                        <div className="divide-y divide-stone-50">
+                                            {Object.entries(bySchool).sort((a, b) => b[1].owed - a[1].owed).map(([sid, info]) => (
+                                                <div key={sid} className="flex items-center justify-between gap-4 py-3">
+                                                    <div className="min-w-0">
+                                                        <p className="font-bold text-stone-800 text-sm truncate">{schoolNm(sid)} {info.overdue && <span className="text-[10px] font-black uppercase tracking-wide text-rose-500">· overdue</span>}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400">{info.orders.length} invoice{info.orders.length === 1 ? '' : 's'} · earliest due {fmtD(info.orders.map(o => o.dueDate).sort()[0])}</p>
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <span className="font-black text-stone-800">${info.owed.toFixed(2)}</span>
+                                                        <button onClick={() => emailInvoice(info.orders[0])} disabled={emailingInvoiceId === info.orders[0].id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 hover:text-stone-900 transition-colors disabled:opacity-40">{emailingInvoiceId === info.orders[0].id ? '…' : '✉ Email'}</button>
+                                                        {info.orders.map(o => (
+                                                            <button key={o.id} onClick={() => markInvoicePaid(o)} disabled={markingPaidId === o.id} title={`Mark ${o.invoiceNumber || fmtD(o.date)} paid`} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === o.id ? '…' : `Paid ${info.orders.length > 1 ? fmtD(o.date) : ''}`.trim()}</button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {finTab === 'activity' && (
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {periodWord}</span></h3>
+                                    <div className="inline-flex rounded-full p-1 bg-stone-100">
+                                        {([['all', 'All'], ['order', 'Orders'], ['wallet', 'Wallet credit']] as const).map(([k, label]) => (
+                                            <button key={k} onClick={() => setFinActivity(k)} className={`px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide transition-colors ${finActivity === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                                {(() => {
+                                    const filtered = activityLog
+                                        .filter(l => finActivity === 'all' || (finActivity === 'order' ? l.type === 'ORDER' : l.type === 'CREDIT'))
+                                        .filter(l => finPeriod === 'all' || l.date >= periodStart)
+                                        .slice(0, 60);
+                                    if (filtered.length === 0) return <p className="text-sm text-stone-400 font-bold py-6 text-center">No activity {periodWord}.</p>;
+                                    return (
+                                        <div className="divide-y divide-stone-50">
+                                            {filtered.map((log, idx) => (
+                                                <div key={log.id + idx} className="flex items-center justify-between gap-3 py-2.5">
+                                                    <div className="min-w-0 flex items-center gap-2.5">
+                                                        <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>{log.type === 'ORDER' ? 'Order' : 'Wallet'}</span>
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-bold text-stone-800 truncate">{log.description}</p>
+                                                            <p className="text-[11px] font-bold text-stone-400">{log.user} · {log.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} {log.date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+                                                        </div>
+                                                    </div>
+                                                    <span className="font-black text-stone-800 shrink-0">{log.amount}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
                     </div>
                     );
                 })()}
