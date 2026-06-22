@@ -3351,6 +3351,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     <img src={orderedEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
                                                 )}
                                                 <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{order.entreeName || orderedEntree?.name || 'Meal Ordered'}</p>
+                                                {renderSelectedChips(order, { center: true, imagesOnly: true }) && (
+                                                    <div className="mt-2 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
+                                                )}
                                                 {isMealOver(order.date) && order.status !== 'cancelled' ? (
                                                     <div className="mt-2">{renderMealRating(order, true)}</div>
                                                 ) : isEditable ? (
@@ -3904,6 +3907,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ))}
                                                         </div>
                                                         <p className="text-xs text-stone-400 line-clamp-1 hidden sm:block">{entree.description}</p>
+                                                        {order && renderSelectedChips(order, { imagesOnly: true }) && (
+                                                            <div className="mt-1.5">{renderSelectedChips(order, { imagesOnly: true })}</div>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ) : (
