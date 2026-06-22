@@ -22,6 +22,15 @@ export const BOXED_FEE_PER_ITEM = 0.10;
 // processing fees (bank/ACH is exempt). Mirrored server-side in create-checkout-session.
 export const CARD_SURCHARGE_PCT = 0.03;
 
+// Remit-to / business details printed on pay-by-check invoices. UPDATE these with the
+// real CaterTots mailing address + billing email before sending invoices to schools.
+export const REMIT_TO = {
+  name: 'CaterTots',
+  addressLines: ['123 Main St', 'Your City, ST 00000'],
+  email: 'billing@catertots.com',
+  phone: '',
+};
+
 // Authoritative-shape pricing for a school BULK order, shared by every client cart/
 // breakdown AND mirrored by the server (api/_lib/orderPricing.ts) so the displayed
 // total and the charged total can never drift.

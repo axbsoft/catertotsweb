@@ -451,21 +451,21 @@ const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bu
 // --- PAY BY CHECK (invoice / Net-30, no Stripe) ---
 // Confirms school bulk orders on account. The server checks the school is allowed to
 // pay by check, then marks the orders confirmed + invoiced. Returns true if handled.
-const confirmByCheck = async (orderIds: string[]): Promise<boolean> => {
+const confirmByCheck = async (orderIds: string[], poNumber?: string): Promise<{ ok: boolean; error?: string }> => {
     try {
         const token = await auth.currentUser?.getIdToken();
-        if (!token) return false;
+        if (!token) return { ok: false };
         const resp = await fetch('/api/orders/confirm', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ orderIds, collection: 'bulk_orders', method: 'check' }),
+            body: JSON.stringify({ orderIds, collection: 'bulk_orders', method: 'check', poNumber }),
         });
-        if (!resp.ok) return false;
-        const data = await resp.json();
-        return data.configured !== false && !!data.ok;
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) return { ok: false, error: data.error || 'Could not place the order on invoice.' };
+        return { ok: data.configured !== false && !!data.ok, error: data.error };
     } catch (e) {
         console.warn('Pay-by-check confirm failed:', e);
-        return false;
+        return { ok: false, error: 'Network error placing the order on invoice.' };
     }
 };
 

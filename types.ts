@@ -236,6 +236,8 @@ export interface BulkOrder {
   dueDate?: string;      // ISO date the invoice is due (Net 30)
   paidAt?: string;       // when payment settled (Stripe) or the check was recorded
   checkNumber?: string;  // check #, recorded by CaterTots admin when marking paid
+  invoiceNumber?: string; // human invoice no. (e.g. INV-00042), assigned at invoice time
+  poNumber?: string;     // the school's purchase-order number, entered at checkout
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)

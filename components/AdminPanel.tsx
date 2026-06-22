@@ -3543,8 +3543,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         return (
                                             <div key={o.id} className="flex items-center justify-between gap-4 py-2.5">
                                                 <div className="min-w-0">
-                                                    <p className="font-bold text-stone-800 text-sm truncate">{schoolNameFor(o.schoolId)}</p>
-                                                    <p className="text-[11px] font-bold text-stone-400">Delivery {fmtShort(o.date)} · <span className={overdue ? 'text-rose-500' : 'text-amber-600'}>{overdue ? 'Overdue' : 'Due'} {fmtShort(o.dueDate)}</span>{o.invoicedAt ? ` · invoiced ${fmtShort(o.invoicedAt)}` : ''}</p>
+                                                    <p className="font-bold text-stone-800 text-sm truncate">{schoolNameFor(o.schoolId)}{o.invoiceNumber ? <span className="text-stone-400 font-bold"> · {o.invoiceNumber}</span> : ''}</p>
+                                                    <p className="text-[11px] font-bold text-stone-400">Delivery {fmtShort(o.date)} · <span className={overdue ? 'text-rose-500' : 'text-amber-600'}>{overdue ? 'Overdue' : 'Due'} {fmtShort(o.dueDate)}</span>{o.poNumber ? ` · PO ${o.poNumber}` : ''}</p>
                                                 </div>
                                                 <div className="flex items-center gap-3 shrink-0">
                                                     <span className="font-black text-stone-800">${(o.totalPrice || 0).toFixed(2)}</span>

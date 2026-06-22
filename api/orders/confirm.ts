@@ -46,7 +46,7 @@ export default async function handler(req: any, res: any) {
       // Pay-by-check: confirm school bulk orders on Net-30 terms (no charge). Server
       // verifies the school is allowed to pay by check.
       result = await confirmCheckout(adminSdk, stripe, uid, {
-        invoice: { orderIds: body.orderIds.map((s: any) => String(s)) },
+        invoice: { orderIds: body.orderIds.map((s: any) => String(s)), poNumber: body.poNumber ? String(body.poNumber) : undefined },
       });
     } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
       // Credit-only checkout: wallet covers the whole total (no Stripe charge).

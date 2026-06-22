@@ -678,19 +678,13 @@ const App: React.FC = () => {
       }
   };
 
-  const handleConfirmBulkOrdersByCheck = async () => {
-      if (!user) return false;
+  const handleConfirmBulkOrdersByCheck = async (poNumber?: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!user) return { ok: false };
       const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
-      if (pendingIds.length === 0) return false;
-      try {
-          const handled = await orderService.confirmByCheck(pendingIds);
-          if (handled) { setCurrentView('history'); return true; }
-          alert("Couldn't place the order on invoice. Please contact CaterTots.");
-          return false;
-      } catch (e) {
-          alert("Couldn't place the order on invoice.");
-          return false;
-      }
+      if (pendingIds.length === 0) return { ok: false, error: 'No pending orders to place.' };
+      const res = await orderService.confirmByCheck(pendingIds, poNumber);
+      if (res.ok) setCurrentView('history');
+      return res;
   };
 
   const handleUpdateMenuItem = async (item: MenuItem) => {

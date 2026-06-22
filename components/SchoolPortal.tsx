@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines, CARD_SURCHARGE_PCT } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines, CARD_SURCHARGE_PCT, REMIT_TO } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
@@ -17,7 +17,7 @@ interface SchoolPortalProps {
   onRemoveBulkOrder: (orderId: string) => void;
   onRateBulkOrder?: (orderId: string, ratings: Record<string, MealRating>) => void;
   onConfirmBulkOrders: (creditUsed?: number) => void;
-  onPayByCheck?: () => Promise<boolean>; // pay-by-check (invoice) confirm; returns true if placed
+  onPayByCheck?: (poNumber?: string) => Promise<{ ok: boolean; error?: string }>; // pay-by-check (invoice) confirm
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
   menuItems: MenuItem[];
@@ -165,12 +165,15 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [useCredits, setUseCredits] = useState(true);
+  const [checkPo, setCheckPo] = useState(''); // optional PO number for pay-by-check invoices
   // How this school pays bulk orders (set by CaterTots admin). 'bank'/'card' are fixed;
   // 'both' (or unset) lets them choose at checkout. Card payments add a processing fee.
   const billingMethod = user.billingMethod || 'both';
   const canPayBank = billingMethod === 'bank' || billingMethod === 'both';
   const canPayCard = billingMethod === 'card' || billingMethod === 'both';
   const canPayCheck = !!user.allowCheck; // invoice / Net-30, set by CaterTots admin
+  // Block new pay-by-check orders while a prior invoice is past due (server enforces too).
+  const overdueInvoice = bulkOrders.find(o => o.status === 'confirmed' && o.paymentStatus === 'invoiced' && o.dueDate && new Date(o.dueDate) < new Date());
 
   // Filtered Item Lists
   const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
@@ -759,8 +762,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       setIsProcessingPayment(true);
       setPaymentError('');
       try {
-          const ok = await onPayByCheck();
-          if (!ok) setPaymentError('Could not place the order on invoice. Please try again or contact CaterTots.');
+          const res = await onPayByCheck(checkPo.trim() || undefined);
+          if (!res.ok) setPaymentError(res.error || 'Could not place the order on invoice. Please try again or contact CaterTots.');
+          else setCheckPo('');
       } catch {
           setPaymentError('Could not place the order on invoice.');
       } finally {
@@ -768,6 +772,49 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       }
   };
 
+
+  // Open a print-friendly invoice for a pay-by-check order (groups all deliveries that
+  // share the same invoice number into one document).
+  const printInvoice = (inv: BulkOrder) => {
+      const group = inv.invoiceNumber ? bulkOrders.filter(o => o.invoiceNumber === inv.invoiceNumber) : [inv];
+      const orders = (group.length ? group : [inv]).slice().sort((a, b) => a.date.localeCompare(b.date));
+      const total = orders.reduce((a, b) => a + (b.totalPrice || 0), 0);
+      const esc = (s: any) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+      const fmt = (d?: string) => d ? new Date(d.length <= 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+      const rows = orders.map(o => {
+          const meals = o.items.reduce((a, i) => a + i.quantity, 0);
+          return `<tr><td>${esc(fmt(o.date))} delivery</td><td style="text-align:center">${meals}</td><td style="text-align:center">${esc(o.serviceStyle === 'family' ? 'Family' : 'Boxed')}</td><td style="text-align:right">$${(o.totalPrice || 0).toFixed(2)}</td></tr>`;
+      }).join('');
+      const w = window.open('', '_blank', 'width=800,height=900');
+      if (!w) return;
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${esc(inv.invoiceNumber || '')}</title>
+<style>
+  *{box-sizing:border-box} body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1c1917;margin:0;padding:40px;font-size:14px}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #16a34a;padding-bottom:16px;margin-bottom:24px}
+  h1{font-size:28px;margin:0;color:#16a34a;letter-spacing:-.5px} .muted{color:#78716c} .right{text-align:right}
+  .box{display:flex;justify-content:space-between;gap:24px;margin-bottom:24px}
+  .box h3{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#a8a29e;margin:0 0 6px}
+  table{width:100%;border-collapse:collapse;margin-top:8px} th{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#a8a29e;text-align:left;border-bottom:2px solid #e7e5e4;padding:8px 6px}
+  td{padding:10px 6px;border-bottom:1px solid #f5f5f4} .total{font-size:22px;font-weight:800;text-align:right;margin-top:16px}
+  .terms{margin-top:28px;padding:16px;background:#fafaf9;border-radius:12px;font-size:13px;color:#57534e}
+  .due{display:inline-block;background:#fef2f2;color:#dc2626;font-weight:800;padding:4px 10px;border-radius:8px}
+  @media print{body{padding:0}}
+</style></head><body>
+  <div class="head">
+    <div><h1>${esc(REMIT_TO.name)}</h1><div class="muted">${REMIT_TO.addressLines.map(esc).join('<br>')}${REMIT_TO.email ? '<br>' + esc(REMIT_TO.email) : ''}</div></div>
+    <div class="right"><h1 style="color:#1c1917">INVOICE</h1><div class="muted">${esc(inv.invoiceNumber || '')}<br>Issued ${esc(fmt(inv.invoicedAt))}<br><span class="due">Due ${esc(fmt(inv.dueDate))}</span></div></div>
+  </div>
+  <div class="box">
+    <div><h3>Bill to</h3><div><b>${esc(user.schoolName || user.name || 'School')}</b><br><span class="muted">${esc(user.schoolAddress || '')}${user.email ? '<br>' + esc(user.email) : ''}</span></div></div>
+    <div class="right"><h3>Reference</h3><div class="muted">${inv.poNumber ? 'PO ' + esc(inv.poNumber) + '<br>' : ''}Terms: Net 30<br>Pay by check</div></div>
+  </div>
+  <table><thead><tr><th>Description</th><th style="text-align:center">Meals</th><th style="text-align:center">Service</th><th class="right">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="total">Total due: $${total.toFixed(2)}</div>
+  <div class="terms"><b>Remit payment by check to ${esc(REMIT_TO.name)}.</b> Please write invoice ${esc(inv.invoiceNumber || '')}${inv.poNumber ? ' / PO ' + esc(inv.poNumber) : ''} on your check. Payment is due by ${esc(fmt(inv.dueDate))} (Net 30).</div>
+  <script>window.onload=function(){window.print()}</script>
+</body></html>`);
+      w.document.close();
+  };
 
   const renderItemRow = (item: MenuItem) => (
       <div key={item.id} className="bg-white p-6 rounded-[2.5rem] border border-stone-100 shadow-sm flex flex-col sm:flex-row gap-6 items-center">
@@ -1179,6 +1226,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                               <span className="text-[10px] font-black uppercase tracking-widest text-stone-400">{o.serviceStyle === 'family' ? 'Family-style' : 'Boxed'} · {o.status}</span>
                                                               <span className={`font-black text-base ${o.status === 'cancelled' ? 'text-stone-400 line-through' : 'text-stone-800'}`}>${o.totalPrice.toFixed(2)}</span>
                                                           </div>
+                                                          {o.paymentStatus === 'invoiced' && (
+                                                              <button onClick={() => printInvoice(o)} className="w-full mt-2 py-2.5 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-widest text-stone-600 hover:border-stone-800 hover:text-stone-900 transition-colors">🧾 Print / save invoice{o.invoiceNumber ? ` · ${o.invoiceNumber}` : ''}</button>
+                                                          )}
                                                       </div>
                                                   )}
                                               </div>
@@ -1396,16 +1446,27 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   </button>
                               )}
                               {canPayCheck && (
-                                  <button
-                                    onClick={handlePayByCheck}
-                                    disabled={isProcessingPayment || pendingBulk.length === 0}
-                                    className="w-full px-6 py-4 bg-brand-red text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:opacity-90 shadow-lg shadow-brand-red/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2"
-                                  >
-                                      {isProcessingPayment ? 'Processing…' : <>Pay by check · ${ordersTotal.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· invoice</span></>}
-                                  </button>
+                                  <>
+                                      <input
+                                        value={checkPo}
+                                        onChange={e => setCheckPo(e.target.value)}
+                                        placeholder="PO number (optional)"
+                                        className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-rose-100"
+                                      />
+                                      <button
+                                        onClick={handlePayByCheck}
+                                        disabled={isProcessingPayment || pendingBulk.length === 0 || !!overdueInvoice}
+                                        className="w-full px-6 py-4 bg-brand-red text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:opacity-90 shadow-lg shadow-brand-red/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2"
+                                      >
+                                          {isProcessingPayment ? 'Processing…' : <>Pay by check · ${ordersTotal.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· invoice</span></>}
+                                      </button>
+                                  </>
                               )}
                           </div>
-                          {canPayCheck && <p className="text-[11px] font-medium text-stone-400 text-center mt-2 px-1">Pay-by-check places the order now and sends an invoice due in 30 days. No card fee, no wallet credit applied.</p>}
+                          {canPayCheck && overdueInvoice && (
+                              <p className="text-[11px] font-bold text-brand-red text-center mt-2 px-1">An invoice ({overdueInvoice.invoiceNumber || 'on account'}) is past due. Please settle it before placing new orders on account.</p>
+                          )}
+                          {canPayCheck && !overdueInvoice && <p className="text-[11px] font-medium text-stone-400 text-center mt-2 px-1">Pay-by-check places the order now and sends an invoice due in 30 days. No card fee, no wallet credit applied.</p>}
 
                           <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
