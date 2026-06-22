@@ -20,8 +20,8 @@ import os
 # We draw landscape (long edge horizontal); the printer rotation is set in config.
 WIDTH = 991    # along the 90mm length
 HEIGHT = 306   # across the 29mm width
-MARGIN = 14
-GAP = 7        # vertical space between lines
+MARGIN = 20
+GAP = 16       # vertical space between lines — roomy so the stack fills the label
 QR_BOX = 240   # target QR size (px); ~20mm — big enough to scan off thermal stock
 QR_LANE = 262  # horizontal space reserved on the right when a QR is shown
 
