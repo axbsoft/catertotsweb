@@ -3351,7 +3351,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     <img src={orderedEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
                                                 )}
                                                 <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{order.entreeName || orderedEntree?.name || 'Meal Ordered'}</p>
-                                                {renderSelectedChips(order, { center: true, imagesOnly: true }) && (
+                                                {!(isMealOver(order.date) && order.status !== 'cancelled') && renderSelectedChips(order, { center: true, imagesOnly: true }) && (
                                                     <div className="mt-2 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
                                                 )}
                                                 {isMealOver(order.date) && order.status !== 'cancelled' ? (
@@ -3659,7 +3659,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ) : (
                                                                 <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
                                                             )}
-                                                            {renderSelectedChips(order, { center: true, imagesOnly: true }) && (
+                                                            {!(isMealOver(order.date) && order.status !== 'cancelled') && renderSelectedChips(order, { center: true, imagesOnly: true }) && (
                                                                 <div className="mt-3 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
                                                             )}
                                                             {isMealOver(order.date) && order.status !== 'cancelled' ? (
@@ -3907,7 +3907,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ))}
                                                         </div>
                                                         <p className="text-xs text-stone-400 line-clamp-1 hidden sm:block">{entree.description}</p>
-                                                        {order && renderSelectedChips(order, { imagesOnly: true }) && (
+                                                        {order && !(isMealOver(dateStr) && order.status !== 'cancelled') && renderSelectedChips(order, { imagesOnly: true }) && (
                                                             <div className="mt-1.5">{renderSelectedChips(order, { imagesOnly: true })}</div>
                                                         )}
                                                     </div>
