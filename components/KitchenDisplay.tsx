@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 interface Tally {
   id: string; name: string; category: string;
   regular: number; junior: number; super: number; total: number;
-  status?: string; recipe?: string; parLevel?: number;
+  status?: string; recipe?: string; parLevel?: number; emergency?: boolean;
 }
 interface AllergyMeal { child: string; allergies: string[]; meal: string; school: string; strict: boolean; }
 interface Feed { configured: boolean; date?: string; generatedAt?: string; totalMeals?: number; items?: Tally[]; allergyMeals?: AllergyMeal[]; }
@@ -252,8 +252,11 @@ const KitchenDisplay: React.FC = () => {
                   const left = timerLeft(it.id);
                   if (left === 0 && !beeped.current.has(it.id)) beeped.current.add(it.id);
                   const ringing = left === 0;
+                  const emgAccent = it.emergency && (!it.status || it.status === 'todo')
+                    ? (dark ? 'border-rose-800 bg-rose-950/20' : 'border-rose-200 bg-rose-50')
+                    : statusTile(it.status);
                   return (
-                    <div key={it.id} className={`relative border rounded-3xl p-5 transition-colors ${statusTile(it.status)} ${ringing ? 'animate-pulse ring-2 ring-rose-500' : ''}`}>
+                    <div key={it.id} className={`relative border rounded-3xl p-5 transition-colors ${emgAccent} ${ringing ? 'animate-pulse ring-2 ring-rose-500' : ''}`}>
                       {/* corner controls */}
                       <div className="absolute top-3 right-3 flex items-center gap-1.5">
                         {left !== null && (
@@ -266,6 +269,7 @@ const KitchenDisplay: React.FC = () => {
                       {/* tap body cycles status */}
                       <button onClick={() => cycleStatus(it)} className="w-full text-left flex items-center justify-between gap-4 pr-16">
                         <div className="min-w-0">
+                          {it.emergency && <span className="inline-block text-[10px] font-black uppercase tracking-widest text-rose-500 mb-0.5">🚨 Emergency</span>}
                           <p className={`font-black text-xl leading-tight truncate ${it.status === 'done' ? 'line-through opacity-60' : ''}`}>{it.name}</p>
                           <p className={`text-[12px] font-bold mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 ${t.muted}`}>
                             {it.regular > 0 && <span>Reg {it.regular}</span>}

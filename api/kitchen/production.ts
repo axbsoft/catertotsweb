@@ -44,13 +44,14 @@ export default async function handler(req: any, res: any) {
 
     const statusById: Record<string, string> = (statusSnap.exists && statusSnap.data()?.items) || {};
 
-    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number }>();
+    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number; emergency?: boolean }>();
     menuSnap.forEach((d: any) => {
       const m = d.data() || {};
       menuById.set(d.id, {
         name: m.name || "Item", category: m.category || "other",
         recipe: typeof m.kitchenNotes === "string" ? m.kitchenNotes : undefined,
         parLevel: Number.isFinite(m.parLevel) ? Number(m.parLevel) : undefined,
+        emergency: !!m.isEmergency,
       });
     });
     const usersById = new Map<string, any>();
@@ -60,12 +61,12 @@ export default async function handler(req: any, res: any) {
       if (u.role === "SCHOOL_ADMIN") schoolNameById.set(d.id, u.schoolName || u.name || "School");
     });
 
-    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number };
+    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean };
     const items = new Map<string, Tally>();
     const add = (itemId: string | undefined, portion: string | undefined, qty: number) => {
       if (!itemId || qty <= 0) return;
       const mi = menuById.get(itemId);
-      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel };
+      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel, emergency: mi?.emergency };
       const p = portion === "Junior" ? "junior" : portion === "Super" ? "super" : "regular";
       (e as any)[p] += qty; e.total += qty; items.set(itemId, e);
     };
