@@ -2895,9 +2895,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
                                                 </div>
                                                 {(() => {
-                                                    // Effective default: drinks/snacks/condiments are grab-and-pack unless overridden.
+                                                    // Effective default: only entrées & family trays are cooked; everything else is grab-and-pack unless overridden.
                                                     const cat = editingItem.category || '';
-                                                    const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : ['drink', 'snack', 'condiment'].includes(cat);
+                                                    const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : !['entree', 'family_tray'].includes(cat);
                                                     return (
                                                         <label className="flex items-center gap-3 cursor-pointer select-none">
                                                             <button type="button" onClick={() => setEditingItem({ ...editingItem, prePacked: !effPacked })} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${effPacked ? 'bg-brand-green' : 'bg-stone-300'}`}>

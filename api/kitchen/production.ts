@@ -10,9 +10,10 @@ import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { verifyKitchenPin } from "./config.js";
 
 const ORDER = ["entree", "family_tray", "side", "snack", "drink", "condiment", "other"];
-// Categories the kitchen doesn't cook by default (grab-and-pack). An item's explicit
-// prePacked flag overrides this.
-const PACKED_BY_DEFAULT = new Set(["drink", "snack", "condiment"]);
+// Only entrées and family trays get cooked by default; everything else (sides,
+// snacks, drinks, condiments) is grab-and-pack. An item's explicit prePacked flag
+// overrides this — e.g. a hot side flipped back onto the cook line.
+const COOKED_BY_DEFAULT = new Set(["entree", "family_tray"]);
 
 function todayStr(): string {
   // Business day in America/Los_Angeles (matches the rest of the app's cut-offs).
@@ -56,7 +57,7 @@ export default async function handler(req: any, res: any) {
         recipe: typeof m.kitchenNotes === "string" ? m.kitchenNotes : undefined,
         parLevel: Number.isFinite(m.parLevel) ? Number(m.parLevel) : undefined,
         emergency: !!m.isEmergency,
-        prePacked: typeof m.prePacked === "boolean" ? m.prePacked : PACKED_BY_DEFAULT.has(category),
+        prePacked: typeof m.prePacked === "boolean" ? m.prePacked : !COOKED_BY_DEFAULT.has(category),
       });
     });
     const usersById = new Map<string, any>();
