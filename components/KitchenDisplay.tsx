@@ -1,15 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 // Full-screen, PIN-gated kitchen production board for a wall-mounted tablet/TV.
 // Logged-out: it polls /api/kitchen/production (server-aggregated) every ~20s so the
 // cooks always see today's plan. No Firestore access from the client. Light/dark.
+//
+// Cooks tap a tile to advance it To-Do → In progress → Done (synced to every screen
+// via /api/kitchen/status). A station filter narrows the board to one line, and each
+// tile's ⓘ opens a card with the recipe, par level, and quick prep timers.
 
-interface Tally { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; }
+interface Tally {
+  id: string; name: string; category: string;
+  regular: number; junior: number; super: number; total: number;
+  status?: string; recipe?: string; parLevel?: number;
+}
 interface AllergyMeal { child: string; allergies: string[]; meal: string; school: string; strict: boolean; }
 interface Feed { configured: boolean; date?: string; generatedAt?: string; totalMeals?: number; items?: Tally[]; allergyMeals?: AllergyMeal[]; }
 
 const PIN_KEY = 'ct_kitchen_pin';
 const THEME_KEY = 'ct_kitchen_theme';
+const STATION_KEY = 'ct_kitchen_station';
+const TIMER_KEY = 'ct_kitchen_timers';
+const TIMER_PRESETS = [5, 10, 15, 20, 30, 45];
+
 const SECTIONS: { key: string; label: string; cats: string[] }[] = [
   { key: 'entree', label: 'Entrées', cats: ['entree'] },
   { key: 'tray', label: 'Family Trays', cats: ['family_tray'] },
@@ -17,18 +29,28 @@ const SECTIONS: { key: string; label: string; cats: string[] }[] = [
   { key: 'drink', label: 'Drinks', cats: ['drink'] },
   { key: 'other', label: 'Other', cats: ['condiment', 'other'] },
 ];
+const NEXT: Record<string, string> = { todo: 'progress', progress: 'done', done: 'todo' };
 
 const KitchenDisplay: React.FC = () => {
   const [pin, setPin] = useState<string>(() => { try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; } });
   const [pinInput, setPinInput] = useState('');
   const [dark, setDark] = useState<boolean>(() => { try { return localStorage.getItem(THEME_KEY) !== 'light'; } catch { return true; } });
+  const [station, setStation] = useState<string>(() => { try { return localStorage.getItem(STATION_KEY) || 'all'; } catch { return 'all'; } });
   const [feed, setFeed] = useState<Feed | null>(null);
   const [notConfigured, setNotConfigured] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [card, setCard] = useState<Tally | null>(null); // recipe / timer card
+  const [timers, setTimers] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(TIMER_KEY) || '{}'); } catch { return {}; }
+  });
+  const [, forceTick] = useState(0);
+  const beeped = useRef<Set<string>>(new Set());
 
   useEffect(() => { try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch {} }, [dark]);
+  useEffect(() => { try { localStorage.setItem(STATION_KEY, station); } catch {} }, [station]);
+  useEffect(() => { try { localStorage.setItem(TIMER_KEY, JSON.stringify(timers)); } catch {} }, [timers]);
 
   const load = useCallback(async (thePin: string) => {
     if (!thePin) return;
@@ -51,6 +73,13 @@ const KitchenDisplay: React.FC = () => {
     return () => clearInterval(t);
   }, [pin, load]);
 
+  // 1s heartbeat to animate running timers + fire the "done" flash.
+  useEffect(() => {
+    if (!Object.keys(timers).length) return;
+    const t = setInterval(() => forceTick(n => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [timers]);
+
   const submitPin = (e: React.FormEvent) => {
     e.preventDefault();
     const p = pinInput.trim();
@@ -60,6 +89,26 @@ const KitchenDisplay: React.FC = () => {
   };
   const exit = () => { try { localStorage.removeItem(PIN_KEY); } catch {} setPin(''); setFeed(null); setNotConfigured(false); setError(''); };
 
+  // Tap a tile → advance its cook status, optimistic + synced.
+  const cycleStatus = (it: Tally) => {
+    const next = NEXT[it.status || 'todo'] || 'todo';
+    setFeed(f => f ? { ...f, items: (f.items || []).map(x => x.id === it.id ? { ...x, status: next } : x) } : f);
+    fetch('/api/kitchen/status', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin, date: feed?.date, itemId: it.id, status: next }),
+    }).catch(() => {});
+  };
+
+  const startTimer = (id: string, mins: number) => {
+    beeped.current.delete(id);
+    setTimers(prev => ({ ...prev, [id]: Date.now() + mins * 60000 }));
+  };
+  const clearTimer = (id: string) => setTimers(prev => { const n = { ...prev }; delete n[id]; return n; });
+  const timerLeft = (id: string): number | null => {
+    const end = timers[id]; if (!end) return null;
+    return Math.max(0, Math.round((end - Date.now()) / 1000));
+  };
+
   // Theme tokens
   const t = dark ? {
     page: 'bg-stone-950 text-white', muted: 'text-stone-400', faint: 'text-stone-500',
@@ -67,18 +116,31 @@ const KitchenDisplay: React.FC = () => {
     allergyWrap: 'bg-rose-950/30 border-rose-800', allergyLabel: 'text-rose-300',
     pinInput: 'bg-stone-900 border-stone-700 text-white placeholder:text-stone-600',
     toggle: 'bg-stone-800 text-stone-300 hover:bg-stone-700',
+    chip: 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800',
+    chipOn: 'bg-brand-green border-brand-green text-white',
     errBox: 'bg-rose-950/40 border-rose-900 text-rose-300',
+    modal: 'bg-stone-900 text-white border-stone-700', overlay: 'bg-black/70',
   } : {
     page: 'bg-stone-50 text-stone-900', muted: 'text-stone-500', faint: 'text-stone-400',
     tile: 'bg-white border-stone-200 shadow-sm', count: 'text-brand-green',
     allergyWrap: 'bg-rose-50 border-rose-200', allergyLabel: 'text-rose-600',
     pinInput: 'bg-white border-stone-300 text-stone-900 placeholder:text-stone-400',
     toggle: 'bg-stone-200 text-stone-600 hover:bg-stone-300',
+    chip: 'bg-white border-stone-300 text-stone-600 hover:bg-stone-100',
+    chipOn: 'bg-brand-green border-brand-green text-white',
     errBox: 'bg-rose-50 border-rose-200 text-rose-700',
+    modal: 'bg-white text-stone-900 border-stone-200', overlay: 'bg-black/40',
   };
   const allergyChip = (strict: boolean) => dark
     ? (strict ? 'bg-rose-900/40 border-rose-600' : 'bg-stone-900 border-stone-700')
     : (strict ? 'bg-rose-100 border-rose-300' : 'bg-white border-stone-200');
+
+  // Status → tile accent.
+  const statusTile = (s?: string) => s === 'done'
+    ? (dark ? 'border-emerald-700 bg-emerald-950/30' : 'border-emerald-300 bg-emerald-50')
+    : s === 'progress'
+      ? (dark ? 'border-amber-600 bg-amber-950/20' : 'border-amber-300 bg-amber-50')
+      : t.tile;
 
   const ThemeBtn = (
     <button onClick={() => setDark(d => !d)} title="Toggle light/dark" aria-label="Toggle light or dark mode" className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${t.toggle}`}>
@@ -112,7 +174,7 @@ const KitchenDisplay: React.FC = () => {
         <div className="text-center max-w-md">
           <div className="text-5xl mb-4">{notConfigured ? '🔒' : '⏳'}</div>
           <h1 className="text-2xl font-black font-display mb-2">{notConfigured ? 'Not set up yet' : 'Loading the cook plan…'}</h1>
-          {notConfigured && <p className={`text-sm font-medium ${t.muted}`}>No kitchen PIN is configured on the server. Set the <b>KITCHEN_PIN</b> environment variable and redeploy, then enter that PIN here.</p>}
+          {notConfigured && <p className={`text-sm font-medium ${t.muted}`}>No kitchen PIN is configured yet. A CaterTots admin can set one under <b>Admin → Settings → Kitchen display PIN</b>, then enter it here.</p>}
           <div className="mt-6 flex items-center justify-center gap-3">
             <button onClick={exit} className={`px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-widest ${t.toggle}`}>Change PIN</button>
             {ThemeBtn}
@@ -123,11 +185,15 @@ const KitchenDisplay: React.FC = () => {
   }
 
   const dateLabel = feed?.date ? new Date(feed.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : '';
+  const visibleSections = SECTIONS.filter(s => (feed?.items || []).some(it => s.cats.includes(it.category)));
+  const shownSections = station === 'all' ? visibleSections : visibleSections.filter(s => s.key === station);
+  const doneCount = (feed?.items || []).filter(it => it.status === 'done').length;
+  const itemCount = (feed?.items || []).length;
 
   return (
     <div className={`min-h-screen p-5 sm:p-8 ${t.page}`}>
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
         <div>
           <p className="text-[11px] font-black uppercase tracking-[0.3em] text-brand-green">Today’s Cook Plan</p>
           <h1 className="text-4xl sm:text-5xl font-black font-display leading-none mt-1">{dateLabel || 'Loading…'}</h1>
@@ -145,10 +211,21 @@ const KitchenDisplay: React.FC = () => {
         </div>
       </div>
 
+      {/* Station filter + progress */}
+      {itemCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          <button onClick={() => setStation('all')} className={`px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest transition-colors ${station === 'all' ? t.chipOn : t.chip}`}>All stations</button>
+          {visibleSections.map(s => (
+            <button key={s.key} onClick={() => setStation(s.key)} className={`px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest transition-colors ${station === s.key ? t.chipOn : t.chip}`}>{s.label}</button>
+          ))}
+          <span className={`ml-auto text-xs font-black uppercase tracking-widest ${t.muted}`}>{doneCount}/{itemCount} done</span>
+        </div>
+      )}
+
       {error && <div className={`mb-5 border rounded-2xl px-4 py-3 text-sm font-bold ${t.errBox}`}>{error}</div>}
 
       {/* Allergy callouts */}
-      {(feed?.allergyMeals?.length || 0) > 0 && (
+      {(feed?.allergyMeals?.length || 0) > 0 && station === 'all' && (
         <div className={`mb-6 border-2 rounded-3xl p-5 ${t.allergyWrap}`}>
           <p className={`text-[11px] font-black uppercase tracking-[0.25em] mb-3 ${t.allergyLabel}`}>⚠ Allergy &amp; Special Meals ({feed!.allergyMeals!.length})</p>
           <div className="flex flex-wrap gap-2.5">
@@ -164,37 +241,97 @@ const KitchenDisplay: React.FC = () => {
 
       {/* Production by section */}
       <div className="space-y-7">
-        {SECTIONS.map(sec => {
+        {shownSections.map(sec => {
           const rows = (feed?.items || []).filter(it => sec.cats.includes(it.category));
           if (rows.length === 0) return null;
           return (
             <section key={sec.key}>
               <h2 className={`text-sm font-black uppercase tracking-[0.25em] mb-3 ${t.muted}`}>{sec.label}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {rows.map(it => (
-                  <div key={it.id} className={`border rounded-3xl p-5 flex items-center justify-between gap-4 ${t.tile}`}>
-                    <div className="min-w-0">
-                      <p className="font-black text-xl leading-tight truncate">{it.name}</p>
-                      <p className={`text-[12px] font-bold mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 ${t.muted}`}>
-                        {it.regular > 0 && <span>Reg {it.regular}</span>}
-                        {it.junior > 0 && <span>Jr {it.junior}</span>}
-                        {it.super > 0 && <span>Super {it.super}</span>}
-                      </p>
+                {rows.map(it => {
+                  const left = timerLeft(it.id);
+                  if (left === 0 && !beeped.current.has(it.id)) beeped.current.add(it.id);
+                  const ringing = left === 0;
+                  return (
+                    <div key={it.id} className={`relative border rounded-3xl p-5 transition-colors ${statusTile(it.status)} ${ringing ? 'animate-pulse ring-2 ring-rose-500' : ''}`}>
+                      {/* corner controls */}
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                        {left !== null && (
+                          <span className={`text-[11px] font-black px-2 py-1 rounded-full ${ringing ? 'bg-rose-500 text-white' : (dark ? 'bg-stone-800 text-amber-300' : 'bg-amber-100 text-amber-700')}`}>
+                            {ringing ? 'DONE' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
+                          </span>
+                        )}
+                        <button onClick={() => setCard(it)} title="Recipe & timer" aria-label="Recipe and timer" className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black ${t.toggle}`}>ⓘ</button>
+                      </div>
+                      {/* tap body cycles status */}
+                      <button onClick={() => cycleStatus(it)} className="w-full text-left flex items-center justify-between gap-4 pr-16">
+                        <div className="min-w-0">
+                          <p className={`font-black text-xl leading-tight truncate ${it.status === 'done' ? 'line-through opacity-60' : ''}`}>{it.name}</p>
+                          <p className={`text-[12px] font-bold mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 ${t.muted}`}>
+                            {it.regular > 0 && <span>Reg {it.regular}</span>}
+                            {it.junior > 0 && <span>Jr {it.junior}</span>}
+                            {it.super > 0 && <span>Super {it.super}</span>}
+                            {typeof it.parLevel === 'number' && <span className={it.total < it.parLevel ? 'text-amber-500' : ''}>· par {it.parLevel}</span>}
+                          </p>
+                          <p className={`text-[10px] font-black uppercase tracking-widest mt-2 ${it.status === 'done' ? 'text-emerald-500' : it.status === 'progress' ? 'text-amber-500' : t.faint}`}>
+                            {it.status === 'done' ? '✓ Done' : it.status === 'progress' ? '◐ In progress' : '○ To-do'}
+                          </p>
+                        </div>
+                        <span className={`text-5xl font-black font-display shrink-0 ${it.status === 'done' ? 'opacity-50' : t.count}`}>{it.total}</span>
+                      </button>
                     </div>
-                    <span className={`text-5xl font-black font-display shrink-0 ${t.count}`}>{it.total}</span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           );
         })}
-        {feed && (feed.items?.length || 0) === 0 && !error && (
+        {feed && itemCount === 0 && !error && (
           <div className={`text-center py-24 ${t.faint}`}>
             <p className="text-4xl mb-3">🍽️</p>
             <p className="font-black text-lg">No confirmed meals for this day yet.</p>
           </div>
         )}
       </div>
+
+      {/* Recipe / timer card */}
+      {card && (
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-6 ${t.overlay}`} onClick={() => setCard(null)}>
+          <div className={`w-full max-w-lg rounded-3xl border p-6 ${t.modal}`} onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h3 className="text-2xl font-black font-display leading-tight">{card.name}</h3>
+                <p className={`text-xs font-black uppercase tracking-widest mt-1 ${t.muted}`}>
+                  {card.total} to make{typeof card.parLevel === 'number' ? ` · par ${card.parLevel}` : ''}
+                </p>
+              </div>
+              <button onClick={() => setCard(null)} className={`w-9 h-9 rounded-full flex items-center justify-center text-lg font-black ${t.toggle}`}>✕</button>
+            </div>
+
+            {card.recipe ? (
+              <div className={`rounded-2xl border p-4 text-sm font-medium whitespace-pre-wrap mb-5 ${t.tile}`}>{card.recipe}</div>
+            ) : (
+              <p className={`text-sm font-medium mb-5 ${t.faint}`}>No recipe notes yet. Add them on this item in <b>Admin → Menu</b>.</p>
+            )}
+
+            <p className={`text-[11px] font-black uppercase tracking-widest mb-2 ${t.muted}`}>Prep timer</p>
+            {timerLeft(card.id) !== null ? (
+              <div className="flex items-center gap-3">
+                <span className="text-3xl font-black font-display tabular-nums">
+                  {(() => { const l = timerLeft(card.id)!; return `${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')}`; })()}
+                </span>
+                <button onClick={() => clearTimer(card.id)} className={`px-4 py-2 rounded-full text-xs font-black uppercase tracking-widest ${t.toggle}`}>Cancel</button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {TIMER_PRESETS.map(m => (
+                  <button key={m} onClick={() => startTimer(card.id, m)} className={`px-4 py-2.5 rounded-2xl border text-sm font-black ${t.chip}`}>{m} min</button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

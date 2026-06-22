@@ -343,6 +343,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     if (!res.ok) alert(res.error || 'Could not re-print.');
   };
 
+  // --- Kitchen display PIN (set in-app instead of via the KITCHEN_PIN env var) ---
+  const [kitchenHasPin, setKitchenHasPin] = useState<boolean | null>(null);
+  const [kitchenPinInput, setKitchenPinInput] = useState('');
+  const [kitchenPinSaving, setKitchenPinSaving] = useState(false);
+  const [kitchenPinMsg, setKitchenPinMsg] = useState('');
+  const loadKitchenPin = async () => {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/kitchen/config', { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+      const data = await res.json().catch(() => ({}));
+      if (data.configured === false) { setKitchenHasPin(false); return; }
+      setKitchenHasPin(!!data.hasPin);
+    } catch { setKitchenHasPin(null); }
+  };
+  useEffect(() => { if (activeTab === 'kitchen' && reportView === 'production') loadKitchenPin(); }, [activeTab, reportView]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveKitchenPin = async (clear = false) => {
+    const pin = clear ? '' : kitchenPinInput.trim();
+    if (!clear && !/^\d{4,8}$/.test(pin)) { setKitchenPinMsg('PIN must be 4–8 digits.'); return; }
+    setKitchenPinSaving(true); setKitchenPinMsg('');
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/kitchen/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ pin }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) { setKitchenHasPin(!!data.hasPin); setKitchenPinInput(''); setKitchenPinMsg(clear ? 'PIN cleared.' : 'PIN saved.'); }
+      else setKitchenPinMsg(data.error || 'Could not save the PIN.');
+    } catch { setKitchenPinMsg('Could not save the PIN.'); }
+    finally { setKitchenPinSaving(false); }
+  };
+
   const sendCampaign = async () => {
       if (!campaign.message.trim()) { setCampaignMsg('Enter a message.'); return; }
       const who = campaign.audience === 'parent' ? 'all parents' : campaign.audience === 'school' ? 'all schools' : 'all customers';
@@ -2047,6 +2079,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           ...editingItem, price: Number(editingItem.price) || 0,
           juniorPrice: editingItem.juniorPrice == null || Number.isNaN(Number(editingItem.juniorPrice)) ? null : Number(editingItem.juniorPrice),
           superPrice: editingItem.superPrice == null || Number.isNaN(Number(editingItem.superPrice)) ? null : Number(editingItem.superPrice),
+          // Kitchen-only aids (cook plan). Trim notes; coerce par to a positive int or drop it.
+          kitchenNotes: (editingItem.kitchenNotes || '').trim() || undefined,
+          parLevel: editingItem.parLevel != null && Number(editingItem.parLevel) > 0 ? Math.round(Number(editingItem.parLevel)) : undefined,
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
@@ -2849,6 +2884,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     })}
                                                 </div>
                                             </div>
+
+                                            {/* Kitchen prep — cook-only notes + par level, shown on the /kitchen board (never to parents) */}
+                                            <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
+                                                <label className="text-[10px] font-black text-stone-500 uppercase tracking-widest mb-1 block">🍳 Kitchen prep <span className="text-stone-400 normal-case font-bold tracking-normal">· cooks only, not shown to parents</span></label>
+                                                <textarea placeholder="Recipe / prep notes for the cook plan (e.g. bake 20 min at 375°, portion 4 oz)…" value={editingItem.kitchenNotes || ''} onChange={e => setEditingItem({ ...editingItem, kitchenNotes: e.target.value })} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200 mb-3" />
+                                                <div className="flex items-center gap-2">
+                                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Par level</label>
+                                                    <input type="number" min="0" placeholder="—" value={editingItem.parLevel ?? ''} onChange={e => setEditingItem({ ...editingItem, parLevel: e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0) })} className="w-24 bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-center focus:ring-2 focus:ring-stone-200 outline-none" />
+                                                    <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     )}
                                     {wizardStep === 2 && (
@@ -3618,6 +3664,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {reportView === 'production' && (
                     <div className="animate-in fade-in">
                         <style>{`@media print { body * { visibility: hidden !important; } #kitchen-sheet, #kitchen-sheet * { visibility: visible !important; } #kitchen-sheet { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; } .no-print { display: none !important; } }`}</style>
+
+                        {/* Live kitchen display PIN — controls the wall-tablet board at /kitchen */}
+                        <div className="no-print bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-wrap items-end gap-4 mb-6">
+                            <div className="flex-1 min-w-[220px]">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide flex items-center gap-2">📺 Kitchen display PIN</h3>
+                                <p className="text-xs font-medium text-stone-500 mt-1">Cooks open <span className="font-bold text-stone-700">/kitchen</span> on a wall tablet and enter this PIN to see today’s live cook plan. {kitchenHasPin === false ? <span className="text-brand-red font-bold">No PIN set yet.</span> : kitchenHasPin === true ? <span className="text-emerald-600 font-bold">A PIN is active.</span> : ''}</p>
+                            </div>
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">{kitchenHasPin ? 'New PIN' : 'Set PIN'}</label>
+                                <input value={kitchenPinInput} onChange={e => { setKitchenPinInput(e.target.value.replace(/\D/g, '').slice(0, 8)); setKitchenPinMsg(''); }} inputMode="numeric" placeholder="4–8 digits" className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 tracking-[0.3em] w-40 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                            </div>
+                            <button onClick={() => saveKitchenPin(false)} disabled={kitchenPinSaving} className="px-4 py-2.5 bg-brand-green text-white rounded-xl text-xs font-black uppercase tracking-wide hover:bg-brand-greenDark transition-colors disabled:opacity-40">{kitchenPinSaving ? 'Saving…' : kitchenHasPin ? 'Update PIN' : 'Save PIN'}</button>
+                            {kitchenHasPin && <button onClick={() => { if (confirm('Clear the kitchen PIN? The board will lock until a new one is set.')) saveKitchenPin(true); }} disabled={kitchenPinSaving} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-500 hover:border-brand-red hover:text-brand-red transition-colors disabled:opacity-40">Clear</button>}
+                            {kitchenPinMsg && <p className={`w-full text-xs font-bold ${kitchenPinMsg.includes('saved') || kitchenPinMsg.includes('cleared') ? 'text-emerald-600' : 'text-brand-red'}`}>{kitchenPinMsg}</p>}
+                        </div>
 
                         {/* Controls — shared Reports date range + school filter */}
                         <div className="no-print bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-wrap items-end gap-3 mb-6">

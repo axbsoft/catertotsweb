@@ -7,6 +7,7 @@
 // with the Admin SDK, the client never touches Firestore directly and the rules stay
 // locked down.
 import { getAdmin } from "../_lib/firebaseAdmin.js";
+import { verifyKitchenPin } from "./config.js";
 
 const ORDER = ["entree", "family_tray", "side", "snack", "drink", "condiment", "other"];
 
@@ -21,27 +22,37 @@ function todayStr(): string {
 
 export default async function handler(req: any, res: any) {
   const pin = String((req.query?.pin ?? req.headers?.["x-kitchen-pin"] ?? "")).trim();
-  const expected = String(process.env.KITCHEN_PIN || "").trim();
-
-  if (!expected) { res.status(200).json({ configured: false }); return; }
-  if (!pin || pin !== expected) { res.status(401).json({ error: "Invalid PIN." }); return; }
 
   const adminSdk = getAdmin();
   if (!adminSdk) { res.status(200).json({ configured: false }); return; }
+  const db = adminSdk.firestore();
+
+  const status = await verifyKitchenPin(db, pin);
+  if (status === "unconfigured") { res.status(200).json({ configured: false }); return; }
+  if (status === "invalid") { res.status(401).json({ error: "Invalid PIN." }); return; }
 
   try {
-    const db = adminSdk.firestore();
     const date = String(req.query?.date || "").match(/^\d{4}-\d{2}-\d{2}$/) ? String(req.query.date) : todayStr();
 
-    const [orderSnap, bulkSnap, usersSnap, menuSnap] = await Promise.all([
+    const [orderSnap, bulkSnap, usersSnap, menuSnap, statusSnap] = await Promise.all([
       db.collection("orders").where("date", "==", date).where("status", "==", "confirmed").get(),
       db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
       db.collection("users").get(),
       db.collection("menu_items").get(),
+      db.collection("production_status").doc(date).get(),
     ]);
 
-    const menuById = new Map<string, { name: string; category: string }>();
-    menuSnap.forEach((d: any) => { const m = d.data() || {}; menuById.set(d.id, { name: m.name || "Item", category: m.category || "other" }); });
+    const statusById: Record<string, string> = (statusSnap.exists && statusSnap.data()?.items) || {};
+
+    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number }>();
+    menuSnap.forEach((d: any) => {
+      const m = d.data() || {};
+      menuById.set(d.id, {
+        name: m.name || "Item", category: m.category || "other",
+        recipe: typeof m.kitchenNotes === "string" ? m.kitchenNotes : undefined,
+        parLevel: Number.isFinite(m.parLevel) ? Number(m.parLevel) : undefined,
+      });
+    });
     const usersById = new Map<string, any>();
     const schoolNameById = new Map<string, string>();
     usersSnap.forEach((d: any) => {
@@ -49,12 +60,12 @@ export default async function handler(req: any, res: any) {
       if (u.role === "SCHOOL_ADMIN") schoolNameById.set(d.id, u.schoolName || u.name || "School");
     });
 
-    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number };
+    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number };
     const items = new Map<string, Tally>();
     const add = (itemId: string | undefined, portion: string | undefined, qty: number) => {
       if (!itemId || qty <= 0) return;
       const mi = menuById.get(itemId);
-      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0 };
+      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel };
       const p = portion === "Junior" ? "junior" : portion === "Super" ? "super" : "regular";
       (e as any)[p] += qty; e.total += qty; items.set(itemId, e);
     };
@@ -92,9 +103,11 @@ export default async function handler(req: any, res: any) {
       });
     });
 
-    const list = [...items.values()].sort((a, b) =>
-      (ORDER.indexOf(a.category) - ORDER.indexOf(b.category)) || (b.total - a.total) || a.name.localeCompare(b.name)
-    );
+    const list = [...items.values()]
+      .map(it => ({ ...it, status: statusById[it.id] || "todo" }))
+      .sort((a, b) =>
+        (ORDER.indexOf(a.category) - ORDER.indexOf(b.category)) || (b.total - a.total) || a.name.localeCompare(b.name)
+      );
 
     res.status(200).json({
       configured: true,

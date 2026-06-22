@@ -47,6 +47,11 @@ export interface MenuItem {
   // "Organic · included" badge shown in place of the optional toggle.
   includedStandards?: string[];
   image: string;
+  // Kitchen-only production aids surfaced on the cook-plan display (never shown to
+  // parents). `kitchenNotes` is a free-text recipe/prep card; `parLevel` is the
+  // minimum count the kitchen likes to have ready (the board flags demand below it).
+  kitchenNotes?: string;
+  parLevel?: number;
   nutrition?: {
     calories: number;
     protein: string;
