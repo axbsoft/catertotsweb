@@ -729,7 +729,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // Colour-coded chips (small thumbnail + name) for an order's sides / drink / family
   // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
   // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
-  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; compact?: boolean; imagesOnly?: boolean } = {}) => {
+  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean } = {}) => {
       const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
       (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
       if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
@@ -752,12 +752,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           drink: 'bg-sky-50 border-sky-100 text-sky-700',
           tray: 'bg-rose-50 border-rose-100 text-rose-700',
       };
-      const thumb = opts.compact ? 'w-5 h-5' : 'w-6 h-6';
       return (
           <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
               {chips.map((c, i) => (
                   <span key={i} className={`flex items-center gap-1.5 border rounded-xl pl-1 pr-2 py-0.5 ${color[c.kind]}`}>
-                      <img src={c.item.image} alt="" className={`${thumb} rounded-lg object-cover bg-white/60 shrink-0`} />
+                      <img src={c.item.image} alt="" className="w-6 h-6 rounded-lg object-cover bg-white/60 shrink-0" />
                       <span className="text-[10px] font-bold">{c.item.name}</span>
                   </span>
               ))}
@@ -3347,16 +3346,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </div>
                                         ) : order ? (() => {
                                             const orderedEntree = menuItems.find(i => i.id === order.entreeId);
+                                            const mealServed = isMealOver(order.date) && order.status !== 'cancelled';
+                                            const sideChips = mealServed ? null : renderSelectedChips(order, { center: true, imagesOnly: true });
                                             return (
                                             <div className="mt-auto flex flex-col items-center text-center w-full">
                                                 {orderedEntree?.image && (
                                                     <img src={orderedEntree.image} className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white mb-2" />
                                                 )}
                                                 <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{order.entreeName || orderedEntree?.name || 'Meal Ordered'}</p>
-                                                {!(isMealOver(order.date) && order.status !== 'cancelled') && renderSelectedChips(order, { center: true, imagesOnly: true }) && (
-                                                    <div className="mt-3.5 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
-                                                )}
-                                                {isMealOver(order.date) && order.status !== 'cancelled' ? (
+                                                {sideChips && <div className="mt-3.5 w-full">{sideChips}</div>}
+                                                {mealServed ? (
                                                     <div className="mt-2">{renderMealRating(order, true)}</div>
                                                 ) : isEditable ? (
                                                     <div className="flex flex-wrap justify-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
@@ -3635,9 +3634,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         }
 
                                         const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
+                                        const mealServed = !!order && isMealOver(order.date) && order.status !== 'cancelled';
+                                        const sideChips = order && !mealServed ? renderSelectedChips(order, { center: true, imagesOnly: true }) : null;
 
                                         return (
-                                            <div 
+                                            <div
                                                 key={idx}
                                                 id={`desktop-day-card-${dateStr}`}
                                                 onClick={() => !isClosed && setSelectedDay(day)}
@@ -3661,10 +3662,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ) : (
                                                                 <div className="mt-3 bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">✓ Ordered</div>
                                                             )}
-                                                            {!(isMealOver(order.date) && order.status !== 'cancelled') && renderSelectedChips(order, { center: true, imagesOnly: true }) && (
-                                                                <div className="mt-3 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
-                                                            )}
-                                                            {isMealOver(order.date) && order.status !== 'cancelled' ? (
+                                                            {sideChips && <div className="mt-3 w-full">{sideChips}</div>}
+                                                            {mealServed ? (
                                                                 <div className="mt-3">{renderMealRating(order, true)}</div>
                                                             ) : isEditable ? (
                                                                 <div className="mt-4 flex gap-2" onClick={(e) => e.stopPropagation()}>
@@ -3880,6 +3879,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 const isClosed = !order && getDayWindow(dateStr) === 'closed';
                                 const isDayOff = !hasMenuScheduled(dateStr);
                                 const entree = order ? menuItems.find(i => i.id === order.entreeId) : null;
+                                const mealServed = !!order && isMealOver(dateStr) && order.status !== 'cancelled';
+                                const sideChips = order && !mealServed ? renderSelectedChips(order, { imagesOnly: true }) : null;
 
                                 return (
                                     <div
@@ -3909,9 +3910,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                             ))}
                                                         </div>
                                                         <p className="text-xs text-stone-400 line-clamp-1 hidden sm:block">{entree.description}</p>
-                                                        {order && !(isMealOver(dateStr) && order.status !== 'cancelled') && renderSelectedChips(order, { imagesOnly: true }) && (
-                                                            <div className="mt-1.5">{renderSelectedChips(order, { imagesOnly: true })}</div>
-                                                        )}
+                                                        {sideChips && <div className="mt-1.5">{sideChips}</div>}
                                                     </div>
                                                 </div>
                                             ) : (
@@ -3921,7 +3920,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                                         <div className="shrink-0 flex items-center gap-1.5">
                                             {order ? (
-                                                isMealOver(dateStr) && order.status !== 'cancelled' ? (
+                                                mealServed ? (
                                                     renderMealRating(order, true)
                                                 ) : isEditable ? (
                                                     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>

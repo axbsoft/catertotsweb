@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
 import { Student } from '../types';
+import { MEMBERSHIP_MONTHLY_PRICE } from '../constants';
 
 interface MembershipPageProps {
   activeStudentId?: string; // Links the subscription to a student
@@ -22,7 +23,7 @@ interface MembershipPageProps {
 // Monthly only and can lock in the Annual rate next August.
 //
 // Tune MIN_MONTHS_FOR_ANNUAL to change how late in the year Annual stays offered.
-const MONTHLY_PRICE = 175;
+const MONTHLY_PRICE = MEMBERSHIP_MONTHLY_PRICE;
 const ANNUAL_PRICE = 1500;
 // School year runs Aug → May (JS month indices, 0 = Jan). June/July are off-season.
 const SCHOOL_MONTHS = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4];
@@ -264,7 +265,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
           <h3 className="text-xl font-black text-stone-800 uppercase tracking-tighter mb-1 font-display">Monthly</h3>
           <p className="text-stone-400 text-xs font-bold mb-5 uppercase tracking-wide">Flexible &amp; easy</p>
           <div className="flex items-baseline mb-8">
-            <span className="text-5xl sm:text-6xl font-black text-stone-800 tracking-tighter font-display">$175</span>
+            <span className="text-5xl sm:text-6xl font-black text-stone-800 tracking-tighter font-display">${MONTHLY_PRICE}</span>
             <span className="text-stone-400 font-bold ml-2 text-sm">/ month</span>
           </div>
 
