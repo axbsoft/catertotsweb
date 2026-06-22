@@ -25,6 +25,8 @@ GAP = 7        # vertical space between lines
 CHIP_GAP = 16  # extra space above a chip line (e.g. portion) so it's set apart
 QR_BOX = 240   # target QR size (px); ~20mm — big enough to scan off thermal stock
 QR_LANE = 262  # horizontal space reserved on the right when a QR is shown
+SPINE = 64     # width of the branded left ribbon on lunch labels
+SPINE_TEXT = "Catertots.com"
 
 
 def _font(size, bold=False):
@@ -33,6 +35,21 @@ def _font(size, bold=False):
     if os.path.exists(path):
         return ImageFont.truetype(path, size)
     return ImageFont.load_default()
+
+
+# Brand wordmark font (Outfit, shipped next to this file). Variable font — pin a heavy
+# weight. Falls back to DejaVu Bold if it's missing so printing never breaks.
+_BRAND_PATH = os.path.join(os.path.dirname(__file__), "Outfit.ttf")
+def _brand_font(size):
+    try:
+        f = ImageFont.truetype(_BRAND_PATH, size)
+        try:
+            f.set_variation_by_axes([800])
+        except Exception:
+            pass
+        return f
+    except Exception:
+        return _font(size, bold=True)
 
 
 def _text_w(draw, text, font):
@@ -68,13 +85,26 @@ def _qr_image(data):
         return None
 
 
-def _compose(lines, invert=False, qr=None, qr_caption=None):
+def _compose(lines, invert=False, qr=None, qr_caption=None, spine=None):
     """Draw a vertically-centred stack of (text, font, is_chip) lines. When `qr` is
     given, reserve a lane on the right for it and centre the text in what's left.
-    `qr_caption` (e.g. "Scan for nutrition facts") is printed under the QR."""
+    `qr_caption` (e.g. "Scan for nutrition facts") is printed under the QR.
+    `spine` (text) draws a branded black ribbon down the left edge with that wordmark."""
     bg, fg = ("black", "white") if invert else ("white", "black")
     img = Image.new("RGB", (WIDTH, HEIGHT), bg)
     draw = ImageDraw.Draw(img)
+
+    # Branded left ribbon (rotated wordmark).
+    spine_w = 0
+    if spine:
+        spine_w = SPINE
+        draw.rectangle([0, 0, SPINE, HEIGHT], fill="black")
+        bf = _brand_font(30)
+        strip = Image.new("RGB", (HEIGHT, SPINE), "black")
+        sd = ImageDraw.Draw(strip)
+        sd.text(((HEIGHT - _text_w(sd, spine, bf)) // 2, (SPINE - sum(bf.getmetrics())) // 2),
+                spine, font=bf, fill="white")
+        img.paste(strip.rotate(90, expand=True), (0, 0))
 
     lane = QR_LANE if qr is not None else 0
     if qr is not None:
@@ -93,7 +123,7 @@ def _compose(lines, invert=False, qr=None, qr_caption=None):
             draw.text((lane_cx - cw // 2, qy + qh + 6), cap, font=cap_font, fill=fg)
         else:
             img.paste(qr, (lane_cx - qw // 2, (HEIGHT - qh) // 2))
-    x0, x1 = MARGIN, WIDTH - MARGIN - lane
+    x0, x1 = spine_w + MARGIN, WIDTH - MARGIN - lane
     cx = (x0 + x1) // 2
 
     heights = []
@@ -158,7 +188,7 @@ def render(label: dict) -> Image.Image:
 
     # ---- Child / family-tray lunch (child labels may carry a feedback QR) ----
     qr = _qr_image(label["feedbackUrl"]) if (kind == "child" and label.get("feedbackUrl")) else None
-    text_w = WIDTH - 2 * MARGIN - (QR_LANE if qr is not None else 0)
+    text_w = WIDTH - 2 * MARGIN - SPINE - (QR_LANE if qr is not None else 0)
     lines = []
     if date:
         lines.append((date, _font(24, bold=True), False))
@@ -200,4 +230,4 @@ def render(label: dict) -> Image.Image:
         if size < 28:
             break
         lines[name_idx] = (lines[name_idx][0], _font(size, True), False)
-    return _compose(lines, qr=qr, qr_caption=("Scan for nutrition facts" if qr is not None else None))
+    return _compose(lines, qr=qr, qr_caption=("Scan for nutrition facts" if qr is not None else None), spine=SPINE_TEXT)
