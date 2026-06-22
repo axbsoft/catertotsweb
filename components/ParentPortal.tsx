@@ -3352,7 +3352,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 )}
                                                 <p className="text-[11px] font-bold text-stone-700 dark:text-stone-300 leading-tight line-clamp-1 w-full px-1">{order.entreeName || orderedEntree?.name || 'Meal Ordered'}</p>
                                                 {!(isMealOver(order.date) && order.status !== 'cancelled') && renderSelectedChips(order, { center: true, imagesOnly: true }) && (
-                                                    <div className="mt-2 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
+                                                    <div className="mt-3.5 w-full">{renderSelectedChips(order, { center: true, imagesOnly: true })}</div>
                                                 )}
                                                 {isMealOver(order.date) && order.status !== 'cancelled' ? (
                                                     <div className="mt-2">{renderMealRating(order, true)}</div>
