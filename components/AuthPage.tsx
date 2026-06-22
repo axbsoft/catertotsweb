@@ -12,6 +12,35 @@ interface AuthPageProps {
   onLogin: () => void;
 }
 
+// A short list of the most-guessed passwords we always reject outright.
+const COMMON_WEAK = new Set([
+  'password', 'password1', '12345678', '123456789', '1234567890', '123456', 'qwerty',
+  'qwerty123', '111111', '000000', 'abc123', 'letmein', 'iloveyou', 'admin', 'welcome',
+  'monkey', 'dragon', 'football', 'baseball', 'sunshine', 'princess', 'catertots',
+]);
+
+// Returns a human-readable reason the password is too weak, or null if it's acceptable.
+// Minimum bar: 8+ chars, at least one letter AND one number, and not a common password.
+const passwordProblem = (pw: string): string | null => {
+  if (pw.length < 8) return 'Use at least 8 characters.';
+  if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) return 'Include both letters and numbers.';
+  if (COMMON_WEAK.has(pw.toLowerCase())) return 'That password is too common — pick something harder to guess.';
+  return null;
+};
+
+// 0–4 strength score for the meter (length + character variety).
+const passwordScore = (pw: string): number => {
+  if (!pw) return 0;
+  let s = 0;
+  if (pw.length >= 8) s++;
+  if (pw.length >= 12) s++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+  if (/[0-9]/.test(pw)) s++;
+  if (/[^a-zA-Z0-9]/.test(pw)) s++;
+  if (COMMON_WEAK.has(pw.toLowerCase())) return 1;
+  return Math.min(s, 4);
+};
+
 const US_STATES: { code: string; name: string }[] = [
   { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' }, { code: 'AZ', name: 'Arizona' },
   { code: 'AR', name: 'Arkansas' }, { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
@@ -39,10 +68,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [view, setView] = useState<AuthView>('LOGIN');
   const [signupType, setSignupType] = useState<SignupType>('PARENT');
 
-  // Form State
-  const [email, setEmail] = useState('');
+  // Form State — "remember login" persists the choice + pre-fills the email next visit.
+  const [email, setEmail] = useState(() => { try { return localStorage.getItem('ct_remember_email') || ''; } catch { return ''; } });
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => { try { return localStorage.getItem('ct_remember') !== '0'; } catch { return true; } });
 
   // New Fields for Signup
   const [firstName, setFirstName] = useState('');
@@ -180,6 +209,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     try {
         const isIframe = window.self !== window.top;
         const persistenceType = isIframe ? inMemoryPersistence : (rememberMe ? browserLocalPersistence : browserSessionPersistence);
+        // Remember the choice + the email so next visit reflects it.
+        try {
+            localStorage.setItem('ct_remember', rememberMe ? '1' : '0');
+            if (rememberMe) localStorage.setItem('ct_remember_email', email.trim());
+            else localStorage.removeItem('ct_remember_email');
+        } catch { /* ignore */ }
 
         if (view === 'LOGIN') {
             await setPersistence(auth, persistenceType);
@@ -187,6 +222,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
         } else {
             if (password !== confirmPassword) {
                 throw new Error("Passwords do not match!");
+            }
+            const pwIssue = passwordProblem(password);
+            if (pwIssue) {
+                throw new Error(pwIssue);
             }
             if (phone.length !== 10) {
                 throw new Error("Please enter a valid 10-digit phone number.");
@@ -246,7 +285,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
         let msg = "An error occurred.";
         if (err.code === 'auth/email-already-in-use') msg = "Email already in use.";
         if (err.code === 'auth/invalid-credential') msg = "Invalid email or password.";
-        if (err.code === 'auth/weak-password') msg = "Password should be at least 6 characters.";
+        if (err.code === 'auth/weak-password') msg = "Use at least 8 characters with letters and numbers.";
         if (err.code === 'permission-denied') msg = "Security Error: Account creation rejected.";
         if (err.code === 'auth/network-request-failed' && window.self !== window.top) {
             msg = "Login blocked by browser inside preview. Please click 'Open in New Tab' (top right) to log in.";
@@ -420,6 +459,25 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                             <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className={inputClass} />
                             <input required type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm" className={inputClass} />
                         </div>
+                        {password && (() => {
+                            const score = passwordScore(password);
+                            const labels = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
+                            const colors = ['bg-rose-500', 'bg-rose-500', 'bg-amber-500', 'bg-lime-500', 'bg-brand-green'];
+                            const issue = passwordProblem(password);
+                            return (
+                                <div className="ml-1">
+                                    <div className="flex gap-1 mb-1">
+                                        {[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i < score ? colors[score] : 'bg-stone-200'}`} />)}
+                                    </div>
+                                    <p className={`text-[11px] font-bold ${issue ? 'text-stone-400' : 'text-brand-green'}`}>
+                                        {issue || `${labels[score]} password ✓`}
+                                    </p>
+                                </div>
+                            );
+                        })()}
+                        {confirmPassword && password !== confirmPassword && (
+                            <p className="text-[11px] font-bold text-rose-500 ml-1">Passwords don’t match.</p>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-4 pt-1">
