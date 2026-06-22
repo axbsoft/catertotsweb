@@ -1399,7 +1399,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   <button
                                     onClick={handlePayByCheck}
                                     disabled={isProcessingPayment || pendingBulk.length === 0}
-                                    className="w-full px-6 py-4 bg-stone-100 text-stone-700 border-2 border-stone-300 font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-stone-200 hover:border-stone-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                    className="w-full px-6 py-4 bg-indigo-600 text-white font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-indigo-700 shadow-lg shadow-indigo-600/20 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 flex items-center justify-center gap-2"
                                   >
                                       {isProcessingPayment ? 'Processing…' : <>Pay by check · ${ordersTotal.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· invoice · Net 30</span></>}
                                   </button>
