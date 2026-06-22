@@ -1757,19 +1757,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
   const viewTitle = useMemo(() => {
       if (calendarView === 'week') {
-          if (daysInWeek.length > 0) {
-              const start = daysInWeek[0];
-              const end = daysInWeek[daysInWeek.length - 1];
-              const sM = start.toLocaleDateString('en-US', { month: 'short' });
-              const eM = end.toLocaleDateString('en-US', { month: 'short' });
-              // Same month → "Jun 22-26"; spanning months → "Jun 28 – Jul 2". Compact so
-              // the nav arrows don't crowd the title.
-              return sM === eM ? `${sM} ${start.getDate()}-${end.getDate()}` : `${sM} ${start.getDate()} – ${eM} ${end.getDate()}`;
-          }
-          return 'Current Week';
+          // Derive the Mon–Fri range straight from the displayed week so it's always
+          // correct — NOT from daysInWeek, which drops past days (a previous week would
+          // be empty and wrongly fall back to "Current Week").
+          const sunday = new Date(currentMonth);
+          sunday.setDate(currentMonth.getDate() - currentMonth.getDay());
+          const start = new Date(sunday); start.setDate(sunday.getDate() + 1); // Monday
+          const end = new Date(sunday); end.setDate(sunday.getDate() + 5);     // Friday
+          const sM = start.toLocaleDateString('en-US', { month: 'short' });
+          const eM = end.toLocaleDateString('en-US', { month: 'short' });
+          // Same month → "Jun 22-26"; spanning months → "Jun 28 – Jul 2". Compact so
+          // the nav arrows don't crowd the title.
+          return sM === eM ? `${sM} ${start.getDate()}-${end.getDate()}` : `${sM} ${start.getDate()} – ${eM} ${end.getDate()}`;
       }
       return currentMonth.toLocaleDateString('en-US', { month: 'long' });
-  }, [calendarView, currentMonth, daysInWeek]);
+  }, [calendarView, currentMonth]);
 
 
   // ... rest of the file (membership, onboarding, etc.) ...
