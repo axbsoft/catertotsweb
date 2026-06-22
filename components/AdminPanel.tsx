@@ -2889,11 +2889,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
                                                 <label className="text-[10px] font-black text-stone-500 uppercase tracking-widest mb-1 block">🍳 Kitchen prep <span className="text-stone-400 normal-case font-bold tracking-normal">· cooks only, not shown to parents</span></label>
                                                 <textarea placeholder="Recipe / prep notes for the cook plan (e.g. bake 20 min at 375°, portion 4 oz)…" value={editingItem.kitchenNotes || ''} onChange={e => setEditingItem({ ...editingItem, kitchenNotes: e.target.value })} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200 mb-3" />
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 mb-4">
                                                     <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Par level</label>
                                                     <input type="number" min="0" placeholder="—" value={editingItem.parLevel ?? ''} onChange={e => setEditingItem({ ...editingItem, parLevel: e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0) })} className="w-24 bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-center focus:ring-2 focus:ring-stone-200 outline-none" />
                                                     <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
                                                 </div>
+                                                {(() => {
+                                                    // Effective default: drinks/snacks/condiments are grab-and-pack unless overridden.
+                                                    const cat = editingItem.category || '';
+                                                    const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : ['drink', 'snack', 'condiment'].includes(cat);
+                                                    return (
+                                                        <label className="flex items-center gap-3 cursor-pointer select-none">
+                                                            <button type="button" onClick={() => setEditingItem({ ...editingItem, prePacked: !effPacked })} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${effPacked ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                                                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${effPacked ? 'translate-x-5' : ''}`} />
+                                                            </button>
+                                                            <span className="text-xs font-bold text-stone-600">📦 Pre-packed — no cooking <span className="text-stone-400 font-medium">(shows under “Grab &amp; pack” on the board, not the cook line)</span></span>
+                                                        </label>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     )}

@@ -52,6 +52,10 @@ export interface MenuItem {
   // minimum count the kitchen likes to have ready (the board flags demand below it).
   kitchenNotes?: string;
   parLevel?: number;
+  // Whether this item is grab-and-pack (no cooking — water, milk, chips). When unset,
+  // the kitchen board assumes it from the category (drinks/snacks/condiments = packed).
+  // An explicit value overrides that default (e.g. a hot side that does need cooking).
+  prePacked?: boolean;
   nutrition?: {
     calories: number;
     protein: string;

@@ -10,6 +10,9 @@ import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { verifyKitchenPin } from "./config.js";
 
 const ORDER = ["entree", "family_tray", "side", "snack", "drink", "condiment", "other"];
+// Categories the kitchen doesn't cook by default (grab-and-pack). An item's explicit
+// prePacked flag overrides this.
+const PACKED_BY_DEFAULT = new Set(["drink", "snack", "condiment"]);
 
 function todayStr(): string {
   // Business day in America/Los_Angeles (matches the rest of the app's cut-offs).
@@ -44,14 +47,16 @@ export default async function handler(req: any, res: any) {
 
     const statusById: Record<string, string> = (statusSnap.exists && statusSnap.data()?.items) || {};
 
-    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number; emergency?: boolean }>();
+    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean }>();
     menuSnap.forEach((d: any) => {
       const m = d.data() || {};
+      const category = m.category || "other";
       menuById.set(d.id, {
-        name: m.name || "Item", category: m.category || "other",
+        name: m.name || "Item", category,
         recipe: typeof m.kitchenNotes === "string" ? m.kitchenNotes : undefined,
         parLevel: Number.isFinite(m.parLevel) ? Number(m.parLevel) : undefined,
         emergency: !!m.isEmergency,
+        prePacked: typeof m.prePacked === "boolean" ? m.prePacked : PACKED_BY_DEFAULT.has(category),
       });
     });
     const usersById = new Map<string, any>();
@@ -61,7 +66,7 @@ export default async function handler(req: any, res: any) {
       if (u.role === "SCHOOL_ADMIN") schoolNameById.set(d.id, u.schoolName || u.name || "School");
     });
 
-    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean };
+    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean };
     const items = new Map<string, Tally>();
     // Per-school packing breakdown (what goes in each school's delivery).
     type SchoolBucket = { schoolId: string; school: string; meals: number; items: Map<string, Tally> };
@@ -75,11 +80,11 @@ export default async function handler(req: any, res: any) {
       if (!itemId || qty <= 0) return;
       const mi = menuById.get(itemId);
       const p = portion === "Junior" ? "junior" : portion === "Super" ? "super" : "regular";
-      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel, emergency: mi?.emergency };
+      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel, emergency: mi?.emergency, prePacked: mi?.prePacked };
       (e as any)[p] += qty; e.total += qty; items.set(itemId, e);
       if (schoolId) {
         const sb = ensureSchool(schoolId);
-        const se = sb.items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, emergency: mi?.emergency };
+        const se = sb.items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, emergency: mi?.emergency, prePacked: mi?.prePacked };
         (se as any)[p] += qty; se.total += qty; sb.items.set(itemId, se);
       }
     };

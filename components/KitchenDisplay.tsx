@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 interface Tally {
   id: string; name: string; category: string;
   regular: number; junior: number; super: number; total: number;
-  status?: string; recipe?: string; parLevel?: number; emergency?: boolean;
+  status?: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean;
 }
 interface AllergyMeal { child: string; allergies: string[]; meal: string; school: string; strict: boolean; }
 interface SchoolGroup { schoolId: string; school: string; meals: number; items: Tally[]; }
@@ -230,10 +230,16 @@ const KitchenDisplay: React.FC = () => {
   }
 
   const dateLabel = feed?.date ? new Date(feed.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : '';
-  const visibleSections = SECTIONS.filter(s => (feed?.items || []).some(it => s.cats.includes(it.category)));
+  const allItems = feed?.items || [];
+  const cookItems = allItems.filter(it => !it.prePacked);   // need cooking → tiles
+  const packItems = allItems.filter(it => it.prePacked);    // grab & pack → compact strip
+  const inStation = (it: Tally) => station === 'all' || (SECTIONS.find(s => s.key === station)?.cats || []).includes(it.category);
+  const visibleSections = SECTIONS.filter(s => allItems.some(it => s.cats.includes(it.category)));
   const shownSections = station === 'all' ? visibleSections : visibleSections.filter(s => s.key === station);
-  const doneCount = (feed?.items || []).filter(it => it.status === 'done').length;
-  const itemCount = (feed?.items || []).length;
+  const doneCount = cookItems.filter(it => it.status === 'done').length; // only cooked items count toward "done"
+  const cookCount = cookItems.length;
+  const itemCount = allItems.length;
+  const shownPackItems = packItems.filter(inStation);
 
   return (
     <div className={`min-h-screen p-5 sm:p-8 ${t.page}`}>
@@ -278,7 +284,7 @@ const KitchenDisplay: React.FC = () => {
           {visibleSections.map(s => (
             <button key={s.key} onClick={() => setStation(s.key)} className={`px-4 py-2 rounded-full border text-xs font-black uppercase tracking-widest transition-colors ${station === s.key ? t.chipOn : t.chip}`}>{s.label}</button>
           ))}
-          {view === 'cook' && <span className={`ml-auto text-xs font-black uppercase tracking-widest ${t.muted}`}>{doneCount}/{itemCount} done</span>}
+          {view === 'cook' && cookCount > 0 && <span className={`ml-auto text-xs font-black uppercase tracking-widest ${t.muted}`}>{doneCount}/{cookCount} cooked</span>}
         </div>
       )}
 
@@ -335,7 +341,7 @@ const KitchenDisplay: React.FC = () => {
       {view === 'cook' && (
       <div className="space-y-7">
         {shownSections.map(sec => {
-          const rows = (feed?.items || []).filter(it => sec.cats.includes(it.category));
+          const rows = cookItems.filter(it => sec.cats.includes(it.category));
           if (rows.length === 0) return null;
           return (
             <section key={sec.key}>
@@ -383,11 +389,30 @@ const KitchenDisplay: React.FC = () => {
             </section>
           );
         })}
+
+        {/* Grab & pack — no cooking, just box these (drinks, chips, milk…) */}
+        {shownPackItems.length > 0 && (
+          <section className={`border rounded-3xl p-5 ${dark ? 'bg-stone-900/60 border-stone-800' : 'bg-stone-100/70 border-stone-200'}`}>
+            <h2 className={`text-sm font-black uppercase tracking-[0.25em] mb-3 flex items-center gap-2 ${t.muted}`}>📦 Grab &amp; pack <span className="font-bold normal-case tracking-normal text-[11px]">· no cooking</span></h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-6 gap-y-2.5">
+              {shownPackItems.map(it => (
+                <div key={it.id} className="flex items-center justify-between gap-3">
+                  <span className="font-bold truncate">{it.emergency && '🚨 '}{it.name}{typeof it.parLevel === 'number' && it.total < it.parLevel && <span className="text-amber-500 text-xs font-black"> · low</span>}</span>
+                  <span className={`text-2xl font-black font-display shrink-0 ${t.count}`}>{it.total}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {feed && itemCount === 0 && !error && (
           <div className={`text-center py-24 ${t.faint}`}>
             <p className="text-4xl mb-3">🍽️</p>
             <p className="font-black text-lg">No confirmed meals for this day yet.</p>
           </div>
+        )}
+        {feed && itemCount > 0 && cookCount === 0 && shownPackItems.length === 0 && station !== 'all' && (
+          <div className={`text-center py-16 ${t.faint}`}><p className="font-black">Nothing for this station.</p></div>
         )}
       </div>
       )}
