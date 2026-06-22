@@ -7,6 +7,7 @@ import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
+import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
 
 interface SchoolPortalProps {
   user: User;
@@ -1724,8 +1725,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Meal-standard certification (set by CaterTots admin) */}
         {(user.dietaryCertifications || []).length > 0 && (
             <div className="bg-emerald-50 border-2 border-emerald-200 rounded-2xl px-4 py-3 flex items-center gap-3">
-                <span className="text-2xl shrink-0">🛡️</span>
-                <p className="text-sm font-bold text-emerald-800">Every meal for your school is <b className="font-black">Certified {user.dietaryCertifications!.join(' & ')}</b> — your families see this too.</p>
+                {user.dietaryCertifications!.some(c => c.toLowerCase() === 'organic') ? (
+                    <img src={usdaOrganicSeal} alt="USDA Certified Organic" className="w-9 h-9 rounded-full object-contain shrink-0 dark:bg-white dark:p-0.5" />
+                ) : (
+                    <span className="text-2xl shrink-0">🛡️</span>
+                )}
+                <p className="text-sm font-bold text-emerald-800">Every meal for your school is <b className="font-black">Certified {user.dietaryCertifications!.join(' & ')}</b>.</p>
             </div>
         )}
 
