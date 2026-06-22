@@ -1249,11 +1249,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Plan B for when Zapier is down: print one meal label per order from the browser.
   // Manual fallback labels — printed straight from the browser to the Brother
   // QL-820NWB if the Pi/automation is ever down. Matches the Pi label design:
-  // DK-1201 (90mm x 29mm landscape), one label per page, a school header card at
-  // the top of each school's run, then date / NAME / school·grade / meal / portion.
+  // DK-1201 (90mm x 29mm landscape) — mirrors the Pi label design: a branded
+  // "Catertots.com" spine on the left, the meal stack in the middle, and a feedback
+  // QR + "Scan for nutrition facts" on the right; a school header card tops each run.
   const printOrderLabels = () => {
       const he = (s: string) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
       const dateLabel = (d: string) => new Date(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const origin = (typeof window !== 'undefined' && window.location.origin) || '';
+      const qrSrc = (id: string) => `https://api.qrserver.com/v1/create-qr-code/?margin=0&size=240x240&data=${encodeURIComponent(`${origin}/?f=${id}`)}`;
 
       // Group by school + delivery date so each run gets its own header + count.
       const groups = new Map<string, { school: string; date: string; rows: OrderRow[] }>();
@@ -1269,12 +1272,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           body += `<div class="card header"><div class="school">${he(g.school || 'School')}</div><div class="meta">${he(dateStr)} &bull; ${g.rows.length} lunch${g.rows.length === 1 ? '' : 'es'}</div></div>`;
           for (const r of g.rows) {
               const sub = [r.schoolName, r.grade ? `Grade ${r.grade}` : ''].filter(Boolean).join(' · ');
+              const sideParts = [
+                  ...(r.sides ? r.sides.split(',').map(s => s.trim()).filter(Boolean) : []),
+                  ...(r.drink ? [r.drink] : []),
+              ];
+              const sidesLine = sideParts.join(' · ');
               body += `<div class="card label">
-                  <div class="date">${he(dateStr)}</div>
-                  <div class="name">${he(r.studentName)}</div>
-                  ${sub ? `<div class="sub">${he(sub)}</div>` : ''}
-                  <div class="meal">${he(r.entree)}</div>
-                  <div class="chip">${he((r.portion || 'Regular'))}</div>
+                  <div class="spine"><span>Catertots.com</span></div>
+                  <div class="body">
+                      <div class="date">${he(dateStr)}</div>
+                      <div class="name">${he(r.studentName)}</div>
+                      ${sub ? `<div class="sub">${he(sub)}</div>` : ''}
+                      <div class="meal">${he(r.entree)}</div>
+                      ${sidesLine ? `<div class="sides">${he(sidesLine)}</div>` : ''}
+                      <div class="chip">${he(r.portion || 'Regular')}</div>
+                  </div>
+                  <div class="qr"><img src="${qrSrc(r.id)}" alt="" /><div class="cap">Scan for nutrition facts</div></div>
               </div>`;
           }
       }
@@ -1282,25 +1295,48 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const win = window.open('', '_blank');
       if (!win) { alert('Please allow pop-ups to print labels.'); return; }
       win.document.write(`<!doctype html><html><head><title>Meal Labels (${sortedOrderRows.length})</title>
+          <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
           <style>
               @page { size: 90mm 29mm; margin: 0; }
               * { box-sizing: border-box; font-family: 'Outfit', -apple-system, Segoe UI, Roboto, sans-serif; }
               html, body { margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-              .card { width: 90mm; height: 29mm; overflow: hidden; padding: 1.5mm 4mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; page-break-after: always; }
+              .card { width: 90mm; height: 29mm; overflow: hidden; page-break-after: always; }
               .card:last-child { page-break-after: auto; }
               /* School header / divider card — inverted, tops each school's run. */
-              .header { background: #000; color: #fff; }
+              .header { background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5mm 4mm; }
               .header .school { font-weight: 900; font-size: 19pt; line-height: 1.02; text-transform: uppercase; }
               .header .meta { font-size: 10pt; font-weight: 600; margin-top: 1.5mm; }
-              /* Lunch label. */
-              .label .date { font-weight: 800; font-size: 10pt; }
-              .label .name { font-weight: 900; font-size: 24pt; line-height: 1.02; margin: 0.5mm 0; }
-              .label .sub { font-size: 9.5pt; font-weight: 600; }
-              .label .meal { font-weight: 800; font-size: 13pt; margin-top: 1mm; }
-              .label .chip { margin-top: 1.5mm; background: #000; color: #fff; font-weight: 900; font-size: 9.5pt; letter-spacing: .04em; text-transform: uppercase; padding: 1mm 3.5mm; border-radius: 4mm; }
+              /* Lunch label: spine | body | QR */
+              .label { display: flex; flex-direction: row; align-items: stretch; }
+              .spine { width: 6mm; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+              .spine span { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 800; font-size: 8.5pt; letter-spacing: .01em; white-space: nowrap; }
+              .body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1mm 2mm; overflow: hidden; }
+              .body .date { font-weight: 800; font-size: 8.5pt; }
+              .body .name { font-weight: 900; font-size: 19pt; line-height: 1.0; margin: 0.3mm 0; max-width: 100%; }
+              .body .sub { font-size: 8pt; font-weight: 600; }
+              .body .meal { font-weight: 800; font-size: 12pt; margin-top: 0.6mm; line-height: 1.0; }
+              .body .sides { font-size: 8pt; font-weight: 600; margin-top: 0.5mm; }
+              .body .chip { margin-top: 1.4mm; background: #000; color: #fff; font-weight: 900; font-size: 8.5pt; letter-spacing: .04em; text-transform: uppercase; padding: 0.8mm 3mm; border-radius: 4mm; }
+              /* QR + caption */
+              .qr { flex: none; width: 23mm; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-right: 1.5mm; }
+              .qr img { width: 18mm; height: 18mm; display: block; }
+              .qr .cap { font-size: 5.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; text-align: center; line-height: 1.05; margin-top: 0.8mm; }
           </style></head><body>
           ${body || '<p style="padding:12px">No orders match the current filters.</p>'}
-          <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 300); };</script>
+          <script>
+            window.onload = function(){
+              var imgs = Array.prototype.slice.call(document.images);
+              var pending = imgs.filter(function(i){ return !i.complete; }).length;
+              var done = false;
+              function go(){ if (done) return; done = true; setTimeout(function(){ window.print(); }, 200); }
+              if (pending === 0) { go(); return; }
+              imgs.forEach(function(i){
+                i.addEventListener('load', function(){ if (--pending <= 0) go(); });
+                i.addEventListener('error', function(){ if (--pending <= 0) go(); });
+              });
+              setTimeout(go, 3500); // safety net if a QR is slow
+            };
+          </script>
           </body></html>`);
       win.document.close();
   };
