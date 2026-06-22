@@ -50,21 +50,6 @@ def _fit(draw, text, max_w, start, bold=True, min_size=16):
     return _font(min_size, bold)
 
 
-def _wrap(draw, text, max_w, font):
-    """Greedily wrap `text` into lines that each fit within max_w."""
-    words, lines, cur = text.split(), [], ""
-    for w in words:
-        trial = (cur + " " + w).strip()
-        if _text_w(draw, trial, font) <= max_w or not cur:
-            cur = trial
-        else:
-            lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
-    return lines
-
-
 def _qr_image(data):
     """A crisp QR for `data`, or None if the qrcode lib isn't installed (so a missing
     dependency degrades to a normal label instead of breaking printing). Uses integer
@@ -95,19 +80,16 @@ def _compose(lines, invert=False, qr=None, qr_caption=None):
         qw, qh = qr.size
         lane_cx = WIDTH - QR_LANE + QR_LANE // 2
         if qr_caption:
-            cap_font = _font(18, bold=True)
-            cap_lines = _wrap(draw, qr_caption.upper(), QR_LANE - 8, cap_font)
+            cap = qr_caption.upper()
+            # Shrink until it fits on ONE line under the QR.
+            cap_font = _fit(draw, cap, QR_LANE - 8, 15, True, 9)
             ca, cd = cap_font.getmetrics()
             line_h = ca + cd
-            cap_h = line_h * len(cap_lines) + 3 * (len(cap_lines) - 1)
-            block_h = qh + 8 + cap_h
+            block_h = qh + 6 + line_h
             qy = max(MARGIN, (HEIGHT - block_h) // 2)
             img.paste(qr, (lane_cx - qw // 2, qy))
-            ty = qy + qh + 8
-            for cl in cap_lines:
-                cw = _text_w(draw, cl, cap_font)
-                draw.text((lane_cx - cw // 2, ty), cl, font=cap_font, fill=fg)
-                ty += line_h + 3
+            cw = _text_w(draw, cap, cap_font)
+            draw.text((lane_cx - cw // 2, qy + qh + 6), cap, font=cap_font, fill=fg)
         else:
             img.paste(qr, (lane_cx - qw // 2, (HEIGHT - qh) // 2))
     x0, x1 = MARGIN, WIDTH - MARGIN - lane
