@@ -167,6 +167,7 @@ def render(label: dict) -> Image.Image:
     else:
         name = label.get("childName") or "—"
     lines.append((name, _fit(probe, name, text_w, 76, True, 28), False))
+    name_idx = len(lines) - 1
     grade = label.get("grade", "")
     sub = " · ".join([s for s in [school, (f"Grade {grade}" if grade else "")] if s])
     if sub:
@@ -187,4 +188,16 @@ def render(label: dict) -> Image.Image:
         chips.append("EMERGENCY")
     if chips:
         lines.append(("   ".join(chips), _font(22, bold=True), True))
+    # Make sure the whole stack fits the label height (leave a safe bottom margin so
+    # the portion chip never clips) — shrink the big name until it does.
+    def _stack_h(ls):
+        h = sum(sum(f.getmetrics()) for _, f, _c in ls) + GAP * (len(ls) - 1)
+        return h + sum(CHIP_GAP for i, (_, _, c) in enumerate(ls) if c and i > 0)
+    budget = HEIGHT - 2 * MARGIN - 6
+    while _stack_h(lines) > budget:
+        cur = lines[name_idx][1]
+        size = getattr(cur, "size", 76) - 4
+        if size < 28:
+            break
+        lines[name_idx] = (lines[name_idx][0], _font(size, True), False)
     return _compose(lines, qr=qr, qr_caption=("Scan for nutrition facts" if qr is not None else None))
