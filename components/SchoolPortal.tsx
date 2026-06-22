@@ -1187,6 +1187,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                   .map(i => ITEMS.find(m => m.id === i.itemId))
                                   .find(m => m?.category === 'entree')
                                   || ITEMS.find(m => m.id === order.items[0]?.itemId);
+                              // The day's included sides & drink (bundled with every meal — these
+                              // aren't quantified per order, so pull them from the day's menu).
+                              const bundle = (() => {
+                                  const dayIds = getDailyMenuIds(order.date);
+                                  const scheduled = dayIds.filter(id => {
+                                      const i = ITEMS.find(x => x.id === id);
+                                      return i && (i.category === 'side' || i.category === 'snack' || i.category === 'drink');
+                                  });
+                                  const ids = scheduled.length > 0 ? scheduled : ['s1', 's2', 'd_1pct'];
+                                  return ids.map(id => ITEMS.find(i => i.id === id)).filter(Boolean) as MenuItem[];
+                              })();
 
                               return (
                                   <div key={order.id} className="flex items-center gap-3 sm:gap-4 p-4 sm:p-5 bg-white rounded-3xl border border-stone-100 shadow-sm hover:border-orange-200 transition-colors">
@@ -1205,6 +1216,19 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                               <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide ${order.serviceStyle === 'family' ? 'bg-purple-50 text-purple-600' : 'bg-stone-100 text-stone-500'}`}>{order.serviceStyle}</span>
                                           </div>
                                           <p className="font-black text-stone-800 text-sm leading-tight truncate">{mainItem?.name || 'Meal Order'}</p>
+                                          {bundle.length > 0 && (
+                                              <div className="flex flex-wrap gap-1.5 mt-2">
+                                                  {bundle.map((it, i) => {
+                                                      const c = it.category === 'drink' ? 'bg-sky-50 border-sky-100 text-sky-700' : 'bg-lime-50 border-lime-100 text-lime-700';
+                                                      return (
+                                                          <span key={i} className={`inline-flex items-center gap-1.5 border rounded-full pl-1 pr-2.5 py-0.5 ${c}`}>
+                                                              {it.image && <img src={it.image} alt="" className="w-5 h-5 rounded-full object-cover bg-white/60 shrink-0" />}
+                                                              <span className="text-[10px] font-bold">{it.name}</span>
+                                                          </span>
+                                                      );
+                                                  })}
+                                              </div>
+                                          )}
                                       </div>
                                       <div className="flex flex-col items-end gap-2 shrink-0">
                                           <span className="font-black text-stone-800 text-base sm:text-lg font-display">${order.totalPrice.toFixed(2)}</span>
