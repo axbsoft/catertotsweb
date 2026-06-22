@@ -37,7 +37,8 @@ export interface ConfirmResult {
 
 type ConfirmParams =
   | { session: Stripe.Checkout.Session }
-  | { creditOnly: { orderIds: string[]; collectionName: string } };
+  | { creditOnly: { orderIds: string[]; collectionName: string } }
+  | { invoice: { orderIds: string[] } }; // pay-by-check: confirm on Net-30 terms, no charge
 
 // Apply a staged paid-meal UPGRADE: the parent edited an already-paid meal and just
 // paid the difference. Repriced from the live menu — server-authoritative. Idempotent
@@ -88,6 +89,7 @@ export async function confirmCheckout(
   let orderIds: string[] = [];
   let creditUsed = 0;
   let creditOnly = false;
+  let invoiceMode = false; // pay-by-check: confirm without payment, bill on terms
   let couponCode = "";
   let donation = 0;
   let collectionName = "orders";
@@ -106,6 +108,11 @@ export async function confirmCheckout(
     couponCode = String(meta.couponCode || "").trim().toUpperCase();
     donation = Math.max(0, Number(meta.donation || 0));
     if (meta.type === "bulk") collectionName = "bulk_orders";
+  } else if ("invoice" in params) {
+    // Pay-by-check: school bulk orders confirmed for the kitchen, billed on Net-30 terms.
+    orderIds = params.invoice.orderIds.map((s) => String(s));
+    invoiceMode = true;
+    collectionName = "bulk_orders";
   } else {
     // Credit-only checkout (wallet covers everything — no Stripe charge).
     orderIds = params.creditOnly.orderIds.map((s) => String(s));
@@ -125,6 +132,14 @@ export async function confirmCheckout(
   // a single-login school). This is what order ownership + the school wallet key off,
   // so any team member acts on the one shared school account.
   const ownerId = isParent ? uid : (callerSnapA.exists ? String((callerSnapA.data() as any).schoolId || uid) : uid);
+  // SECURITY: pay-by-check confirms orders WITHOUT any payment, so it must be gated to
+  // schools CaterTots has explicitly put on invoice terms — otherwise it's free food.
+  if (invoiceMode) {
+    const ownerSnap = ownerId === uid ? callerSnapA : await db.collection("users").doc(ownerId).get();
+    if (!(ownerSnap.exists && (ownerSnap.data() as any).allowCheck === true)) {
+      throw new ConfirmError(403, "This school isn't set up to pay by check.");
+    }
+  }
   const studentsA: any[] = isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [];
   const memberStudentIds = new Set<string>(
     studentsA
@@ -234,17 +249,25 @@ export async function confirmCheckout(
     const bal = userSnap.exists ? Number((userSnap.data() as any).creditBalance || 0) : 0;
 
     let creditToDeduct = 0;
-    if (creditOnly) {
+    if (invoiceMode) {
+      creditToDeduct = 0; // pay-by-check: full amount billed on the invoice, no wallet used
+    } else if (creditOnly) {
       if (bal + 1e-6 < Math.round(owed * 100) / 100) throw new ConfirmError(402, "Insufficient wallet credit.");
       creditToDeduct = Math.round(owed * 100) / 100;
     } else {
       creditToDeduct = Math.min(Math.max(0, creditUsed), bal);
     }
 
+    const nowIso = new Date().toISOString();
+    const dueIso = invoiceMode ? new Date(Date.now() + 30 * 86400000).toISOString() : null;
     for (const w of writes) {
       tx.update(w.ref, {
         status: "confirmed",
-        paidAt: new Date().toISOString(),
+        // Pay-by-check confirms the order for the kitchen but leaves it owed on Net-30
+        // terms; everything else is paid here and now.
+        ...(invoiceMode
+          ? { paymentStatus: "invoiced", invoicedAt: nowIso, dueDate: dueIso }
+          : { paidAt: nowIso, ...(collectionName === "bulk_orders" ? { paymentStatus: "paid" } : {}) }),
         // Persist the authoritative price so records/reports reflect reality (not the
         // browser's claim). Parent meals also persist their coverage flag.
         totalPrice: w.total,

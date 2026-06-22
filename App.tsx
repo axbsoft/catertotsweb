@@ -678,6 +678,21 @@ const App: React.FC = () => {
       }
   };
 
+  const handleConfirmBulkOrdersByCheck = async () => {
+      if (!user) return false;
+      const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
+      if (pendingIds.length === 0) return false;
+      try {
+          const handled = await orderService.confirmByCheck(pendingIds);
+          if (handled) { setCurrentView('history'); return true; }
+          alert("Couldn't place the order on invoice. Please contact CaterTots.");
+          return false;
+      } catch (e) {
+          alert("Couldn't place the order on invoice.");
+          return false;
+      }
+  };
+
   const handleUpdateMenuItem = async (item: MenuItem) => {
       await setDoc(doc(db, 'menu_items', item.id), item, { merge: true });
   };
@@ -858,6 +873,7 @@ const App: React.FC = () => {
                     onRemoveBulkOrder={handleRemoveBulkOrder}
                     onRateBulkOrder={handleRateBulkOrder}
                     onConfirmBulkOrders={handleConfirmBulkOrders}
+                    onPayByCheck={handleConfirmBulkOrdersByCheck}
                     viewMode={currentView}
                     setViewMode={setCurrentView}
                     menuItems={menuItems}

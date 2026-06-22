@@ -1979,13 +1979,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- SCHOOL BILLING METHOD (how they pay at checkout: card / bank ACH / both) ---
   const [billingSchool, setBillingSchool] = useState<User | null>(null);
   const [billingSel, setBillingSel] = useState<'card' | 'bank' | 'both'>('both');
-  const openBillingModal = (u: User) => { setBillingSel((u.billingMethod as any) || 'both'); setBillingSchool(u); };
+  const [billingAllowCheck, setBillingAllowCheck] = useState(false);
+  const openBillingModal = (u: User) => { setBillingSel((u.billingMethod as any) || 'both'); setBillingAllowCheck(!!u.allowCheck); setBillingSchool(u); };
   const saveBilling = async () => {
       if (!billingSchool) return;
       try {
-          await updateDoc(doc(db, 'users', billingSchool.id), { billingMethod: billingSel });
+          await updateDoc(doc(db, 'users', billingSchool.id), { billingMethod: billingSel, allowCheck: billingAllowCheck });
           setBillingSchool(null);
       } catch (e) { console.error('Save billing method failed', e); alert('Failed to save the billing method.'); }
+  };
+
+  // Record a pay-by-check invoice as paid (check received). Staff-only Firestore write.
+  const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
+  const markInvoicePaid = async (o: BulkOrder) => {
+      const checkNumber = (prompt(`Mark this invoice as paid — record the check number (optional):`) ?? '').trim();
+      setMarkingPaidId(o.id);
+      try {
+          await updateDoc(doc(db, 'bulk_orders', o.id), {
+              paymentStatus: 'paid',
+              paidAt: new Date().toISOString(),
+              ...(checkNumber ? { checkNumber } : {}),
+          });
+      } catch (e) { console.error('Mark invoice paid failed', e); alert('Could not mark the invoice paid.'); }
+      finally { setMarkingPaidId(null); }
   };
 
   // --- FREE (comped) MEMBERSHIP ---
@@ -3505,8 +3521,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         if (st === 'printing') return { txt: 'Printing', cls: 'bg-sky-100 text-sky-700', emoji: '🖨', title: 'Printing now…' };
                         return { txt: 'Queued', cls: 'bg-amber-100 text-amber-700', emoji: '⏳', title: 'Waiting in the print queue.' };
                     };
+                    // Outstanding pay-by-check invoices (confirmed but not yet paid).
+                    const outstanding = (bulkOrders || [])
+                        .filter(o => o.status === 'confirmed' && o.paymentStatus === 'invoiced')
+                        .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+                    const schoolNameFor = (id: string) => users.find(u => u.id === id)?.schoolName || schools.find(s => s.id === id)?.name || 'School';
+                    const fmtShort = (d?: string) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
+                    const outstandingTotal = outstanding.reduce((a, b) => a + (b.totalPrice || 0), 0);
                     return (
                     <div className="space-y-5">
+                        {/* Outstanding invoices (pay-by-check) */}
+                        {outstanding.length > 0 && (
+                            <div className="bg-white p-5 rounded-[2rem] border border-amber-200 shadow-sm">
+                                <div className="flex items-center justify-between mb-3">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide flex items-center gap-2">🧾 Outstanding invoices <span className="text-stone-400 normal-case font-bold tracking-normal">· pay by check</span></h3>
+                                    <span className="text-sm font-black text-amber-600">${outstandingTotal.toFixed(2)} due</span>
+                                </div>
+                                <div className="divide-y divide-stone-50">
+                                    {outstanding.map(o => {
+                                        const overdue = o.dueDate ? new Date(o.dueDate) < new Date() : false;
+                                        return (
+                                            <div key={o.id} className="flex items-center justify-between gap-4 py-2.5">
+                                                <div className="min-w-0">
+                                                    <p className="font-bold text-stone-800 text-sm truncate">{schoolNameFor(o.schoolId)}</p>
+                                                    <p className="text-[11px] font-bold text-stone-400">Delivery {fmtShort(o.date)} · <span className={overdue ? 'text-rose-500' : 'text-amber-600'}>{overdue ? 'Overdue' : 'Due'} {fmtShort(o.dueDate)}</span>{o.invoicedAt ? ` · invoiced ${fmtShort(o.invoicedAt)}` : ''}</p>
+                                                </div>
+                                                <div className="flex items-center gap-3 shrink-0">
+                                                    <span className="font-black text-stone-800">${(o.totalPrice || 0).toFixed(2)}</span>
+                                                    <button onClick={() => markInvoicePaid(o)} disabled={markingPaidId === o.id} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === o.id ? '…' : 'Mark paid'}</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Controls */}
                         <div className="bg-white p-5 rounded-[2rem] border border-stone-100 shadow-sm flex flex-col gap-4">
                             <div className="flex flex-wrap items-end gap-3">
@@ -5339,6 +5389,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </label>
                             );
                         })}
+
+                        {/* Pay-by-check (invoice / Net 30) — independent of the method above */}
+                        <label className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all mt-1 ${billingAllowCheck ? 'border-emerald-400 bg-emerald-50' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                            <span className="flex flex-col">
+                                <span className="font-black text-stone-800">🧾 Allow pay by check</span>
+                                <span className="text-[11px] font-medium text-stone-400">Adds an invoice (Net 30) option at checkout — order is made now, billed on terms</span>
+                            </span>
+                            <button type="button" onClick={() => setBillingAllowCheck(v => !v)} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${billingAllowCheck ? 'bg-emerald-500' : 'bg-stone-300'}`}>
+                                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${billingAllowCheck ? 'translate-x-5' : ''}`} />
+                            </button>
+                        </label>
                     </div>
                     <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
                         <button onClick={() => setBillingSchool(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>

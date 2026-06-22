@@ -42,6 +42,12 @@ export default async function handler(req: any, res: any) {
     if (sessionId) {
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       result = await confirmCheckout(adminSdk, stripe, uid, { session });
+    } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0 && body.method === "check") {
+      // Pay-by-check: confirm school bulk orders on Net-30 terms (no charge). Server
+      // verifies the school is allowed to pay by check.
+      result = await confirmCheckout(adminSdk, stripe, uid, {
+        invoice: { orderIds: body.orderIds.map((s: any) => String(s)) },
+      });
     } else if (Array.isArray(body.orderIds) && body.orderIds.length > 0) {
       // Credit-only checkout: wallet covers the whole total (no Stripe charge).
       result = await confirmCheckout(adminSdk, stripe, uid, {

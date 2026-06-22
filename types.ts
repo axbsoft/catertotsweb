@@ -126,6 +126,10 @@ export interface User {
   // item or portion; emergency meals still bill at their own price. 0/undefined = normal
   // per-item pricing. Does NOT affect parent orders.
   flatMealPrice?: number;
+  // When true (set by CaterTots admin), this school can place bulk orders on INVOICE and
+  // pay by check: the order is confirmed for the kitchen immediately but billed on Net-30
+  // terms (paymentStatus 'invoiced') instead of charged through Stripe. No card fee.
+  allowCheck?: boolean;
   // How a school pays at checkout (set by CaterTots admin). 'bank' = ACH only (cheap, ~$5
   // cap — forced for schools we want on bank), 'card' = card only, 'both'/undefined = offer
   // both and let them choose. Honored by create-checkout-session for bulk orders.
@@ -224,6 +228,14 @@ export interface BulkOrder {
   items: BulkOrderItem[];
   status: 'pending' | 'confirmed' | 'cancelled';
   totalPrice: number;
+  // Billing state, distinct from `status` (which is about kitchen production). A Stripe/
+  // credit checkout sets 'paid'; a pay-by-check order is confirmed but 'invoiced' (on
+  // account) until CaterTots records the check. Absent = treat as paid (legacy orders).
+  paymentStatus?: 'paid' | 'invoiced';
+  invoicedAt?: string;   // when the pay-by-check invoice was raised
+  dueDate?: string;      // ISO date the invoice is due (Net 30)
+  paidAt?: string;       // when payment settled (Stripe) or the check was recorded
+  checkNumber?: string;  // check #, recorded by CaterTots admin when marking paid
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)

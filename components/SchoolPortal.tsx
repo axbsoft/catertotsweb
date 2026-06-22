@@ -17,6 +17,7 @@ interface SchoolPortalProps {
   onRemoveBulkOrder: (orderId: string) => void;
   onRateBulkOrder?: (orderId: string, ratings: Record<string, MealRating>) => void;
   onConfirmBulkOrders: (creditUsed?: number) => void;
+  onPayByCheck?: () => Promise<boolean>; // pay-by-check (invoice) confirm; returns true if placed
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
   menuItems: MenuItem[];
@@ -51,6 +52,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   onRemoveBulkOrder,
   onRateBulkOrder,
   onConfirmBulkOrders,
+  onPayByCheck,
   viewMode,
   setViewMode,
   menuItems,
@@ -168,6 +170,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const billingMethod = user.billingMethod || 'both';
   const canPayBank = billingMethod === 'bank' || billingMethod === 'both';
   const canPayCard = billingMethod === 'card' || billingMethod === 'both';
+  const canPayCheck = !!user.allowCheck; // invoice / Net-30, set by CaterTots admin
 
   // Filtered Item Lists
   const allSides = useMemo(() => ITEMS.filter(i => i.category === 'side' || i.category === 'snack'), [ITEMS]);
@@ -746,6 +749,25 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
     }
   };
 
+  // Pay by check: place the order on invoice (Net 30) — no Stripe, no fee, no credit.
+  const handlePayByCheck = async () => {
+      if (!onPayByCheck) return;
+      const pending = bulkOrders.filter(o => o.status === 'pending');
+      if (pending.length === 0) return;
+      const total = pending.reduce((a, b) => a + b.totalPrice, 0);
+      if (!confirm(`Place this order on invoice for $${total.toFixed(2)}? You'll receive an invoice due in 30 days — mail your check to CaterTots.`)) return;
+      setIsProcessingPayment(true);
+      setPaymentError('');
+      try {
+          const ok = await onPayByCheck();
+          if (!ok) setPaymentError('Could not place the order on invoice. Please try again or contact CaterTots.');
+      } catch {
+          setPaymentError('Could not place the order on invoice.');
+      } finally {
+          setIsProcessingPayment(false);
+      }
+  };
+
 
   const renderItemRow = (item: MenuItem) => (
       <div key={item.id} className="bg-white p-6 rounded-[2.5rem] border border-stone-100 shadow-sm flex flex-col sm:flex-row gap-6 items-center">
@@ -1120,6 +1142,12 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                                                   <span>{o.serviceStyle}</span>
                                                                   <span>•</span>
                                                                   <span className={o.status === 'confirmed' ? 'text-emerald-500' : o.status === 'cancelled' ? 'text-rose-500' : 'text-orange-500'}>{o.status}</span>
+                                                                  {o.paymentStatus === 'invoiced' && (
+                                                                      <>
+                                                                          <span>•</span>
+                                                                          <span className="text-amber-600">🧾 Invoiced{o.dueDate ? ` · due ${new Date(o.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}</span>
+                                                                      </>
+                                                                  )}
                                                               </div>
                                                           </div>
                                                       </div>
@@ -1367,7 +1395,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                       {isProcessingPayment ? 'Processing…' : <>Pay by card · ${cardDue.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· incl. {Math.round(CARD_SURCHARGE_PCT * 100)}% fee</span></>}
                                   </button>
                               )}
+                              {canPayCheck && (
+                                  <button
+                                    onClick={handlePayByCheck}
+                                    disabled={isProcessingPayment || pendingBulk.length === 0}
+                                    className="w-full px-6 py-4 bg-stone-100 text-stone-700 border-2 border-stone-300 font-black rounded-2xl uppercase tracking-widest text-xs hover:bg-stone-200 hover:border-stone-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                  >
+                                      {isProcessingPayment ? 'Processing…' : <>Pay by check · ${ordersTotal.toFixed(2)} <span className="font-bold normal-case tracking-normal opacity-70">· invoice · Net 30</span></>}
+                                  </button>
+                              )}
                           </div>
+                          {canPayCheck && <p className="text-[11px] font-medium text-stone-400 text-center mt-2 px-1">Pay-by-check places the order now and sends an invoice due in 30 days. No card fee, no wallet credit applied.</p>}
 
                           <p className="text-[10px] text-stone-400 font-bold text-center mt-3 flex items-center justify-center gap-1.5">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>

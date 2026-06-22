@@ -448,8 +448,30 @@ const confirmWithCredit = async (orderIds: string[], collection?: 'orders' | 'bu
     }
 };
 
+// --- PAY BY CHECK (invoice / Net-30, no Stripe) ---
+// Confirms school bulk orders on account. The server checks the school is allowed to
+// pay by check, then marks the orders confirmed + invoiced. Returns true if handled.
+const confirmByCheck = async (orderIds: string[]): Promise<boolean> => {
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) return false;
+        const resp = await fetch('/api/orders/confirm', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ orderIds, collection: 'bulk_orders', method: 'check' }),
+        });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        return data.configured !== false && !!data.ok;
+    } catch (e) {
+        console.warn('Pay-by-check confirm failed:', e);
+        return false;
+    }
+};
+
 export const orderService = {
     publishPreparedOrder,
+    confirmByCheck,
     submitOrder,
     submitMultipleOrders,
     editPaidOrder,
