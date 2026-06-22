@@ -11,6 +11,7 @@ import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp'
 
 interface SchoolPortalProps {
   user: User;
+  schoolSettingsSignal?: number;
   bulkOrders: BulkOrder[];
   onAddBulkOrder: (order: BulkOrder) => void;
   onRemoveBulkOrder: (orderId: string) => void;
@@ -46,6 +47,7 @@ const MenuItemBox: React.FC<{ item?: MenuItem, subtext?: string, isEmpty?: boole
 
 const SchoolPortal: React.FC<SchoolPortalProps> = ({
   user,
+  schoolSettingsSignal,
   bulkOrders,
   onAddBulkOrder,
   onRemoveBulkOrder,
@@ -184,6 +186,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   }, [user]);
 
   const activeSchoolId = assignedSchool.id;
+
+  // Open the school Edit Profile modal when triggered from the account dropdown.
+  useEffect(() => {
+      if (schoolSettingsSignal) setShowSchoolModal(true);
+  }, [schoolSettingsSignal]);
 
   // Sync edit state with assigned school
   useEffect(() => {
@@ -1844,8 +1851,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                         <div className="flex items-center justify-center gap-1.5 mt-2 opacity-70 hover:opacity-100 transition-opacity">
                             <svg className="w-3 h-3 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                             <span className="text-[10px] font-bold uppercase tracking-widest text-stone-500 truncate max-w-[180px]">{assignedSchool.name}</span>
-                            <button onClick={() => setShowSchoolModal(true)} title="Edit school info" className="text-stone-300 hover:text-brand-red transition-colors">
-                                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2 2 0 112.828 2.828L11.828 13.828 8 15l1.172-3.828z" /></svg>
+                            <button onClick={() => setShowSchoolModal(true)} title="Edit school info" aria-label="Edit school info" className="w-6 h-6 rounded-full flex items-center justify-center text-stone-400 hover:text-white hover:bg-brand-red transition-colors">
+                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2 2 0 112.828 2.828L11.828 13.828 8 15l1.172-3.828z" /></svg>
                             </button>
                         </div>
                     </div>

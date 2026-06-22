@@ -78,6 +78,7 @@ const App: React.FC = () => {
   // Bumped when the user taps the logo / Order Menu, so the parent portal returns to the
   // calendar home (closing any open day) even when already on the planner view.
   const [plannerHomeSignal, setPlannerHomeSignal] = useState(0);
+  const [schoolSettingsSignal, setSchoolSettingsSignal] = useState(0);
   const [adminView, setAdminView] = useState<AdminTab>('dashboard');
   // Staff are limited to menu/customers/marketing — keep them off admin-only tabs
   // (dashboard/reports) even on first load, where adminView defaults to 'dashboard'.
@@ -804,6 +805,7 @@ const App: React.FC = () => {
             isDarkMode={isDarkMode}
             onToggleTheme={() => setIsDarkMode(!isDarkMode)}
             onLogout={handleLogout}
+            onOpenSchoolSettings={() => setSchoolSettingsSignal(n => n + 1)}
             notifications={notifications}
             onMarkNotificationRead={markNotificationRead}
             onMarkAllNotificationsRead={() => markAllNotificationsRead(notifications.filter(n => !n.read).map(n => n.id))}
@@ -845,8 +847,9 @@ const App: React.FC = () => {
             )}
 
             {user.role === Role.SCHOOL_ADMIN && (
-                <SchoolPortal 
+                <SchoolPortal
                     user={user}
+                    schoolSettingsSignal={schoolSettingsSignal}
                     bulkOrders={bulkOrders}
                     onAddBulkOrder={handleAddBulkOrder}
                     onRemoveBulkOrder={handleRemoveBulkOrder}

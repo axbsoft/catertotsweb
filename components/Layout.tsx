@@ -33,6 +33,7 @@ interface LayoutProps {
   isDarkMode: boolean;
   onToggleTheme: () => void;
   onLogout?: () => void;
+  onOpenSchoolSettings?: () => void;
   notifications?: AppNotification[];
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
@@ -59,6 +60,7 @@ const Layout: React.FC<LayoutProps> = ({
   isDarkMode,
   onToggleTheme,
   onLogout,
+  onOpenSchoolSettings,
   notifications = [],
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
@@ -428,6 +430,12 @@ const Layout: React.FC<LayoutProps> = ({
                     <span className="inline-block mt-2 px-2 py-0.5 rounded-md bg-brand-lime/20 text-brand-greenDark text-[10px] font-black uppercase tracking-widest">{user?.role?.replace('_', ' ') || 'User'}</span>
                   </div>
                   <button onClick={() => { setIsProfileOpen(false); openAccount('profile'); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">Account &amp; Settings</button>
+                  {userRole === Role.SCHOOL_ADMIN && (
+                    <button onClick={() => { setIsProfileOpen(false); onOpenSchoolSettings?.(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors flex items-center gap-2.5">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0H5m14 0h2M5 21H3m4-12h2m-2 4h2m-2 4h2m4-8h2m-2 4h2m-2 4h2" /></svg>
+                      School Settings
+                    </button>
+                  )}
                   <DarkModeToggle variant="menu" />
                   <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
                   <button onClick={() => { setIsProfileOpen(false); if (onLogout) onLogout(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-brand-red hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">Sign Out</button>
