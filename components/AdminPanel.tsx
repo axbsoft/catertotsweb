@@ -250,10 +250,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production' && reportView !== 'labels') setReportView('orders');
       if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('finance');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Kitchen staff are limited to kitchen / menu / my-time — coerce any other tab.
-  useEffect(() => {
-      if (currentUser?.role === Role.STAFF && !['kitchen', 'menu', 'mytime'].includes(activeTab)) onSetActiveTab?.('kitchen');
-  }, [currentUser?.role, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myShifts, setMyShifts] = useState<any[]>([]);
   useEffect(() => {
       if (activeTab !== 'mytime') return;

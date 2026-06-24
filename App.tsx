@@ -89,11 +89,12 @@ const App: React.FC = () => {
   const [plannerHomeSignal, setPlannerHomeSignal] = useState(0);
   const [schoolSettingsSignal, setSchoolSettingsSignal] = useState(0);
   const [adminView, setAdminView] = useState<AdminTab>('dashboard');
-  // Staff are limited to menu/customers/marketing — keep them off admin-only tabs
-  // (dashboard/reports) even on first load, where adminView defaults to 'dashboard'.
+  // Kitchen staff are limited to the operational tabs — keep them off admin-only tabs
+  // (dashboard/reports/customers/marketing) even on first load (adminView defaults to
+  // 'dashboard'). Allowed: kitchen, menu, my-time.
   useEffect(() => {
-      if (user?.role === Role.STAFF && !['menu', 'customers', 'marketing', 'support'].includes(adminView)) {
-          setAdminView('menu');
+      if (user?.role === Role.STAFF && !['kitchen', 'menu', 'mytime'].includes(adminView)) {
+          setAdminView('kitchen');
       }
   }, [user?.role, adminView]);
 
