@@ -114,6 +114,7 @@ export const DEFAULT_AGREEMENT_TERMS: SchoolAgreementTerms = {
   priceLines: [{ item: 'Box Lunch w/Drink', portion: 'Reg', price: '$6.00', offeredTo: 'Students & Faculty' }],
   serviceMinimum: 0,
   terminationNoticeDays: 60,
+  schoolLogoUrl: '',
 };
 
 // The fixed clauses of the agreement, with the admin-set terms interpolated. Shared by

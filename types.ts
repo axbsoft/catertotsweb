@@ -345,6 +345,7 @@ export interface SchoolAgreementTerms {
   priceLines: AgreementPriceLine[];
   serviceMinimum: number;         // daily minimum meals (0 = none)
   terminationNoticeDays: number;  // default 60
+  schoolLogoUrl?: string;         // the school's logo shown on the contract (the other party)
 }
 
 // A school's service agreement + its e-signature audit trail. Stored server-side

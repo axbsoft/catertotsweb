@@ -3,7 +3,8 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+import { db, auth, storage } from '../lib/firebase';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { createNotification } from '../services/notificationService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
 import { marketingService } from '../services/marketingService';
@@ -271,6 +272,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           const d = await r.json();
           if (d?.agreement) { setAgreementData(d.agreement); setAgreementTerms({ ...DEFAULT_AGREEMENT_TERMS, ...d.agreement.terms }); }
       } catch { /* ignore */ }
+  };
+  const uploadSchoolLogo = async (file: File) => {
+      if (!agreementSchool || !file) return;
+      setAgreementBusy(true);
+      try {
+          const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+          const r = storageRef(storage, `agreement_logos/${agreementSchool.id}.${ext}`);
+          await uploadBytes(r, file, { contentType: file.type });
+          const url = await getDownloadURL(r);
+          setAgreementTerms(t => ({ ...t, schoolLogoUrl: url }));
+      } catch (e) { console.error('logo upload failed', e); alert('Could not upload the logo. You can paste a hosted image URL instead.'); }
+      finally { setAgreementBusy(false); }
   };
   const saveAgreementTerms = async () => {
       if (!agreementSchool) return;
@@ -5278,6 +5291,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service days</label><input value={agreementTerms.serviceDays} onChange={e => setAgreementTerms(t => ({ ...t, serviceDays: e.target.value }))} className={inputCls} /></div>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Daily service minimum</label><input type="number" min={0} value={agreementTerms.serviceMinimum} onChange={e => setAgreementTerms(t => ({ ...t, serviceMinimum: Number(e.target.value) }))} className={inputCls} /></div>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Termination notice (days)</label><input type="number" min={0} value={agreementTerms.terminationNoticeDays} onChange={e => setAgreementTerms(t => ({ ...t, terminationNoticeDays: Number(e.target.value) }))} className={inputCls} /></div>
+                        </div>
+
+                        {/* School logo (the other party's logo on the contract) */}
+                        <div>
+                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School logo</label>
+                            <div className="flex items-center gap-3">
+                                <div className="w-16 h-16 rounded-xl border border-stone-200 bg-stone-50 flex items-center justify-center overflow-hidden shrink-0">
+                                    {agreementTerms.schoolLogoUrl ? <img src={agreementTerms.schoolLogoUrl} alt="logo" className="w-full h-full object-contain" /> : <span className="text-[10px] font-bold text-stone-300">No logo</span>}
+                                </div>
+                                <div className="flex-1 min-w-0 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <label className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors cursor-pointer">
+                                            ⬆ Upload<input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadSchoolLogo(f); }} />
+                                        </label>
+                                        {agreementTerms.schoolLogoUrl && <button onClick={() => setAgreementTerms(t => ({ ...t, schoolLogoUrl: '' }))} className="text-[11px] font-black uppercase tracking-wide text-rose-400 hover:text-rose-600">Remove</button>}
+                                    </div>
+                                    <input value={agreementTerms.schoolLogoUrl || ''} onChange={e => setAgreementTerms(t => ({ ...t, schoolLogoUrl: e.target.value }))} placeholder="…or paste an image URL" className={inputCls} />
+                                </div>
+                            </div>
+                            <p className="text-[10px] font-medium text-stone-400 mt-1">CaterTots' logo is added automatically — this is the school's.</p>
                         </div>
 
                         <div>

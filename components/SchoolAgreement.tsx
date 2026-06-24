@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
 import { SchoolAgreement, SchoolAgreementTerms } from '../types';
 import { AGREEMENT_COMPANY, buildAgreementClauses } from '../constants';
+import ctLogo from '../src/assets/images/Webp.svg';
 
 // Renders the full agreement body from its terms — shared by the on-screen contract,
 // the signed view, and the printable copy so they're always identical.
 export const AgreementContract: React.FC<{ terms: SchoolAgreementTerms; schoolName: string }> = ({ terms, schoolName }) => (
   <div className="text-sm text-stone-700">
+    {/* Both parties' logos */}
+    <div className="flex items-center justify-between gap-4 mb-5 pb-4 border-b border-stone-100">
+      <img src={ctLogo} alt={AGREEMENT_COMPANY} className="h-10 w-auto object-contain" referrerPolicy="no-referrer" />
+      {terms.schoolLogoUrl
+        ? <img src={terms.schoolLogoUrl} alt={schoolName} className="h-10 w-auto object-contain" referrerPolicy="no-referrer" />
+        : <span className="font-black text-stone-700 text-right">{schoolName}</span>}
+    </div>
     <div className="text-center mb-5">
       <h2 className="text-xl font-black text-stone-900 font-display uppercase tracking-wide">Food Service Agreement</h2>
       <p className="text-stone-500 font-bold mt-1">{AGREEMENT_COMPANY}</p>
@@ -53,15 +61,20 @@ export function printAgreement(agreement: SchoolAgreement, schoolName: string) {
   const sig = agreement.status === 'signed'
     ? `<div class="sig"><b>Electronically signed</b><br>${esc(agreement.signerName || '')}${agreement.signerTitle ? ', ' + esc(agreement.signerTitle) : ''}<br>${esc(agreement.signedAt || '')}<br><span class="muted">${esc(agreement.signerEmail || '')} · IP ${esc(agreement.ip || '')} · v${esc(agreement.version || '')}</span></div>`
     : '<div class="sig muted">Not yet signed</div>';
+  const abs = (u: string) => (!u ? '' : /^https?:/.test(u) ? u : window.location.origin + u);
+  const ctLogoAbs = abs(ctLogo);
+  const schoolLogoAbs = abs(t.schoolLogoUrl || '');
+  const logosRow = `<div class="logos"><img src="${esc(ctLogoAbs)}" alt="logo"/>${schoolLogoAbs ? `<img src="${esc(schoolLogoAbs)}" alt="school"/>` : `<b>${esc(schoolName)}</b>`}</div>`;
   const w = window.open('', '_blank', 'width=820,height=1000');
   if (!w) return;
   w.document.write(`<!doctype html><html><head><title>Food Service Agreement — ${esc(schoolName)}</title>
     <style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#292524;max-width:720px;margin:32px auto;padding:0 24px;line-height:1.5}
     h1{text-align:center;text-transform:uppercase;letter-spacing:1px;font-size:20px;margin:0}.co{text-align:center;color:#78716c;font-weight:700;margin:4px 0 20px}
+    .logos{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #e7e5e4;padding-bottom:14px;margin-bottom:18px}.logos img{height:44px;width:auto;object-fit:contain}
     table{width:100%;border-collapse:collapse;margin:8px 0 20px;font-size:13px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid #e7e5e4}th{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#a8a29e}
     h4{margin:14px 0 2px;font-size:14px}p{margin:0 0 8px;font-size:13px;color:#44403c}.grid{display:flex;gap:16px;margin-bottom:16px}.box{background:#fafaf9;border-radius:10px;padding:10px 12px;flex:1}.lbl{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#a8a29e;font-weight:800}
     .sig{margin-top:28px;padding-top:14px;border-top:2px solid #292524;font-size:13px}.muted{color:#a8a29e;font-size:11px}</style></head>
-    <body><h1>Food Service Agreement</h1><div class="co">${esc(AGREEMENT_COMPANY)}</div>
+    <body>${logosRow}<h1>Food Service Agreement</h1><div class="co">${esc(AGREEMENT_COMPANY)}</div>
     <p>${esc(AGREEMENT_COMPANY)} will provide delivered pre-order lunch service to <b>${esc(schoolName)}</b>, and both parties agree as follows:</p>
     <div class="grid"><div class="box"><div class="lbl">Service Period</div><b>${esc(t.servicePeriod || '—')}</b></div><div class="box"><div class="lbl">Service Days</div><b>${esc(t.serviceDays || '—')}</b></div></div>
     <table><thead><tr><th>Item</th><th>Portion</th><th>Price</th><th>Offered to</th></tr></thead><tbody>${rows}</tbody></table>

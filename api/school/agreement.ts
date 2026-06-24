@@ -29,6 +29,7 @@ function cleanTerms(t: any) {
     })),
     serviceMinimum: Math.max(0, Number(t?.serviceMinimum) || 0),
     terminationNoticeDays: Math.max(0, Number(t?.terminationNoticeDays) || 60),
+    schoolLogoUrl: String(t?.schoolLogoUrl || "").slice(0, 1000),
   };
 }
 
