@@ -4034,6 +4034,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const byCat: Record<string, number> = {};
                     driverExpenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + (Number(e.amount) || 0); });
                     const catIcon: Record<string, string> = { gas: '⛽', oil: '🛢️', maintenance: '🔧', tolls: '🛣️', other: '🧾' };
+
+                    // Day-scoped fleet KPIs for the command-center header.
+                    const onRoad = driverRuns.filter(r => r.status === 'loaded' || r.status === 'en_route').length;
+                    const completedRuns = driverRuns.filter(r => r.status === 'done').length;
+                    const stopsDelivered = driverRuns.reduce((s, r) => s + (Number(r.delivered) || 0), 0);
+                    const stopsTotal = driverRuns.reduce((s, r) => s + (Number(r.total) || 0), 0);
+                    const mealsScheduled = routeAssign.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+                    const spentToday = driverExpenses.filter(e => e.date === driverDate).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                    const unassignedStops = routeAssign.schools.filter((s: any) => !routeAssign.assignments[s.schoolId]).length;
+                    const kpis = [
+                        { label: 'On the road', value: `${onRoad}`, sub: driverRuns.length ? `of ${driverRuns.length} run${driverRuns.length === 1 ? '' : 's'}` : 'no runs yet', color: 'text-emerald-600' },
+                        { label: 'Stops delivered', value: `${stopsDelivered}/${stopsTotal || 0}`, sub: stopsTotal ? `${Math.round((stopsDelivered / stopsTotal) * 100)}% done` : '—', color: 'text-stone-800' },
+                        { label: 'Meals scheduled', value: `${mealsScheduled}`, sub: `${routeAssign.schools.length} school${routeAssign.schools.length === 1 ? '' : 's'}`, color: 'text-sky-600' },
+                        { label: 'Runs completed', value: `${completedRuns}`, sub: `of ${driverRuns.length || 0}`, color: 'text-stone-800' },
+                        { label: 'Spent today', value: `$${spentToday.toFixed(0)}`, sub: 'vehicle costs', color: 'text-orange-600' },
+                    ];
                     return (
                         <div className="space-y-6 animate-in fade-in">
                             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -4046,6 +4062,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
                                 </div>
                             </div>
+
+                            {/* Fleet KPIs (command center) */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                                {kpis.map(k => (
+                                    <div key={k.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{k.label}</p>
+                                        <p className={`text-2xl font-black font-display mt-1 ${k.color}`}>{k.value}</p>
+                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{k.sub}</p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {unassignedStops > 0 && (
+                                <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm font-bold text-amber-700">⚠️ {unassignedStops} school{unassignedStops === 1 ? '' : 's'} not assigned to a driver yet — assign below, or every driver will see all stops.</div>
+                            )}
 
                             {showTrackingMap && <TrackingMap />}
 
@@ -4095,7 +4126,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <tr key={r.id} className="hover:bg-stone-50">
                                                         <td className="py-2.5 pl-2 font-bold text-stone-800">{r.driverName}</td>
                                                         <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${r.status === 'done' ? 'bg-emerald-50 text-emerald-600' : r.status === 'returned' ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'}`}>{statusLabel[r.status] || r.status}</span></td>
-                                                        <td className="py-2.5 text-center font-black text-stone-800">{r.delivered}/{r.total}</td>
+                                                        <td className="py-2.5 text-center">
+                                                            <p className="font-black text-stone-800 leading-none">{r.delivered}/{r.total}</p>
+                                                            <div className="h-1.5 w-16 mx-auto mt-1.5 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full ${r.status === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${r.total ? Math.round((r.delivered / r.total) * 100) : 0}%` }} /></div>
+                                                        </td>
                                                         <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.clockInAt)}</td>
                                                         <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.loadedAt)}</td>
                                                         <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.returnedAt)}</td>
