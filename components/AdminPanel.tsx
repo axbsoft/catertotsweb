@@ -13,6 +13,7 @@ import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/cu
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
+import TrackingMap from './TrackingMap';
 import { AgreementContract, printAgreement } from './SchoolAgreement';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
@@ -235,6 +236,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [driverRuns, setDriverRuns] = useState<any[]>([]);
   const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
   const [routeAssign, setRouteAssign] = useState<{ schools: any[]; drivers: any[]; assignments: Record<string, string> }>({ schools: [], drivers: [], assignments: {} });
+  const [showTrackingMap, setShowTrackingMap] = useState(false);
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -4037,10 +4039,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="flex flex-wrap items-end justify-between gap-3">
                                 <div>
                                     <h2 className="text-2xl font-black text-stone-800 font-display">Drivers</h2>
-                                    <p className="text-stone-500 font-medium text-sm">Assign routes, track runs and vehicle expenses. <span className="text-stone-400">Live GPS map coming later.</span></p>
+                                    <p className="text-stone-500 font-medium text-sm">Live map, route assignment, runs and vehicle expenses.</p>
                                 </div>
-                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                <div className="flex items-end gap-2">
+                                    <button onClick={() => setShowTrackingMap(v => !v)} className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${showTrackingMap ? 'bg-stone-900 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'}`}>🛰️ {showTrackingMap ? 'Hide map' : 'Live map'}</button>
+                                    <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                </div>
                             </div>
+
+                            {showTrackingMap && <TrackingMap />}
 
                             {/* Route assignment — who delivers which school today */}
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
