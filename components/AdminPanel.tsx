@@ -267,14 +267,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('finance');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myShifts, setMyShifts] = useState<any[]>([]);
+  const [myClock, setMyClock] = useState<{ open: any; todayMins: number } | null>(null);
   useEffect(() => {
       if (activeTab !== 'mytime') return;
       let cancelled = false;
-      (async () => {
-          try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/time/clock', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setMyShifts(Array.isArray(d?.recent) ? d.recent : []); }
-          catch { if (!cancelled) setMyShifts([]); }
-      })();
-      return () => { cancelled = true; };
+      const load = async () => {
+          try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/time/clock', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) { setMyShifts(Array.isArray(d?.recent) ? d.recent : []); setMyClock({ open: d?.open || null, todayMins: Number(d?.todayMins) || 0 }); } }
+          catch { if (!cancelled) { setMyShifts([]); setMyClock(null); } }
+      };
+      load();
+      // Refresh while the tab is open so a kiosk clock-in/out reflects here.
+      const id = setInterval(load, 60000);
+      return () => { cancelled = true; clearInterval(id); };
   }, [activeTab]);
   const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
@@ -3539,10 +3543,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
             const closed = myShifts.filter(e => e.clockOutAt);
             const total = closed.reduce((s, e) => s + (e.durationMins || 0), 0);
+            const onClock = !!myClock?.open;
+            const openSinceMins = onClock && myClock?.open?.clockInAt ? Math.max(0, Math.round((Date.now() - new Date(myClock.open.clockInAt).getTime()) / 60000)) : 0;
+            const todayLive = (myClock?.todayMins || 0) + openSinceMins;
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 max-w-2xl mx-auto">
                     <h1 className="text-3xl font-black text-stone-800 font-display mb-2">My time</h1>
                     <p className="text-stone-500 font-medium text-sm mb-5">Clock in and out at the front-desk time-clock tablet using your number. Your hours show here.</p>
+
+                    {/* Live clock status */}
+                    <div className={`rounded-[2rem] p-6 shadow-sm mb-4 border ${onClock ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-stone-100'}`}>
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <span className={`w-3 h-3 rounded-full shrink-0 ${onClock ? 'bg-emerald-500 animate-pulse' : 'bg-stone-300'}`} />
+                                <div className="min-w-0">
+                                    <p className={`font-black font-display text-lg leading-tight ${onClock ? 'text-emerald-700' : 'text-stone-800'}`}>{onClock ? "You're clocked in" : "You're clocked out"}</p>
+                                    <p className="text-[11px] font-bold text-stone-400">{onClock ? `Since ${fmtT(myClock?.open?.clockInAt)} · ${fmtDur(openSinceMins)} on this shift` : 'Clock in at the front-desk tablet to start a shift.'}</p>
+                                </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Today</p>
+                                <p className={`text-2xl font-black font-display ${onClock ? 'text-emerald-700' : 'text-stone-800'}`}>{fmtDur(todayLive)}</p>
+                            </div>
+                        </div>
+                    </div>
+
                     <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Recent shifts</h3>
