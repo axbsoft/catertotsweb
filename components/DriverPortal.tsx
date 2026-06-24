@@ -82,7 +82,10 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
 
       {tab === 'run' && (loading ? <p className="text-center text-stone-400 font-bold py-16">Loading…</p> : (
         <div className="space-y-4">
-          {/* Step 1: clock in */}
+          {status === 'not_started' && (
+            <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-sm font-bold text-sky-700">🕐 Clock in at the front-desk kiosk first, then start your run here. Clock out at the kiosk when you're back at HQ.</div>
+          )}
+          {/* Step 1: start run */}
           {status === 'not_started' ? (
             <button onClick={() => act('clock-in')} disabled={busy} className="w-full py-5 bg-brand-green text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg shadow-brand-green/20 disabled:opacity-40">🚀 Start run</button>
           ) : (
