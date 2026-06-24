@@ -792,9 +792,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
   }, [activeTab]);
 
-  // Driver runs + vehicle expenses for the Drivers report.
+  // Driver runs/assignments (Drivers operations tab) + vehicle expenses (Drivers report).
   useEffect(() => {
-      if (activeTab !== 'reports' || reportView !== 'drivers') return;
+      const onDriversTab = activeTab === 'drivers';
+      const onDriversReport = activeTab === 'reports' && reportView === 'drivers';
+      if (!onDriversTab && !onDriversReport) return;
       let cancelled = false;
       (async () => {
           try {
@@ -3552,6 +3554,178 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
         })()}
 
+        {activeTab === 'drivers' && (() => {
+            const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+            const statusLabel: Record<string, string> = { not_started: 'Not started', clocked_in: 'Clocked in', loaded: 'Loaded', en_route: 'En route', returned: 'Back at HQ', done: 'Done' };
+            const statusStyle: Record<string, string> = { done: 'bg-emerald-50 text-emerald-600', returned: 'bg-sky-50 text-sky-600', en_route: 'bg-amber-50 text-amber-600', loaded: 'bg-amber-50 text-amber-600', clocked_in: 'bg-violet-50 text-violet-600', not_started: 'bg-stone-100 text-stone-500' };
+            const initialsOf = (n: string) => (n || '?').split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
+            const onRoad = driverRuns.filter(r => r.status === 'loaded' || r.status === 'en_route').length;
+            const completedRuns = driverRuns.filter(r => r.status === 'done').length;
+            const stopsDelivered = driverRuns.reduce((s, r) => s + (Number(r.delivered) || 0), 0);
+            const stopsTotal = driverRuns.reduce((s, r) => s + (Number(r.total) || 0), 0);
+            const mealsScheduled = routeAssign.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+            const unassignedStops = routeAssign.schools.filter((s: any) => !routeAssign.assignments[s.schoolId]).length;
+            const driverCardMap = new Map<string, { id: string; name: string; run: any; schools: any[] }>();
+            routeAssign.drivers.forEach((d: any) => driverCardMap.set(d.id, { id: d.id, name: d.name, run: null, schools: [] }));
+            driverRuns.forEach(r => {
+                if (!driverCardMap.has(r.driverId)) driverCardMap.set(r.driverId, { id: r.driverId, name: r.driverName, run: null, schools: [] });
+                driverCardMap.get(r.driverId)!.run = r;
+            });
+            routeAssign.schools.forEach((s: any) => { const drv = routeAssign.assignments[s.schoolId]; if (drv && driverCardMap.has(drv)) driverCardMap.get(drv)!.schools.push(s); });
+            const driverCards = Array.from(driverCardMap.values());
+            const kpis = [
+                { label: 'On the road', value: `${onRoad}`, sub: driverRuns.length ? `of ${driverRuns.length} run${driverRuns.length === 1 ? '' : 's'}` : 'no runs yet', color: 'text-emerald-600' },
+                { label: 'Stops delivered', value: `${stopsDelivered}/${stopsTotal || 0}`, sub: stopsTotal ? `${Math.round((stopsDelivered / stopsTotal) * 100)}% done` : '—', color: 'text-stone-800' },
+                { label: 'Meals scheduled', value: `${mealsScheduled}`, sub: `${routeAssign.schools.length} school${routeAssign.schools.length === 1 ? '' : 's'}`, color: 'text-sky-600' },
+                { label: 'Runs completed', value: `${completedRuns}`, sub: `of ${driverRuns.length || 0}`, color: 'text-stone-800' },
+            ];
+            return (
+                <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                    <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+                        <div>
+                            <h1 className="text-3xl font-black text-stone-800 font-display">Drivers</h1>
+                            <p className="text-stone-500 font-medium text-sm mt-1">Live fleet status, routes and runs for the day.</p>
+                        </div>
+                        <div className="flex items-end gap-2">
+                            <button onClick={() => setShowTrackingMap(v => !v)} className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${showTrackingMap ? 'bg-stone-900 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'}`}>🛰️ {showTrackingMap ? 'Hide map' : 'Live map'}</button>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-6">
+                        {/* Fleet KPIs */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            {kpis.map(k => (
+                                <div key={k.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{k.label}</p>
+                                    <p className={`text-2xl font-black font-display mt-1 ${k.color}`}>{k.value}</p>
+                                    <p className="text-[11px] font-bold text-stone-400 mt-0.5">{k.sub}</p>
+                                </div>
+                            ))}
+                        </div>
+
+                        {unassignedStops > 0 && (
+                            <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm font-bold text-amber-700">⚠️ {unassignedStops} school{unassignedStops === 1 ? '' : 's'} not assigned to a driver yet — assign below, or every driver will see all stops.</div>
+                        )}
+
+                        {/* Fleet today — one card per driver */}
+                        {driverCards.length > 0 && (
+                            <div>
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Fleet today <span className="text-stone-400 normal-case font-bold tracking-normal">· {driverCards.length} driver{driverCards.length === 1 ? '' : 's'}</span></h3>
+                                <div className="grid sm:grid-cols-2 gap-4">
+                                    {driverCards.map(c => {
+                                        const st = c.run?.status || 'not_started';
+                                        const delivered = Number(c.run?.delivered) || 0;
+                                        const total = Number(c.run?.total) || c.schools.length || 0;
+                                        const meals = c.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+                                        const pct = total ? Math.round((delivered / total) * 100) : 0;
+                                        const steps = [
+                                            { k: 'In', t: c.run?.clockInAt },
+                                            { k: 'Loaded', t: c.run?.loadedAt },
+                                            { k: 'Back', t: c.run?.returnedAt },
+                                            { k: 'Out', t: c.run?.clockOutAt },
+                                        ].filter(s => s.t);
+                                        return (
+                                            <div key={c.id} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-11 h-11 rounded-2xl bg-brand-green/10 text-brand-greenDark flex items-center justify-center font-black text-sm shrink-0">{initialsOf(c.name)}</div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="font-black text-stone-800 truncate">{c.name}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400">{c.schools.length} stop{c.schools.length === 1 ? '' : 's'} · {meals} meal{meals === 1 ? '' : 's'}</p>
+                                                    </div>
+                                                    <span className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${statusStyle[st] || 'bg-stone-100 text-stone-500'}`}>{statusLabel[st] || st}</span>
+                                                </div>
+                                                <div className="mt-4">
+                                                    <div className="flex items-center justify-between text-[11px] font-black text-stone-400 uppercase tracking-wide mb-1.5"><span>Delivered</span><span className="text-stone-700">{delivered}/{total}</span></div>
+                                                    <div className="h-2 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full transition-all ${st === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${pct}%` }} /></div>
+                                                </div>
+                                                {steps.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1.5 mt-3">
+                                                        {steps.map(s => <span key={s.k} className="bg-stone-50 rounded-lg px-2 py-1 text-[10px] font-bold text-stone-500">{s.k} {fmtT(s.t)}</span>)}
+                                                    </div>
+                                                )}
+                                                {c.schools.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-stone-50">
+                                                        {c.schools.map((s: any) => <span key={s.schoolId} className="bg-emerald-50 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-bold">{s.schoolName} · {s.mealCount}</span>)}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-[11px] font-bold text-stone-400 mt-3 pt-3 border-t border-stone-50">No schools assigned — sees all stops (single-van mode).</p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {showTrackingMap && <TrackingMap />}
+
+                        {/* Route assignment — who delivers which school today */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Route assignment</h3>
+                            <p className="text-[11px] font-bold text-stone-400 mb-4">{routeAssign.drivers.length === 0 ? 'No drivers yet — make a user a driver in Customers.' : 'Pick a driver per school. Leave any unassigned and every driver sees all stops (single-van mode).'}</p>
+                            {routeAssign.schools.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-4 text-center">No confirmed school deliveries for this day.</p>
+                            ) : (
+                                <div className="divide-y divide-stone-50">
+                                    {routeAssign.schools.map(s => (
+                                        <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
+                                            <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{s.schoolName}</p><p className="text-[11px] font-bold text-stone-400">{s.mealCount} meal{s.mealCount === 1 ? '' : 's'}</p></div>
+                                            <select
+                                                value={routeAssign.assignments[s.schoolId] || ''}
+                                                onChange={async e => {
+                                                    const driverId = e.target.value || null;
+                                                    setRouteAssign(prev => ({ ...prev, assignments: { ...prev.assignments, [s.schoolId]: driverId || '' } }));
+                                                    try { const token = await auth.currentUser?.getIdToken(); await fetch('/api/driver/assign', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ date: driverDate, schoolId: s.schoolId, driverId }) }); }
+                                                    catch { alert('Could not save assignment.'); }
+                                                }}
+                                                className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0"
+                                            >
+                                                <option value="">Unassigned</option>
+                                                {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                            </select>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Runs */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Runs · {new Date(driverDate + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
+                            {driverRuns.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-6 text-center">No driver runs for this day.</p>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left">
+                                        <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100"><tr>
+                                            <th className="pb-3 pl-2">Driver</th><th className="pb-3">Status</th><th className="pb-3 text-center">Delivered</th><th className="pb-3">Clock in</th><th className="pb-3">Loaded</th><th className="pb-3">Back</th><th className="pb-3 pr-2">Clock out</th>
+                                        </tr></thead>
+                                        <tbody className="divide-y divide-stone-50">
+                                            {driverRuns.map(r => (
+                                                <tr key={r.id} className="hover:bg-stone-50">
+                                                    <td className="py-2.5 pl-2 font-bold text-stone-800">{r.driverName}</td>
+                                                    <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${r.status === 'done' ? 'bg-emerald-50 text-emerald-600' : r.status === 'returned' ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'}`}>{statusLabel[r.status] || r.status}</span></td>
+                                                    <td className="py-2.5 text-center">
+                                                        <p className="font-black text-stone-800 leading-none">{r.delivered}/{r.total}</p>
+                                                        <div className="h-1.5 w-16 mx-auto mt-1.5 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full ${r.status === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${r.total ? Math.round((r.delivered / r.total) * 100) : 0}%` }} /></div>
+                                                    </td>
+                                                    <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.clockInAt)}</td>
+                                                    <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.loadedAt)}</td>
+                                                    <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.returnedAt)}</td>
+                                                    <td className="py-2.5 pr-2 text-sm font-bold text-stone-500">{fmtT(r.clockOutAt)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        })()}
+
         {(activeTab === 'reports' || activeTab === 'kitchen') && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
@@ -3563,7 +3737,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Drivers' : view === 'timesheets' ? '⏱ Time' : view}
+                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Driver costs' : view === 'timesheets' ? '⏱ Time' : view}
                             </button>
                         ))}
                     </div>
@@ -4049,186 +4223,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* DRIVERS — run timelines + vehicle expenses (GPS live map comes later) */}
                 {reportView === 'drivers' && (() => {
-                    const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
-                    const statusLabel: Record<string, string> = { not_started: 'Not started', clocked_in: 'Clocked in', loaded: 'Loaded', en_route: 'En route', returned: 'Back at HQ', done: 'Done' };
                     const expTotal = driverExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
                     const byCat: Record<string, number> = {};
                     driverExpenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + (Number(e.amount) || 0); });
                     const catIcon: Record<string, string> = { gas: '⛽', oil: '🛢️', maintenance: '🔧', tolls: '🛣️', other: '🧾' };
-
-                    // Day-scoped fleet KPIs for the command-center header.
-                    const onRoad = driverRuns.filter(r => r.status === 'loaded' || r.status === 'en_route').length;
-                    const completedRuns = driverRuns.filter(r => r.status === 'done').length;
-                    const stopsDelivered = driverRuns.reduce((s, r) => s + (Number(r.delivered) || 0), 0);
-                    const stopsTotal = driverRuns.reduce((s, r) => s + (Number(r.total) || 0), 0);
-                    const mealsScheduled = routeAssign.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
-                    const spentToday = driverExpenses.filter(e => e.date === driverDate).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-                    const unassignedStops = routeAssign.schools.filter((s: any) => !routeAssign.assignments[s.schoolId]).length;
-                    const statusStyle: Record<string, string> = { done: 'bg-emerald-50 text-emerald-600', returned: 'bg-sky-50 text-sky-600', en_route: 'bg-amber-50 text-amber-600', loaded: 'bg-amber-50 text-amber-600', clocked_in: 'bg-violet-50 text-violet-600', not_started: 'bg-stone-100 text-stone-500' };
-                    const initialsOf = (n: string) => (n || '?').split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
-
-                    // Per-driver "fleet today" model: union of assigned drivers and drivers with a run.
-                    const driverCardMap = new Map<string, { id: string; name: string; run: any; schools: any[] }>();
-                    routeAssign.drivers.forEach((d: any) => driverCardMap.set(d.id, { id: d.id, name: d.name, run: null, schools: [] }));
-                    driverRuns.forEach(r => {
-                        if (!driverCardMap.has(r.driverId)) driverCardMap.set(r.driverId, { id: r.driverId, name: r.driverName, run: null, schools: [] });
-                        driverCardMap.get(r.driverId)!.run = r;
-                    });
-                    routeAssign.schools.forEach((s: any) => { const drv = routeAssign.assignments[s.schoolId]; if (drv && driverCardMap.has(drv)) driverCardMap.get(drv)!.schools.push(s); });
-                    const driverCards = Array.from(driverCardMap.values());
-                    const kpis = [
-                        { label: 'On the road', value: `${onRoad}`, sub: driverRuns.length ? `of ${driverRuns.length} run${driverRuns.length === 1 ? '' : 's'}` : 'no runs yet', color: 'text-emerald-600' },
-                        { label: 'Stops delivered', value: `${stopsDelivered}/${stopsTotal || 0}`, sub: stopsTotal ? `${Math.round((stopsDelivered / stopsTotal) * 100)}% done` : '—', color: 'text-stone-800' },
-                        { label: 'Meals scheduled', value: `${mealsScheduled}`, sub: `${routeAssign.schools.length} school${routeAssign.schools.length === 1 ? '' : 's'}`, color: 'text-sky-600' },
-                        { label: 'Runs completed', value: `${completedRuns}`, sub: `of ${driverRuns.length || 0}`, color: 'text-stone-800' },
-                        { label: 'Spent today', value: `$${spentToday.toFixed(0)}`, sub: 'vehicle costs', color: 'text-orange-600' },
-                    ];
                     return (
                         <div className="space-y-6 animate-in fade-in">
-                            <div className="flex flex-wrap items-end justify-between gap-3">
-                                <div>
-                                    <h2 className="text-2xl font-black text-stone-800 font-display">Drivers</h2>
-                                    <p className="text-stone-500 font-medium text-sm">Live map, route assignment, runs and vehicle expenses.</p>
-                                </div>
-                                <div className="flex items-end gap-2">
-                                    <button onClick={() => setShowTrackingMap(v => !v)} className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${showTrackingMap ? 'bg-stone-900 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'}`}>🛰️ {showTrackingMap ? 'Hide map' : 'Live map'}</button>
-                                    <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
-                                </div>
-                            </div>
-
-                            {/* Fleet KPIs (command center) */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                                {kpis.map(k => (
-                                    <div key={k.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{k.label}</p>
-                                        <p className={`text-2xl font-black font-display mt-1 ${k.color}`}>{k.value}</p>
-                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{k.sub}</p>
-                                    </div>
-                                ))}
-                            </div>
-
-                            {unassignedStops > 0 && (
-                                <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm font-bold text-amber-700">⚠️ {unassignedStops} school{unassignedStops === 1 ? '' : 's'} not assigned to a driver yet — assign below, or every driver will see all stops.</div>
-                            )}
-
-                            {/* Fleet today — one card per driver */}
-                            {driverCards.length > 0 && (
-                                <div>
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Fleet today <span className="text-stone-400 normal-case font-bold tracking-normal">· {driverCards.length} driver{driverCards.length === 1 ? '' : 's'}</span></h3>
-                                    <div className="grid sm:grid-cols-2 gap-4">
-                                        {driverCards.map(c => {
-                                            const st = c.run?.status || 'not_started';
-                                            const delivered = Number(c.run?.delivered) || 0;
-                                            const total = Number(c.run?.total) || c.schools.length || 0;
-                                            const meals = c.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
-                                            const pct = total ? Math.round((delivered / total) * 100) : 0;
-                                            const steps = [
-                                                { k: 'In', t: c.run?.clockInAt },
-                                                { k: 'Loaded', t: c.run?.loadedAt },
-                                                { k: 'Back', t: c.run?.returnedAt },
-                                                { k: 'Out', t: c.run?.clockOutAt },
-                                            ].filter(s => s.t);
-                                            return (
-                                                <div key={c.id} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="w-11 h-11 rounded-2xl bg-brand-green/10 text-brand-greenDark flex items-center justify-center font-black text-sm shrink-0">{initialsOf(c.name)}</div>
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className="font-black text-stone-800 truncate">{c.name}</p>
-                                                            <p className="text-[11px] font-bold text-stone-400">{c.schools.length} stop{c.schools.length === 1 ? '' : 's'} · {meals} meal{meals === 1 ? '' : 's'}</p>
-                                                        </div>
-                                                        <span className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${statusStyle[st] || 'bg-stone-100 text-stone-500'}`}>{statusLabel[st] || st}</span>
-                                                    </div>
-
-                                                    {/* Progress */}
-                                                    <div className="mt-4">
-                                                        <div className="flex items-center justify-between text-[11px] font-black text-stone-400 uppercase tracking-wide mb-1.5"><span>Delivered</span><span className="text-stone-700">{delivered}/{total}</span></div>
-                                                        <div className="h-2 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full transition-all ${st === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${pct}%` }} /></div>
-                                                    </div>
-
-                                                    {/* Milestones */}
-                                                    {steps.length > 0 && (
-                                                        <div className="flex flex-wrap gap-1.5 mt-3">
-                                                            {steps.map(s => <span key={s.k} className="bg-stone-50 rounded-lg px-2 py-1 text-[10px] font-bold text-stone-500">{s.k} {fmtT(s.t)}</span>)}
-                                                        </div>
-                                                    )}
-
-                                                    {/* Assigned schools */}
-                                                    {c.schools.length > 0 ? (
-                                                        <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-stone-50">
-                                                            {c.schools.map((s: any) => <span key={s.schoolId} className="bg-emerald-50 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-bold">{s.schoolName} · {s.mealCount}</span>)}
-                                                        </div>
-                                                    ) : (
-                                                        <p className="text-[11px] font-bold text-stone-400 mt-3 pt-3 border-t border-stone-50">No schools assigned — sees all stops (single-van mode).</p>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-
-                            {showTrackingMap && <TrackingMap />}
-
-                            {/* Route assignment — who delivers which school today */}
-                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Route assignment</h3>
-                                <p className="text-[11px] font-bold text-stone-400 mb-4">{routeAssign.drivers.length === 0 ? 'No drivers yet — make a user a driver in Customers.' : 'Pick a driver per school. Leave any unassigned and every driver sees all stops (single-van mode).'}</p>
-                                {routeAssign.schools.length === 0 ? (
-                                    <p className="text-sm text-stone-400 font-bold py-4 text-center">No confirmed school deliveries for this day.</p>
-                                ) : (
-                                    <div className="divide-y divide-stone-50">
-                                        {routeAssign.schools.map(s => (
-                                            <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
-                                                <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{s.schoolName}</p><p className="text-[11px] font-bold text-stone-400">{s.mealCount} meal{s.mealCount === 1 ? '' : 's'}</p></div>
-                                                <select
-                                                    value={routeAssign.assignments[s.schoolId] || ''}
-                                                    onChange={async e => {
-                                                        const driverId = e.target.value || null;
-                                                        setRouteAssign(prev => ({ ...prev, assignments: { ...prev.assignments, [s.schoolId]: driverId || '' } }));
-                                                        try { const token = await auth.currentUser?.getIdToken(); await fetch('/api/driver/assign', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ date: driverDate, schoolId: s.schoolId, driverId }) }); }
-                                                        catch { alert('Could not save assignment.'); }
-                                                    }}
-                                                    className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0"
-                                                >
-                                                    <option value="">Unassigned</option>
-                                                    {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                                                </select>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Runs */}
-                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Runs · {new Date(driverDate + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
-                                {driverRuns.length === 0 ? (
-                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No driver runs for this day.</p>
-                                ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left">
-                                            <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100"><tr>
-                                                <th className="pb-3 pl-2">Driver</th><th className="pb-3">Status</th><th className="pb-3 text-center">Delivered</th><th className="pb-3">Clock in</th><th className="pb-3">Loaded</th><th className="pb-3">Back</th><th className="pb-3 pr-2">Clock out</th>
-                                            </tr></thead>
-                                            <tbody className="divide-y divide-stone-50">
-                                                {driverRuns.map(r => (
-                                                    <tr key={r.id} className="hover:bg-stone-50">
-                                                        <td className="py-2.5 pl-2 font-bold text-stone-800">{r.driverName}</td>
-                                                        <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${r.status === 'done' ? 'bg-emerald-50 text-emerald-600' : r.status === 'returned' ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'}`}>{statusLabel[r.status] || r.status}</span></td>
-                                                        <td className="py-2.5 text-center">
-                                                            <p className="font-black text-stone-800 leading-none">{r.delivered}/{r.total}</p>
-                                                            <div className="h-1.5 w-16 mx-auto mt-1.5 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full ${r.status === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${r.total ? Math.round((r.delivered / r.total) * 100) : 0}%` }} /></div>
-                                                        </td>
-                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.clockInAt)}</td>
-                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.loadedAt)}</td>
-                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.returnedAt)}</td>
-                                                        <td className="py-2.5 pr-2 text-sm font-bold text-stone-500">{fmtT(r.clockOutAt)}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
+                            <div>
+                                <h2 className="text-2xl font-black text-stone-800 font-display">Driver costs</h2>
+                                <p className="text-stone-500 font-medium text-sm">Cost per delivery and all-time vehicle expenses. Live fleet, routes and runs are in the <span className="font-bold text-stone-600">Drivers</span> tab.</p>
                             </div>
 
                             {/* Cost per delivery */}
