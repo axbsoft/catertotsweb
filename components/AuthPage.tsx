@@ -121,9 +121,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       const from = params.get('from');
       if (from) setInviterName(from);
     } else if (params.get('school_invite')) {
-      // Admin-shared school onboarding link.
+      // Admin-shared school onboarding link (or the /for-schools "Get started" CTA).
       setView('SIGNUP');
       setSignupType('SCHOOL');
+      const sn = params.get('school');
+      if (sn) setSchoolName(sn);
     }
     const sc = params.get('staff');
     if (sc) setStaffCode(sc);
