@@ -56,6 +56,12 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
     setMap(m => m ? ({ ...m, team: m.team.map((t: any) => t.id === userId ? { ...t, quickbooksEmployeeId: employeeId || null } : t) }) : m);
     await authedFetch('/api/quickbooks/employees', { method: 'POST', body: JSON.stringify({ userId, employeeId: employeeId || null }) });
   };
+  const [matching, setMatching] = useState(false);
+  const autoMatch = async () => {
+    setMatching(true);
+    try { const r = await authedFetch('/api/quickbooks/employees', { method: 'POST', body: JSON.stringify({ action: 'automatch' }) }); const d = await r.json(); await loadMap(); setResult({ note: `Auto-matched ${d.matched || 0} by email.` }); }
+    catch { /* ignore */ } finally { setMatching(false); }
+  };
   const sync = async () => {
     setSyncing(true); setResult(null);
     try { const r = await authedFetch('/api/quickbooks/sync-time', { method: 'POST', body: JSON.stringify({ from, to }) }); setResult(await r.json()); }
@@ -96,7 +102,7 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
 
       {result && (
         <div className={`mt-4 rounded-2xl px-4 py-3 text-sm font-bold ${result.error ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
-          {result.error ? result.error : (
+          {result.error ? result.error : result.note ? `✓ ${result.note}` : (
             <>✓ Synced {result.synced} shift{result.synced === 1 ? '' : 's'} to QuickBooks{result.alreadySynced ? ` · ${result.alreadySynced} already synced` : ''}{result.unmapped ? ` · ${result.unmapped} skipped (unmapped: ${(result.unmappedNames || []).join(', ')})` : ''}{result.errorCount ? ` · ${result.errorCount} error(s)` : ''}</>
           )}
         </div>
@@ -104,22 +110,34 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
 
       {status.connected && showMap && (
         <div className="mt-4 pt-4 border-t border-stone-100">
-          <p className="text-[11px] font-bold text-stone-400 mb-3">Match each team member to their QuickBooks employee. Unmapped people are skipped when syncing.</p>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <p className="text-[11px] font-bold text-stone-400">Match each team member to their QuickBooks employee. Unmapped people are skipped when syncing.</p>
+            <button onClick={autoMatch} disabled={matching} className="shrink-0 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors disabled:opacity-40">{matching ? 'Matching…' : '✨ Auto-match by email'}</button>
+          </div>
           {!map ? <p className="text-sm text-stone-400 font-bold py-4 text-center">Loading…</p> : map.team.length === 0 ? (
             <p className="text-sm text-stone-400 font-bold py-4 text-center">No team members to map.</p>
-          ) : (
-            <div className="divide-y divide-stone-50">
-              {map.team.map((t: any) => (
-                <div key={t.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{t.name}</p><p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{({ SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' } as any)[t.role] || t.role}</p></div>
-                  <select value={t.quickbooksEmployeeId || ''} onChange={e => setMapping(t.id, e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0 max-w-[55%]">
-                    <option value="">Not mapped</option>
-                    {(map.qboEmployees || []).map((q: any) => <option key={q.id} value={q.id}>{q.name}</option>)}
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
+          ) : (() => {
+            const emailToEmp = new Map<string, string>((map.qboEmployees || []).filter((q: any) => q.email).map((q: any) => [String(q.email).toLowerCase(), q.id]));
+            return (
+              <div className="divide-y divide-stone-50">
+                {map.team.map((t: any) => {
+                  const suggestId = !t.quickbooksEmployeeId && t.email ? emailToEmp.get(String(t.email).toLowerCase()) : undefined;
+                  return (
+                    <div key={t.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="font-bold text-stone-800 text-sm truncate">{t.name}</p>
+                        <p className="text-[10px] font-bold text-stone-400 truncate">{({ SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' } as any)[t.role] || t.role}{t.email ? ` · ${t.email}` : ''}{suggestId ? <span className="text-emerald-600 uppercase tracking-wide"> · email match</span> : null}</p>
+                      </div>
+                      <select value={t.quickbooksEmployeeId || ''} onChange={e => setMapping(t.id, e.target.value)} className={`border rounded-xl py-2 px-3 font-bold text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0 max-w-[55%] ${suggestId ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-stone-50 border-stone-200 text-stone-700'}`}>
+                        <option value="">{suggestId ? 'Not mapped — email match available' : 'Not mapped'}</option>
+                        {(map.qboEmployees || []).map((q: any) => <option key={q.id} value={q.id}>{q.name}{q.email ? ` (${q.email})` : ''}</option>)}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
