@@ -55,10 +55,13 @@ const HelpArticlesAdmin: React.FC = () => {
   };
 
   const importStarters = async () => {
-    if (!confirm('Import the built-in starter articles so you can edit them?')) return;
+    const existing = new Set(articles.map(a => a.title.trim().toLowerCase()));
+    const toAdd = STARTER_HELP_ARTICLES.filter(s => !existing.has(s.title.trim().toLowerCase()));
+    if (toAdd.length === 0) { alert('All starter articles are already imported.'); return; }
+    if (!confirm(`Import ${toAdd.length} starter article${toAdd.length === 1 ? '' : 's'} so you can edit them?`)) return;
     setBusy(true);
     try {
-      for (const s of STARTER_HELP_ARTICLES) {
+      for (const s of toAdd) {
         const { id, ...data } = s;
         await post({ action: 'create', data });
       }
@@ -77,7 +80,7 @@ const HelpArticlesAdmin: React.FC = () => {
           <p className="text-[11px] font-bold text-stone-400">{articles.length} article{articles.length === 1 ? '' : 's'} · parents see the published ones under Help &amp; tutorials</p>
         </div>
         <div className="flex items-center gap-2">
-          {articles.length === 0 && !loading && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
+          {!loading && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
           <button onClick={() => setEditing(blank())} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">+ New article</button>
         </div>
       </div>
