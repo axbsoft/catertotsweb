@@ -216,7 +216,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
+  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers'>('orders');
+  const [driverDate, setDriverDate] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [driverRuns, setDriverRuns] = useState<any[]>([]);
+  const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -757,6 +760,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return () => unsubscribe();
       }
   }, [activeTab]);
+
+  // Driver runs + vehicle expenses for the Drivers report.
+  useEffect(() => {
+      if (activeTab !== 'reports' || reportView !== 'drivers') return;
+      let cancelled = false;
+      (async () => {
+          try {
+              const token = await auth.currentUser?.getIdToken();
+              const h = token ? { Authorization: `Bearer ${token}` } : {};
+              const [runsR, expR] = await Promise.all([
+                  fetch(`/api/driver/runs?date=${driverDate}`, { headers: h }),
+                  fetch(`/api/driver/expense?scope=all`, { headers: h }),
+              ]);
+              const runsD = await runsR.json(); const expD = await expR.json();
+              if (!cancelled) { setDriverRuns(Array.isArray(runsD?.runs) ? runsD.runs : []); setDriverExpenses(Array.isArray(expD?.expenses) ? expD.expenses : []); }
+          } catch { if (!cancelled) { setDriverRuns([]); setDriverExpenses([]); } }
+      })();
+      return () => { cancelled = true; };
+  }, [activeTab, reportView, driverDate]);
 
   // Help Center article analytics — loaded when the Support report opens (views + 👍/👎).
   useEffect(() => {
@@ -2411,7 +2433,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
                         acts.push({ label: 'View as user', icon: riIcon(RA_ICON.view), onClick: () => onImpersonate(u.id) });
                         if (isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN) {
-                            ([[Role.STAFF, 'Make staff'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
+                            ([[Role.STAFF, 'Make staff'], [Role.DRIVER, 'Make driver'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
                                 .filter(([r]) => r !== u.role)
                                 .forEach(([r, label], idx) => acts.push({ label, icon: riIcon(RA_ICON.role), divider: idx === 0, onClick: () => { if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); } }));
                         }
@@ -3364,13 +3386,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'support', 'feedback', 'fund']).map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'drivers', 'support', 'feedback', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view}
+                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Drivers' : view}
                             </button>
                         ))}
                     </div>
@@ -3773,6 +3795,86 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         )}
 
                     </div>
+                    );
+                })()}
+
+                {/* DRIVERS — run timelines + vehicle expenses (GPS live map comes later) */}
+                {reportView === 'drivers' && (() => {
+                    const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+                    const statusLabel: Record<string, string> = { not_started: 'Not started', clocked_in: 'Clocked in', loaded: 'Loaded', en_route: 'En route', returned: 'Back at HQ', done: 'Done' };
+                    const expTotal = driverExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+                    const byCat: Record<string, number> = {};
+                    driverExpenses.forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + (Number(e.amount) || 0); });
+                    const catIcon: Record<string, string> = { gas: '⛽', oil: '🛢️', maintenance: '🔧', tolls: '🛣️', other: '🧾' };
+                    return (
+                        <div className="space-y-6 animate-in fade-in">
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <h2 className="text-2xl font-black text-stone-800 font-display">Drivers</h2>
+                                    <p className="text-stone-500 font-medium text-sm">Run timelines and vehicle expenses. <span className="text-stone-400">Live GPS map coming later.</span></p>
+                                </div>
+                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                            </div>
+
+                            {/* Runs */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Runs · {new Date(driverDate + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
+                                {driverRuns.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No driver runs for this day.</p>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left">
+                                            <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100"><tr>
+                                                <th className="pb-3 pl-2">Driver</th><th className="pb-3">Status</th><th className="pb-3 text-center">Delivered</th><th className="pb-3">Clock in</th><th className="pb-3">Loaded</th><th className="pb-3">Back</th><th className="pb-3 pr-2">Clock out</th>
+                                            </tr></thead>
+                                            <tbody className="divide-y divide-stone-50">
+                                                {driverRuns.map(r => (
+                                                    <tr key={r.id} className="hover:bg-stone-50">
+                                                        <td className="py-2.5 pl-2 font-bold text-stone-800">{r.driverName}</td>
+                                                        <td className="py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${r.status === 'done' ? 'bg-emerald-50 text-emerald-600' : r.status === 'returned' ? 'bg-sky-50 text-sky-600' : 'bg-amber-50 text-amber-600'}`}>{statusLabel[r.status] || r.status}</span></td>
+                                                        <td className="py-2.5 text-center font-black text-stone-800">{r.delivered}/{r.total}</td>
+                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.clockInAt)}</td>
+                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.loadedAt)}</td>
+                                                        <td className="py-2.5 text-sm font-bold text-stone-500">{fmtT(r.returnedAt)}</td>
+                                                        <td className="py-2.5 pr-2 text-sm font-bold text-stone-500">{fmtT(r.clockOutAt)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Expenses */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Vehicle expenses <span className="text-stone-400 normal-case font-bold tracking-normal">· all-time</span></h3>
+                                    <span className="text-xl font-black font-display text-stone-800">${expTotal.toFixed(2)}</span>
+                                </div>
+                                {Object.keys(byCat).length > 0 && (
+                                    <div className="flex flex-wrap gap-2 mb-4">
+                                        {Object.entries(byCat).map(([c, v]) => <span key={c} className="bg-stone-50 rounded-xl px-3 py-1.5 text-xs font-bold text-stone-600">{catIcon[c] || '🧾'} {c}: ${v.toFixed(2)}</span>)}
+                                    </div>
+                                )}
+                                {driverExpenses.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No expenses logged yet.</p>
+                                ) : (
+                                    <div className="divide-y divide-stone-50">
+                                        {driverExpenses.slice(0, 100).map(e => (
+                                            <div key={e.id} className="flex items-center gap-3 py-2.5">
+                                                <span className="text-lg w-6 text-center">{catIcon[e.category] || '🧾'}</span>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="font-bold text-stone-800 text-sm capitalize truncate">{e.category}{e.vehicle ? ` · ${e.vehicle}` : ''} <span className="text-stone-400 font-medium normal-case">— {e.driverName}</span></p>
+                                                    <p className="text-[11px] font-bold text-stone-400">{e.date}{e.note ? ` · ${e.note}` : ''}</p>
+                                                </div>
+                                                {e.receiptUrl && <a href={e.receiptUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 shrink-0">Receipt</a>}
+                                                <span className="font-black text-stone-800 shrink-0">${Number(e.amount).toFixed(2)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     );
                 })()}
 

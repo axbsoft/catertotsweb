@@ -13,6 +13,7 @@ import AuthPage from './components/AuthPage';
 const AdminPanel = lazy(() => import('./components/AdminPanel').then(m => ({ default: m.AdminPanel })));
 const ParentPortal = lazy(() => import('./components/ParentPortal'));
 const SchoolPortal = lazy(() => import('./components/SchoolPortal'));
+const DriverPortal = lazy(() => import('./components/DriverPortal'));
 import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, onSnapshot, updateDoc, query, where, limit } from 'firebase/firestore';
@@ -899,6 +900,10 @@ const App: React.FC = () => {
                     onUpdateUser={handleUpdateUser}
                     announcements={announcements}
                 />
+            )}
+
+            {user.role === Role.DRIVER && (
+                <DriverPortal user={user} />
             )}
 
             {(user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF) && (

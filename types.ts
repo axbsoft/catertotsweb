@@ -4,7 +4,8 @@ export enum Role {
   ADMIN = 'ADMIN', // Ops Manager
   SCHOOL_ADMIN = 'SCHOOL_ADMIN',
   SUPER_ADMIN = 'SUPER_ADMIN', // Owner
-  STAFF = 'STAFF'
+  STAFF = 'STAFF',
+  DRIVER = 'DRIVER' // Delivery driver — clocks in, runs the route, logs expenses
 }
 
 export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition' | 'help';
@@ -364,6 +365,48 @@ export interface SchoolAgreement {
   userAgent?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+// --- DRIVER / DELIVERY RUNS ---
+// One delivery run per driver per service day. Milestones are timestamped as the
+// driver taps them, giving a full timeline (clock-in → loaded → each stop → back at HQ)
+// with no GPS hardware required. Stored server-side (driver_runs/{date}_{driverId}).
+export interface DriverStop {
+  schoolId: string;
+  schoolName: string;
+  mealCount: number;          // total meals for that school that day
+  status: 'pending' | 'delivered';
+  deliveredAt?: string;
+  photoUrl?: string;          // optional proof-of-delivery photo
+  note?: string;
+}
+export interface DeliveryRun {
+  id: string;                 // `${date}_${driverId}`
+  driverId: string;
+  driverName?: string;
+  date: string;               // YYYY-MM-DD
+  status: 'not_started' | 'clocked_in' | 'loaded' | 'en_route' | 'returned' | 'done';
+  clockInAt?: string;
+  loadedAt?: string;
+  returnedAt?: string;
+  clockOutAt?: string;
+  stops: DriverStop[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// A logged vehicle expense (gas, oil, maintenance…) with an optional receipt image.
+export interface VehicleExpense {
+  id: string;
+  driverId: string;
+  driverName?: string;
+  category: 'gas' | 'oil' | 'maintenance' | 'tolls' | 'other';
+  amount: number;
+  date: string;               // YYYY-MM-DD
+  vehicle?: string;           // free-text van label/plate
+  note?: string;
+  receiptUrl?: string;
+  createdAt?: string;
 }
 
 // (`help_articles`) so non-developers can add/edit them; a built-in starter set

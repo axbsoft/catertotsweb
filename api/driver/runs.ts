@@ -1,0 +1,43 @@
+// Staff overview of all drivers' runs for a given day (Admin SDK).
+//   GET /api/driver/runs?date=YYYY-MM-DD
+import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
+
+const TZ = () => process.env.APP_TZ || "America/New_York";
+function todayStr(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const g = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${g("year")}-${g("month")}-${g("day")}`;
+}
+
+export default async function handler(req: any, res: any) {
+  const adminSdk = getAdmin();
+  if (!adminSdk) { res.status(200).json({ configured: false, runs: [] }); return; }
+  const db = adminSdk.firestore();
+  try {
+    const caller = await getCaller(req);
+    if (!caller) { res.status(401).json({ error: "Unauthorized" }); return; }
+    const role = String(caller.data.role || "");
+    if (!["ADMIN", "SUPER_ADMIN", "STAFF"].includes(role)) { res.status(403).json({ error: "Staff only." }); return; }
+
+    const date = String(req.query?.date || "").trim() || todayStr();
+    const [runSnap, bulkSnap] = await Promise.all([
+      db.collection("driver_runs").where("date", "==", date).get(),
+      db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
+    ]);
+    const total = new Set<string>(); bulkSnap.forEach((d: any) => total.add((d.data() || {}).schoolId));
+    const runs = runSnap.docs.map((d: any) => {
+      const r = d.data() || {};
+      const stops = r.stops || {};
+      const delivered = Object.values(stops).filter((s: any) => s?.status === "delivered").length;
+      return {
+        id: d.id, driverId: r.driverId, driverName: r.driverName || "Driver", status: r.status || "not_started",
+        clockInAt: r.clockInAt || null, loadedAt: r.loadedAt || null, returnedAt: r.returnedAt || null, clockOutAt: r.clockOutAt || null,
+        delivered, total: total.size,
+      };
+    }).sort((a: any, b: any) => String(a.clockInAt || "").localeCompare(String(b.clockInAt || "")));
+    res.status(200).json({ ok: true, date, runs, totalStops: total.size });
+  } catch (err: any) {
+    console.error("driver/runs error:", err);
+    res.status(500).json({ error: err?.message || "Runs request failed." });
+  }
+}
