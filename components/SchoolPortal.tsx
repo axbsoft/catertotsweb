@@ -7,7 +7,7 @@ import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
-import SchoolAgreementModal from './SchoolAgreement';
+import SchoolAgreementModal, { printAgreement } from './SchoolAgreement';
 import { SchoolAgreement } from '../types';
 import { auth } from '../lib/firebase';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
@@ -212,6 +212,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   // --- Service agreement (e-sign) ---
   const [agreement, setAgreement] = useState<SchoolAgreement | null>(null);
+  const [agreementHistory, setAgreementHistory] = useState<SchoolAgreement[]>([]);
   const [showAgreement, setShowAgreement] = useState(false);
   const [signingAgreement, setSigningAgreement] = useState(false);
   const loadAgreement = async () => {
@@ -220,6 +221,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           const r = await fetch('/api/school/agreement', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
           const d = await r.json();
           setAgreement(d?.agreement || null);
+          setAgreementHistory(Array.isArray(d?.history) ? d.history : []);
       } catch { /* ignore */ }
   };
   useEffect(() => { loadAgreement(); }, [user?.id]);
@@ -1963,6 +1965,19 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                                         <p className="text-sm font-bold text-emerald-700">✅ Signed{agreement.signedAt ? ` on ${new Date(agreement.signedAt).toLocaleDateString()}` : ''}.</p>
                                         <button type="button" onClick={() => setShowAgreement(true)} className="text-[11px] font-black uppercase tracking-widest text-emerald-700 hover:text-emerald-900 transition-colors shrink-0">View</button>
                                     </div>
+                                )}
+                                {agreementHistory.length > 0 && (
+                                    <details className="bg-stone-50 border border-stone-100 rounded-2xl px-4 py-2.5">
+                                        <summary className="text-[11px] font-black uppercase tracking-widest text-stone-500 cursor-pointer">Past contracts · {agreementHistory.length}</summary>
+                                        <div className="divide-y divide-stone-100 mt-2">
+                                            {agreementHistory.map(h => (
+                                                <div key={(h as any).id} className="flex items-center justify-between gap-3 py-2">
+                                                    <p className="text-xs font-bold text-stone-600 truncate">{(h.termsSnapshot?.servicePeriod || h.terms?.servicePeriod || 'Service period —')}<span className="text-stone-400 font-medium"> · {h.signedAt ? new Date(h.signedAt).toLocaleDateString() : ''}</span></p>
+                                                    <button type="button" onClick={() => printAgreement(h, user.schoolName || user.name || 'School')} className="text-[11px] font-black uppercase tracking-wide text-stone-500 hover:text-stone-800 transition-colors shrink-0">🖨 Print</button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </details>
                                 )}
                             </div>
                         )}

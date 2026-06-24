@@ -50,8 +50,13 @@ export default async function handler(req: any, res: any) {
     if (req.method === "GET") {
       const schoolId = isStaff ? String(req.query?.schoolId || "").trim() : ownSchoolId;
       if (!schoolId) { res.status(400).json({ error: "Missing schoolId." }); return; }
-      const snap = await db.collection("school_agreements").doc(schoolId).get();
-      res.status(200).json({ ok: true, agreement: snap.exists ? { schoolId, ...snap.data() } : null });
+      const ref = db.collection("school_agreements").doc(schoolId);
+      const [snap, histSnap] = await Promise.all([
+        ref.get(),
+        ref.collection("history").orderBy("signedAt", "desc").get().catch(() => ({ docs: [] as any[] })),
+      ]);
+      const history = (histSnap.docs || []).map((d: any) => ({ id: d.id, ...d.data() }));
+      res.status(200).json({ ok: true, agreement: snap.exists ? { schoolId, ...snap.data() } : null, history });
       return;
     }
 
@@ -96,15 +101,20 @@ export default async function handler(req: any, res: any) {
         const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || String(req.socket?.remoteAddress || "");
         const userAgent = String(req.headers["user-agent"] || "");
         const nowIso = new Date().toISOString();
-        await ref.set({
-          status: "signed",
+        const signedRecord = {
+          status: "signed" as const,
           version: agr.version || VERSION,
+          terms: agr.terms || null,
           termsSnapshot: agr.terms || null, // freeze exactly what was agreed to
           signerName, signerTitle,
           signerEmail: String(caller.data.email || ""),
           signedAt: nowIso, ip, userAgent,
-          updatedAt: nowIso,
-        }, { merge: true });
+        };
+        await ref.set({ ...signedRecord, updatedAt: nowIso }, { merge: true });
+        // Append an immutable copy to the history chain, so renewals/re-signs are all
+        // preserved (the current doc is just the latest).
+        try { await ref.collection("history").add({ ...signedRecord, schoolId: ownSchoolId, archivedAt: nowIso }); }
+        catch (e) { console.warn("agreement history write failed:", e); }
 
         // Email both parties a copy (best effort).
         if (emailConfigured()) {

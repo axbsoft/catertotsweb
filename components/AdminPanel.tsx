@@ -260,16 +260,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // School service agreement editor (admin sets variable terms / views the signed copy).
   const [agreementSchool, setAgreementSchool] = useState<User | null>(null);
   const [agreementData, setAgreementData] = useState<SchoolAgreement | null>(null);
+  const [agreementHistory, setAgreementHistory] = useState<SchoolAgreement[]>([]);
   const [agreementTerms, setAgreementTerms] = useState<SchoolAgreementTerms>(DEFAULT_AGREEMENT_TERMS);
   const [agreementBusy, setAgreementBusy] = useState(false);
   const openAgreementAdmin = async (u: User) => {
       setAgreementSchool(u);
       setAgreementData(null);
+      setAgreementHistory([]);
       setAgreementTerms(DEFAULT_AGREEMENT_TERMS);
       try {
           const token = await auth.currentUser?.getIdToken();
           const r = await fetch(`/api/school/agreement?schoolId=${encodeURIComponent(u.id)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
           const d = await r.json();
+          if (Array.isArray(d?.history)) setAgreementHistory(d.history);
           if (d?.agreement) { setAgreementData(d.agreement); setAgreementTerms({ ...DEFAULT_AGREEMENT_TERMS, ...d.agreement.terms }); }
       } catch { /* ignore */ }
   };
@@ -5282,6 +5285,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <p className="text-[11px] text-stone-500">{agreementData.signedAt ? new Date(agreementData.signedAt).toLocaleString() : ''} · IP {agreementData.ip || '—'} · v{agreementData.version}</p>
                                 </div>
                                 <button onClick={() => printAgreement(agreementData, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
+                            </div>
+                        )}
+                        {agreementHistory.length > 0 && (
+                            <div className="rounded-2xl border border-stone-100 p-4">
+                                <p className="text-[11px] font-black uppercase tracking-widest text-stone-400 mb-2">Signed history · {agreementHistory.length}</p>
+                                <div className="divide-y divide-stone-50">
+                                    {agreementHistory.map(h => (
+                                        <div key={(h as any).id} className="flex items-center justify-between gap-3 py-2">
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-stone-800 truncate">{h.signerName}{h.signerTitle ? `, ${h.signerTitle}` : ''}</p>
+                                                <p className="text-[11px] font-bold text-stone-400">{h.signedAt ? new Date(h.signedAt).toLocaleString() : ''} · {(h.termsSnapshot?.servicePeriod || h.terms?.servicePeriod || 'service period —')} · v{h.version}</p>
+                                            </div>
+                                            <button onClick={() => printAgreement(h, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
                         {!agreementData && <p className="text-xs font-bold text-stone-400">No agreement yet — set the terms below and send it for signature.</p>}
