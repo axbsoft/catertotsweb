@@ -3245,8 +3245,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     );
                     // The ledger lives on Overview (under "Collected by method") so the date range
                     // + school scope it; it keeps its own type filter and search.
+                    const chartIcon = (k: typeof finChart) => {
+                        const c = { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+                        if (k === 'table') return (<svg {...c}><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18M3 15h18M9 3v18" /></svg>);
+                        if (k === 'bar') return (<svg {...c}><path d="M3 21h18" /><rect x="6" y="11" width="3" height="7" /><rect x="11" y="6" width="3" height="12" /><rect x="16" y="9" width="3" height="9" /></svg>);
+                        if (k === 'line') return (<svg {...c}><path d="M3 3v18h18" /><polyline points="7 14 11 10 14 13 20 6" /></svg>);
+                        return (<svg {...c}><path d="M12 3v9h9" /><path d="M21 12a9 9 0 1 1-9-9" /></svg>); // pie
+                    };
                     const chartBtn = (k: typeof finChart, label: string) => (
-                        <button onClick={() => setFinChart(k)} title={label} className={`px-2.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wide transition-colors ${finChart === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                        <button onClick={() => setFinChart(k)} title={label} aria-label={label} className={`px-2.5 py-1.5 rounded-lg transition-colors ${finChart === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{chartIcon(k)}</button>
                     );
                     const scopeCls = "bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none";
                     const activitySection = (
@@ -3364,7 +3371,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     ))}
                                 </div>
                                 <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method <span className="text-stone-400 normal-case font-bold tracking-normal">· in range</span></h3>
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method</h3>
                                     {methodCards.length === 0 ? (
                                         <p className="text-sm text-stone-400 font-bold py-2">No payments collected in this range.</p>
                                     ) : (
