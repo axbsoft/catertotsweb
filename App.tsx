@@ -47,6 +47,13 @@ const App: React.FC = () => {
   // Stash any ?ref=<referrerId> from an invite link before the visitor signs up.
   useEffect(() => { captureReferralFromUrl(); }, []);
 
+  // Open the Help & tutorials page when something (e.g. the chat header) asks for it.
+  useEffect(() => {
+    const openHelp = () => { if (user?.role === Role.PARENT) setCurrentView('help'); };
+    window.addEventListener('catertots:open-help', openHelp);
+    return () => window.removeEventListener('catertots:open-help', openHelp);
+  }, [user?.role]);
+
   // A label QR (?feedback=<orderId>) deep-links here to rate that meal. Stash the id
   // so it survives sign-in, then ParentPortal opens the rating once they're in.
   const [feedbackOrderId, setFeedbackOrderId] = useState<string | null>(null);
