@@ -10,6 +10,7 @@ import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
 import DarkModeToggle from './DarkModeToggle';
+import SystemStatusLink from './SystemStatusLink';
 // Trimmed logo (transparent margin removed). In dark mode we swap to a version with the
 // white "sticker" knocked out so it sits cleanly on the dark header — no white box.
 import logo from '../src/assets/images/logo-trim.png';
@@ -644,18 +645,7 @@ const Layout: React.FC<LayoutProps> = ({
         <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain mx-auto mb-2 dark:hidden" referrerPolicy="no-referrer" />
         <img src={logoKnockout} alt="CaterTots" className="hidden dark:block h-9 w-auto object-contain mx-auto mb-2" referrerPolicy="no-referrer" />
         <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
-        <a
-          href="https://status.catertots.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 mt-3 text-[11px] font-bold text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 transition-colors"
-        >
-          <span className="relative flex w-2 h-2">
-            <span className="absolute inline-flex w-full h-full rounded-full bg-emerald-400 opacity-75 animate-ping"></span>
-            <span className="relative inline-flex w-2 h-2 rounded-full bg-emerald-500"></span>
-          </span>
-          System status
-        </a>
+        <SystemStatusLink />
       </footer>
     </div>
   );
