@@ -31,6 +31,58 @@ const downloadCsv = (filename: string, rows: (string | number | null)[][]) => {
   document.body.removeChild(a); URL.revokeObjectURL(url);
 };
 
+// Live "who's on the clock" card for the dashboard. Polls /api/time/active and
+// ticks every 30s so the running timers stay current without a reload.
+const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' };
+const ROLE_DOT: Record<string, string> = { SUPER_ADMIN: 'bg-violet-500', ADMIN: 'bg-emerald-500', STAFF: 'bg-orange-500', DRIVER: 'bg-sky-500' };
+const OnTheClockCard: React.FC<{ onOpen: () => void }> = ({ onOpen }) => {
+  const [active, setActive] = useState<{ userId: string; name: string; role: string; clockInAt: string }[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/time/active', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setActive(Array.isArray(d?.active) ? d.active : []); }
+      catch { /* ignore */ } finally { if (!cancelled) setLoaded(true); }
+    };
+    load();
+    const poll = setInterval(load, 60000);
+    const tick = setInterval(() => setTick(t => t + 1), 30000);
+    return () => { cancelled = true; clearInterval(poll); clearInterval(tick); };
+  }, []);
+  const fmtDur = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return `${Math.floor(m / 60)}h ${m % 60}m`; };
+  const fmtT = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return (
+    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide flex items-center gap-2">
+          <span className="relative flex h-2.5 w-2.5">{active.length > 0 && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />}<span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${active.length > 0 ? 'bg-emerald-500' : 'bg-stone-300'}`} /></span>
+          On the clock <span className="text-stone-400 normal-case font-bold tracking-normal">· {active.length}</span>
+        </h3>
+        <button onClick={onOpen} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600 transition-colors">Timesheets →</button>
+      </div>
+      {!loaded ? (
+        <p className="text-sm text-stone-400 font-bold py-6 text-center">Loading…</p>
+      ) : active.length === 0 ? (
+        <p className="text-sm text-stone-400 font-bold py-6 text-center">No one is clocked in right now.</p>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 overflow-y-auto custom-scrollbar -mr-2 pr-2" style={{ maxHeight: 320 }}>
+          {active.map(a => (
+            <div key={a.userId} className="flex items-center gap-3 bg-stone-50 rounded-2xl px-4 py-2.5">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${ROLE_DOT[a.role] || 'bg-stone-400'}`} />
+              <div className="min-w-0 flex-1">
+                <p className="font-black text-stone-800 text-sm truncate">{a.name}</p>
+                <p className="text-[11px] font-bold text-stone-400">{ROLE_LABEL[a.role] || a.role || 'Staff'} · since {fmtT(a.clockInAt)}</p>
+              </div>
+              <span className="font-black text-emerald-600 text-sm tabular-nums shrink-0">{fmtDur(a.clockInAt)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Compact per-row actions menu (kebab → portal popover) so the Customers table
 // isn't a wall of buttons. Rendered to <body> so it never clips inside the table.
 type RowAction = { label: string; onClick: () => void; danger?: boolean; divider?: boolean; icon?: React.ReactNode };
@@ -2716,6 +2768,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     ))}
                 </div>
+
+                {/* Who's working right now */}
+                <OnTheClockCard onOpen={() => goTo('reports', 'timesheets')} />
 
                 {/* Chart + top schools */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[420px]">
