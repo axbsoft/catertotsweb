@@ -469,9 +469,32 @@ const confirmByCheck = async (orderIds: string[], poNumber?: string): Promise<{ 
     }
 };
 
+// --- CANCEL A CONFIRMED SCHOOL BULK ORDER (soft-cancel + refund, server-side) ---
+// Confirmed bulk orders can't be deleted by the client (rules), so cancellation goes
+// through the server which sets status 'cancelled' and refunds to the school wallet.
+const cancelBulkOrder = async (orderId: string): Promise<{ ok: boolean; error?: string; refund?: number }> => {
+    try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) return { ok: false, error: 'Not signed in.' };
+        const resp = await fetch('/api/school/cancel-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ orderId }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (data.configured === false) return { ok: false, error: 'Cancellation isn’t available right now.' };
+        if (!resp.ok) return { ok: false, error: data.error || 'Could not cancel this delivery.' };
+        return { ok: true, refund: data.refund };
+    } catch (e) {
+        console.warn('cancelBulkOrder failed:', e);
+        return { ok: false, error: 'Network error cancelling the delivery.' };
+    }
+};
+
 export const orderService = {
     publishPreparedOrder,
     confirmByCheck,
+    cancelBulkOrder,
     submitOrder,
     submitMultipleOrders,
     editPaidOrder,

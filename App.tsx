@@ -643,10 +643,25 @@ const App: React.FC = () => {
   };
 
   const handleRemoveBulkOrder = async (id: string) => {
+      const order = bulkOrders.find(o => o.id === id);
+      if (!order) return;
+      // A CONFIRMED/paid order can't be deleted (rules) — soft-cancel + refund via the server.
+      if (order.status && order.status !== 'pending') {
+          const res = await orderService.cancelBulkOrder(id);
+          if (!res.ok) { alert(res.error || 'Could not cancel this delivery. Please contact CaterTots.'); return; }
+          setBulkOrders(prev => prev.map(o => o.id === id ? { ...o, status: 'cancelled' } : o));
+          if (res.refund && res.refund > 0) alert(`Delivery cancelled. $${res.refund.toFixed(2)} was added to your school wallet credit.`);
+          return;
+      }
+      // A PENDING (in-cart, unpaid) order is just removed.
       setBulkOrders(prev => prev.filter(o => o.id !== id));
       try {
           await deleteDoc(doc(db, 'bulk_orders', id));
-      } catch (e) { console.error(e); }
+      } catch (e) {
+          console.error(e);
+          setBulkOrders(prev => prev.some(o => o.id === id) ? prev : [...prev, order]); // revert
+          alert('Could not remove that order.');
+      }
   };
 
   // School feedback: save the day's meal rating onto the bulk order.
