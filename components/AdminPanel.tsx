@@ -225,7 +225,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // shared reportView pointed at a view that belongs to the current tab.
   useEffect(() => {
       if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production' && reportView !== 'labels') setReportView('orders');
-      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('activity');
+      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('finance');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
@@ -1585,59 +1585,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }));
       return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
   }, [transactions]);
-
-  const activityLog = useMemo(() => {
-      const logs: { id: string, type: 'ORDER'|'CREDIT', date: Date, description: string, user: string, amount?: string }[] = [];
-
-      orders.forEach(o => {
-          const parentUser = users.find(u => u.students?.some(s => s.id === o.studentId));
-          const student = parentUser?.students?.find(s => s.id === o.studentId) || MOCK_STUDENTS.find(s => s.id === o.studentId);
-          const d = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-          if (!o.createdAt) d.setHours(12, 0, 0, 0); 
-          
-          logs.push({
-              id: o.id,
-              type: 'ORDER',
-              date: d,
-              description: `Order: ${student?.name || 'Unknown'} (${o.portionSize})`,
-              user: parentUser?.name || 'Parent', 
-              amount: `$${o.totalPrice.toFixed(2)}`
-          });
-      });
-
-      transactions.forEach(t => {
-          logs.push({
-              id: t.id,
-              type: 'CREDIT',
-              date: new Date(t.date),
-              description: t.description || 'Balance Adjustment',
-              user: t.userName || 'User',
-              amount: `${t.amount > 0 ? '+' : ''}$${t.amount.toFixed(2)}`
-          });
-      });
-
-      return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
-  }, [orders, users, transactions]);
-
-  const orderLog = useMemo(() => {
-      const logs = orders.map(o => {
-          const parentUser = users.find(u => u.students?.some(s => s.id === o.studentId));
-          const student = parentUser?.students?.find(s => s.id === o.studentId) || MOCK_STUDENTS.find(s => s.id === o.studentId);
-          // If createdAt is available use it, otherwise use service date at noon as fallback
-          const d = o.createdAt ? new Date(o.createdAt) : new Date(o.date);
-          if (!o.createdAt) d.setHours(12, 0, 0, 0); 
-          
-          return {
-              id: o.id,
-              date: d,
-              type: 'ORDER',
-              description: `Order: ${student?.name || 'Unknown'} (${o.portionSize})`,
-              user: parentUser?.name || 'Parent',
-              amount: `$${o.totalPrice.toFixed(2)}`
-          };
-      });
-      return logs.sort((a, b) => b.date.getTime() - a.date.getTime());
-  }, [orders, users]);
 
 
 
@@ -3171,7 +3118,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'support', 'feedback', 'activity', 'fund']).map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'support', 'feedback', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
@@ -3226,7 +3173,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const now = Date.now();
                     const buckets = { current: 0, d30: 0, d60: 0, d90: 0, d90p: 0 };
                     const bySchool: Record<string, { owed: number; overdue: boolean; orders: BulkOrder[] }> = {};
-                    owedScopedList.filter(o => !q || schoolNm(o.schoolId).toLowerCase().includes(q) || (o.invoiceNumber || '').toLowerCase().includes(q)).forEach(o => {
+                    owedScopedList.forEach(o => {
                         const due = o.dueDate ? new Date(o.dueDate).getTime() : now;
                         const past = Math.floor((now - due) / 86400000); const amt = o.totalPrice || 0;
                         if (past <= 0) buckets.current += amt; else if (past <= 30) buckets.d30 += amt;
@@ -3274,28 +3221,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button onClick={() => setFinTab(k)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${finTab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
                     );
                     const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-emerald-200 outline-none";
-                    const statusLabel = finStatus === 'all' ? 'all-time' : finStatus;
                     return (
                     <div className="space-y-5 animate-in fade-in">
-                        {/* Filter bar */}
-                        <div className="bg-white p-4 rounded-[2rem] border border-stone-100 shadow-sm flex flex-wrap items-end gap-3">
-                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} className={inputCls} /></div>
-                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} className={inputCls} /></div>
-                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
-                                <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={inputCls}>
-                                    <option value="all">All schools</option>
-                                    {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
-                                </select>
+                        {/* Scope bar — date range + school apply to the whole view */}
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} className={inputCls} /></div>
+                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} className={inputCls} /></div>
+                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
+                                    <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={inputCls}>
+                                        <option value="all">All schools</option>
+                                        {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
+                                    </select>
+                                </div>
                             </div>
-                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Status</label>
-                                <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className={inputCls}>
-                                    <option value="all">All</option>
-                                    <option value="collected">Collected</option>
-                                    <option value="owed">Owed (A/R)</option>
-                                    <option value="refunded">Refunded</option>
-                                </select>
-                            </div>
-                            <div className="flex-1 min-w-[140px]"><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Search</label><input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="School, invoice, name…" className={`${inputCls} w-full`} /></div>
                             <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
                         </div>
 
@@ -3382,7 +3321,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         {finTab === 'activity' && (
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} {statusLabel} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
+                                {/* Activity-only filters live here, not in the global bar */}
+                                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
+                                    <div className="flex items-center gap-2">
+                                        <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
+                                            <option value="all">All types</option>
+                                            <option value="collected">Collected</option>
+                                            <option value="owed">Owed (A/R)</option>
+                                            <option value="refunded">Refunded</option>
+                                        </select>
+                                        <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                    </div>
+                                </div>
                                 {ledgerRows.length === 0 ? (
                                     <p className="text-sm text-stone-400 font-bold py-6 text-center">No matching activity.</p>
                                 ) : (
@@ -3534,40 +3485,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     );
                 })()}
-
-                {reportView === 'activity' && (
-                    <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden flex-1">
-                        <table className="w-full text-left">
-                            <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0">
-                                <tr>
-                                    <th className="px-6 py-4">Time</th>
-                                    <th className="px-6 py-4">Action</th>
-                                    <th className="px-6 py-4">User</th>
-                                    <th className="px-6 py-4 text-right">Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-stone-50">
-                                {activityLog.map((log, idx) => (
-                                    <tr key={log.id + idx} className="hover:bg-stone-50 transition-colors">
-                                        <td className="px-6 py-4 text-xs font-bold text-stone-500">
-                                            {log.date.toLocaleDateString()} <span className="text-stone-300 ml-1">{log.date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase mr-2 ${log.type === 'ORDER' ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                                                {log.type}
-                                            </span>
-                                            <span className="text-sm font-bold text-stone-800">{log.description}</span>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm font-medium text-stone-600">{log.user}</td>
-                                        <td className="px-6 py-4 text-right font-black text-stone-805">
-                                            {log.amount}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
 
                 {reportView === 'feedback' && !selectedDish && (
                     <div className="space-y-6">
