@@ -214,7 +214,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
-  const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'activity'>('overview'); // Finance sub-tab
+  const [finTab, setFinTab] = useState<'overview' | 'receivables'>('overview'); // Finance sub-tab
   // Finance filter bar (date range + school + status + search).
   const [finFrom, setFinFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
   const [finTo, setFinTo] = useState(() => new Date().toISOString().slice(0, 10));
@@ -3221,6 +3221,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button onClick={() => setFinTab(k)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${finTab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
                     );
                     const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-emerald-200 outline-none";
+                    // The ledger lives on Overview (under "Collected by method") so the date range
+                    // + school scope it; it keeps its own type filter and search.
+                    const activitySection = (
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
+                                <div className="flex items-center gap-2">
+                                    <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
+                                        <option value="all">All types</option>
+                                        <option value="collected">Collected</option>
+                                        <option value="owed">Owed (A/R)</option>
+                                        <option value="refunded">Refunded</option>
+                                    </select>
+                                    <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                </div>
+                            </div>
+                            {ledgerRows.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-6 text-center">No matching activity.</p>
+                            ) : (
+                                <div className="divide-y divide-stone-50">
+                                    {ledgerRows.map(l => {
+                                        const badge = l.status === 'owed' ? 'bg-amber-50 text-amber-600' : l.status === 'refunded' ? 'bg-rose-50 text-rose-600' : l.kind === 'wallet' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600';
+                                        const tag = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order';
+                                        return (
+                                            <div key={l.id} className="flex items-center justify-between gap-3 py-2.5">
+                                                <div className="min-w-0 flex items-center gap-2.5">
+                                                    <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${badge}`}>{tag}</span>
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-bold text-stone-800 truncate">{l.account} <span className="text-stone-400 font-medium">· {l.label}</span></p>
+                                                        <p className="text-[11px] font-bold text-stone-400">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{l.method ? ` · ${l.method}` : ''}</p>
+                                                    </div>
+                                                </div>
+                                                <span className={`font-black shrink-0 ${l.amount < 0 ? 'text-rose-600' : 'text-stone-800'}`}>{l.amount < 0 ? '−' : ''}${Math.abs(l.amount).toFixed(2)}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    );
                     return (
                     <div className="space-y-5 animate-in fade-in">
                         {/* Scope bar — date range + school apply to the whole view */}
@@ -3242,7 +3282,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="inline-flex bg-stone-100 rounded-2xl p-1">
                             {tabBtn('overview', 'Overview')}
                             {tabBtn('receivables', `Receivables${owedScopedList.length ? ` · ${owedScopedList.length}` : ''}`)}
-                            {tabBtn('activity', 'Activity')}
                         </div>
 
                         {finTab === 'overview' && (
@@ -3276,6 +3315,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     )}
                                 </div>
+                                {activitySection}
                             </div>
                         )}
 
@@ -3319,45 +3359,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         )}
 
-                        {finTab === 'activity' && (
-                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                {/* Activity-only filters live here, not in the global bar */}
-                                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
-                                    <div className="flex items-center gap-2">
-                                        <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
-                                            <option value="all">All types</option>
-                                            <option value="collected">Collected</option>
-                                            <option value="owed">Owed (A/R)</option>
-                                            <option value="refunded">Refunded</option>
-                                        </select>
-                                        <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                    </div>
-                                </div>
-                                {ledgerRows.length === 0 ? (
-                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No matching activity.</p>
-                                ) : (
-                                    <div className="divide-y divide-stone-50">
-                                        {ledgerRows.map(l => {
-                                            const badge = l.status === 'owed' ? 'bg-amber-50 text-amber-600' : l.status === 'refunded' ? 'bg-rose-50 text-rose-600' : l.kind === 'wallet' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600';
-                                            const tag = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order';
-                                            return (
-                                                <div key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                                                    <div className="min-w-0 flex items-center gap-2.5">
-                                                        <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${badge}`}>{tag}</span>
-                                                        <div className="min-w-0">
-                                                            <p className="text-sm font-bold text-stone-800 truncate">{l.account} <span className="text-stone-400 font-medium">· {l.label}</span></p>
-                                                            <p className="text-[11px] font-bold text-stone-400">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{l.method ? ` · ${l.method}` : ''}</p>
-                                                        </div>
-                                                    </div>
-                                                    <span className={`font-black shrink-0 ${l.amount < 0 ? 'text-rose-600' : 'text-stone-800'}`}>{l.amount < 0 ? '−' : ''}${Math.abs(l.amount).toFixed(2)}</span>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        )}
                     </div>
                     );
                 })()}
