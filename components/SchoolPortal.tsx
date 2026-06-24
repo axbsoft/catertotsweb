@@ -1890,23 +1890,17 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.schoolId || user.id]} />
 
-        {/* Service agreement — sign banner (pending) or signed confirmation */}
-        {agreement && (
-            agreementPending ? (
-                <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-200 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className="text-3xl shrink-0">📝</div>
-                    <div className="flex-1 min-w-0">
-                        <p className="font-black text-stone-800 font-display">Action needed: sign your service agreement</p>
-                        <p className="text-sm text-stone-500 font-medium mt-0.5">Please review and e-sign your CaterTots Food Service Agreement to finish setting up your account.</p>
-                    </div>
-                    <button onClick={() => setShowAgreement(true)} className="shrink-0 px-5 py-3 rounded-xl bg-stone-900 hover:bg-black text-white text-[11px] font-black uppercase tracking-widest transition-colors">Review & sign</button>
+        {/* Service agreement — only the action-required banner lives on the home page;
+            the signed confirmation lives in Edit Profile (school settings). */}
+        {agreement && agreementPending && (
+            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-200 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="text-3xl shrink-0">📝</div>
+                <div className="flex-1 min-w-0">
+                    <p className="font-black text-stone-800 font-display">Action needed: sign your service agreement</p>
+                    <p className="text-sm text-stone-500 font-medium mt-0.5">Please review and e-sign your CaterTots Food Service Agreement to finish setting up your account.</p>
                 </div>
-            ) : (
-                <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-2.5">
-                    <p className="text-sm font-bold text-emerald-700">✅ Service agreement signed{agreement.signedAt ? ` on ${new Date(agreement.signedAt).toLocaleDateString()}` : ''}.</p>
-                    <button onClick={() => setShowAgreement(true)} className="text-[11px] font-black uppercase tracking-widest text-emerald-700 hover:text-emerald-900 transition-colors shrink-0">View</button>
-                </div>
-            )
+                <button onClick={() => setShowAgreement(true)} className="shrink-0 px-5 py-3 rounded-xl bg-stone-900 hover:bg-black text-white text-[11px] font-black uppercase tracking-widest transition-colors">Review & sign</button>
+            </div>
         )}
         {showAgreement && agreement && (
             <SchoolAgreementModal
@@ -1952,6 +1946,24 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                     </div>
                     <form onSubmit={handleSaveSchoolProfile} className="space-y-5">
                         <p className="text-xs text-stone-400 font-medium -mt-1">Your name, email, phone and mailing address live in <span className="text-orange-600 font-bold">Account &amp; Settings</span> (top-right menu).</p>
+
+                        {/* Service agreement status */}
+                        {agreement && (
+                            <div className="space-y-2">
+                                <p className="text-[11px] font-black text-stone-500 uppercase tracking-widest flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center text-[10px]">📝</span>Service Agreement</p>
+                                {agreementPending ? (
+                                    <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
+                                        <p className="text-sm font-bold text-amber-700">Not signed yet.</p>
+                                        <button type="button" onClick={() => setShowAgreement(true)} className="text-[11px] font-black uppercase tracking-widest text-amber-700 hover:text-amber-900 transition-colors shrink-0">Review &amp; sign</button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-3">
+                                        <p className="text-sm font-bold text-emerald-700">✅ Signed{agreement.signedAt ? ` on ${new Date(agreement.signedAt).toLocaleDateString()}` : ''}.</p>
+                                        <button type="button" onClick={() => setShowAgreement(true)} className="text-[11px] font-black uppercase tracking-widest text-emerald-700 hover:text-emerald-900 transition-colors shrink-0">View</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {/* School details */}
                         <div className="space-y-4">
