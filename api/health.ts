@@ -1,18 +1,24 @@
-// Lightweight diagnostic endpoint (GET /api/health). Reports whether the server
-// can load the Firebase Admin SDK and whether the credential is configured —
-// without exposing any secret. Used to verify the ESM fix + env setup.
-//
-// - adminConfigured: true  → firebase-admin loaded AND FIREBASE_SERVICE_ACCOUNT is set (fully working)
-// - adminConfigured: false, no adminError → loaded fine, but FIREBASE_SERVICE_ACCOUNT is NOT set
-// - adminError present      → firebase-admin still fails to load (paste this to debug)
+// Health check (GET /api/health). Verifies the server can load the Firebase Admin
+// SDK AND reach Firestore, so the status-page "Api" monitor actually reflects a
+// real outage. Returns 503 when configured-but-unreachable; 200 otherwise.
+//   adminConfigured: firebase-admin loaded + FIREBASE_SERVICE_ACCOUNT set
+//   dbOk: a tiny Firestore read succeeded
 export default async function handler(_req: any, res: any) {
   let adminConfigured = false;
   let adminError: string | null = null;
+  let dbOk: boolean | null = null;
   try {
     const { getAdmin } = await import("./_lib/firebaseAdmin.js");
-    adminConfigured = !!getAdmin();
+    const a = getAdmin();
+    adminConfigured = !!a;
+    if (a) {
+      try { await a.firestore().collection("app_config").limit(1).get(); dbOk = true; }
+      catch (e: any) { dbOk = false; adminError = String(e?.message || e); }
+    }
   } catch (e: any) {
     adminError = String(e?.message || e);
   }
-  res.status(200).json({ ok: true, adminConfigured, adminError, time: new Date().toISOString() });
+  // Healthy unless the DB is configured but unreachable (a genuine outage).
+  const healthy = adminConfigured ? dbOk !== false : true;
+  res.status(healthy ? 200 : 503).json({ ok: healthy, adminConfigured, dbOk, adminError, time: new Date().toISOString() });
 }
