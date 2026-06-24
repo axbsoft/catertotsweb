@@ -1,0 +1,75 @@
+// Tuqiang ("Tutrack") Open API client — server-side GPS tracking integration.
+// Auth is AK/SK → short-lived token: sign = md5(accessKey + accessSecret + expiresSecond).
+// Configure with env vars (Vercel):
+//   TUQIANG_ACCESS_KEY, TUQIANG_ACCESS_SECRET, optional TUQIANG_BASE_URL
+// getToken() caches the token until shortly before expiry. Returns null when the
+// integration isn't configured so callers can respond { configured: false }.
+import { createHash } from "crypto";
+
+const BASE = () => (process.env.TUQIANG_BASE_URL || "https://openapi-ent.tqiot.com").replace(/\/$/, "");
+export function tuqiangConfigured(): boolean {
+  return !!process.env.TUQIANG_ACCESS_KEY && !!process.env.TUQIANG_ACCESS_SECRET;
+}
+
+let cachedToken: { token: string; expiresAt: number } | null = null;
+
+export async function getToken(): Promise<string | null> {
+  if (!tuqiangConfigured()) return null;
+  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.token;
+
+  const accessKey = String(process.env.TUQIANG_ACCESS_KEY);
+  const accessSecret = String(process.env.TUQIANG_ACCESS_SECRET);
+  const expiresSecond = 7200;
+  const sign = createHash("md5").update(accessKey + accessSecret + expiresSecond).digest("hex");
+
+  const r = await fetch(`${BASE()}/api/ent-manager/tenant/auth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accessKey, sign, expiresSecond }),
+  });
+  const d = await r.json().catch(() => ({}));
+  const token = d?.data?.token;
+  if (!token) throw new Error(d?.desc || d?.msg || "Tuqiang auth failed");
+  // Refresh a minute before the real expiry.
+  cachedToken = { token, expiresAt: Date.now() + (expiresSecond - 60) * 1000 };
+  return token;
+}
+
+// POST helper with the auth token (+ optional extra headers like deviceId).
+export async function tuqiangPost(path: string, body: any, extraHeaders: Record<string, string> = {}): Promise<any> {
+  const token = await getToken();
+  if (!token) return null;
+  const r = await fetch(`${BASE()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", token, ...extraHeaders },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+// All devices for the tenant, normalized to what the map needs.
+export async function fetchDevicePositions(): Promise<any[]> {
+  const d = await tuqiangPost("/api/ent-manager/tenant/device/list", { pageSize: 200, pageIndex: 1, data: { deviceIds: [] } });
+  const records = d?.data?.records || [];
+  return records.map((r: any) => ({
+    deviceId: r.deviceId,
+    name: r.deviceName || r.deviceId,
+    lat: r.lat ?? null,
+    lng: r.lng ?? null,
+    speed: r.speed ?? 0,
+    heading: r.direct ?? 0,
+    online: r.onlineStatus === 1,
+    moving: r.motionState === 1,
+    battery: r.powerPercent ?? null,
+    lastPosTime: r.lastPosTime || null,
+  })).filter((d: any) => d.lat != null && d.lng != null);
+}
+
+// A device's track points for a time window (≤7 days per the API).
+export async function fetchDeviceHistory(deviceId: string, fromTime: string, toTime: string): Promise<any[]> {
+  const d = await tuqiangPost("/api/paas-biz/tenant/v1/locationList", { fromTime, toTime, posTypeList: [1, 2, 3, 4, 5] }, { deviceId });
+  const points = Array.isArray(d?.data) ? d.data : [];
+  return points
+    .filter((p: any) => p.lat != null && p.lng != null)
+    .map((p: any) => ({ lat: p.lat, lng: p.lng, speed: p.speed ?? 0, time: p.deviceTime }));
+}
