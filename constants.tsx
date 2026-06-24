@@ -136,8 +136,98 @@ export const STARTER_HELP_ARTICLES: HelpArticle[] = [
     body: `Turn on notifications to get order confirmations, reminders before a cutoff, and updates about your child's lunches.\n\nEnable them from the bell icon or your device prompt. You can adjust or turn them off anytime in your account settings.`,
   },
   {
-    id: 'starter-support', title: 'Still need help?', category: 'Account', emoji: '💬', order: 2, audience: 'all', published: true,
+    id: 'starter-support', title: 'Still need help?', category: 'Account', emoji: '💬', order: 9, audience: 'all', published: true,
     body: `Tap the message bubble anytime to chat with our team — we're happy to help with orders, allergies, billing, or anything else.\n\nWe usually reply the same day during school hours.`,
+  },
+
+  // --- Ordering: how-to ---
+  {
+    id: 'starter-quickfill', title: 'Order a whole week in seconds (Quick-fill)', category: 'Ordering', emoji: '⚡', order: 3, audience: 'parent', published: true,
+    body: `Don't build five lunches one by one — use Quick-fill.\n\n- From the home screen, choose Quick-fill.\n- Pick the meal, sides, and drink once.\n- Choose which days to apply it to.\n- Review and add them all to your bag, then check out.\n\nYou can still tweak any single day afterward before checkout.`,
+  },
+  {
+    id: 'starter-edit-order', title: 'Change a lunch you already ordered', category: 'Ordering', emoji: '✏️', order: 4, audience: 'parent', published: true,
+    body: `Plans change — you can edit a lunch up until its ordering deadline.\n\n- Open the day (or find it in History) and tap the order.\n- Swap the entrée, sides, drink, or portion.\n- If the new meal costs more, you'll pay just the difference; if it costs less, the difference returns to your wallet.\n\nAfter the deadline the order locks and can only be cancelled for credit.`,
+  },
+  {
+    id: 'starter-cancel-credit', title: 'Cancel a lunch & get credit', category: 'Ordering', emoji: '↩️', order: 5, audience: 'parent', published: true,
+    body: `Tap the order you want to cancel and choose Cancel.\n\n- Cancel before the deadline for the full amount back as wallet credit.\n- The closer to the cutoff, the smaller the refund (the kitchen may have already shopped) — the app shows you the exact amount first.\n- Credit lands in your wallet and applies automatically to your next order.`,
+  },
+  {
+    id: 'starter-portions', title: 'Portion sizes: Junior, Regular & Super', category: 'Ordering', emoji: '🍽️', order: 6, audience: 'parent', published: true,
+    body: `Every meal comes in three sizes so it fits your child's appetite:\n\n- Junior — lighter portion for smaller kids.\n- Regular — our standard serving.\n- Super — extra for bigger appetites.\n\nPick the size while building the lunch; the price updates as you choose.`,
+  },
+  {
+    id: 'starter-filters', title: 'Find vegetarian & special-diet meals', category: 'Ordering', emoji: '🥗', order: 7, audience: 'parent', published: true,
+    body: `When building a lunch you can filter the menu by diet — Vegetarian, Vegan, Gluten Free, Dairy Free, Nut Free, Halal and more.\n\nTap a filter to show only meals that match. Combine it with your child's allergy profile so only safe, suitable meals appear.`,
+  },
+
+  // --- Payments: how-to ---
+  {
+    id: 'starter-topup', title: 'Add wallet credit (top up)', category: 'Payments', emoji: '💳', order: 2, audience: 'parent', published: true,
+    body: `Load credit once and order all month without re-entering a card.\n\n- Open your wallet on the home screen and choose Add credit.\n- Pick an amount and pay.\n- Some top-up amounts include a bonus — you'll see it before paying.\n\nCredit is used automatically at checkout before any card charge.`,
+  },
+  {
+    id: 'starter-giftcard', title: 'Redeem a gift card', category: 'Payments', emoji: '🎁', order: 3, audience: 'parent', published: true,
+    body: `Got a CaterTots gift card?\n\n- Open your wallet and choose Redeem a gift card.\n- Enter the code from your email or card.\n- The value is added to your wallet credit instantly and works like any other credit.`,
+  },
+  {
+    id: 'starter-promo', title: 'Use a promo code', category: 'Payments', emoji: '🏷️', order: 4, audience: 'parent', published: true,
+    body: `Have a promo or coupon code?\n\n- Enter it in the promo field in your bag at checkout.\n- The discount applies to your order total before you pay.\n\nOne code per order; some codes have a minimum or an expiry date.`,
+  },
+  {
+    id: 'starter-rewards', title: 'Earn & redeem rewards', category: 'Payments', emoji: '🎯', order: 5, audience: 'parent', published: true,
+    body: `You earn points every time a lunch is confirmed, plus bonuses for ordering consistently week to week.\n\n- Watch your points on the home screen.\n- Redeem them for wallet credit once you've earned enough.\n\nIt's our way of saying thanks for feeding the kids well.`,
+  },
+  {
+    id: 'starter-referral', title: 'Refer a friend', category: 'Payments', emoji: '🤝', order: 6, audience: 'parent', published: true,
+    body: `Love CaterTots? Share it.\n\n- Find your referral link in your account.\n- When a friend signs up and orders, you both get a reward.\n\nThere's no limit — refer as many families as you like.`,
+  },
+
+  // --- Membership ---
+  {
+    id: 'starter-pause-membership', title: 'Pause your membership for vacation', category: 'Membership', emoji: '🏖️', order: 2, audience: 'parent', published: true,
+    body: `Going away or on a school break? Put Tots Club on hold instead of cancelling.\n\n- Go to the membership screen and choose to pause.\n- Pick when it should resume.\n\nYou won't be billed while paused, and your membership picks back up automatically on the date you set.`,
+  },
+  {
+    id: 'starter-cancel-membership', title: 'Cancel your membership', category: 'Membership', emoji: '🚪', order: 3, audience: 'parent', published: true,
+    body: `You can cancel Tots Club anytime from the membership screen.\n\n- Cancelling stops the next renewal — there's no cancellation fee.\n- Meals already covered stay covered through the period you've paid for.\n\nChanged your mind? You can rejoin whenever you like.`,
+  },
+
+  // --- Extras ---
+  {
+    id: 'starter-family-tray', title: 'Add a family tray', category: 'Extras', emoji: '🍱', order: 1, audience: 'parent', published: true,
+    body: `Want extra to share — for siblings, a class, or a hungry day? Add a family tray while building a lunch.\n\nA family tray is billed separately from the meal, even on a membership, and shows up on its own label so the kitchen preps the right amount.`,
+  },
+  {
+    id: 'starter-birthday', title: 'Birthday treats 🎂', category: 'Extras', emoji: '🎂', order: 2, audience: 'parent', published: true,
+    body: `Make your child's birthday special with a treat added to their lunch.\n\n- We'll remind you when a birthday is coming up.\n- Add the treat to that day's order.\n- Tots Club members get one free birthday treat each year — it's applied automatically.`,
+  },
+  {
+    id: 'starter-nutrition', title: "See your child's nutrition report", category: 'Extras', emoji: '🥦', order: 3, audience: 'parent', published: true,
+    body: `Curious what they're actually eating? Open the Report from the menu to see a nutrition summary for your child based on the meals they've had — calories and key nutrients across their orders.`,
+  },
+  {
+    id: 'starter-rate-meal', title: 'Rate a meal (scan the box)', category: 'Extras', emoji: '⭐', order: 4, audience: 'parent', published: true,
+    body: `Tell us how a meal went so we can improve the menu.\n\n- Scan the QR code on the lunch box, or open the order in History.\n- Give each item a thumbs up, neutral, or thumbs down.\n\nYour feedback shapes what we cook next.`,
+  },
+  {
+    id: 'starter-multi-kids', title: 'Order for more than one child', category: 'Extras', emoji: '👨‍👩‍👧‍👦', order: 5, audience: 'parent', published: true,
+    body: `Have several kids? Add each child to your account, then use the student picker at the top of the planner to switch between them.\n\nEach child keeps their own school, grade, allergies, and order history — but they all check out from one bag.`,
+  },
+  {
+    id: 'starter-lunch-fund', title: 'Pay it forward (Lunch Fund)', category: 'Extras', emoji: '🧡', order: 6, audience: 'parent', published: true,
+    body: `Want to help a family who's struggling? Add a donation to the Lunch Fund at checkout.\n\nDonations go toward covering lunches for kids in need in our community. Every little bit helps a child get a healthy meal.`,
+  },
+
+  // --- Account ---
+  {
+    id: 'starter-install', title: 'Install CaterTots on your phone', category: 'Account', emoji: '📲', order: 2, audience: 'all', published: true,
+    body: `Add CaterTots to your home screen for one-tap access — it works just like an app.\n\n- iPhone (Safari): tap Share, then "Add to Home Screen."\n- Android (Chrome): tap the menu, then "Install app" / "Add to Home Screen."\n\nYou'll also get a prompt in the app you can tap to install.`,
+  },
+  {
+    id: 'starter-account', title: 'Update your account & password', category: 'Account', emoji: '⚙️', order: 3, audience: 'all', published: true,
+    body: `Keep your details current from Account & Settings (tap your name, top right).\n\n- Update your name, email, phone, and address.\n- Change your password, or use "Forgot password" on the sign-in screen.\n- Turn "Remember me" on at sign-in to stay logged in on your own device.`,
   },
 ];
 
