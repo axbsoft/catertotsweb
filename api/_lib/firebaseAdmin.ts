@@ -20,6 +20,7 @@ import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getMessaging } from "firebase-admin/messaging";
+import { getStorage } from "firebase-admin/storage";
 
 let cached: any = null;
 
@@ -45,7 +46,7 @@ export function getAdmin(): any {
     const firestoreFn: any = () => db;
     firestoreFn.FieldValue = FieldValue;
 
-    cached = { firestore: firestoreFn, auth: () => auth, messaging: () => getMessaging(app) };
+    cached = { firestore: firestoreFn, auth: () => auth, messaging: () => getMessaging(app), storage: () => getStorage(app) };
     return cached;
   } catch (e) {
     console.error("Failed to initialise Firebase Admin SDK:", e);

@@ -143,6 +143,17 @@ interface Transaction {
     performedBy?: string;
 }
 
+// Per-role badge colors + friendly labels, used wherever a role is shown.
+const ROLE_STYLE: Record<string, { cls: string; label: string }> = {
+  SUPER_ADMIN: { cls: 'bg-purple-100 text-purple-700', label: 'Owner' },
+  ADMIN: { cls: 'bg-violet-100 text-violet-700', label: 'Admin' },
+  STAFF: { cls: 'bg-teal-100 text-teal-700', label: 'Kitchen' },
+  DRIVER: { cls: 'bg-sky-100 text-sky-700', label: 'Driver' },
+  SCHOOL_ADMIN: { cls: 'bg-indigo-100 text-indigo-700', label: 'School' },
+  PARENT: { cls: 'bg-orange-100 text-orange-700', label: 'Parent' },
+};
+const roleStyle = (r?: string) => ROLE_STYLE[r || ''] || { cls: 'bg-stone-100 text-stone-600', label: r || 'User' };
+
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   currentUser,
   orders,
@@ -2073,6 +2084,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setTimeout(() => setSchoolInviteCopied(false), 1600);
   };
 
+  // Administration (Team) tab: search/filter + private staff-signup link.
+  const [teamSearch, setTeamSearch] = useState('');
+  const [teamFilter, setTeamFilter] = useState<'ALL' | Role>('ALL');
+  const [staffLinkCopied, setStaffLinkCopied] = useState(false);
+  const copyStaffSignupLink = () => {
+      const code = window.prompt('Enter the staff signup code (set as STAFF_SIGNUP_CODE on the server). This goes in the private link.');
+      if (!code) return;
+      try { navigator.clipboard.writeText(`${window.location.origin}/?staff=${encodeURIComponent(code.trim())}`); } catch { /* ignore */ }
+      setStaffLinkCopied(true);
+      setTimeout(() => setStaffLinkCopied(false), 1600);
+  };
+
   const handleEditSchoolCode = async (u: User) => {
       const input = window.prompt(`Parent access code for "${u.schoolName || u.name}":`, u.schoolCode || '');
       if (input == null) return;
@@ -2446,7 +2469,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const selectable = isSupportAdmin && u.id !== currentUser?.id;
     const checked = selectedUserIds.has(u.id);
     return (
-    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
+    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
                         const acts: RowAction[] = [];
                         if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
@@ -3336,7 +3359,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <div className="h-full bg-white rounded-[3rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
                     <div><h2 className="text-2xl font-black text-stone-800 font-display">Customer Management</h2><p className="text-stone-500 font-medium text-sm">{users.filter(u => u.role === Role.PARENT).length} Parents • {users.filter(u => u.role === Role.SCHOOL_ADMIN).length} Schools</p></div>
-                    <div className="flex gap-4 items-center"><button onClick={copySchoolInviteLink} title="Copy a signup link to send a school" className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{schoolInviteCopied ? 'Link copied!' : '🏫 Invite a school'}</button><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All Roles</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option><option value={Role.ADMIN}>Admins</option></select></div>
+                    <div className="flex gap-4 items-center"><button onClick={copySchoolInviteLink} title="Copy a signup link to send a school" className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{schoolInviteCopied ? 'Link copied!' : '🏫 Invite a school'}</button><input placeholder="Search users..." value={userSearch} onChange={(e) => setUserSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-64" /><select value={filterRole} onChange={(e) => setFilterRole(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800"><option value="ALL">All</option><option value={Role.PARENT}>Parents</option><option value={Role.SCHOOL_ADMIN}>Schools</option></select></div>
                 </div>
                 {pendingSchools.length > 0 && (
                     <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-5">
@@ -3371,7 +3394,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                     {(() => {
-                        const matched = users.filter(u => (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase())));
+                        const matched = users.filter(u => (u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && (filterRole === 'ALL' || u.role === filterRole) && ((u.name || '').toLowerCase().includes(userSearch.toLowerCase()) || (u.email || '').toLowerCase().includes(userSearch.toLowerCase())));
                         const activeRows = matched.filter(u => !u.archived);
                         const archivedRows = matched.filter(u => u.archived);
                         const eligible = matched.filter(u => isSupportAdmin && u.id !== currentUser?.id);
@@ -3400,6 +3423,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               </details>
                             )}
                           </>
+                        );
+                    })()}
+                </div>
+            </div>
+        )}
+
+        {/* ADMINISTRATION — internal team (admins, kitchen staff, drivers) */}
+        {activeTab === 'administration' && (
+            <div className="h-full bg-white rounded-[3rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
+                    <div>
+                        <h2 className="text-2xl font-black text-stone-800 font-display">Team</h2>
+                        <p className="text-stone-500 font-medium text-sm">{users.filter(u => [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER].includes(u.role)).length} internal accounts — admins, kitchen staff &amp; drivers.</p>
+                    </div>
+                    <div className="flex gap-3 items-center">
+                        <button onClick={copyStaffSignupLink} title="Copy a private signup link for new staff/drivers" className="bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{staffLinkCopied ? 'Link copied!' : '🔗 Staff signup link'}</button>
+                        <input placeholder="Search team..." value={teamSearch} onChange={(e) => setTeamSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-56" />
+                        <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800">
+                            <option value="ALL">All</option><option value={Role.STAFF}>Kitchen</option><option value={Role.DRIVER}>Drivers</option><option value={Role.ADMIN}>Admins</option><option value={Role.SUPER_ADMIN}>Owners</option>
+                        </select>
+                    </div>
+                </div>
+                <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+                    {(() => {
+                        const internal = [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER];
+                        const q = teamSearch.toLowerCase();
+                        const rows = users.filter(u => internal.includes(u.role) && (teamFilter === 'ALL' || u.role === teamFilter) && ((u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q)));
+                        const active = rows.filter(u => !u.archived);
+                        const head = (<thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest sticky top-0 z-10"><tr><th className="pl-6 pr-2 py-4 rounded-tl-2xl w-0"></th><th className="px-6 py-4">Name / Email</th><th className="px-6 py-4">Role</th><th className="px-6 py-4">Balance</th><th className="px-6 py-4">Students/School</th><th className="px-6 py-4 text-right rounded-tr-2xl">Actions</th></tr></thead>);
+                        return (
+                            <>
+                                <table className="w-full text-left border-collapse">{head}<tbody className="divide-y divide-stone-50">{active.map(renderUserRow)}</tbody></table>
+                                {active.length === 0 && <p className="text-center text-stone-400 font-bold text-sm py-10">No team accounts match. Share the staff signup link to add kitchen staff or drivers.</p>}
+                            </>
                         );
                     })()}
                 </div>

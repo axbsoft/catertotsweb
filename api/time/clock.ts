@@ -42,8 +42,10 @@ export default async function handler(req: any, res: any) {
       const today = todayStr();
       const mineSnap = await db.collection("time_entries").where("userId", "==", caller.uid).get();
       let todayMins = 0;
-      mineSnap.forEach((d: any) => { const t = d.data() || {}; if (t.date === today && t.clockOutAt) todayMins += Number(t.durationMins) || 0; });
-      res.status(200).json({ ok: true, eligible, open, todayMins });
+      const all: any[] = [];
+      mineSnap.forEach((d: any) => { const t = d.data() || {}; if (t.date === today && t.clockOutAt) todayMins += Number(t.durationMins) || 0; all.push({ id: d.id, date: t.date, clockInAt: t.clockInAt, clockOutAt: t.clockOutAt || null, durationMins: Number(t.durationMins) || 0 }); });
+      const recent = all.sort((a, b) => String(b.clockInAt).localeCompare(String(a.clockInAt))).slice(0, 30);
+      res.status(200).json({ ok: true, eligible, open, todayMins, recent });
       return;
     }
 

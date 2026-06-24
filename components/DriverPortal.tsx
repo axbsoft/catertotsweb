@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ref as sRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage, auth } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 import { User, DeliveryRun } from '../types';
 import logo from '../src/assets/images/Webp.svg';
+
+// Read a File as a base64 data URL (for the server upload endpoint).
+const fileToDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
+  const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
+});
 
 // Driver app: clock in → food loaded → deliver each school → back at HQ → clock out,
 // plus a vehicle-expense logger. All milestones are timestamped server-side. Built
@@ -10,7 +14,7 @@ import logo from '../src/assets/images/Webp.svg';
 const localDate = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, device's day
 
 const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
-  const [tab, setTab] = useState<'run' | 'expenses'>('run');
+  const [tab, setTab] = useState<'run' | 'expenses' | 'shifts'>('run');
   const [run, setRun] = useState<DeliveryRun & { deliveredCount?: number; stopCount?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -27,11 +31,13 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
   }, [authedFetch, date]);
   useEffect(() => { loadRun(); }, [loadRun]);
 
+  // Upload through the server (Admin SDK) so it doesn't depend on client Storage rules.
   const uploadImage = async (folder: string, file: File): Promise<string> => {
-    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-    const r = sRef(storage, `${folder}/${user.id}/${Date.now()}.${ext}`);
-    await uploadBytes(r, file, { contentType: file.type });
-    return getDownloadURL(r);
+    const dataUrl = await fileToDataUrl(file);
+    const r = await authedFetch('/api/upload/image', { method: 'POST', body: JSON.stringify({ folder, dataUrl }) });
+    const d = await r.json().catch(() => ({}));
+    if (!(r.ok && d.ok && d.url)) throw new Error(d.error || 'upload failed');
+    return d.url as string;
   };
 
   const act = async (action: string, extra: any = {}) => {
@@ -72,8 +78,8 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
       </div>
 
       <div className="inline-flex bg-stone-100 rounded-2xl p-1 mb-5 w-full">
-        {(['run', 'expenses'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} className={`flex-1 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === t ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400'}`}>{t === 'run' ? "Today's run" : 'Expenses'}</button>
+        {(['run', 'expenses', 'shifts'] as const).map(t => (
+          <button key={t} onClick={() => setTab(t)} className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === t ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400'}`}>{t === 'run' ? 'Run' : t === 'expenses' ? 'Expenses' : 'Shifts'}</button>
         ))}
       </div>
 
@@ -141,6 +147,38 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
       ))}
 
       {tab === 'expenses' && <Expenses authedFetch={authedFetch} uploadImage={uploadImage} />}
+      {tab === 'shifts' && <Shifts authedFetch={authedFetch} />}
+    </div>
+  );
+};
+
+// --- Worked-shift history ---
+const Shifts: React.FC<{ authedFetch: (u: string, i?: RequestInit) => Promise<Response> }> = ({ authedFetch }) => {
+  const [recent, setRecent] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { (async () => { try { const r = await authedFetch('/api/time/clock'); const d = await r.json(); setRecent(Array.isArray(d?.recent) ? d.recent : []); } catch { /* ignore */ } finally { setLoading(false); } })(); }, [authedFetch]);
+  const fmtDur = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+  const fmtDay = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+  const totalMin = recent.reduce((s, e) => s + (e.durationMins || 0), 0);
+  return (
+    <div className="space-y-4">
+      <div className="bg-white rounded-3xl border border-stone-100 shadow-sm p-5 flex items-center justify-between">
+        <p className="font-black text-stone-800">Recent shifts</p>
+        <p className="text-sm font-bold text-stone-400">{fmtDur(totalMin)} total</p>
+      </div>
+      {loading ? <p className="text-center text-stone-400 font-bold py-10">Loading…</p> : recent.length === 0 ? (
+        <p className="bg-white rounded-2xl border border-stone-100 p-5 text-center text-stone-400 font-bold text-sm">No shifts yet — they'll show here once you clock in and out.</p>
+      ) : (
+        <div className="space-y-2">
+          {recent.filter(e => e.clockOutAt).map(e => (
+            <div key={e.id} className="bg-white rounded-2xl border border-stone-100 p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0"><p className="font-black text-stone-800 text-sm">{fmtDay(e.date)}</p><p className="text-[11px] font-bold text-stone-400">{fmtT(e.clockInAt)} → {fmtT(e.clockOutAt)}</p></div>
+              <span className="font-black text-stone-800 shrink-0">{fmtDur(e.durationMins)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

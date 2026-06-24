@@ -124,7 +124,31 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       setView('SIGNUP');
       setSignupType('SCHOOL');
     }
+    const sc = params.get('staff');
+    if (sc) setStaffCode(sc);
   }, []);
+
+  // Hidden team-signup mode (carried in a private ?staff=<code> link).
+  const [staffCode, setStaffCode] = useState<string | null>(null);
+  const [staffRole, setStaffRole] = useState<'STAFF' | 'DRIVER'>('STAFF');
+  const handleStaffSignup = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setNotice(''); setLoading(true);
+    try {
+      if (password !== confirmPassword) throw new Error('Passwords do not match!');
+      const pwIssue = passwordProblem(password); if (pwIssue) throw new Error(pwIssue);
+      const name = `${firstName} ${lastName}`.trim();
+      if (!name) throw new Error('Please enter your name.');
+      const resp = await fetch('/api/auth/staff-signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: staffCode, name, email: email.trim(), password, role: staffRole }) });
+      const d = await resp.json().catch(() => ({}));
+      if (d.configured === false) throw new Error(d.error || 'Team signup isn’t enabled yet.');
+      if (!(resp.ok && d.ok)) throw new Error(d.error || 'Could not create the account.');
+      const isIframe = window.self !== window.top;
+      await setPersistence(auth, isIframe ? inMemoryPersistence : browserLocalPersistence);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    } catch (err: any) {
+      setError(err.message || 'Could not create the account.');
+    } finally { setLoading(false); }
+  };
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -312,6 +336,39 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   };
 
   const inputClass = "w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-brand-green focus:border-brand-green outline-none text-sm placeholder:text-stone-400 transition-all";
+
+  // Hidden team signup (private link). Kept entirely separate from the parent/school flow.
+  if (staffCode) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-brand-cream p-5">
+        <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="flex flex-col items-center mb-6">
+            <img src={logo} alt="CaterTots" className="h-16 w-auto max-w-[240px] object-contain" referrerPolicy="no-referrer" />
+            <h1 className="text-2xl font-black text-stone-800 font-display mt-4">Team sign up</h1>
+            <p className="text-sm font-medium text-stone-500">For CaterTots kitchen staff &amp; drivers.</p>
+          </div>
+          <div className="bg-white rounded-[2rem] shadow-xl border border-stone-100 p-6 sm:p-8">
+            {error && <div className="bg-rose-50 text-rose-600 p-3.5 rounded-2xl text-sm font-bold text-center mb-4 border border-rose-200">{error}</div>}
+            <div className="flex bg-stone-100 p-1 rounded-2xl mb-5">
+              <button type="button" onClick={() => setStaffRole('STAFF')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${staffRole === 'STAFF' ? 'bg-white shadow text-teal-700' : 'text-stone-400'}`}>🍳 Kitchen</button>
+              <button type="button" onClick={() => setStaffRole('DRIVER')} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${staffRole === 'DRIVER' ? 'bg-white shadow text-sky-700' : 'text-stone-400'}`}>🚚 Driver</button>
+            </div>
+            <form onSubmit={handleStaffSignup} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <input required value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First Name" className={inputClass} />
+                <input required value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last Name" className={inputClass} />
+              </div>
+              <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className={inputClass} />
+              <input required type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (8+ with letters & numbers)" className={inputClass} />
+              <input required type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" className={inputClass} />
+              <button type="submit" disabled={loading} className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/20 disabled:opacity-50">{loading ? 'Creating…' : 'Create team account'}</button>
+            </form>
+            <button onClick={() => setStaffCode(null)} className="w-full text-center text-xs font-bold text-stone-400 hover:text-stone-600 mt-4">← Back to normal sign in</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-brand-cream">
