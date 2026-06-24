@@ -8,6 +8,7 @@
 // BEFORE its delivery date refunds the full amount to the school's wallet credit;
 // an unpaid invoice is simply voided; a past delivery is void (meals were made).
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
+import { notifyStaff } from "../_lib/notify.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
@@ -60,6 +61,20 @@ export default async function handler(req: any, res: any) {
           description: `Cancelled delivery ${out.date}`,
         });
       } catch (e) { console.warn("refund txn log failed:", e); }
+    }
+
+    // Tell staff the delivery was cancelled — so the bell feed reflects reality and the
+    // earlier "delivery confirmed" notice isn't the last word (best-effort, skip no-ops).
+    if (!out.already) {
+      const schoolName = caller.data.schoolName || caller.data.name || "A school";
+      try {
+        await notifyStaff(adminSdk, {
+          icon: "🚫",
+          title: "School delivery cancelled",
+          message: `${schoolName} cancelled the ${out.date} delivery${out.refund > 0 ? ` ($${out.refund.toFixed(2)} refunded to wallet)` : ""}.`,
+          link: "reports",
+        });
+      } catch (e) { console.warn("cancel notify failed:", e); }
     }
 
     res.status(200).json({ ok: true, refund: out.refund || 0, already: !!out.already });
