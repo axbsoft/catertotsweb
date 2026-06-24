@@ -14,7 +14,7 @@ const fileToDataUrl = (file: File): Promise<string> => new Promise((resolve, rej
 const localDate = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, device's day
 
 const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
-  const [tab, setTab] = useState<'run' | 'expenses' | 'shifts'>('run');
+  const [tab, setTab] = useState<'home' | 'run' | 'expenses' | 'shifts'>('home');
   const [run, setRun] = useState<DeliveryRun & { deliveredCount?: number; stopCount?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -75,10 +75,14 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
       </div>
 
       <div className="inline-flex bg-stone-100 rounded-2xl p-1 mb-5 w-full">
-        {(['run', 'expenses', 'shifts'] as const).map(t => (
-          <button key={t} onClick={() => setTab(t)} className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === t ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400'}`}>{t === 'run' ? 'Run' : t === 'expenses' ? 'Expenses' : 'Shifts'}</button>
+        {(['home', 'run', 'expenses', 'shifts'] as const).map(t => (
+          <button key={t} onClick={() => setTab(t)} className={`flex-1 px-2 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all ${tab === t ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400'}`}>{t === 'home' ? 'Home' : t === 'run' ? 'Run' : t === 'expenses' ? 'Expenses' : 'Shifts'}</button>
         ))}
       </div>
+
+      {tab === 'home' && (loading
+        ? <p className="text-center text-stone-400 font-bold py-16">Loading…</p>
+        : <Home user={user} run={run} status={status} fmtT={fmtT} authedFetch={authedFetch} onGoRun={() => setTab('run')} onGoExpenses={() => setTab('expenses')} />)}
 
       {tab === 'run' && (loading ? <p className="text-center text-stone-400 font-bold py-16">Loading…</p> : (
         <div className="space-y-4">
@@ -151,6 +155,134 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
     </div>
   );
 };
+
+// --- Driver home dashboard: at-a-glance overview of today + this week ---
+const Home: React.FC<{
+  user: User;
+  run: (DeliveryRun & { deliveredCount?: number; stopCount?: number }) | null;
+  status: string;
+  fmtT: (iso?: string | null) => string;
+  authedFetch: (u: string, i?: RequestInit) => Promise<Response>;
+  onGoRun: () => void;
+  onGoExpenses: () => void;
+}> = ({ user, run, status, fmtT, authedFetch, onGoRun, onGoExpenses }) => {
+  const [clock, setClock] = useState<{ open: any; todayMins: number; recent: any[] } | null>(null);
+  const [expenses, setExpenses] = useState<any[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try { const r = await authedFetch('/api/time/clock'); const d = await r.json(); setClock({ open: d?.open || null, todayMins: Number(d?.todayMins) || 0, recent: Array.isArray(d?.recent) ? d.recent : [] }); } catch { /* ignore */ }
+      try { const r = await authedFetch('/api/driver/expense'); const d = await r.json(); setExpenses(Array.isArray(d?.expenses) ? d.expenses : []); } catch { /* ignore */ }
+    })();
+  }, [authedFetch]);
+
+  // Monday-anchored start of the current week (device-local).
+  const weekStart = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return d; })();
+  const inThisWeek = (ymd?: string) => { if (!ymd) return false; const d = new Date(ymd + 'T00:00:00'); return d >= weekStart; };
+
+  const onClock = !!clock?.open;
+  const liveMins = (clock?.todayMins || 0) + (onClock && clock?.open?.clockInAt ? Math.max(0, Math.round((Date.now() - new Date(clock.open.clockInAt).getTime()) / 60000)) : 0);
+  const weekShifts = (clock?.recent || []).filter((e: any) => e.clockOutAt && inThisWeek(e.date));
+  const weekMins = weekShifts.reduce((s: number, e: any) => s + (Number(e.durationMins) || 0), 0);
+  const weekExpenses = expenses.filter((e: any) => inThisWeek(e.date));
+  const weekExpenseTotal = weekExpenses.reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0);
+  const fmtDur = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+
+  const stops = run?.stops || [];
+  const delivered = run?.deliveredCount || 0;
+  const stopCount = run?.stopCount || 0;
+  const totalMeals = stops.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+  const deliveredMeals = stops.filter((x: any) => x.status === 'delivered').reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+  const nextStop = stops.find((x: any) => x.status !== 'delivered');
+
+  // Hero state by run status.
+  const hero = (() => {
+    switch (status) {
+      case 'not_started': return { emoji: '🛻', title: 'Ready to roll', sub: 'Clock in at the front-desk kiosk, then start your run.', cta: 'Start run', tone: 'green' as const };
+      case 'clocked_in': return { emoji: '📦', title: 'Run started', sub: `Started ${fmtT(run?.clockInAt)} · load the food when it's ready.`, cta: 'Continue run', tone: 'orange' as const };
+      case 'loaded':
+      case 'en_route': return { emoji: '🚚', title: 'On the road', sub: `${delivered} of ${stopCount} stop${stopCount === 1 ? '' : 's'} delivered.`, cta: 'Open deliveries', tone: 'green' as const };
+      case 'returned': return { emoji: '🏠', title: 'Back at HQ', sub: 'All done out there — end your run.', cta: 'Finish up', tone: 'dark' as const };
+      case 'done': return { emoji: '🎉', title: 'Run complete', sub: `Ended ${fmtT(run?.clockOutAt)}. Nice work today!`, cta: 'View run', tone: 'green' as const };
+      default: return { emoji: '🛻', title: 'Ready to roll', sub: 'Start your run when you are set.', cta: 'Open run', tone: 'green' as const };
+    }
+  })();
+  const heroBg = hero.tone === 'orange' ? 'from-orange-500 to-amber-500' : hero.tone === 'dark' ? 'from-stone-800 to-stone-900' : 'from-brand-greenDark to-brand-green';
+
+  const pct = stopCount > 0 ? Math.round((delivered / stopCount) * 100) : 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Status hero */}
+      <button onClick={onGoRun} className={`w-full text-left bg-gradient-to-br ${heroBg} text-white rounded-3xl p-5 shadow-lg shadow-brand-green/20 active:scale-[0.99] transition-transform`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-3xl mb-1">{hero.emoji}</p>
+            <p className="text-xl font-black font-display leading-tight">{hero.title}</p>
+            <p className="text-white/85 text-sm font-bold mt-0.5">{hero.sub}</p>
+          </div>
+          <span className="shrink-0 inline-flex items-center gap-1 bg-white/20 rounded-full px-3 py-1.5 text-[11px] font-black uppercase tracking-wide">{hero.cta}<svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg></span>
+        </div>
+        {(status === 'loaded' || status === 'en_route') && stopCount > 0 && (
+          <div className="mt-4">
+            <div className="h-2 rounded-full bg-white/25 overflow-hidden"><div className="h-full bg-white rounded-full transition-all" style={{ width: `${pct}%` }} /></div>
+            <p className="text-[11px] font-black text-white/80 mt-1.5">{deliveredMeals}/{totalMeals} meals delivered</p>
+          </div>
+        )}
+      </button>
+
+      {/* Clock status pill */}
+      <div className={`rounded-2xl px-4 py-3 text-sm font-black flex items-center justify-between ${onClock ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-stone-100 text-stone-500'}`}>
+        <span className="flex items-center gap-2">{onClock ? <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" /> : <span className="w-2.5 h-2.5 rounded-full bg-stone-300" />}{onClock ? 'On the clock' : 'Clocked out'}</span>
+        <span>{fmtDur(liveMins)} today</span>
+      </div>
+
+      {/* Today snapshot */}
+      <div className="grid grid-cols-3 gap-3">
+        <Stat label="Stops" value={`${delivered}/${stopCount || 0}`} hint="delivered" />
+        <Stat label="Meals" value={`${deliveredMeals}`} hint={totalMeals ? `of ${totalMeals}` : 'today'} />
+        <Stat label="Hours" value={fmtDur(liveMins)} hint="today" />
+      </div>
+
+      {/* Next stop preview */}
+      {(status === 'loaded' || status === 'en_route') && nextStop && (
+        <button onClick={onGoRun} className="w-full text-left bg-white rounded-2xl border border-stone-100 shadow-sm p-4 flex items-center gap-3 active:scale-[0.99] transition-transform">
+          <span className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center text-xl shrink-0">📍</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-black uppercase tracking-widest text-stone-400">Next stop</p>
+            <p className="font-black text-stone-800 truncate">{nextStop.schoolName}</p>
+            <p className="text-xs font-bold text-stone-400">{nextStop.mealCount} meal{nextStop.mealCount === 1 ? '' : 's'}</p>
+          </div>
+          <svg className="w-5 h-5 text-stone-300 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+        </button>
+      )}
+
+      {/* This week */}
+      <div>
+        <p className="text-[11px] font-black uppercase tracking-widest text-stone-400 px-1 mb-2">This week</p>
+        <div className="grid grid-cols-3 gap-3">
+          <Stat label="Hours" value={fmtDur(weekMins)} hint={`${weekShifts.length} shift${weekShifts.length === 1 ? '' : 's'}`} />
+          <Stat label="Spent" value={`$${weekExpenseTotal.toFixed(0)}`} hint={`${weekExpenses.length} item${weekExpenses.length === 1 ? '' : 's'}`} />
+          <Stat label="Shifts" value={`${weekShifts.length}`} hint="logged" />
+        </div>
+      </div>
+
+      {/* Quick actions */}
+      <div className="grid grid-cols-2 gap-3 pt-1">
+        <button onClick={onGoRun} className="py-4 bg-stone-900 text-white rounded-2xl font-black uppercase tracking-wide text-xs active:scale-[0.98] transition-transform">🚚 Today's run</button>
+        <button onClick={onGoExpenses} className="py-4 bg-white border border-stone-200 text-stone-700 rounded-2xl font-black uppercase tracking-wide text-xs active:scale-[0.98] transition-transform">🧾 Log expense</button>
+      </div>
+    </div>
+  );
+};
+
+const Stat: React.FC<{ label: string; value: string; hint?: string }> = ({ label, value, hint }) => (
+  <div className="bg-white rounded-2xl border border-stone-100 shadow-sm p-3.5 text-center">
+    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{label}</p>
+    <p className="text-xl font-black text-stone-800 leading-tight mt-1">{value}</p>
+    {hint && <p className="text-[10px] font-bold text-stone-400 mt-0.5">{hint}</p>}
+  </div>
+);
 
 // --- Worked-shift history ---
 const Shifts: React.FC<{ authedFetch: (u: string, i?: RequestInit) => Promise<Response> }> = ({ authedFetch }) => {
