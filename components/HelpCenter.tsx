@@ -1,0 +1,130 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { collection, onSnapshot, query } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { HelpArticle } from '../types';
+import { STARTER_HELP_ARTICLES } from '../constants';
+
+interface HelpCenterProps {
+  audience?: 'parent' | 'school';
+  onBack?: () => void;
+  onContactSupport?: () => void;
+}
+
+// In-app Help Center. Reads published articles from the `help_articles` Firestore
+// collection (admin-editable); when that's empty it falls back to the built-in
+// STARTER_HELP_ARTICLES so the page is never blank. Search + category grouping +
+// one-tap expand. Kept deliberately lightweight — parents skim this on a phone.
+const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, onContactSupport }) => {
+  const [remote, setRemote] = useState<HelpArticle[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'help_articles')),
+      (snap) => setRemote(snap.docs.map(d => ({ id: d.id, ...d.data() } as HelpArticle))),
+      () => setRemote([]), // permission/none → fall back to starters
+    );
+    return () => unsub();
+  }, []);
+
+  // Use published Firestore articles when any exist; otherwise the starter set.
+  const articles = useMemo(() => {
+    const source = (remote && remote.filter(a => a.published).length > 0)
+      ? remote.filter(a => a.published)
+      : STARTER_HELP_ARTICLES;
+    const q = search.trim().toLowerCase();
+    return source
+      .filter(a => !a.audience || a.audience === 'all' || a.audience === audience)
+      .filter(a => !q || a.title.toLowerCase().includes(q) || a.body.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
+      .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  }, [remote, search, audience]);
+
+  // Group by category, preserving first-seen order.
+  const groups = useMemo(() => {
+    const map = new Map<string, HelpArticle[]>();
+    articles.forEach(a => { const k = a.category || 'Help'; if (!map.has(k)) map.set(k, []); map.get(k)!.push(a); });
+    return Array.from(map.entries());
+  }, [articles]);
+
+  return (
+    <div className="max-w-3xl mx-auto animate-in fade-in pb-16">
+      <div className="flex items-center gap-3 mb-6">
+        {onBack && (
+          <button onClick={onBack} className="w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
+        )}
+        <div>
+          <h1 className="text-2xl font-black text-stone-800 font-display">Help & tutorials</h1>
+          <p className="text-stone-500 font-medium text-sm">Quick answers for ordering, payments, and your account.</p>
+        </div>
+      </div>
+
+      <div className="relative mb-6">
+        <svg className="w-5 h-5 text-stone-300 absolute left-4 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search help…"
+          className="w-full bg-white border border-stone-200 rounded-2xl py-3.5 pl-12 pr-4 font-bold text-stone-800 shadow-sm focus:ring-2 focus:ring-orange-200 outline-none"
+        />
+      </div>
+
+      {articles.length === 0 ? (
+        <p className="text-center text-stone-400 font-bold py-16">No articles match “{search}”.</p>
+      ) : (
+        <div className="space-y-7">
+          {groups.map(([category, items]) => (
+            <div key={category}>
+              <h2 className="text-[11px] font-black uppercase tracking-widest text-stone-400 mb-2 px-1">{category}</h2>
+              <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm divide-y divide-stone-50 overflow-hidden">
+                {items.map(a => {
+                  const open = openId === a.id;
+                  return (
+                    <div key={a.id}>
+                      <button onClick={() => setOpenId(open ? null : a.id)} className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-stone-50 transition-colors">
+                        <span className="text-xl shrink-0 w-7 text-center">{a.emoji || '📄'}</span>
+                        <span className="flex-1 font-bold text-stone-800 text-sm">{a.title}</span>
+                        <svg className={`w-4 h-4 text-stone-300 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                      </button>
+                      {open && (
+                        <div className="px-5 pb-5 pt-0 animate-in fade-in slide-in-from-top-1">
+                          {a.videoUrl && (
+                            <div className="relative w-full rounded-2xl overflow-hidden mb-4 bg-stone-100" style={{ paddingTop: '56.25%' }}>
+                              <iframe src={a.videoUrl} title={a.title} className="absolute inset-0 w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
+                            </div>
+                          )}
+                          <div className="text-sm text-stone-600 font-medium leading-relaxed space-y-2 pl-10">
+                            {a.body.split('\n').map((line, i) => {
+                              const t = line.trim();
+                              if (!t) return null;
+                              if (/^[-•]\s/.test(t)) return <div key={i} className="flex gap-2"><span className="text-orange-400">•</span><span>{t.replace(/^[-•]\s/, '')}</span></div>;
+                              return <p key={i}>{t}</p>;
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-8 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-100 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex-1">
+          <p className="font-black text-stone-800">Still stuck?</p>
+          <p className="text-sm text-stone-500 font-medium">Message our team — we usually reply the same day.</p>
+        </div>
+        {onContactSupport && (
+          <button onClick={onContactSupport} className="shrink-0 px-5 py-3 rounded-xl bg-stone-900 hover:bg-black text-white text-[11px] font-black uppercase tracking-widest transition-colors">💬 Contact support</button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default HelpCenter;

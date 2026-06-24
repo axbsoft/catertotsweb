@@ -167,6 +167,14 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // --- HELP CENTER (in-app tutorials/articles) ---
+    // Readable by anyone (the Help Center filters to published client-side);
+    // only staff can author/edit.
+    match /help_articles/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
     // History of sent notification campaigns. Written only by the server (Admin SDK,
     // which bypasses rules); staff/owner can read it to audit what's been blasted.
     match /campaign_log/{id} {

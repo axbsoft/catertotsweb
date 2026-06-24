@@ -1,5 +1,5 @@
 
-import { School, MenuItem, Student, User, Role, OrderDetail, PortionSize } from './types';
+import { School, MenuItem, Student, User, Role, OrderDetail, PortionSize, HelpArticle } from './types';
 
 // The unit price of an item for a given portion: Junior/Super use their own price when
 // set, otherwise fall back to the Regular price. Shared so every cart/preview matches.
@@ -101,6 +101,45 @@ export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '
 // lunches per month — used to estimate the savings shown in the bag upsell.
 export const MEMBERSHIP_MONTHLY_PRICE = 175;
 export const LUNCHES_PER_MONTH = 20;
+
+// Built-in starter content for the in-app Help Center. These show when the
+// `help_articles` Firestore collection is empty, so the Help Center is never
+// blank; once an admin publishes real articles, those take over. Keep the copy
+// short and skimmable — parents read on a phone, mid-task.
+export const STARTER_HELP_ARTICLES: HelpArticle[] = [
+  {
+    id: 'starter-add-child', title: 'Add your child', category: 'Getting started', emoji: '👧', order: 1, audience: 'parent', published: true,
+    body: `Tap your name (top right) → "Add a child", or use the student picker on the home screen.\n\nFor each child, set their:\n- Name and grade\n- School (this decides the menu and pickup)\n- Any food allergies — we'll grey out unsafe meals automatically\n\nYou can add as many kids as you like and switch between them with the picker at the top of the planner.`,
+  },
+  {
+    id: 'starter-first-order', title: 'Place your first lunch order', category: 'Getting started', emoji: '🍎', order: 2, audience: 'parent', published: true,
+    body: `1. On the home screen, tap a day on the calendar.\n2. Pick an entrée, sides, and a drink (Build-a-Lunch).\n3. Tap "Add to bag." Repeat for any other days.\n4. Open your bag and tap "Checkout."\n\nTip: use "Quick-fill" to order the same lunch across a whole week in a few taps.`,
+  },
+  {
+    id: 'starter-cutoff', title: 'Ordering deadlines & changes', category: 'Ordering', emoji: '⏰', order: 1, audience: 'parent', published: true,
+    body: `Orders for a given day lock the afternoon before (so the kitchen can shop and cook). You'll see a day greyed out once its window closes.\n\nNeed to change a locked order? You can still cancel it for credit up until the cutoff — tap the order and choose "Cancel." The credit goes to your wallet for next time.`,
+  },
+  {
+    id: 'starter-wallet', title: 'How payment & wallet credit work', category: 'Payments', emoji: '👛', order: 1, audience: 'parent', published: true,
+    body: `You can pay by card at checkout, or load wallet credit once and order all month without re-entering a card.\n\nWhen you cancel an eligible order, the refund returns to your wallet as credit — it's applied automatically to your next checkout. Your balance and full history live under the wallet on your home screen.`,
+  },
+  {
+    id: 'starter-allergies', title: 'Allergies & safe meals', category: 'Ordering', emoji: '🥜', order: 2, audience: 'parent', published: true,
+    body: `Add each child's allergies on their profile. The menu then greys out anything unsafe and flags conflicts as you build a lunch, so you can't accidentally order it.\n\nIf nothing on a given day is safe, you can request an allergy-safe meal from the kitchen — message us in support and we'll arrange it.`,
+  },
+  {
+    id: 'starter-membership', title: 'Tots Club membership', category: 'Membership', emoji: '⭐', order: 1, audience: 'parent', published: true,
+    body: `Tots Club covers your child's lunches for a flat monthly (or discounted annual) price instead of paying per meal — plus a free birthday treat.\n\nManage or cancel anytime from the membership screen. Cancelling stops the next renewal; meals already covered stay covered through the period you've paid for.`,
+  },
+  {
+    id: 'starter-notifications', title: 'Reminders & notifications', category: 'Account', emoji: '🔔', order: 1, audience: 'parent', published: true,
+    body: `Turn on notifications to get order confirmations, reminders before a cutoff, and updates about your child's lunches.\n\nEnable them from the bell icon or your device prompt. You can adjust or turn them off anytime in your account settings.`,
+  },
+  {
+    id: 'starter-support', title: 'Still need help?', category: 'Account', emoji: '💬', order: 2, audience: 'all', published: true,
+    body: `Tap the message bubble anytime to chat with our team — we're happy to help with orders, allergies, billing, or anything else.\n\nWe usually reply the same day during school hours.`,
+  },
+];
 
 // Sum the price deltas for an item's selected upgrade options.
 export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] = []): number =>

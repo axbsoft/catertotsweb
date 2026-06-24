@@ -1,0 +1,123 @@
+import React, { useEffect, useState } from 'react';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { HelpArticle } from '../types';
+import { STARTER_HELP_ARTICLES } from '../constants';
+
+// Admin editor for the in-app Help Center. Staff create/edit/publish articles in
+// the `help_articles` collection; parents read the published ones. A one-click
+// "import starters" seeds the built-in set so there's content to edit from day one.
+const blank = (): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience: 'parent', order: 1, published: true, videoUrl: '' });
+
+const HelpArticlesAdmin: React.FC = () => {
+  const [articles, setArticles] = useState<HelpArticle[]>([]);
+  const [editing, setEditing] = useState<Partial<HelpArticle> | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(query(collection(db, 'help_articles')),
+      (snap) => setArticles(snap.docs.map(d => ({ id: d.id, ...d.data() } as HelpArticle))),
+      () => setArticles([]));
+    return () => unsub();
+  }, []);
+
+  const save = async () => {
+    if (!editing || !editing.title?.trim()) { alert('Give the article a title.'); return; }
+    setBusy(true);
+    try {
+      const { id, ...data } = editing;
+      const payload = { ...data, title: data.title!.trim(), updatedAt: new Date().toISOString() };
+      if (id) await updateDoc(doc(db, 'help_articles', id), payload as any);
+      else await addDoc(collection(db, 'help_articles'), payload as any);
+      setEditing(null);
+    } catch (e) { console.error('save help article failed', e); alert('Could not save the article.'); }
+    finally { setBusy(false); }
+  };
+
+  const remove = async (a: HelpArticle) => {
+    if (!confirm(`Delete “${a.title}”?`)) return;
+    try { await deleteDoc(doc(db, 'help_articles', a.id)); } catch { alert('Could not delete.'); }
+  };
+
+  const importStarters = async () => {
+    if (!confirm('Import the built-in starter articles into Firestore so you can edit them?')) return;
+    setBusy(true);
+    try {
+      for (const s of STARTER_HELP_ARTICLES) {
+        const { id, ...data } = s;
+        await addDoc(collection(db, 'help_articles'), { ...data, updatedAt: new Date().toISOString() });
+      }
+    } catch (e) { console.error('import starters failed', e); alert('Could not import starters.'); }
+    finally { setBusy(false); }
+  };
+
+  const sorted = [...articles].sort((a, b) => (a.category || '').localeCompare(b.category || '') || (a.order ?? 99) - (b.order ?? 99));
+
+  return (
+    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Help Center articles</h3>
+          <p className="text-[11px] font-bold text-stone-400">{articles.length} article{articles.length === 1 ? '' : 's'} · parents see the published ones under Help &amp; tutorials</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {articles.length === 0 && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
+          <button onClick={() => setEditing(blank())} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">+ New article</button>
+        </div>
+      </div>
+
+      {articles.length === 0 && (
+        <p className="text-sm text-stone-400 font-bold py-6 text-center">No articles yet — parents currently see the built-in starters. Import them to edit, or write your own.</p>
+      )}
+
+      <div className="divide-y divide-stone-50">
+        {sorted.map(a => (
+          <div key={a.id} className="flex items-center gap-3 py-3">
+            <span className="text-xl w-7 text-center shrink-0">{a.emoji || '📄'}</span>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-stone-800 text-sm truncate">{a.title} {!a.published && <span className="text-[9px] font-black uppercase tracking-wide text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Draft</span>}</p>
+              <p className="text-[11px] font-bold text-stone-400 truncate">{a.category} · {a.audience || 'parent'}{a.videoUrl ? ' · 🎬 video' : ''}</p>
+            </div>
+            <button onClick={() => setEditing(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors">Edit</button>
+            <button onClick={() => remove(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-rose-500 hover:bg-rose-50 hover:border-rose-200 transition-colors">Delete</button>
+          </div>
+        ))}
+      </div>
+
+      {editing && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4 animate-in fade-in" onClick={() => !busy && setEditing(null)}>
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-stone-800 font-display mb-4">{editing.id ? 'Edit article' : 'New article'}</h3>
+            <div className="space-y-3">
+              <div className="flex gap-3">
+                <input value={editing.emoji || ''} onChange={e => setEditing({ ...editing, emoji: e.target.value })} placeholder="📄" className="w-16 text-center bg-stone-50 border border-stone-200 rounded-xl py-2.5 font-bold text-lg outline-none focus:ring-2 focus:ring-orange-200" />
+                <input value={editing.title || ''} onChange={e => setEditing({ ...editing, title: e.target.value })} placeholder="Title" className="flex-1 bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-orange-200" />
+              </div>
+              <div className="flex gap-3">
+                <input value={editing.category || ''} onChange={e => setEditing({ ...editing, category: e.target.value })} placeholder="Category" className="flex-1 bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200" />
+                <input type="number" value={editing.order ?? 1} onChange={e => setEditing({ ...editing, order: Number(e.target.value) })} placeholder="Order" className="w-20 bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200" />
+                <select value={editing.audience || 'parent'} onChange={e => setEditing({ ...editing, audience: e.target.value as any })} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-orange-200">
+                  <option value="parent">Parents</option>
+                  <option value="school">Schools</option>
+                  <option value="all">Everyone</option>
+                </select>
+              </div>
+              <textarea value={editing.body || ''} onChange={e => setEditing({ ...editing, body: e.target.value })} placeholder="Body — plain text. Start a line with - for a bullet." rows={8} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-medium text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200 resize-y" />
+              <input value={editing.videoUrl || ''} onChange={e => setEditing({ ...editing, videoUrl: e.target.value })} placeholder="Optional video embed URL (YouTube/Loom)" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200" />
+              <label className="flex items-center gap-2 text-sm font-bold text-stone-700">
+                <input type="checkbox" checked={!!editing.published} onChange={e => setEditing({ ...editing, published: e.target.checked })} className="w-4 h-4 accent-brand-green" />
+                Published (visible to parents)
+              </label>
+            </div>
+            <div className="flex gap-3 mt-5">
+              <button onClick={() => setEditing(null)} disabled={busy} className="flex-1 py-3 bg-stone-100 text-stone-500 font-black rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Cancel</button>
+              <button onClick={save} disabled={busy} className="flex-1 py-3 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 transition-colors disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default HelpArticlesAdmin;

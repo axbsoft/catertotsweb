@@ -11,6 +11,7 @@ import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
+import HelpArticlesAdmin from './HelpArticlesAdmin';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { createPortal } from 'react-dom';
@@ -286,7 +287,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [expandedOrderMonths, setExpandedOrderMonths] = useState<Set<string>>(new Set());
 
   // --- MARKETING TAB STATE ---
-  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns'>('coupons');
+  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'help'>('coupons');
   // Notification campaign composer (bell + push blast).
   const [campaign, setCampaign] = useState<{ icon: string; title: string; message: string; audience: MarketingAudience; link: string; schoolIds: string[] }>({ icon: '🎉', title: '', message: '', audience: 'all', link: '', schoolIds: [] });
   const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
@@ -4663,13 +4664,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
                     </div>
                     <div className="flex p-1 bg-stone-100 rounded-2xl w-fit">
-                        {(['coupons', 'announcements', 'campaigns'] as const).map(view => (
+                        {(['coupons', 'announcements', 'campaigns', 'help'] as const).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setMarketingView(view)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${marketingView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : 'Notifications'}
+                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : view === 'campaigns' ? 'Notifications' : 'Help Center'}
                             </button>
                         ))}
                     </div>
@@ -4960,6 +4961,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             )}
                         </div>
+                    </div>
+                )}
+
+                {/* HELP CENTER — author the in-app tutorials parents read */}
+                {marketingView === 'help' && (
+                    <div className="max-w-3xl animate-in fade-in">
+                        <HelpArticlesAdmin />
                     </div>
                 )}
             </div>

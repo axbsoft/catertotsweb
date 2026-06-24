@@ -7,7 +7,7 @@ export enum Role {
   STAFF = 'STAFF'
 }
 
-export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition';
+export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition' | 'help';
 export type AdminTab = 'dashboard' | 'kitchen' | 'menu' | 'customers' | 'reports' | 'marketing' | 'support';
 export type PortionSize = 'Regular' | 'Junior' | 'Super';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
@@ -328,3 +328,20 @@ export interface Announcement {
   endsAt?: string;         // ISO date (optional schedule end)
   createdAt?: string;
 }
+
+// A help/tutorial article shown in the in-app Help Center. Stored in Firestore
+// (`help_articles`) so non-developers can add/edit them; a built-in starter set
+// (STARTER_HELP_ARTICLES in constants) is shown when the collection is empty.
+export interface HelpArticle {
+  id: string;
+  title: string;
+  category: string;        // e.g. "Getting started", "Ordering", "Payments"
+  emoji?: string;          // small leading icon
+  body: string;            // plain text / lightweight markdown (paragraphs + - bullets)
+  videoUrl?: string;       // optional embedded tutorial (YouTube/Loom)
+  audience?: 'parent' | 'school' | 'all';
+  order?: number;          // sort within a category
+  published?: boolean;     // unpublished drafts are admin-only
+  updatedAt?: string;
+}
+

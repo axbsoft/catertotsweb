@@ -12,6 +12,8 @@ import LunchFundCard from './LunchFundCard';
 import WalletTopUp from './WalletTopUp';
 import RedeemGiftCard from './RedeemGiftCard';
 import NutritionReport from './NutritionReport';
+import HelpCenter from './HelpCenter';
+import GettingStarted from './GettingStarted';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -328,6 +330,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   useEffect(() => { setSelectedDay(null); }, [homeSignal]);
   // Leaving the planner for another view (checkout/history/menu) also closes the open day.
   useEffect(() => { if (viewMode !== 'planner') setSelectedDay(null); }, [viewMode]);
+  // Mark the Help Center as visited so the "Learn the basics" checklist step ticks off.
+  useEffect(() => {
+      if (viewMode === 'help' && user?.id) { try { localStorage.setItem(`ct_help_seen_${user.id}`, '1'); } catch { /* ignore */ } }
+  }, [viewMode, user?.id]);
+  // First-run checklist "Start ordering": jump to the next weekday's Build-a-Lunch.
+  const startFirstOrder = () => {
+      if (!selectedStudentId && students[0]) setSelectedStudentId(students[0].id);
+      const d = new Date(); d.setHours(0, 0, 0, 0);
+      do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+      setSelectedDay(d);
+  };
   const [mobileFocusedDay, setMobileFocusedDay] = useState<Date | null>(null);
   // On mobile, focusing a day scrolls its detail panel into view right under the calendar.
   const mobileDetailRef = useRef<HTMLDivElement>(null);
@@ -1950,6 +1963,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       );
   }
 
+  if (viewMode === 'help') {
+      return (
+          <HelpCenter
+              audience="parent"
+              onBack={() => setViewMode('planner')}
+              onContactSupport={() => window.dispatchEvent(new CustomEvent('catertots:open-support-chat'))}
+          />
+      );
+  }
+
   if (viewMode === 'onboarding' || viewMode === 'edit-student') {
       const isEdit = viewMode === 'edit-student';
       const isFirstChild = !isEdit && students.length === 0;
@@ -3039,6 +3062,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             <div className="mt-2">
                  {/* Calendar hides while a day is open so Build-a-Lunch is a full page (nav stays). */}
                  {!selectedDay && (<>
+                 {/* First-run activation checklist — guides a new parent to their first order */}
+                 <GettingStarted
+                     userId={user.id}
+                     hasChild={students.length > 0}
+                     hasOrdered={orders.some(o => o.status !== 'cancelled')}
+                     onAddChild={() => setViewMode('onboarding')}
+                     onStartOrder={startFirstOrder}
+                     onOpenHelp={() => setViewMode('help')}
+                 />
                  {/* Loyalty / rewards — points earned per confirmed lunch, redeemable for credit */}
                  {(user.points || 0) > 0 && (
                      <div className="mb-6">
