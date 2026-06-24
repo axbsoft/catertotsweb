@@ -145,8 +145,8 @@ interface Transaction {
 
 // Per-role badge colors + friendly labels, used wherever a role is shown.
 const ROLE_STYLE: Record<string, { cls: string; label: string }> = {
-  SUPER_ADMIN: { cls: 'bg-purple-100 text-purple-700', label: 'Owner' },
-  ADMIN: { cls: 'bg-violet-100 text-violet-700', label: 'Admin' },
+  SUPER_ADMIN: { cls: 'bg-purple-100 text-purple-700', label: 'Super Admin' },
+  ADMIN: { cls: 'bg-violet-100 text-violet-700', label: 'Staff' },
   STAFF: { cls: 'bg-teal-100 text-teal-700', label: 'Kitchen' },
   DRIVER: { cls: 'bg-sky-100 text-sky-700', label: 'Driver' },
   SCHOOL_ADMIN: { cls: 'bg-indigo-100 text-indigo-700', label: 'School' },
@@ -2477,7 +2477,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
                         acts.push({ label: 'View as user', icon: riIcon(RA_ICON.view), onClick: () => onImpersonate(u.id) });
                         if (isSupportAdmin && u.id !== currentUser?.id && u.role !== Role.SCHOOL_ADMIN) {
-                            ([[Role.STAFF, 'Make staff'], [Role.DRIVER, 'Make driver'], [Role.ADMIN, 'Make admin'], [Role.SUPER_ADMIN, 'Make owner'], [Role.PARENT, 'Make parent']] as [Role, string][])
+                            ([[Role.SUPER_ADMIN, 'Make Super Admin'], [Role.ADMIN, 'Make Staff'], [Role.STAFF, 'Make Kitchen'], [Role.DRIVER, 'Make Driver'], [Role.PARENT, 'Make Parent']] as [Role, string][])
                                 .filter(([r]) => r !== u.role)
                                 .forEach(([r, label], idx) => acts.push({ label, icon: riIcon(RA_ICON.role), divider: idx === 0, onClick: () => { if (window.confirm(`Change ${u.name || 'this user'}'s role to ${r}?`)) handleChangeUserRole(u.id, r); } }));
                         }
@@ -3435,13 +3435,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
                     <div>
                         <h2 className="text-2xl font-black text-stone-800 font-display">Team</h2>
-                        <p className="text-stone-500 font-medium text-sm">{users.filter(u => [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER].includes(u.role)).length} internal accounts — admins, kitchen staff &amp; drivers.</p>
+                        <p className="text-stone-500 font-medium text-sm">{users.filter(u => [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER].includes(u.role)).length} internal accounts — Super Admins, Staff, Kitchen &amp; Drivers.</p>
                     </div>
                     <div className="flex gap-3 items-center">
                         <button onClick={copyStaffSignupLink} title="Copy a private signup link for new staff/drivers" className="bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{staffLinkCopied ? 'Link copied!' : '🔗 Staff signup link'}</button>
                         <input placeholder="Search team..." value={teamSearch} onChange={(e) => setTeamSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-56" />
                         <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800">
-                            <option value="ALL">All</option><option value={Role.STAFF}>Kitchen</option><option value={Role.DRIVER}>Drivers</option><option value={Role.ADMIN}>Admins</option><option value={Role.SUPER_ADMIN}>Owners</option>
+                            <option value="ALL">All</option><option value={Role.SUPER_ADMIN}>Super Admin</option><option value={Role.ADMIN}>Staff</option><option value={Role.STAFF}>Kitchen</option><option value={Role.DRIVER}>Drivers</option>
                         </select>
                     </div>
                 </div>
