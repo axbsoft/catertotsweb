@@ -10,6 +10,7 @@
 //                                                      deliver / return / clock-out
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { createNotification } from "../_lib/notify.js";
+import { effectiveAssignments } from "./assign.js";
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
 function todayStr(): string {
@@ -22,18 +23,22 @@ const mealsOf = (o: any) => (o.items || []).reduce((a: number, i: any) => a + (N
 // Assemble the run: live stops from confirmed bulk orders, merged with stored state.
 async function buildRun(db: any, driverId: string, driverName: string, date: string) {
   const runRef = db.collection("driver_runs").doc(`${date}_${driverId}`);
-  const [runSnap, bulkSnap, usersSnap, asgSnap] = await Promise.all([
+  const [runSnap, bulkSnap, usersSnap, asgSnap, standingSnap] = await Promise.all([
     runRef.get(),
     db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
     db.collection("users").get(),
     db.collection("route_assignments").doc(date).get(),
+    db.collection("route_assignments").doc("standing").get(),
   ]);
   const nameById = new Map<string, string>();
   usersSnap.forEach((d: any) => { const u = d.data() || {}; if (u.role === "SCHOOL_ADMIN") nameById.set(d.id, u.schoolName || u.name || "School"); });
 
-  // If any assignments exist for the day, a driver only sees their own schools.
-  // With no assignments at all (single van), everyone sees every stop.
-  const assignments: Record<string, string> = asgSnap.exists ? ((asgSnap.data() as any).assignments || {}) : {};
+  // Effective assignments = standing route, with this day's overrides applied.
+  // If any school is assigned, a driver only sees their own schools; with none
+  // assigned at all (single van), everyone sees every stop.
+  const dayOverrides: Record<string, any> = asgSnap.exists ? ((asgSnap.data() as any).assignments || {}) : {};
+  const standing: Record<string, any> = standingSnap.exists ? ((standingSnap.data() as any).assignments || {}) : {};
+  const assignments = effectiveAssignments(standing, dayOverrides);
   const hasAssignments = Object.values(assignments).some(Boolean);
 
   const bySchool = new Map<string, number>();

@@ -246,7 +246,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [tsData, setTsData] = useState<{ employees: any[]; entries: any[] }>({ employees: [], entries: [] });
   const [driverRuns, setDriverRuns] = useState<any[]>([]);
   const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
-  const [routeAssign, setRouteAssign] = useState<{ schools: any[]; drivers: any[]; assignments: Record<string, string> }>({ schools: [], drivers: [], assignments: {} });
+  const [routeAssign, setRouteAssign] = useState<{ schools: any[]; allSchools: any[]; drivers: any[]; assignments: Record<string, string>; standing: Record<string, string>; dayOverrides: Record<string, string> }>({ schools: [], allSchools: [], drivers: [], assignments: {}, standing: {}, dayOverrides: {} });
+  const [assignTab, setAssignTab] = useState<'today' | 'standing'>('today');
   const [showTrackingMap, setShowTrackingMap] = useState(false);
   const [costFrom, setCostFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 29); return d.toLocaleDateString('en-CA'); });
   const [costTo, setCostTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
@@ -826,12 +827,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               if (!cancelled) {
                   setDriverRuns(Array.isArray(runsD?.runs) ? runsD.runs : []);
                   setDriverExpenses(Array.isArray(expD?.expenses) ? expD.expenses : []);
-                  setRouteAssign({ schools: asgD?.schools || [], drivers: asgD?.drivers || [], assignments: asgD?.assignments || {} });
+                  setRouteAssign({ schools: asgD?.schools || [], allSchools: asgD?.allSchools || [], drivers: asgD?.drivers || [], assignments: asgD?.assignments || {}, standing: asgD?.standing || {}, dayOverrides: asgD?.dayOverrides || {} });
               }
           } catch { if (!cancelled) { setDriverRuns([]); setDriverExpenses([]); } }
       })();
       return () => { cancelled = true; };
   }, [activeTab, reportView, driverDate]);
+
+  // Re-fetch route assignment (standing + day overrides + effective) after an edit.
+  const refreshAssign = useCallback(async () => {
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch(`/api/driver/assign?date=${driverDate}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const asgD = await r.json();
+          setRouteAssign({ schools: asgD?.schools || [], allSchools: asgD?.allSchools || [], drivers: asgD?.drivers || [], assignments: asgD?.assignments || {}, standing: asgD?.standing || {}, dayOverrides: asgD?.dayOverrides || {} });
+      } catch { /* ignore */ }
+  }, [driverDate]);
+  const postAssign = useCallback(async (body: any) => {
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          await fetch('/api/driver/assign', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+          await refreshAssign();
+      } catch { alert('Could not save the assignment.'); }
+  }, [refreshAssign]);
 
   // Cost-per-delivery analytics (its own date range) for the Drivers report.
   useEffect(() => {
@@ -3696,33 +3714,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         {showTrackingMap && <TrackingMap />}
 
-                        {/* Route assignment — who delivers which school today */}
+                        {/* Route assignment — standing route (default) + per-day overrides */}
                         <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Route assignment</h3>
-                            <p className="text-[11px] font-bold text-stone-400 mb-4">{routeAssign.drivers.length === 0 ? 'No drivers yet — make a user a driver in Customers.' : 'Pick a driver per school. Leave any unassigned and every driver sees all stops (single-van mode).'}</p>
-                            {routeAssign.schools.length === 0 ? (
-                                <p className="text-sm text-stone-400 font-bold py-4 text-center">No confirmed school deliveries for this day.</p>
-                            ) : (
-                                <div className="divide-y divide-stone-50">
-                                    {routeAssign.schools.map(s => (
-                                        <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
-                                            <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{s.schoolName}</p><p className="text-[11px] font-bold text-stone-400">{s.mealCount} meal{s.mealCount === 1 ? '' : 's'}</p></div>
-                                            <select
-                                                value={routeAssign.assignments[s.schoolId] || ''}
-                                                onChange={async e => {
-                                                    const driverId = e.target.value || null;
-                                                    setRouteAssign(prev => ({ ...prev, assignments: { ...prev.assignments, [s.schoolId]: driverId || '' } }));
-                                                    try { const token = await auth.currentUser?.getIdToken(); await fetch('/api/driver/assign', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ date: driverDate, schoolId: s.schoolId, driverId }) }); }
-                                                    catch { alert('Could not save assignment.'); }
-                                                }}
-                                                className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0"
-                                            >
-                                                <option value="">Unassigned</option>
-                                                {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                                            </select>
-                                        </div>
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Route assignment</h3>
+                                <div className="inline-flex bg-stone-100 rounded-xl p-1">
+                                    {([['today', 'Today'], ['standing', 'Standing route']] as const).map(([id, label]) => (
+                                        <button key={id} onClick={() => setAssignTab(id)} className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide transition-all ${assignTab === id ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400'}`}>{label}</button>
                                     ))}
                                 </div>
+                            </div>
+
+                            {routeAssign.drivers.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-4 text-center">No drivers yet — make a user a Driver in Customers.</p>
+                            ) : assignTab === 'standing' ? (
+                                <>
+                                    <p className="text-[11px] font-bold text-stone-400 mb-4">Each driver's usual schools. This applies <span className="text-stone-600">every day automatically</span> — only change a day on the Today tab when you need to.</p>
+                                    {routeAssign.allSchools.length === 0 ? (
+                                        <p className="text-sm text-stone-400 font-bold py-4 text-center">No schools yet.</p>
+                                    ) : (
+                                        <div className="divide-y divide-stone-50">
+                                            {routeAssign.allSchools.map((s: any) => (
+                                                <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
+                                                    <p className="font-bold text-stone-800 text-sm truncate min-w-0">{s.schoolName}</p>
+                                                    <select
+                                                        value={routeAssign.standing[s.schoolId] || ''}
+                                                        onChange={e => postAssign({ scope: 'standing', schoolId: s.schoolId, driverId: e.target.value || null })}
+                                                        className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0"
+                                                    >
+                                                        <option value="">Unassigned</option>
+                                                        {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                                    </select>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <p className="text-[11px] font-bold text-stone-400 mb-4">Who delivers each school <span className="text-stone-600">this day</span>. Starts from the standing route — change one to override just today.</p>
+                                    {routeAssign.schools.length === 0 ? (
+                                        <p className="text-sm text-stone-400 font-bold py-4 text-center">No confirmed school deliveries for this day.</p>
+                                    ) : (
+                                        <div className="divide-y divide-stone-50">
+                                            {routeAssign.schools.map(s => {
+                                                const overridden = Object.prototype.hasOwnProperty.call(routeAssign.dayOverrides, s.schoolId);
+                                                const inStanding = !!routeAssign.standing[s.schoolId];
+                                                return (
+                                                    <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-stone-800 text-sm truncate">{s.schoolName}</p>
+                                                            <p className="text-[11px] font-bold text-stone-400 flex items-center gap-1.5">
+                                                                {s.mealCount} meal{s.mealCount === 1 ? '' : 's'}
+                                                                {overridden
+                                                                    ? <><span className="text-amber-600">· Today only</span><button onClick={() => postAssign({ date: driverDate, schoolId: s.schoolId, useStanding: true })} className="text-emerald-600 hover:text-emerald-700 uppercase tracking-wide">Use standing</button></>
+                                                                    : inStanding ? <span className="text-stone-300">· From standing route</span> : null}
+                                                            </p>
+                                                        </div>
+                                                        <select
+                                                            value={routeAssign.assignments[s.schoolId] || ''}
+                                                            onChange={e => postAssign({ date: driverDate, schoolId: s.schoolId, driverId: e.target.value || null })}
+                                                            className={`border rounded-xl py-2 px-3 font-bold text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0 ${overridden ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-stone-50 border-stone-200 text-stone-700'}`}
+                                                        >
+                                                            <option value="">Unassigned</option>
+                                                            {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                                        </select>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
 

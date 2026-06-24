@@ -1,6 +1,7 @@
 // Staff overview of all drivers' runs for a given day (Admin SDK).
 //   GET /api/driver/runs?date=YYYY-MM-DD
 import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
+import { effectiveAssignments } from "./assign.js";
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
 function todayStr(): string {
@@ -20,13 +21,16 @@ export default async function handler(req: any, res: any) {
     if (!["ADMIN", "SUPER_ADMIN", "STAFF"].includes(role)) { res.status(403).json({ error: "Staff only." }); return; }
 
     const date = String(req.query?.date || "").trim() || todayStr();
-    const [runSnap, bulkSnap, asgSnap] = await Promise.all([
+    const [runSnap, bulkSnap, asgSnap, standingSnap] = await Promise.all([
       db.collection("driver_runs").where("date", "==", date).get(),
       db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
       db.collection("route_assignments").doc(date).get(),
+      db.collection("route_assignments").doc("standing").get(),
     ]);
     const allSchools = new Set<string>(); bulkSnap.forEach((d: any) => allSchools.add((d.data() || {}).schoolId));
-    const assignments: Record<string, string> = asgSnap.exists ? ((asgSnap.data() as any).assignments || {}) : {};
+    const dayOverrides: Record<string, any> = asgSnap.exists ? ((asgSnap.data() as any).assignments || {}) : {};
+    const standing: Record<string, any> = standingSnap.exists ? ((standingSnap.data() as any).assignments || {}) : {};
+    const assignments = effectiveAssignments(standing, dayOverrides);
     const hasAssignments = Object.values(assignments).some(Boolean);
     const totalFor = (driverId: string) => hasAssignments
       ? Object.entries(assignments).filter(([sid, drv]) => drv === driverId && allSchools.has(sid)).length
