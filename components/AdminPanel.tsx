@@ -3243,28 +3243,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const tabBtn = (k: typeof finTab, label: string) => (
                         <button onClick={() => setFinTab(k)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${finTab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
                     );
-                    const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-emerald-200 outline-none";
                     // The ledger lives on Overview (under "Collected by method") so the date range
                     // + school scope it; it keeps its own type filter and search.
                     const chartBtn = (k: typeof finChart, label: string) => (
                         <button onClick={() => setFinChart(k)} title={label} className={`px-2.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wide transition-colors ${finChart === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
                     );
+                    const scopeCls = "bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none";
                     const activitySection = (
                         <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                                 <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerFiltered.length} entr{ledgerFiltered.length === 1 ? 'y' : 'ies'}</span></h3>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <div className="inline-flex bg-stone-100 rounded-xl p-1">
-                                        {chartBtn('table', 'Table')}{chartBtn('bar', 'Bar')}{chartBtn('line', 'Line')}{chartBtn('pie', 'Pie')}
-                                    </div>
-                                    <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
-                                        <option value="all">All types</option>
-                                        <option value="collected">Collected</option>
-                                        <option value="owed">Owed (A/R)</option>
-                                        <option value="refunded">Refunded</option>
-                                    </select>
-                                    <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice, #id…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                <button onClick={exportFinanceCSV} className="px-4 py-2 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
+                            </div>
+                            {/* Single filter row: date range + school scope the whole view; chart/type/search drive the ledger */}
+                            <div className="flex flex-wrap items-center gap-2 mb-4">
+                                <input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} title="From" className={scopeCls} />
+                                <span className="text-stone-300 font-black px-0.5">→</span>
+                                <input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} title="To" className={scopeCls} />
+                                <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={scopeCls}>
+                                    <option value="all">All schools</option>
+                                    {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
+                                </select>
+                                <span className="hidden sm:block w-px h-6 bg-stone-200 mx-1" />
+                                <div className="inline-flex bg-stone-100 rounded-xl p-1">
+                                    {chartBtn('table', 'Table')}{chartBtn('bar', 'Bar')}{chartBtn('line', 'Line')}{chartBtn('pie', 'Pie')}
                                 </div>
+                                <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className={scopeCls}>
+                                    <option value="all">All types</option>
+                                    <option value="collected">Collected</option>
+                                    <option value="owed">Owed (A/R)</option>
+                                    <option value="refunded">Refunded</option>
+                                </select>
+                                <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice, #id…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs flex-1 min-w-[160px] focus:ring-2 focus:ring-emerald-200 outline-none" />
                             </div>
 
                             {ledgerFiltered.length === 0 ? (
@@ -3330,21 +3340,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     );
                     return (
                     <div className="space-y-5 animate-in fade-in">
-                        {/* Scope bar — date range + school apply to the whole view */}
-                        <div className="flex flex-wrap items-end justify-between gap-3">
-                            <div className="flex flex-wrap items-end gap-3">
-                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} className={inputCls} /></div>
-                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} className={inputCls} /></div>
-                                <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">School</label>
-                                    <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={inputCls}>
-                                        <option value="all">All schools</option>
-                                        {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-                            <button onClick={exportFinanceCSV} className="px-4 py-2.5 bg-white border border-stone-200 rounded-xl text-xs font-black uppercase tracking-wide text-stone-600 hover:border-emerald-200 hover:text-emerald-600 transition-colors">⬇ Export</button>
-                        </div>
-
                         {/* Sub-tabs */}
                         <div className="inline-flex bg-stone-100 rounded-2xl p-1">
                             {tabBtn('overview', 'Overview')}
@@ -3390,7 +3385,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {finTab === 'receivables' && (
                             <div className="space-y-6">
                                 <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Receivables aging <span className="text-stone-400 normal-case font-bold tracking-normal">· as of now</span></h3>
+                                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Receivables aging <span className="text-stone-400 normal-case font-bold tracking-normal">· as of now</span></h3>
+                                        <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
+                                            <option value="all">All schools</option>
+                                            {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
+                                        </select>
+                                    </div>
                                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                                         {aging.map(a => (
                                             <div key={a.k} className="bg-stone-50 rounded-2xl p-4 text-center">
