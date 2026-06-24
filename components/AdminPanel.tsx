@@ -237,6 +237,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
   const [routeAssign, setRouteAssign] = useState<{ schools: any[]; drivers: any[]; assignments: Record<string, string> }>({ schools: [], drivers: [], assignments: {} });
   const [showTrackingMap, setShowTrackingMap] = useState(false);
+  const [costFrom, setCostFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 29); return d.toLocaleDateString('en-CA'); });
+  const [costTo, setCostTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [costData, setCostData] = useState<any | null>(null);
+  const [costLoading, setCostLoading] = useState(false);
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -811,6 +815,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       })();
       return () => { cancelled = true; };
   }, [activeTab, reportView, driverDate]);
+
+  // Cost-per-delivery analytics (its own date range) for the Drivers report.
+  useEffect(() => {
+      if (activeTab !== 'reports' || reportView !== 'drivers') return;
+      let cancelled = false;
+      setCostLoading(true);
+      (async () => {
+          try {
+              const token = await auth.currentUser?.getIdToken();
+              const r = await fetch(`/api/driver/analytics?from=${costFrom}&to=${costTo}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+              const d = await r.json();
+              if (!cancelled) setCostData(d?.ok ? d : null);
+          } catch { if (!cancelled) setCostData(null); }
+          finally { if (!cancelled) setCostLoading(false); }
+      })();
+      return () => { cancelled = true; };
+  }, [activeTab, reportView, costFrom, costTo]);
 
   // Timesheets — loaded when the Time report opens.
   const loadTimesheets = useCallback(async () => {
@@ -4208,6 +4229,100 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </table>
                                     </div>
                                 )}
+                            </div>
+
+                            {/* Cost per delivery */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+                                    <div>
+                                        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Cost per delivery</h3>
+                                        <p className="text-[11px] font-bold text-stone-400">Vehicle expenses + driver labor ÷ meals & stops delivered.</p>
+                                    </div>
+                                    <div className="flex items-end gap-2">
+                                        <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={costFrom} max={costTo} onChange={e => setCostFrom(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                        <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={costTo} min={costFrom} onChange={e => setCostTo(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                    </div>
+                                </div>
+                                {costLoading ? (
+                                    <p className="text-center text-stone-400 font-bold py-10">Crunching the numbers…</p>
+                                ) : !costData?.summary ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No delivery data in this range yet.</p>
+                                ) : (() => {
+                                    const s = costData.summary;
+                                    const cards = [
+                                        { label: 'Cost / meal', value: s.costPerMeal != null ? `$${s.costPerMeal.toFixed(2)}` : '—', sub: `${s.deliveredMeals} meals`, color: 'text-emerald-600' },
+                                        { label: 'Cost / stop', value: s.costPerStop != null ? `$${s.costPerStop.toFixed(2)}` : '—', sub: `${s.deliveredStops} stops`, color: 'text-sky-600' },
+                                        { label: 'Cost / run', value: s.costPerRun != null ? `$${s.costPerRun.toFixed(0)}` : '—', sub: `${s.runsTotal} runs`, color: 'text-stone-800' },
+                                        { label: 'Total cost', value: `$${s.totalCost.toFixed(0)}`, sub: 'in range', color: 'text-orange-600' },
+                                    ];
+                                    const labShare = s.totalCost ? Math.round((s.laborCost / s.totalCost) * 100) : 0;
+                                    return (
+                                        <div className="space-y-5">
+                                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                                                {cards.map(c => (
+                                                    <div key={c.label} className="bg-stone-50 rounded-2xl p-4">
+                                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{c.label}</p>
+                                                        <p className={`text-2xl font-black font-display mt-1 ${c.color}`}>{c.value}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{c.sub}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
+
+                                            {!s.ratesConfigured && (
+                                                <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm font-bold text-amber-700">⚠️ No driver hourly rates set — labor cost is $0. Set each driver's rate in Team to include labor here.</div>
+                                            )}
+
+                                            {/* Labor vs vehicle split */}
+                                            <div>
+                                                <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-stone-400 mb-1.5">
+                                                    <span>Labor ${s.laborCost.toFixed(0)} · {s.laborHours}h</span>
+                                                    <span>Vehicle ${s.vehicleCost.toFixed(0)}</span>
+                                                </div>
+                                                <div className="h-3 rounded-full bg-stone-100 overflow-hidden flex">
+                                                    <div className="h-full bg-violet-500" style={{ width: `${labShare}%` }} />
+                                                    <div className="h-full bg-orange-400" style={{ width: `${100 - labShare}%` }} />
+                                                </div>
+                                            </div>
+
+                                            {/* Daily cost trend */}
+                                            {costData.days?.length > 1 && (
+                                                <ResponsiveContainer width="100%" height={200}>
+                                                    <BarChart data={costData.days}>
+                                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f0ed" />
+                                                        <XAxis dataKey="date" tickFormatter={(d: string) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })} tick={{ fontSize: 10, fontWeight: 700, fill: '#a8a29e' }} axisLine={false} tickLine={false} />
+                                                        <YAxis tick={{ fontSize: 10, fontWeight: 700, fill: '#a8a29e' }} axisLine={false} tickLine={false} />
+                                                        <Tooltip cursor={{ fill: '#f5f5f4' }} contentStyle={{ borderRadius: 16, border: '1px solid #e7e5e4', fontWeight: 700, fontSize: 12 }} formatter={(v: any) => [`$${Number(v).toFixed(2)}`, 'Total cost']} labelFormatter={(d: string) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} />
+                                                        <Bar dataKey="totalCost" name="Total cost" fill="#2F8F4F" radius={[6, 6, 0, 0]} />
+                                                    </BarChart>
+                                                </ResponsiveContainer>
+                                            )}
+
+                                            {/* Per-driver breakdown */}
+                                            {costData.drivers?.length > 0 && (
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-left">
+                                                        <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100"><tr>
+                                                            <th className="pb-3 pl-2">Driver</th><th className="pb-3 text-center">Meals</th><th className="pb-3 text-center">Stops</th><th className="pb-3 text-right">Labor</th><th className="pb-3 text-right">Vehicle</th><th className="pb-3 text-right">Total</th><th className="pb-3 pr-2 text-right">$/meal</th>
+                                                        </tr></thead>
+                                                        <tbody className="divide-y divide-stone-50">
+                                                            {costData.drivers.map((d: any) => (
+                                                                <tr key={d.id} className="hover:bg-stone-50">
+                                                                    <td className="py-2.5 pl-2 font-bold text-stone-800">{d.name}</td>
+                                                                    <td className="py-2.5 text-center font-bold text-stone-600">{d.deliveredMeals}</td>
+                                                                    <td className="py-2.5 text-center font-bold text-stone-600">{d.deliveredStops}</td>
+                                                                    <td className="py-2.5 text-right font-bold text-stone-500">${d.laborCost.toFixed(0)}</td>
+                                                                    <td className="py-2.5 text-right font-bold text-stone-500">${d.vehicleCost.toFixed(0)}</td>
+                                                                    <td className="py-2.5 text-right font-black text-stone-800">${d.totalCost.toFixed(0)}</td>
+                                                                    <td className="py-2.5 pr-2 text-right font-black text-emerald-600">{d.costPerMeal != null ? `$${d.costPerMeal.toFixed(2)}` : '—'}</td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                             </div>
 
                             {/* Expenses */}
