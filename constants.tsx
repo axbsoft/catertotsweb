@@ -260,6 +260,48 @@ export const STARTER_HELP_ARTICLES: HelpArticle[] = [
     id: 'starter-account', title: 'Update your account & password', category: 'Account', emoji: '⚙️', order: 3, audience: 'all', published: true,
     body: `Keep your details current from Account & Settings (tap your name, top right).\n\n- Update your name, email, phone, and address.\n- Change your password, or use "Forgot password" on the sign-in screen.\n- Turn "Remember me" on at sign-in to stay logged in on your own device.`,
   },
+
+  // ===== SCHOOL ADMIN ARTICLES =====
+  {
+    id: 'school-welcome', title: 'How school ordering works', category: 'Getting started', emoji: '🏫', order: 1, audience: 'school', published: true,
+    body: `Welcome! Here's the big picture:\n\n- You place delivery orders for your school by day, choosing how many meals you need.\n- We cook and deliver them on your service days.\n- You're billed by your agreed method (card, bank, or invoice).\n\nYou can also invite teammates to help manage ordering, and parents at your school can order individually with their own accounts.`,
+  },
+  {
+    id: 'school-team', title: 'Invite & manage your team', category: 'Getting started', emoji: '👥', order: 2, audience: 'school', published: true,
+    body: `Add coworkers so more than one person can manage your school's ordering.\n\n- Open Account & Settings → manage your team.\n- Invite a teammate by email; they get their own login but act on the same school account.\n\nEveryone shares the same orders, wallet, and history.`,
+  },
+  {
+    id: 'school-bulk-order', title: 'Place a bulk order (Bulk Fill)', category: 'Ordering', emoji: '🚀', order: 1, audience: 'school', published: true,
+    body: `Order lots of meals fast with Bulk Fill:\n\n1. Open a day on your calendar.\n2. Enter how many of each portion you need (Regular / Junior / Super).\n3. Choose your service style (boxed or family-style).\n4. Add it to your bag, repeat for other days, then check out.\n\nYou can apply the same quantities across multiple days at once.`,
+  },
+  {
+    id: 'school-service-style', title: 'Boxed vs. family-style service', category: 'Ordering', emoji: '🍱', order: 2, audience: 'school', published: true,
+    body: `Two ways we can serve your meals:\n\n- Boxed — individually packed lunches, one per student. Best for grab-and-go.\n- Family-style — meals delivered in trays to portion on site. Best for cafeterias and camps.\n\nPick the style when you build your order; some items add a small per-box service fee.`,
+  },
+  {
+    id: 'school-change-cancel', title: 'Change or cancel a delivery', category: 'Ordering', emoji: '↩️', order: 3, audience: 'school', published: true,
+    body: `Plans change — adjust before the ordering deadline.\n\n- Edit a pending order from your bag or the day view.\n- Cancel a confirmed delivery before its date and the amount returns to your school's wallet credit, applied to your next order.\n\nPast or same-day deliveries can't be cancelled once the kitchen has prepared them.`,
+  },
+  {
+    id: 'school-deadlines', title: 'Ordering deadlines', category: 'Ordering', emoji: '⏰', order: 4, audience: 'school', published: true,
+    body: `Orders lock the afternoon before service so the kitchen can shop and cook. A day greys out once its window closes.\n\nPlan recurring weeks ahead with Bulk Fill so you never miss a cutoff.`,
+  },
+  {
+    id: 'school-pay-card-bank', title: 'Pay by card or bank (ACH)', category: 'Payments', emoji: '💳', order: 1, audience: 'school', published: true,
+    body: `At checkout you can pay by card or by bank transfer (ACH), depending on what's enabled for your school.\n\n- Bank/ACH is the lowest-cost option.\n- Card payments may include a small processing surcharge, shown before you pay.\n\nYou'll always see the exact total for each method before confirming.`,
+  },
+  {
+    id: 'school-pay-check', title: 'Pay by check & invoices (Net 30)', category: 'Payments', emoji: '🧾', order: 2, audience: 'school', published: true,
+    body: `If your school is set up for invoicing, you can confirm orders now and pay later by check.\n\n- Choose "Pay by check" at checkout and enter your PO number if you have one.\n- Your order is confirmed for the kitchen and billed on Net 30 terms.\n- Find your invoices in your order history — view, print, or download them anytime.\n\nNot set up for invoicing yet? Message us and we'll enable it.`,
+  },
+  {
+    id: 'school-agreement', title: 'Your service agreement', category: 'Account', emoji: '📝', order: 1, audience: 'school', published: true,
+    body: `New schools sign a short Food Service Agreement before service begins.\n\n- You'll see a prompt to review and e-sign it.\n- Once signed, the status and a copy live in Account & Settings → Service Agreement, where you can view or print it (and any past/renewed contracts).`,
+  },
+  {
+    id: 'school-menu-standards', title: 'Menu & meal standards', category: 'Ordering', emoji: '🛡️', order: 5, audience: 'school', published: true,
+    body: `Your menu reflects what's available for your school, including any certifications we hold for you (e.g. Halal, Organic) shown right on your portal.\n\nHave specific dietary or allergen needs for your program? Message us and we'll set them up.`,
+  },
 ];
 
 // Sum the price deltas for an item's selected upgrade options.

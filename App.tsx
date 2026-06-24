@@ -49,7 +49,7 @@ const App: React.FC = () => {
 
   // Open the Help & tutorials page when something (e.g. the chat header) asks for it.
   useEffect(() => {
-    const openHelp = () => { if (user?.role === Role.PARENT) setCurrentView('help'); };
+    const openHelp = () => { if (user?.role === Role.PARENT || user?.role === Role.SCHOOL_ADMIN) setCurrentView('help'); };
     window.addEventListener('catertots:open-help', openHelp);
     return () => window.removeEventListener('catertots:open-help', openHelp);
   }, [user?.role]);

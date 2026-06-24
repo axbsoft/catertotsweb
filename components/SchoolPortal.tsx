@@ -8,6 +8,7 @@ import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
 import SchoolAgreementModal, { printAgreement } from './SchoolAgreement';
+import HelpCenter from './HelpCenter';
 import { SchoolAgreement } from '../types';
 import { auth } from '../lib/firebase';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
@@ -978,6 +979,16 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   }
 
   // 1. Menu View — always the current month, like the parent portal.
+  if (viewMode === 'help') {
+      return (
+          <HelpCenter
+              audience="school"
+              onBack={() => setViewMode('planner')}
+              onContactSupport={() => window.dispatchEvent(new CustomEvent('catertots:open-support-chat'))}
+          />
+      );
+  }
+
   if (viewMode === 'menu-view') {
       const now = new Date();
       const year = now.getFullYear();

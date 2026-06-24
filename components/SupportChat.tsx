@@ -190,7 +190,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                {userRole === Role.PARENT && (
+                {(userRole === Role.PARENT || userRole === Role.SCHOOL_ADMIN) && (
                   <button
                     onClick={() => { window.dispatchEvent(new CustomEvent('catertots:open-help')); setOpen(false); }}
                     aria-label="Help & tutorials"
