@@ -3097,8 +3097,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                          </button>
                      </div>
                  )}
-                  <div className="flex flex-col gap-6 mb-10">
-                    
+                  <div className="flex flex-col gap-6 mb-6">
+
                     {/* Main Action Card (The Calendar Nav) */}
                     <div className="relative group rounded-[2.5rem]">
                         {/* Background Decor Layer (Clipped) */}
@@ -3108,7 +3108,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         </div>
 
                         {/* Content Layer (Not Clipped, allows dropdown to overflow) */}
-                        <div className="relative z-10 p-6 md:p-8 flex flex-col md:flex-row justify-between items-center gap-6">
+                        <div className="relative z-10 px-6 md:px-8 py-5 flex flex-col md:flex-row justify-between items-center gap-6">
                             {/* Month Nav */}
                             <div className="flex items-center gap-6 order-2 md:order-1">
                                 <button
