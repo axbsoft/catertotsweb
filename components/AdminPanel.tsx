@@ -835,10 +835,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return { ...prev, openDays: Array.from(days).sort() };
   });
 
-  // Live list of all conversations + canned replies + support config on the Support tab.
+  // Live conversations on the Support tab AND the Dashboard (the dashboard shows an
+  // unread-chat alert). Canned replies + support config are only needed on Support.
   useEffect(() => {
-      if (activeTab !== 'support') return;
+      if (activeTab !== 'support' && activeTab !== 'dashboard') return;
       const unsubConv = subscribeAllConversations(setConversations);
+      if (activeTab !== 'support') return () => { unsubConv(); };
       const unsubCanned = subscribeCannedReplies(setCannedReplies);
       const unsubCfg = subscribeSupportConfig(setSupportConfig);
       return () => { unsubConv(); unsubCanned(); unsubCfg(); };
@@ -1257,6 +1259,71 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
       return { revAll, revMonth, ordersMonth, activeMembers, walletLiability, pointsOutstanding, parents, couponRedemptions, weekly };
   }, [orders, bulkOrders, users, coupons]);
+
+  // Command-center metrics for the overhauled dashboard: confirmed-revenue trend,
+  // today/tomorrow service load, A/R + overdue, allergy prep, MRR, top schools, and a
+  // unified recent-activity feed. Confirmed-only (never counts pending) so the numbers
+  // mean money/meals that are actually real.
+  const cmd = useMemo(() => {
+      const now = new Date();
+      const todayStr = now.toISOString().slice(0, 10);
+      const tmr = new Date(now); tmr.setDate(tmr.getDate() + 1);
+      const tomorrowStr = tmr.toISOString().slice(0, 10);
+      const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const monthPrefix = ym(now);
+      const prevPrefix = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+
+      const settled = orders.filter(o => o.status === 'confirmed' || o.status === 'delivered');
+      const bulkSettled = bulkOrders.filter(b => b.status === 'confirmed');
+      const sum = (arr: { totalPrice?: number }[]) => arr.reduce((s, x) => s + (x.totalPrice || 0), 0);
+      const bulkMeals = (arr: any[]) => arr.reduce((s, b) => s + (b.items || []).reduce((a: number, i: any) => a + (Number(i.quantity) || 0), 0), 0);
+
+      const revMonth = sum(settled.filter(o => (o.date || '').startsWith(monthPrefix))) + sum(bulkSettled.filter(b => (b.date || '').startsWith(monthPrefix)));
+      const revPrev = sum(settled.filter(o => (o.date || '').startsWith(prevPrefix))) + sum(bulkSettled.filter(b => (b.date || '').startsWith(prevPrefix)));
+      const revTrend = revPrev > 0 ? ((revMonth - revPrev) / revPrev) * 100 : (revMonth > 0 ? 100 : 0);
+      const ordersMonth = settled.filter(o => (o.date || '').startsWith(monthPrefix)).length + bulkSettled.filter(b => (b.date || '').startsWith(monthPrefix)).length;
+      const aov = ordersMonth > 0 ? revMonth / ordersMonth : 0;
+
+      const parentToday = settled.filter(o => o.date === todayStr);
+      const bulkTodayMeals = bulkMeals(bulkSettled.filter(b => b.date === todayStr));
+      const parentTmr = settled.filter(o => o.date === tomorrowStr);
+      const bulkTmrMeals = bulkMeals(bulkSettled.filter(b => b.date === tomorrowStr));
+
+      const invoiced = bulkOrders.filter(b => b.status === 'confirmed' && b.paymentStatus === 'invoiced');
+      const arTotal = sum(invoiced);
+      const overdue = invoiced.filter(b => b.dueDate && new Date(b.dueDate) < now);
+      const overdueTotal = sum(overdue);
+      const allergyAhead = settled.filter(o => (o as any).allergySafeRequest && (o.date || '') >= todayStr).length;
+
+      let mrr = 0;
+      users.forEach(u => (u.students || []).forEach(s => { if (s.subscription?.status === 'active') mrr += s.subscription.plan === 'annual' ? (1500 / 12) : MEMBERSHIP_MONTHLY_PRICE; }));
+      mrr = Math.round(mrr * 100) / 100;
+
+      const bySchool: Record<string, number> = {};
+      [...settled, ...bulkSettled].forEach(o => { if (!o.schoolId) return; bySchool[o.schoolId] = (bySchool[o.schoolId] || 0) + (o.totalPrice || 0); });
+      const nameOf = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
+      const topSchools = Object.entries(bySchool).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, rev]) => ({ id, name: nameOf(id), rev: rev as number }));
+
+      const recent = [
+          ...settled.map(o => ({ id: o.id, date: o.date, amount: o.totalPrice || 0, kind: 'parent' as const, status: o.status, when: (o as any).paidAt || (o as any).createdAt || o.date })),
+          ...bulkSettled.map(b => ({ id: b.id, date: b.date, amount: b.totalPrice || 0, kind: 'school' as const, status: b.paymentStatus === 'invoiced' ? 'invoiced' : 'confirmed', when: (b as any).paidAt || (b as any).invoicedAt || (b as any).createdAt || b.date })),
+      ].sort((a, b) => String(b.when).localeCompare(String(a.when))).slice(0, 8);
+
+      return {
+          revMonth, revPrev, revTrend, ordersMonth, aov,
+          mealsToday: parentToday.length + bulkTodayMeals, parentTodayCount: parentToday.length, bulkTodayMeals,
+          mealsTomorrow: parentTmr.length + bulkTmrMeals, parentTmrCount: parentTmr.length, bulkTmrMeals,
+          arTotal, overdueCount: overdue.length, overdueTotal, allergyAhead, mrr, topSchools, recent,
+      };
+  }, [orders, bulkOrders, users]);
+
+  // Jump from a dashboard tile to the relevant admin tab/report sub-view.
+  const goTo = (tab: AdminTab, rv?: typeof reportView, fin?: 'overview' | 'receivables' | 'invoicing') => {
+      onSetActiveTab?.(tab);
+      if (rv) setReportView(rv);
+      if (fin) setFinTab(fin);
+  };
+  const [dashRange, setDashRange] = useState<'7d' | '8wk'>('7d');
 
   const exportKitchenCSV = () => {
       const rows: string[][] = [['Date', 'School', 'Student', 'Grade', 'Portion', 'Entree', 'Sides', 'Drink', 'Family Tray', 'Birthday Treat', 'Allergies', 'Notes']];
@@ -2299,78 +2366,193 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   return (
     <div className="h-full">
         {/* ... (Dashboard, Menu Tabs preserved) ... */}
-        {activeTab === 'dashboard' && (
-            <div className="animate-in fade-in slide-in-from-bottom-4 space-y-8 pb-20">
+        {activeTab === 'dashboard' && (() => {
+            const hr = new Date().getHours();
+            const greeting = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+            const unreadSupport = conversations.filter(c => hasUnreadForStaff(c)).length;
+            const fundBalance = Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted);
+            const tones: Record<string, string> = {
+                amber: 'bg-amber-50 border-amber-200 text-amber-700 hover:border-amber-300',
+                rose: 'bg-rose-50 border-rose-200 text-rose-700 hover:border-rose-300',
+                orange: 'bg-orange-50 border-orange-200 text-orange-700 hover:border-orange-300',
+                sky: 'bg-sky-50 border-sky-200 text-sky-700 hover:border-sky-300',
+            };
+            const attention = [
+                pendingSchools.length > 0 && { key: 'schools', icon: '🏫', label: `${pendingSchools.length} school request${pendingSchools.length === 1 ? '' : 's'}`, hint: 'Awaiting approval', tone: 'amber', onClick: () => goTo('customers') },
+                cmd.overdueCount > 0 && { key: 'overdue', icon: '⏰', label: `${cmd.overdueCount} overdue invoice${cmd.overdueCount === 1 ? '' : 's'}`, hint: `$${cmd.overdueTotal.toFixed(2)} past due`, tone: 'rose', onClick: () => goTo('reports', 'finance', 'receivables') },
+                cmd.allergyAhead > 0 && { key: 'allergy', icon: '⚠️', label: `${cmd.allergyAhead} allergy-safe meal${cmd.allergyAhead === 1 ? '' : 's'}`, hint: 'Kitchen prep needed', tone: 'orange', onClick: () => goTo('kitchen', 'orders') },
+                unreadSupport > 0 && { key: 'support', icon: '💬', label: `${unreadSupport} unread chat${unreadSupport === 1 ? '' : 's'}`, hint: 'Customers waiting', tone: 'sky', onClick: () => goTo('support') },
+            ].filter(Boolean) as { key: string; icon: string; label: string; hint: string; tone: string; onClick: () => void }[];
+            const chartData = dashRange === '7d'
+                ? dashboardStats.chartData.map(d => ({ label: d.name, revenue: d.revenue }))
+                : businessStats.weekly;
+            const trendUp = cmd.revTrend >= 0;
+            return (
+            <div className="animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                     <div>
-                        <h1 className="text-4xl font-black text-stone-800 font-display">Good morning, {currentUser?.name?.split(' ')[0] || 'Admin'}</h1>
-                        <p className="text-stone-500 font-medium">Here is what's happening with your school lunch programs today.</p>
+                        <h1 className="text-4xl font-black text-stone-800 font-display">{greeting}, {currentUser?.name?.split(' ')[0] || 'Admin'}</h1>
+                        <p className="text-stone-500 font-medium">Here's what's happening with your lunch programs today.</p>
                     </div>
-                    <div className="flex gap-2">
-                        <span className="bg-white px-4 py-2 rounded-xl text-xs font-bold text-stone-400 border border-stone-100 shadow-sm uppercase tracking-widest">
-                            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-                        </span>
-                    </div>
+                    <span className="bg-white px-4 py-2 rounded-xl text-xs font-bold text-stone-400 border border-stone-100 shadow-sm uppercase tracking-widest">
+                        {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                    </span>
                 </div>
 
-                {/* KPI Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    {/* Revenue */}
-                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-orange-200 transition-all">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-orange-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                {/* Needs attention */}
+                {attention.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {attention.map(a => (
+                            <button key={a.key} onClick={a.onClick} className={`text-left rounded-2xl border p-4 transition-all ${tones[a.tone]}`}>
+                                <div className="flex items-center gap-2">
+                                    <span className="text-lg">{a.icon}</span>
+                                    <span className="font-black text-sm">{a.label}</span>
+                                </div>
+                                <p className="text-[11px] font-bold opacity-70 mt-1">{a.hint} →</p>
+                            </button>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-3.5 flex items-center gap-2.5">
+                        <span className="text-lg">✅</span>
+                        <p className="font-black text-emerald-700 text-sm">All clear — nothing needs your attention right now.</p>
+                    </div>
+                )}
+
+                {/* Hero KPIs */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {/* Revenue this month + trend */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-emerald-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
                         <div className="relative z-10">
-                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Revenue (Month)</p>
-                            <p className="text-4xl font-black text-stone-800 font-display">${dashboardStats.totalRevenueMonth.toFixed(2)}</p>
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Revenue (this month)</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">${cmd.revMonth.toFixed(2)}</p>
                         </div>
-                        <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-50 px-2 py-1 rounded-lg">{`$${businessStats.revAll.toFixed(2)} all-time`}</span>
+                        <div className="relative z-10 mt-auto flex items-center gap-2">
+                            <span className={`text-[10px] font-black px-2 py-1 rounded-lg ${trendUp ? 'text-emerald-600 bg-emerald-50' : 'text-rose-600 bg-rose-50'}`}>{trendUp ? '▲' : '▼'} {Math.abs(cmd.revTrend).toFixed(0)}%</span>
+                            <span className="text-[10px] font-bold text-stone-400">vs last month · confirmed</span>
                         </div>
                     </div>
 
-                    {/* Orders Today */}
-                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-sky-200 transition-all">
+                    {/* Meals today */}
+                    <button onClick={() => goTo('kitchen', 'production')} className="text-left bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-sky-200 transition-all">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-sky-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
                         <div className="relative z-10">
-                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Orders Today</p>
-                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.totalOrdersToday}</p>
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Meals today</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">{cmd.mealsToday}</p>
                         </div>
                         <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-sky-500 bg-sky-50 px-2 py-1 rounded-lg">Needing Fulfillment</span>
+                            <span className="text-[10px] font-bold text-sky-600 bg-sky-50 px-2 py-1 rounded-lg">{cmd.mealsTomorrow} tomorrow · view kitchen →</span>
                         </div>
-                    </div>
+                    </button>
 
-                    {/* Active Schools */}
-                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-purple-200 transition-all">
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-purple-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
-                        <div className="relative z-10">
-                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Active Schools</p>
-                            <p className="text-4xl font-black text-stone-800 font-display">{dashboardStats.activeSchoolCount}</p>
-                        </div>
-                        <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-purple-500 bg-purple-50 px-2 py-1 rounded-lg">Ordering this month</span>
-                        </div>
-                    </div>
-
-                    {/* Active Members */}
-                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 flex flex-col justify-between h-40 relative overflow-hidden group hover:border-amber-200 transition-all">
+                    {/* Active members + MRR */}
+                    <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-amber-200 transition-all">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
                         <div className="relative z-10">
-                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Active Members</p>
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Active members</p>
                             <p className="text-4xl font-black text-stone-800 font-display">{businessStats.activeMembers}</p>
                         </div>
                         <div className="relative z-10 mt-auto">
-                            <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-lg">★ Tots Club</span>
+                            <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-lg">★ ${cmd.mrr.toFixed(2)}/mo recurring</span>
                         </div>
+                    </div>
+
+                    {/* Outstanding A/R */}
+                    <button onClick={() => goTo('reports', 'finance', 'receivables')} className="text-left bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-rose-200 transition-all">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-rose-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
+                        <div className="relative z-10">
+                            <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Outstanding A/R</p>
+                            <p className="text-4xl font-black text-stone-800 font-display">${cmd.arTotal.toFixed(2)}</p>
+                        </div>
+                        <div className="relative z-10 mt-auto">
+                            <span className={`text-[10px] font-bold px-2 py-1 rounded-lg ${cmd.overdueCount > 0 ? 'text-rose-600 bg-rose-50' : 'text-stone-400 bg-stone-50'}`}>{cmd.overdueCount > 0 ? `${cmd.overdueCount} overdue · $${cmd.overdueTotal.toFixed(2)}` : 'all current'} →</span>
+                        </div>
+                    </button>
+                </div>
+
+                {/* Operations + insights strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm col-span-2 lg:col-span-2">
+                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Service load</p>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div><p className="text-2xl font-black font-display text-stone-800">{cmd.mealsToday}</p><p className="text-[11px] font-bold text-stone-400">today · {cmd.parentTodayCount} parent / {cmd.bulkTodayMeals} school</p></div>
+                            <div><p className="text-2xl font-black font-display text-stone-800">{cmd.mealsTomorrow}</p><p className="text-[11px] font-bold text-stone-400">tomorrow · {cmd.parentTmrCount} parent / {cmd.bulkTmrMeals} school</p></div>
+                        </div>
+                    </div>
+                    {[
+                        { label: 'Orders (month)', value: cmd.ordersMonth.toLocaleString(), color: 'text-stone-800' },
+                        { label: 'Avg order value', value: `$${cmd.aov.toFixed(2)}`, color: 'text-stone-800' },
+                        { label: 'Active schools', value: dashboardStats.activeSchoolCount.toLocaleString(), color: 'text-stone-800' },
+                    ].map(s => (
+                        <div key={s.label} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
+                            <p className={`text-2xl font-black font-display mt-1 ${s.color}`}>{s.value}</p>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Chart + top schools */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[420px]">
+                    <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-xl font-black text-stone-800 font-display">Revenue overview</h3>
+                            <div className="inline-flex bg-stone-100 rounded-xl p-1">
+                                {(['7d', '8wk'] as const).map(r => (
+                                    <button key={r} onClick={() => setDashRange(r)} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors ${dashRange === r ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{r === '7d' ? 'Last 7 days' : '8 weeks'}</button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="flex-1 w-full min-h-0">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
+                                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold', fill: '#a8a29e' }} dy={10} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold', fill: '#a8a29e' }} />
+                                    <Tooltip cursor={{ fill: '#f5f5f4', radius: 8 }} formatter={(v: any) => `$${Number(v).toFixed(2)}`} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)' }} />
+                                    <Bar dataKey="revenue" name="Revenue" fill="#2F8F4F" radius={[6, 6, 0, 0]} maxBarSize={48} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    <div className="lg:col-span-1 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col min-h-0">
+                        <h3 className="text-xl font-black text-stone-800 font-display mb-6">Top schools</h3>
+                        <div className="space-y-4 overflow-y-auto custom-scrollbar">
+                            {cmd.topSchools.map((s, idx) => (
+                                <div key={s.id} className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center font-black text-stone-500 text-xs shrink-0">{idx + 1}</div>
+                                        <p className="font-bold text-sm text-stone-800 truncate">{s.name}</p>
+                                    </div>
+                                    <span className="font-black text-stone-800 shrink-0 text-sm">${s.rev.toFixed(0)}</span>
+                                </div>
+                            ))}
+                            {cmd.topSchools.length === 0 && <p className="text-stone-400 text-xs italic">No school revenue yet.</p>}
+                        </div>
+                        {reportData.topItems.length > 0 && (
+                            <div className="mt-6 pt-5 border-t border-stone-100">
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-3">Top entrées</p>
+                                <div className="space-y-2">
+                                    {reportData.topItems.slice(0, 3).map((item, idx) => (
+                                        <div key={idx} className="flex items-center justify-between gap-3">
+                                            <p className="font-bold text-xs text-stone-600 truncate">{item.name}</p>
+                                            <span className="font-black text-stone-700 text-xs shrink-0">{item.count}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 
-                {/* Liabilities the business is carrying */}
+                {/* Liabilities */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {[
                         { label: 'Wallet credit outstanding', value: `$${businessStats.walletLiability.toFixed(2)}`, hint: 'credit parents can still spend', color: 'text-rose-600' },
                         { label: 'Loyalty points outstanding', value: businessStats.pointsOutstanding.toLocaleString(), hint: `≈ $${(businessStats.pointsOutstanding / 100).toFixed(2)} in rewards`, color: 'text-violet-600' },
-                        { label: 'Lunch Fund balance', value: `$${Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted).toFixed(2)}`, hint: `$${lunchFund.totalRaised.toFixed(2)} raised`, color: 'text-pink-600' },
+                        { label: 'Lunch Fund balance', value: `$${fundBalance.toFixed(2)}`, hint: `$${lunchFund.totalRaised.toFixed(2)} raised`, color: 'text-pink-600' },
                     ].map(s => (
                         <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
                             <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
@@ -2379,61 +2561,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                     ))}
                 </div>
-                             {/* Charts and Lists Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[440px]">
-                    {/* Chart */}
-                    <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xl font-black text-stone-800 font-display">Revenue Overview</h3>
-                            <div className="flex gap-2">
-                                <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">Last 7 Days</span>
-                            </div>
-                        </div>
-                        <div className="flex-1 w-full min-h-0">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={dashboardStats.chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
-                                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#a8a29e'}} dy={10} />
-                                    <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#a8a29e'}} />
-                                    <Tooltip 
-                                        cursor={{fill: '#f5f5f4', radius: 8}}
-                                        contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)'}}
-                                    />
-                                    <Bar dataKey="revenue" name="Revenue" fill="#2F8F4F" radius={[6, 6, 0, 0]} barSize={40} />
-                                </BarChart>
-                            </ResponsiveContainer>
-                        </div>
-                    </div>
 
-                    {/* Top performers */}
-                    <div className="lg:col-span-1 bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col min-h-0">
-                        <h3 className="text-xl font-black text-stone-800 font-display mb-6">Top Performers</h3>
-                        <div className="space-y-4 overflow-y-auto custom-scrollbar">
-                            {reportData.topItems.map((item, idx) => (
-                                <div key={idx} className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <div className="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center font-black text-stone-500 text-xs shrink-0">{idx + 1}</div>
-                                        <div className="min-w-0">
-                                            <p className="font-bold text-sm text-stone-800 truncate">{item.name}</p>
-                                            <p className="text-[10px] font-bold text-stone-400 uppercase">{item.category}</p>
-                                        </div>
-                                    </div>
-                                    <span className="font-black text-stone-800 shrink-0">{item.count}</span>
-                                </div>
-                            ))}
-                            {reportData.topItems.length === 0 && <p className="text-stone-400 text-xs italic">No data yet.</p>}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Recent Activity Table */}
+                {/* Recent activity (confirmed orders + school invoices) */}
                 <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
-                    <h3 className="text-xl font-black text-stone-800 font-display mb-6">Recent Activity</h3>
+                    <div className="flex items-center justify-between mb-6">
+                        <h3 className="text-xl font-black text-stone-800 font-display">Recent activity</h3>
+                        <button onClick={() => goTo('reports', 'finance')} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600 transition-colors">Full ledger →</button>
+                    </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
                             <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100">
                                 <tr>
-                                    <th className="pb-4 pl-4">Order ID</th>
+                                    <th className="pb-4 pl-4">Ref</th>
                                     <th className="pb-4">Date</th>
                                     <th className="pb-4">Type</th>
                                     <th className="pb-4 text-right">Amount</th>
@@ -2441,26 +2580,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-stone-100">
-                                {dashboardStats.recentActivity.map(order => (
-                                    <tr key={order.id} className="group hover:bg-stone-50 transition-colors">
-                                        <td className="py-4 pl-4 font-mono text-xs font-bold text-stone-500">#{order.id.substring(0, 6)}...</td>
-                                        <td className="py-4 text-sm font-bold text-stone-800">{new Date(order.date).toLocaleDateString()}</td>
+                                {cmd.recent.map(r => (
+                                    <tr key={r.id} className="group hover:bg-stone-50 transition-colors">
+                                        <td className="py-4 pl-4 font-mono text-xs font-bold text-stone-500">#{r.id.slice(-6).toUpperCase()}</td>
+                                        <td className="py-4 text-sm font-bold text-stone-800">{r.date ? new Date(r.date + 'T00:00:00').toLocaleDateString() : '—'}</td>
                                         <td className="py-4">
-                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${order.schoolId ? 'bg-indigo-50 text-indigo-600' : 'bg-orange-50 text-orange-600'}`}>
-                                                {order.schoolId ? 'School Order' : 'Parent Order'}
+                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${r.kind === 'school' ? 'bg-indigo-50 text-indigo-600' : 'bg-orange-50 text-orange-600'}`}>
+                                                {r.kind === 'school' ? 'School' : 'Parent'}
                                             </span>
                                         </td>
-                                        <td className="py-4 text-right font-black text-stone-800">${order.totalPrice.toFixed(2)}</td>
+                                        <td className="py-4 text-right font-black text-stone-800">${r.amount.toFixed(2)}</td>
                                         <td className="py-4 text-right pr-4">
-                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${order.status === 'confirmed' ? 'bg-emerald-50 text-emerald-600' : order.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'}`}>
-                                                {order.status}
+                                            <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${r.status === 'invoiced' ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
+                                                {r.status}
                                             </span>
                                         </td>
                                     </tr>
                                 ))}
-                                {dashboardStats.recentActivity.length === 0 && (
+                                {cmd.recent.length === 0 && (
                                     <tr>
-                                        <td colSpan={5} className="py-8 text-center text-stone-400 font-bold text-sm italic">No recent activity found.</td>
+                                        <td colSpan={5} className="py-8 text-center text-stone-400 font-bold text-sm italic">No recent activity yet.</td>
                                     </tr>
                                 )}
                             </tbody>
@@ -2468,7 +2607,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 </div>
             </div>
-        )}
+            );
+        })()}
 
         {/* ... (Menu Tab Preserved) ... */}
         {activeTab === 'menu' && (
