@@ -203,9 +203,11 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
   const activeSchoolId = assignedSchool.id;
 
-  // Open the school Edit Profile modal when triggered from the account dropdown.
+  // Open the school Edit Profile modal when triggered from the account dropdown. The
+  // modal lives in the planner render, so return there first — otherwise on the
+  // checkout/history/menu views (which early-return) the click would do nothing.
   useEffect(() => {
-      if (schoolSettingsSignal) setShowSchoolModal(true);
+      if (schoolSettingsSignal) { setViewMode('planner'); setShowSchoolModal(true); }
   }, [schoolSettingsSignal]);
 
   // --- Service agreement (e-sign) ---
