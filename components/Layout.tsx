@@ -71,9 +71,14 @@ const Layout: React.FC<LayoutProps> = ({
 }) => {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // Collapsible admin sidebar (icon-only rail when collapsed). Remembered per browser.
+  // Collapsible admin sidebar (icon-only rail when collapsed). Remembered per browser;
+  // first-time Kitchen staff (few items) start collapsed.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return localStorage.getItem('ct_admin_sidebar') === 'collapsed'; } catch { return false; }
+    try {
+      const saved = localStorage.getItem('ct_admin_sidebar');
+      if (saved) return saved === 'collapsed';
+    } catch { /* ignore */ }
+    return userRole === Role.STAFF;
   });
   const toggleSidebar = () => setSidebarCollapsed(c => {
     const next = !c;
@@ -188,16 +193,16 @@ const Layout: React.FC<LayoutProps> = ({
   const icon = (path: React.ReactNode) => (
     <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">{path}</svg>
   );
-  const allAdminTabs: { id: AdminTab; label: string; roles: Role[]; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Dashboard', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M4 5a1 1 0 011-1h5v7H4V5zm0 9h6v6H5a1 1 0 01-1-1v-5zm10 6v-7h6v6a1 1 0 01-1 1h-5zm0-16h5a1 1 0 011 1v5h-6V4z" />) },
-    { id: 'kitchen', label: 'Kitchen', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 3v6m0-6a3 3 0 00-3 3v3a3 3 0 003 3m0-9v18m6-18v6m0-6a3 3 0 013 3v3a3 3 0 01-3 3m0-9v18" />) },
-    { id: 'menu', label: 'Menu', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />) },
-    { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-2.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a3 3 0 10-2.83-4" />) },
-    { id: 'administration', label: 'Team', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />) },
+  const allAdminTabs: { id: AdminTab; label: string; roles: Role[]; icon: React.ReactNode; group: string }[] = [
+    { id: 'dashboard', label: 'Dashboard', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: '', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M4 5a1 1 0 011-1h5v7H4V5zm0 9h6v6H5a1 1 0 01-1-1v-5zm10 6v-7h6v6a1 1 0 01-1 1h-5zm0-16h5a1 1 0 011 1v5h-6V4z" />) },
+    { id: 'kitchen', label: 'Kitchen', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF], group: 'Operations', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 3v6m0-6a3 3 0 00-3 3v3a3 3 0 003 3m0-9v18m6-18v6m0-6a3 3 0 013 3v3a3 3 0 01-3 3m0-9v18" />) },
+    { id: 'mytime', label: 'My Time', roles: [Role.STAFF], group: 'Operations', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />) },
+    { id: 'menu', label: 'Menu', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />) },
+    { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-2.13a4 4 0 10-4-4 4 4 0 004 4zm6 0a3 3 0 10-2.83-4" />) },
+    { id: 'administration', label: 'Team', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />) },
     // Support has no nav tab — the message bubble's count opens it.
-    { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />) },
-    { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />) },
-    { id: 'mytime', label: 'My Time', roles: [Role.STAFF], icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />) },
+    { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />) },
+    { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />) },
   ];
 
   // Build the nav once, render it for both desktop and mobile.
@@ -236,15 +241,16 @@ const Layout: React.FC<LayoutProps> = ({
 
   // Internal (team) roles get the left sidebar; customers keep the top bar.
   const isInternal = userRole === Role.ADMIN || userRole === Role.SUPER_ADMIN || userRole === Role.STAFF;
-  type AdminNavItem = { id: string; label: string; icon: React.ReactNode; onClick: () => void; active: boolean; external?: boolean };
+  type AdminNavItem = { id: string; label: string; icon: React.ReactNode; onClick: () => void; active: boolean; external?: boolean; group: string };
   const adminNav: AdminNavItem[] = isInternal
     ? [
         ...allAdminTabs
           .filter(tab => tab.roles.includes(userRole))
-          .map(tab => ({ id: tab.id, label: tab.label, icon: tab.icon, onClick: () => { onSetAdminView?.(tab.id); setIsMobileMenuOpen(false); }, active: currentAdminView === tab.id })),
+          .map(tab => ({ id: tab.id, label: tab.label, icon: tab.icon, group: tab.group, onClick: () => { onSetAdminView?.(tab.id); setIsMobileMenuOpen(false); }, active: currentAdminView === tab.id })),
         {
           id: 'kitchen-display',
           label: 'Kitchen Display',
+          group: 'Operations',
           icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />),
           onClick: () => { window.open('/kitchen', '_blank'); setIsMobileMenuOpen(false); },
           active: false,
@@ -253,6 +259,14 @@ const Layout: React.FC<LayoutProps> = ({
       ]
     : [];
   const activeAdminLabel = adminNav.find(i => i.active)?.label || 'Dashboard';
+  // Preserve declaration order, but cluster items under their group header.
+  const adminNavGroups: { group: string; items: AdminNavItem[] }[] = [];
+  adminNav.forEach(item => {
+    let g = adminNavGroups.find(x => x.group === item.group);
+    if (!g) { g = { group: item.group, items: [] }; adminNavGroups.push(g); }
+    g.items.push(item);
+  });
+  const roleLabel = ({ SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver', SCHOOL_ADMIN: 'School', PARENT: 'Parent' } as Record<string, string>)[user?.role || ''] || 'User';
 
   const getInitials = (name: string) =>
     name ? name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'U';
@@ -598,9 +612,30 @@ const Layout: React.FC<LayoutProps> = ({
           <img src={logoKnockout} alt="CaterTots" className="hidden dark:block h-9 w-auto object-contain" referrerPolicy="no-referrer" />
         </div>
         <nav className="flex-1 overflow-y-auto custom-scrollbar px-3 py-2 flex flex-col gap-1">
-          {adminNav.map(navBtn)}
+          {adminNavGroups.map((g, gi) => (
+            <div key={g.group || 'top'} className={gi > 0 ? 'mt-2' : ''}>
+              {g.group && (
+                sidebarCollapsed
+                  ? <div className="hidden lg:block mx-3 my-2 border-t border-stone-100 dark:border-stone-700" />
+                  : <p className="px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-500">{g.group}</p>
+              )}
+              <div className="flex flex-col gap-1">{g.items.map(navBtn)}</div>
+            </div>
+          ))}
         </nav>
-        <div className="p-3 border-t border-stone-100 dark:border-stone-700">
+        {/* Signed-in user badge */}
+        <div className={`px-3 pt-3 ${sidebarCollapsed ? 'lg:px-2' : ''}`}>
+          <div className={`flex items-center gap-2.5 rounded-2xl bg-stone-50 dark:bg-stone-700/40 px-3 py-2.5 ${sidebarCollapsed ? 'lg:justify-center lg:px-0 lg:bg-transparent dark:lg:bg-transparent' : ''}`}>
+            {user.photoURL
+              ? <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+              : <div className="w-8 h-8 rounded-full bg-brand-green text-white text-xs font-black flex items-center justify-center shrink-0">{getInitials(user?.name || '')}</div>}
+            <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <p className="text-sm font-black text-stone-700 dark:text-stone-100 truncate leading-tight">{user?.name || 'User'}</p>
+              <p className="text-[10px] font-black uppercase tracking-widest text-brand-greenDark dark:text-emerald-300 leading-tight">{roleLabel}</p>
+            </div>
+          </div>
+        </div>
+        <div className="p-3 border-t border-stone-100 dark:border-stone-700 mt-1">
           <button
             onClick={toggleSidebar}
             className="hidden lg:flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-extrabold text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-700 transition-colors"
