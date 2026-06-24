@@ -214,7 +214,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
-  const [finTab, setFinTab] = useState<'overview' | 'receivables'>('overview'); // Finance sub-tab
+  const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
   const [finFrom, setFinFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
@@ -3393,6 +3393,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="inline-flex bg-stone-100 rounded-2xl p-1">
                             {tabBtn('overview', 'Overview')}
                             {tabBtn('receivables', `Receivables${owedScopedList.length ? ` · ${owedScopedList.length}` : ''}`)}
+                            {tabBtn('invoicing', '⚡ Stripe Invoicing')}
                         </div>
 
                         {finTab === 'overview' && (
@@ -3485,6 +3486,82 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             })}
                                         </div>
                                     )}
+                                </div>
+                            </div>
+                        )}
+
+                        {finTab === 'invoicing' && (
+                            <div className="space-y-6">
+                                <div className="bg-indigo-50 border border-indigo-100 rounded-[2rem] p-6">
+                                    <h3 className="text-sm font-black text-indigo-900 uppercase tracking-wide mb-2">⚡ Stripe Invoicing — spike</h3>
+                                    <p className="text-[13px] font-medium text-indigo-900/70 leading-relaxed">
+                                        Test the “buy” option side-by-side with the homegrown invoice flow. Flip a school <b>On</b> to issue its pay-by-check
+                                        invoices through Stripe — a hosted invoice page + PDF + automatic reminders. <b>Create &amp; send</b> a real Stripe invoice
+                                        for an outstanding bill, then <b>Mark paid (out of band)</b> when the check arrives — Stripe records it as paid with no card charge.
+                                        Leaving a school <b>Off</b> keeps the existing INV-xxxxx / printable flow.
+                                    </p>
+                                    <p className="text-[11px] font-bold text-indigo-700/60 mt-3">⚠ “Create &amp; send” emails the real school, and the paid action is final in Stripe. Test on a school whose billing email is your own first.</p>
+                                </div>
+
+                                <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Check-paying schools</h3>
+                                    {(() => {
+                                        const schools = users.filter(u => u.role === Role.SCHOOL_ADMIN && (u.allowCheck || u.useStripeInvoicing));
+                                        if (!schools.length) return <p className="text-sm text-stone-400 font-bold py-4 text-center">No check-enabled schools yet. Turn on “pay by check” for a school first.</p>;
+                                        return (
+                                            <div className="space-y-4">
+                                                {schools.map(s => {
+                                                    const sInvoiced = cfBulk.filter(o => o.schoolId === s.id && o.paymentStatus === 'invoiced');
+                                                    const groups: Record<string, BulkOrder[]> = {};
+                                                    sInvoiced.forEach(o => { const k = o.invoiceNumber || o.id; if (!groups[k]) groups[k] = []; groups[k].push(o); });
+                                                    const on = !!s.useStripeInvoicing;
+                                                    return (
+                                                        <div key={s.id} className="border border-stone-100 rounded-2xl p-4">
+                                                            <div className="flex items-center justify-between gap-3 mb-3">
+                                                                <div className="min-w-0">
+                                                                    <p className="font-black text-stone-800 truncate">{s.schoolName || s.name}</p>
+                                                                    <p className="text-[11px] font-bold text-stone-400 truncate">{s.email || 'no billing email'} · {sInvoiced.length} open invoice{sInvoiced.length === 1 ? '' : 's'}{s.stripeCustomerId ? ' · Stripe customer ✓' : ''}</p>
+                                                                </div>
+                                                                <button onClick={() => toggleStripeInvoicing(s.id, !on)} className={`px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide border transition-colors shrink-0 ${on ? 'bg-indigo-500 border-indigo-500 text-white hover:bg-indigo-600' : 'bg-white border-stone-200 text-stone-500 hover:border-indigo-200 hover:text-indigo-600'}`}>⚡ Stripe {on ? 'On' : 'Off'}</button>
+                                                            </div>
+                                                            {on && !s.email && <p className="text-[11px] font-bold text-rose-500 mb-2">⚠ Add a billing email to this school before sending a Stripe invoice.</p>}
+                                                            {Object.keys(groups).length === 0 ? (
+                                                                <p className="text-[12px] font-bold text-stone-300 py-1">No outstanding check invoices.</p>
+                                                            ) : (
+                                                                <div className="divide-y divide-stone-50">
+                                                                    {Object.entries(groups).map(([k, ords]) => {
+                                                                        const first = ords[0];
+                                                                        const total = ords.reduce((a, o) => a + (o.totalPrice || 0), 0);
+                                                                        const sent = !!first.stripeInvoiceId;
+                                                                        const paid = first.stripeInvoiceStatus === 'paid';
+                                                                        return (
+                                                                            <div key={k} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                                                                                <div className="min-w-0">
+                                                                                    <p className="text-sm font-bold text-stone-700">{first.invoiceNumber || shortId(first.id)} <span className="text-stone-400 font-medium">· {ords.length} delivery{ords.length === 1 ? '' : 's'} · ${total.toFixed(2)}</span></p>
+                                                                                    <p className="text-[10px] font-black uppercase tracking-wide mt-0.5">
+                                                                                        {sent ? <span className={paid ? 'text-emerald-600' : 'text-indigo-600'}>Stripe {first.stripeInvoiceNumber || ''} · {paid ? 'paid' : 'open'}</span> : <span className="text-stone-300">not sent via Stripe</span>}
+                                                                                    </p>
+                                                                                </div>
+                                                                                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                                                                    {!sent
+                                                                                        ? <button onClick={() => createStripeInvoice(first)} disabled={!s.email || stripeInvoicingId === first.id} title={!s.email ? 'Add a billing email first' : 'Create & email a real Stripe invoice'} className="px-3 py-1.5 bg-indigo-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-indigo-600 transition-colors disabled:opacity-40">{stripeInvoicingId === first.id ? '…' : '⚡ Create & send'}</button>
+                                                                                        : (<>
+                                                                                            <a href={first.stripeInvoiceUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-white border border-indigo-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-indigo-600 hover:bg-indigo-50 transition-colors">View ↗</a>
+                                                                                            {first.stripeInvoicePdf && <a href={first.stripeInvoicePdf} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:text-stone-800 transition-colors">PDF</a>}
+                                                                                        </>)}
+                                                                                    {!paid && <button onClick={() => markInvoicePaid(first)} disabled={markingPaidId === first.id} className="px-3 py-1.5 bg-emerald-500 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-600 transition-colors disabled:opacity-40">{markingPaidId === first.id ? '…' : sent ? 'Paid (OOB)' : 'Mark paid'}</button>}
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
                             </div>
                         )}
