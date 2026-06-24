@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber } from '../constants';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -14,7 +14,7 @@ import SchoolTeam from './SchoolTeam';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { createPortal } from 'react-dom';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, PieChart, Pie, Legend } from 'recharts';
 
 // Compact per-row actions menu (kebab → portal popover) so the Customers table
 // isn't a wall of buttons. Rendered to <body> so it never clips inside the table.
@@ -215,6 +215,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance'>('orders');
   const [finTab, setFinTab] = useState<'overview' | 'receivables'>('overview'); // Finance sub-tab
+  const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
   const [finFrom, setFinFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
   const [finTo, setFinTo] = useState(() => new Date().toISOString().slice(0, 10));
@@ -3191,30 +3192,52 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ];
 
                     // Unified ledger for the Activity tab (respects every filter).
-                    type Ledger = { id: string; date: Date; kind: 'order' | 'wallet'; status: 'collected' | 'owed' | 'refunded'; account: string; schoolId?: string; method?: string; label: string; amount: number };
+                    type Ledger = { id: string; ref: string; date: Date; kind: 'order' | 'wallet'; status: 'collected' | 'owed' | 'refunded'; account: string; detail: string; schoolId?: string; method?: string; label: string; amount: number };
+                    const shortId = (s: string) => '#' + String(s).slice(-6).toUpperCase();
                     const ledger: Ledger[] = [];
                     cfParent.forEach(o => {
                         const parent = users.find(u => u.students?.some(s => s.id === o.studentId));
                         const student = parent?.students?.find(s => s.id === o.studentId);
-                        ledger.push({ id: o.id, date: new Date((o as any).paidAt || o.date), kind: 'order', status: 'collected', account: student?.name || parent?.name || 'Parent', schoolId: o.schoolId, method: (o as any).paymentMethod || 'card', label: `Order · ${student?.name || 'student'}`, amount: o.totalPrice || 0 });
+                        ledger.push({ id: o.id, ref: shortId(o.id), date: new Date((o as any).paidAt || o.date), kind: 'order', status: 'collected', account: student?.name || parent?.name || 'Parent', detail: `${o.portionSize || ''} · ${o.date}`, schoolId: o.schoolId, method: (o as any).paymentMethod || 'card', label: `Order · ${student?.name || 'student'}`, amount: o.totalPrice || 0 });
                     });
                     cfBulk.forEach(o => {
                         const owed = o.paymentStatus === 'invoiced';
-                        ledger.push({ id: o.id, date: new Date((o as any).paidAt || (o as any).invoicedAt || o.date), kind: 'order', status: owed ? 'owed' : 'collected', account: schoolNm(o.schoolId), schoolId: o.schoolId, method: (o as any).paymentMethod || (owed ? 'check' : undefined), label: `School order · ${fmtD(o.date)}${o.invoiceNumber ? ' · ' + o.invoiceNumber : ''}`, amount: o.totalPrice || 0 });
+                        ledger.push({ id: o.id, ref: o.invoiceNumber || shortId(o.id), date: new Date((o as any).paidAt || (o as any).invoicedAt || o.date), kind: 'order', status: owed ? 'owed' : 'collected', account: schoolNm(o.schoolId), detail: `Delivery ${fmtD(o.date)}${o.poNumber ? ' · PO ' + o.poNumber : ''}`, schoolId: o.schoolId, method: (o as any).paymentMethod || (owed ? 'check' : undefined), label: `School order · ${fmtD(o.date)}${o.invoiceNumber ? ' · ' + o.invoiceNumber : ''}`, amount: o.totalPrice || 0 });
                     });
                     [...orders, ...bulkOrders].filter(o => ((o as any).refundAmount || 0) > 0).forEach(o => {
-                        ledger.push({ id: o.id + '-r', date: new Date((o as any).refundedAt || (o as any).createdAt || o.date), kind: 'order', status: 'refunded', account: schoolNm(o.schoolId), schoolId: o.schoolId, label: 'Refund', amount: -((o as any).refundAmount || 0) });
+                        ledger.push({ id: o.id + '-r', ref: (o as any).invoiceNumber || shortId(o.id), date: new Date((o as any).refundedAt || (o as any).createdAt || o.date), kind: 'order', status: 'refunded', account: schoolNm(o.schoolId), detail: `Refund · ${o.date}`, schoolId: o.schoolId, label: 'Refund', amount: -((o as any).refundAmount || 0) });
                     });
                     transactions.forEach(t => {
-                        ledger.push({ id: t.id, date: new Date(t.date), kind: 'wallet', status: t.amount < 0 ? 'refunded' : 'collected', account: t.userName || 'User', method: 'credit', label: t.description || 'Wallet adjustment', amount: t.amount });
+                        ledger.push({ id: t.id, ref: shortId(t.id), date: new Date(t.date), kind: 'wallet', status: t.amount < 0 ? 'refunded' : 'collected', account: t.userName || 'User', detail: 'Wallet', method: 'credit', label: t.description || 'Wallet adjustment', amount: t.amount });
                     });
-                    const ledgerRows = ledger
+                    const ledgerFiltered = ledger
                         .filter(l => l.date.getTime() >= fromT && l.date.getTime() <= toT)
                         .filter(l => matchSchool(l.schoolId))
                         .filter(l => finStatus === 'all' || l.status === finStatus)
-                        .filter(l => !q || l.account.toLowerCase().includes(q) || l.label.toLowerCase().includes(q))
-                        .sort((a, b) => b.date.getTime() - a.date.getTime())
-                        .slice(0, 100);
+                        .filter(l => !q || l.account.toLowerCase().includes(q) || l.label.toLowerCase().includes(q) || l.ref.toLowerCase().includes(q))
+                        .sort((a, b) => b.date.getTime() - a.date.getTime());
+                    const ledgerRows = ledgerFiltered.slice(0, 200);
+
+                    // Recurring revenue from active Tots Club memberships (monthly-equivalent).
+                    let mrr = 0;
+                    users.forEach(u => (u.students || []).forEach(s => {
+                        if (s.subscription?.status === 'active') mrr += s.subscription.plan === 'annual' ? (1500 / 12) : MEMBERSHIP_MONTHLY_PRICE;
+                    }));
+                    mrr = Math.round(mrr * 100) / 100;
+                    const activeSubs = users.reduce((n, u) => n + (u.students || []).filter(s => s.subscription?.status === 'active').length, 0);
+
+                    // Chart datasets from the filtered ledger.
+                    const byDayMap: Record<string, number> = {};
+                    ledgerFiltered.forEach(l => { const k = l.date.toISOString().slice(0, 10); byDayMap[k] = (byDayMap[k] || 0) + l.amount; });
+                    let running = 0;
+                    const byDay = Object.keys(byDayMap).sort().map(k => {
+                        running += byDayMap[k];
+                        return { day: new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), amount: Math.round(byDayMap[k] * 100) / 100, cumulative: Math.round(running * 100) / 100 };
+                    });
+                    const typeAgg: Record<string, number> = {};
+                    ledgerFiltered.forEach(l => { const t = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order'; typeAgg[t] = (typeAgg[t] || 0) + Math.abs(l.amount); });
+                    const PIE_COLORS: Record<string, string> = { Order: '#0ea5e9', Owed: '#f59e0b', Refund: '#f43f5e', Wallet: '#10b981' };
+                    const pieData = Object.entries(typeAgg).map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }));
 
                     const schoolOpts = Array.from(new Set([...cfParent, ...cfBulk].map(o => o.schoolId).filter(Boolean))) as string[];
                     const tabBtn = (k: typeof finTab, label: string) => (
@@ -3223,41 +3246,85 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-emerald-200 outline-none";
                     // The ledger lives on Overview (under "Collected by method") so the date range
                     // + school scope it; it keeps its own type filter and search.
+                    const chartBtn = (k: typeof finChart, label: string) => (
+                        <button onClick={() => setFinChart(k)} title={label} className={`px-2.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-wide transition-colors ${finChart === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+                    );
                     const activitySection = (
                         <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
                             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerRows.length} entr{ledgerRows.length === 1 ? 'y' : 'ies'}</span></h3>
-                                <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Activity <span className="text-stone-400 normal-case font-bold tracking-normal">· {ledgerFiltered.length} entr{ledgerFiltered.length === 1 ? 'y' : 'ies'}</span></h3>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <div className="inline-flex bg-stone-100 rounded-xl p-1">
+                                        {chartBtn('table', 'Table')}{chartBtn('bar', 'Bar')}{chartBtn('line', 'Line')}{chartBtn('pie', 'Pie')}
+                                    </div>
                                     <select value={finStatus} onChange={e => setFinStatus(e.target.value as any)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs focus:ring-2 focus:ring-emerald-200 outline-none">
                                         <option value="all">All types</option>
                                         <option value="collected">Collected</option>
                                         <option value="owed">Owed (A/R)</option>
                                         <option value="refunded">Refunded</option>
                                     </select>
-                                    <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                    <input value={finSearch} onChange={e => setFinSearch(e.target.value)} placeholder="Search name, invoice, #id…" className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs w-48 focus:ring-2 focus:ring-emerald-200 outline-none" />
                                 </div>
                             </div>
-                            {ledgerRows.length === 0 ? (
-                                <p className="text-sm text-stone-400 font-bold py-6 text-center">No matching activity.</p>
-                            ) : (
-                                <div className="divide-y divide-stone-50">
-                                    {ledgerRows.map(l => {
-                                        const badge = l.status === 'owed' ? 'bg-amber-50 text-amber-600' : l.status === 'refunded' ? 'bg-rose-50 text-rose-600' : l.kind === 'wallet' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600';
-                                        const tag = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order';
-                                        return (
-                                            <div key={l.id} className="flex items-center justify-between gap-3 py-2.5">
-                                                <div className="min-w-0 flex items-center gap-2.5">
-                                                    <span className={`px-2 py-1 rounded text-[10px] font-black uppercase shrink-0 ${badge}`}>{tag}</span>
-                                                    <div className="min-w-0">
-                                                        <p className="text-sm font-bold text-stone-800 truncate">{l.account} <span className="text-stone-400 font-medium">· {l.label}</span></p>
-                                                        <p className="text-[11px] font-bold text-stone-400">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}{l.method ? ` · ${l.method}` : ''}</p>
-                                                    </div>
-                                                </div>
-                                                <span className={`font-black shrink-0 ${l.amount < 0 ? 'text-rose-600' : 'text-stone-800'}`}>{l.amount < 0 ? '−' : ''}${Math.abs(l.amount).toFixed(2)}</span>
-                                            </div>
-                                        );
-                                    })}
+
+                            {ledgerFiltered.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-bold py-10 text-center">No matching activity.</p>
+                            ) : finChart === 'table' ? (
+                                <div className="overflow-x-auto -mx-2">
+                                    <table className="w-full text-left">
+                                        <thead><tr className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b-2 border-stone-100">
+                                            <th className="px-2 py-2">Date</th><th className="px-2 py-2">Type</th><th className="px-2 py-2">Ref</th><th className="px-2 py-2">Account</th><th className="px-2 py-2">Detail</th><th className="px-2 py-2">Method</th><th className="px-2 py-2 text-right">Amount</th>
+                                        </tr></thead>
+                                        <tbody className="divide-y divide-stone-50">
+                                            {ledgerRows.map(l => {
+                                                const badge = l.status === 'owed' ? 'bg-amber-50 text-amber-600' : l.status === 'refunded' ? 'bg-rose-50 text-rose-600' : l.kind === 'wallet' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600';
+                                                const tag = l.status === 'owed' ? 'Owed' : l.status === 'refunded' ? 'Refund' : l.kind === 'wallet' ? 'Wallet' : 'Order';
+                                                return (
+                                                    <tr key={l.id} className="hover:bg-stone-50 transition-colors">
+                                                        <td className="px-2 py-2.5 text-xs font-bold text-stone-500 whitespace-nowrap">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</td>
+                                                        <td className="px-2 py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${badge}`}>{tag}</span></td>
+                                                        <td className="px-2 py-2.5 text-xs font-mono font-bold text-stone-500 whitespace-nowrap">{l.ref}</td>
+                                                        <td className="px-2 py-2.5 text-sm font-bold text-stone-800 truncate max-w-[160px]">{l.account}</td>
+                                                        <td className="px-2 py-2.5 text-xs font-medium text-stone-400 truncate max-w-[180px]">{l.detail}</td>
+                                                        <td className="px-2 py-2.5 text-xs font-bold text-stone-500 capitalize">{l.method || '—'}</td>
+                                                        <td className={`px-2 py-2.5 text-right font-black whitespace-nowrap ${l.amount < 0 ? 'text-rose-600' : 'text-stone-800'}`}>{l.amount < 0 ? '−' : ''}${Math.abs(l.amount).toFixed(2)}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                    {ledgerFiltered.length > ledgerRows.length && <p className="text-[11px] font-bold text-stone-400 text-center mt-3">Showing {ledgerRows.length} of {ledgerFiltered.length} — narrow the range or export for the full list.</p>}
                                 </div>
+                            ) : finChart === 'pie' ? (
+                                <ResponsiveContainer width="100%" height={300}>
+                                    <PieChart>
+                                        <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label={(e: any) => `${e.name} $${e.value.toFixed(0)}`}>
+                                            {pieData.map(d => <Cell key={d.name} fill={PIE_COLORS[d.name] || '#a8a29e'} />)}
+                                        </Pie>
+                                        <Tooltip formatter={(v: any) => `$${Number(v).toFixed(2)}`} contentStyle={{ borderRadius: 16, border: '1px solid #e7e5e4', fontWeight: 700, fontSize: 12 }} />
+                                        <Legend />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            ) : finChart === 'line' ? (
+                                <ResponsiveContainer width="100%" height={300}>
+                                    <LineChart data={byDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f5f5f4" />
+                                        <XAxis dataKey="day" tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} />
+                                        <YAxis tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} />
+                                        <Tooltip formatter={(v: any) => `$${Number(v).toFixed(2)}`} contentStyle={{ borderRadius: 16, border: '1px solid #e7e5e4', fontWeight: 700, fontSize: 12 }} />
+                                        <Line type="monotone" dataKey="cumulative" name="Running total" stroke="#2F8F4F" strokeWidth={3} dot={false} />
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            ) : (
+                                <ResponsiveContainer width="100%" height={300}>
+                                    <BarChart data={byDay} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f5f5f4" />
+                                        <XAxis dataKey="day" tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} />
+                                        <YAxis tick={{ fontSize: 11, fontWeight: 700, fill: '#a8a29e' }} />
+                                        <Tooltip formatter={(v: any) => `$${Number(v).toFixed(2)}`} contentStyle={{ borderRadius: 16, border: '1px solid #e7e5e4', fontWeight: 700, fontSize: 12 }} />
+                                        <Bar dataKey="amount" name="Net / day" fill="#2F8F4F" radius={[6, 6, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
                             )}
                         </div>
                     );
@@ -3286,12 +3353,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         {finTab === 'overview' && (
                             <div className="space-y-6">
-                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                                     {[
                                         { label: 'Collected (range)', value: `$${collectedRange.toFixed(2)}`, hint: 'cash received in range', color: 'text-emerald-600' },
                                         { label: 'Collected (all-time)', value: `$${collectedAll.toFixed(2)}`, hint: finSchool === 'all' ? 'paid orders' : schoolNm(finSchool), color: 'text-stone-800' },
                                         { label: 'Outstanding A/R', value: `$${owedAll.toFixed(2)}`, hint: `${owedScopedList.length} unpaid · as of now`, color: 'text-amber-600' },
                                         { label: 'Refunds (range)', value: `$${refundsRange.toFixed(2)}`, hint: 'credited back', color: 'text-rose-600' },
+                                        { label: 'Recurring (MRR)', value: `$${mrr.toFixed(2)}`, hint: `${activeSubs} active membership${activeSubs === 1 ? '' : 's'}`, color: 'text-indigo-600' },
                                     ].map(s => (
                                         <div key={s.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
                                             <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">{s.label}</p>
