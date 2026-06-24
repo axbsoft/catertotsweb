@@ -8,7 +8,7 @@ export default async function handler(_req: any, res: any) {
   let adminError: string | null = null;
   let dbOk: boolean | null = null;
   try {
-    const { getAdmin } = await import("./_lib/firebaseAdmin.js");
+    const { getAdmin } = await import("../_lib/firebaseAdmin.js");
     const a = getAdmin();
     adminConfigured = !!a;
     if (a) {
