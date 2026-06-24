@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
@@ -13,6 +13,7 @@ import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/cu
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
+import TimeClock from './TimeClock';
 import { AgreementContract, printAgreement } from './SchoolAgreement';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
@@ -216,10 +217,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers'>('orders');
+  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers' | 'timesheets'>('orders');
   const [driverDate, setDriverDate] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [tsFrom, setTsFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toLocaleDateString('en-CA'); });
+  const [tsTo, setTsTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [tsData, setTsData] = useState<{ employees: any[]; entries: any[] }>({ employees: [], entries: [] });
   const [driverRuns, setDriverRuns] = useState<any[]>([]);
   const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
+  const [routeAssign, setRouteAssign] = useState<{ schools: any[]; drivers: any[]; assignments: Record<string, string> }>({ schools: [], drivers: [], assignments: {} });
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -769,16 +774,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           try {
               const token = await auth.currentUser?.getIdToken();
               const h = token ? { Authorization: `Bearer ${token}` } : {};
-              const [runsR, expR] = await Promise.all([
+              const [runsR, expR, asgR] = await Promise.all([
                   fetch(`/api/driver/runs?date=${driverDate}`, { headers: h }),
                   fetch(`/api/driver/expense?scope=all`, { headers: h }),
+                  fetch(`/api/driver/assign?date=${driverDate}`, { headers: h }),
               ]);
-              const runsD = await runsR.json(); const expD = await expR.json();
-              if (!cancelled) { setDriverRuns(Array.isArray(runsD?.runs) ? runsD.runs : []); setDriverExpenses(Array.isArray(expD?.expenses) ? expD.expenses : []); }
+              const runsD = await runsR.json(); const expD = await expR.json(); const asgD = await asgR.json();
+              if (!cancelled) {
+                  setDriverRuns(Array.isArray(runsD?.runs) ? runsD.runs : []);
+                  setDriverExpenses(Array.isArray(expD?.expenses) ? expD.expenses : []);
+                  setRouteAssign({ schools: asgD?.schools || [], drivers: asgD?.drivers || [], assignments: asgD?.assignments || {} });
+              }
           } catch { if (!cancelled) { setDriverRuns([]); setDriverExpenses([]); } }
       })();
       return () => { cancelled = true; };
   }, [activeTab, reportView, driverDate]);
+
+  // Timesheets — loaded when the Time report opens.
+  const loadTimesheets = useCallback(async () => {
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch(`/api/time/list?from=${tsFrom}&to=${tsTo}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const d = await r.json();
+          setTsData({ employees: Array.isArray(d?.employees) ? d.employees : [], entries: Array.isArray(d?.entries) ? d.entries : [] });
+      } catch { setTsData({ employees: [], entries: [] }); }
+  }, [tsFrom, tsTo]);
+  useEffect(() => { if (activeTab === 'reports' && reportView === 'timesheets') loadTimesheets(); }, [activeTab, reportView, loadTimesheets]);
 
   // Help Center article analytics — loaded when the Support report opens (views + 👍/👎).
   useEffect(() => {
@@ -2449,6 +2470,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   return (
     <div className="h-full">
+        {/* Time clock for hourly staff (e.g. kitchen). Renders nothing for salaried/office. */}
+        {(currentUser?.role === Role.STAFF || currentUser?.payType === 'hourly') && (
+            <div className="mb-4 max-w-md"><TimeClock /></div>
+        )}
         {/* ... (Dashboard, Menu Tabs preserved) ... */}
         {activeTab === 'dashboard' && (() => {
             // Anchor the greeting to Pacific (the business timezone) so it's correct
@@ -3386,13 +3411,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex justify-between items-center mb-8">
                     <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'drivers', 'support', 'feedback', 'fund']).map(view => (
+                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'drivers', 'timesheets', 'support', 'feedback', 'fund']).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Drivers' : view}
+                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Drivers' : view === 'timesheets' ? '⏱ Time' : view}
                             </button>
                         ))}
                     </div>
@@ -3798,6 +3823,84 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     );
                 })()}
 
+                {/* TIMESHEETS — hourly staff & driver hours (office/salary are exempt) */}
+                {reportView === 'timesheets' && (() => {
+                    const fmtH = (mins: number) => `${Math.floor(mins / 60)}h ${mins % 60}m`;
+                    const fmtDT = (iso?: string | null) => iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+                    const totalHours = tsData.employees.reduce((s, e) => s + (e.hours || 0), 0);
+                    const totalPay = tsData.employees.reduce((s, e) => s + (e.pay || 0), 0);
+                    const setRate = async (userId: string, rate: number) => {
+                        try { await updateDoc(doc(db, 'users', userId), { hourlyRate: rate, payType: 'hourly' }); await loadTimesheets(); }
+                        catch { alert('Could not save the rate.'); }
+                    };
+                    return (
+                        <div className="space-y-6 animate-in fade-in">
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <h2 className="text-2xl font-black text-stone-800 font-display">Timesheets</h2>
+                                    <p className="text-stone-500 font-medium text-sm">Hourly staff &amp; drivers. <span className="text-stone-400">Salaried office workers are exempt and don't clock in.</span></p>
+                                </div>
+                                <div className="flex items-end gap-2">
+                                    <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={tsFrom} onChange={e => setTsFrom(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                    <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={tsTo} onChange={e => setTsTo(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                                <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Total hours</p><p className="text-3xl font-black font-display text-stone-800 mt-1">{totalHours.toFixed(1)}</p></div>
+                                <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Est. payroll</p><p className="text-3xl font-black font-display text-emerald-600 mt-1">${totalPay.toFixed(2)}</p></div>
+                                <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">People</p><p className="text-3xl font-black font-display text-stone-800 mt-1">{tsData.employees.length}</p></div>
+                            </div>
+
+                            {/* Per-employee totals (editable hourly rate) */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">By employee</h3>
+                                {tsData.employees.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No hours clocked in this range.</p>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left">
+                                            <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100"><tr>
+                                                <th className="pb-3 pl-2">Employee</th><th className="pb-3">Role</th><th className="pb-3 text-right">Hours</th><th className="pb-3 text-right">$/hr</th><th className="pb-3 text-right pr-2">Est. pay</th>
+                                            </tr></thead>
+                                            <tbody className="divide-y divide-stone-50">
+                                                {tsData.employees.map(e => (
+                                                    <tr key={e.userId} className="hover:bg-stone-50">
+                                                        <td className="py-2.5 pl-2 font-bold text-stone-800">{e.userName} {e.open && <span className="text-[9px] font-black uppercase text-emerald-600">on clock</span>}</td>
+                                                        <td className="py-2.5 text-xs font-bold text-stone-400">{e.role}</td>
+                                                        <td className="py-2.5 text-right font-black text-stone-800">{e.hours.toFixed(2)}</td>
+                                                        <td className="py-2.5 text-right">
+                                                            <input type="number" min={0} step="0.5" defaultValue={e.rate || ''} placeholder="—" onBlur={ev => { const v = Number(ev.target.value) || 0; if (v !== e.rate) setRate(e.userId, v); }} className="w-20 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-800 text-sm text-right outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                        </td>
+                                                        <td className="py-2.5 text-right pr-2 font-black text-stone-700">${e.pay.toFixed(2)}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Raw entries */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Shifts</h3>
+                                {tsData.entries.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-6 text-center">No shifts in this range.</p>
+                                ) : (
+                                    <div className="divide-y divide-stone-50">
+                                        {tsData.entries.slice(0, 200).map(e => (
+                                            <div key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
+                                                <div className="flex-1 min-w-0"><p className="font-bold text-stone-800 truncate">{e.userName}</p><p className="text-[11px] font-bold text-stone-400">{fmtDT(e.clockInAt)} → {e.open ? <span className="text-emerald-600">on the clock</span> : fmtDT(e.clockOutAt)}</p></div>
+                                                <span className="font-black text-stone-700 shrink-0">{fmtH(e.durationMins)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })()}
+
                 {/* DRIVERS — run timelines + vehicle expenses (GPS live map comes later) */}
                 {reportView === 'drivers' && (() => {
                     const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
@@ -3811,9 +3914,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="flex flex-wrap items-end justify-between gap-3">
                                 <div>
                                     <h2 className="text-2xl font-black text-stone-800 font-display">Drivers</h2>
-                                    <p className="text-stone-500 font-medium text-sm">Run timelines and vehicle expenses. <span className="text-stone-400">Live GPS map coming later.</span></p>
+                                    <p className="text-stone-500 font-medium text-sm">Assign routes, track runs and vehicle expenses. <span className="text-stone-400">Live GPS map coming later.</span></p>
                                 </div>
                                 <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                            </div>
+
+                            {/* Route assignment — who delivers which school today */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Route assignment</h3>
+                                <p className="text-[11px] font-bold text-stone-400 mb-4">{routeAssign.drivers.length === 0 ? 'No drivers yet — make a user a driver in Customers.' : 'Pick a driver per school. Leave any unassigned and every driver sees all stops (single-van mode).'}</p>
+                                {routeAssign.schools.length === 0 ? (
+                                    <p className="text-sm text-stone-400 font-bold py-4 text-center">No confirmed school deliveries for this day.</p>
+                                ) : (
+                                    <div className="divide-y divide-stone-50">
+                                        {routeAssign.schools.map(s => (
+                                            <div key={s.schoolId} className="flex items-center justify-between gap-3 py-2.5">
+                                                <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{s.schoolName}</p><p className="text-[11px] font-bold text-stone-400">{s.mealCount} meal{s.mealCount === 1 ? '' : 's'}</p></div>
+                                                <select
+                                                    value={routeAssign.assignments[s.schoolId] || ''}
+                                                    onChange={async e => {
+                                                        const driverId = e.target.value || null;
+                                                        setRouteAssign(prev => ({ ...prev, assignments: { ...prev.assignments, [s.schoolId]: driverId || '' } }));
+                                                        try { const token = await auth.currentUser?.getIdToken(); await fetch('/api/driver/assign', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ date: driverDate, schoolId: s.schoolId, driverId }) }); }
+                                                        catch { alert('Could not save assignment.'); }
+                                                    }}
+                                                    className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0"
+                                                >
+                                                    <option value="">Unassigned</option>
+                                                    {routeAssign.drivers.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                                                </select>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Runs */}

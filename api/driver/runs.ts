@@ -20,11 +20,17 @@ export default async function handler(req: any, res: any) {
     if (!["ADMIN", "SUPER_ADMIN", "STAFF"].includes(role)) { res.status(403).json({ error: "Staff only." }); return; }
 
     const date = String(req.query?.date || "").trim() || todayStr();
-    const [runSnap, bulkSnap] = await Promise.all([
+    const [runSnap, bulkSnap, asgSnap] = await Promise.all([
       db.collection("driver_runs").where("date", "==", date).get(),
       db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
+      db.collection("route_assignments").doc(date).get(),
     ]);
-    const total = new Set<string>(); bulkSnap.forEach((d: any) => total.add((d.data() || {}).schoolId));
+    const allSchools = new Set<string>(); bulkSnap.forEach((d: any) => allSchools.add((d.data() || {}).schoolId));
+    const assignments: Record<string, string> = asgSnap.exists ? ((asgSnap.data() as any).assignments || {}) : {};
+    const hasAssignments = Object.values(assignments).some(Boolean);
+    const totalFor = (driverId: string) => hasAssignments
+      ? Object.entries(assignments).filter(([sid, drv]) => drv === driverId && allSchools.has(sid)).length
+      : allSchools.size;
     const runs = runSnap.docs.map((d: any) => {
       const r = d.data() || {};
       const stops = r.stops || {};
@@ -32,10 +38,10 @@ export default async function handler(req: any, res: any) {
       return {
         id: d.id, driverId: r.driverId, driverName: r.driverName || "Driver", status: r.status || "not_started",
         clockInAt: r.clockInAt || null, loadedAt: r.loadedAt || null, returnedAt: r.returnedAt || null, clockOutAt: r.clockOutAt || null,
-        delivered, total: total.size,
+        delivered, total: totalFor(r.driverId),
       };
     }).sort((a: any, b: any) => String(a.clockInAt || "").localeCompare(String(b.clockInAt || "")));
-    res.status(200).json({ ok: true, date, runs, totalStops: total.size });
+    res.status(200).json({ ok: true, date, runs, totalStops: allSchools.size, unassigned: hasAssignments ? Array.from(allSchools).filter(s => !assignments[s]).length : 0 });
   } catch (err: any) {
     console.error("driver/runs error:", err);
     res.status(500).json({ error: err?.message || "Runs request failed." });

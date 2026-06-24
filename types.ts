@@ -131,6 +131,9 @@ export interface User {
   // pay by check: the order is confirmed for the kitchen immediately but billed on Net-30
   // terms (paymentStatus 'invoiced') instead of charged through Stripe. No card fee.
   allowCheck?: boolean;
+  // Time tracking / payroll classification for staff & drivers.
+  payType?: 'hourly' | 'salary';  // salary = exempt from the time clock (office 9–5)
+  hourlyRate?: number;            // $/hour, used to estimate payroll in timesheets
   // SPIKE: when true, this school's pay-by-check invoices are issued through Stripe
   // Invoicing (hosted invoice + PDF + paid_out_of_band) instead of our homegrown flow.
   useStripeInvoicing?: boolean;
@@ -393,6 +396,21 @@ export interface DeliveryRun {
   stops: DriverStop[];
   createdAt?: string;
   updatedAt?: string;
+}
+
+// Time tracking. Hourly staff (kitchen + drivers) clock in/out; salaried office
+// workers are exempt (payType 'salary'). One entry per clock-in, closed on clock-out.
+export interface TimeEntry {
+  id: string;
+  userId: string;
+  userName?: string;
+  role?: string;
+  date: string;          // YYYY-MM-DD of clock-in (app timezone)
+  clockInAt: string;
+  clockOutAt?: string | null;
+  durationMins?: number; // filled on clock-out
+  note?: string;
+  createdAt?: string;
 }
 
 // A logged vehicle expense (gas, oil, maintenance…) with an optional receipt image.

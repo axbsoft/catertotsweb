@@ -39,7 +39,10 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
     try {
       const r = await authedFetch('/api/driver/run', { method: 'POST', body: JSON.stringify({ action, date, ...extra }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok && d.ok) setRun(d.run); else alert(d.error || 'Could not update the run.');
+      if (r.ok && d.ok) setRun(d.run); else { alert(d.error || 'Could not update the run.'); return; }
+      // The driver's run clock-in/out is also their company time clock (one tap, both).
+      if (action === 'clock-in') await authedFetch('/api/time/clock', { method: 'POST', body: JSON.stringify({ action: 'in' }) }).catch(() => {});
+      if (action === 'clock-out') await authedFetch('/api/time/clock', { method: 'POST', body: JSON.stringify({ action: 'out' }) }).catch(() => {});
     } catch { alert('Could not update the run.'); } finally { setBusy(false); }
   };
 
