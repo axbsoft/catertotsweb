@@ -4043,6 +4043,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const mealsScheduled = routeAssign.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
                     const spentToday = driverExpenses.filter(e => e.date === driverDate).reduce((s, e) => s + (Number(e.amount) || 0), 0);
                     const unassignedStops = routeAssign.schools.filter((s: any) => !routeAssign.assignments[s.schoolId]).length;
+                    const statusStyle: Record<string, string> = { done: 'bg-emerald-50 text-emerald-600', returned: 'bg-sky-50 text-sky-600', en_route: 'bg-amber-50 text-amber-600', loaded: 'bg-amber-50 text-amber-600', clocked_in: 'bg-violet-50 text-violet-600', not_started: 'bg-stone-100 text-stone-500' };
+                    const initialsOf = (n: string) => (n || '?').split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase();
+
+                    // Per-driver "fleet today" model: union of assigned drivers and drivers with a run.
+                    const driverCardMap = new Map<string, { id: string; name: string; run: any; schools: any[] }>();
+                    routeAssign.drivers.forEach((d: any) => driverCardMap.set(d.id, { id: d.id, name: d.name, run: null, schools: [] }));
+                    driverRuns.forEach(r => {
+                        if (!driverCardMap.has(r.driverId)) driverCardMap.set(r.driverId, { id: r.driverId, name: r.driverName, run: null, schools: [] });
+                        driverCardMap.get(r.driverId)!.run = r;
+                    });
+                    routeAssign.schools.forEach((s: any) => { const drv = routeAssign.assignments[s.schoolId]; if (drv && driverCardMap.has(drv)) driverCardMap.get(drv)!.schools.push(s); });
+                    const driverCards = Array.from(driverCardMap.values());
                     const kpis = [
                         { label: 'On the road', value: `${onRoad}`, sub: driverRuns.length ? `of ${driverRuns.length} run${driverRuns.length === 1 ? '' : 's'}` : 'no runs yet', color: 'text-emerald-600' },
                         { label: 'Stops delivered', value: `${stopsDelivered}/${stopsTotal || 0}`, sub: stopsTotal ? `${Math.round((stopsDelivered / stopsTotal) * 100)}% done` : '—', color: 'text-stone-800' },
@@ -4076,6 +4088,62 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                             {unassignedStops > 0 && (
                                 <div className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm font-bold text-amber-700">⚠️ {unassignedStops} school{unassignedStops === 1 ? '' : 's'} not assigned to a driver yet — assign below, or every driver will see all stops.</div>
+                            )}
+
+                            {/* Fleet today — one card per driver */}
+                            {driverCards.length > 0 && (
+                                <div>
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Fleet today <span className="text-stone-400 normal-case font-bold tracking-normal">· {driverCards.length} driver{driverCards.length === 1 ? '' : 's'}</span></h3>
+                                    <div className="grid sm:grid-cols-2 gap-4">
+                                        {driverCards.map(c => {
+                                            const st = c.run?.status || 'not_started';
+                                            const delivered = Number(c.run?.delivered) || 0;
+                                            const total = Number(c.run?.total) || c.schools.length || 0;
+                                            const meals = c.schools.reduce((s: number, x: any) => s + (Number(x.mealCount) || 0), 0);
+                                            const pct = total ? Math.round((delivered / total) * 100) : 0;
+                                            const steps = [
+                                                { k: 'In', t: c.run?.clockInAt },
+                                                { k: 'Loaded', t: c.run?.loadedAt },
+                                                { k: 'Back', t: c.run?.returnedAt },
+                                                { k: 'Out', t: c.run?.clockOutAt },
+                                            ].filter(s => s.t);
+                                            return (
+                                                <div key={c.id} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-11 h-11 rounded-2xl bg-brand-green/10 text-brand-greenDark flex items-center justify-center font-black text-sm shrink-0">{initialsOf(c.name)}</div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="font-black text-stone-800 truncate">{c.name}</p>
+                                                            <p className="text-[11px] font-bold text-stone-400">{c.schools.length} stop{c.schools.length === 1 ? '' : 's'} · {meals} meal{meals === 1 ? '' : 's'}</p>
+                                                        </div>
+                                                        <span className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${statusStyle[st] || 'bg-stone-100 text-stone-500'}`}>{statusLabel[st] || st}</span>
+                                                    </div>
+
+                                                    {/* Progress */}
+                                                    <div className="mt-4">
+                                                        <div className="flex items-center justify-between text-[11px] font-black text-stone-400 uppercase tracking-wide mb-1.5"><span>Delivered</span><span className="text-stone-700">{delivered}/{total}</span></div>
+                                                        <div className="h-2 rounded-full bg-stone-100 overflow-hidden"><div className={`h-full rounded-full transition-all ${st === 'done' ? 'bg-emerald-500' : 'bg-sky-500'}`} style={{ width: `${pct}%` }} /></div>
+                                                    </div>
+
+                                                    {/* Milestones */}
+                                                    {steps.length > 0 && (
+                                                        <div className="flex flex-wrap gap-1.5 mt-3">
+                                                            {steps.map(s => <span key={s.k} className="bg-stone-50 rounded-lg px-2 py-1 text-[10px] font-bold text-stone-500">{s.k} {fmtT(s.t)}</span>)}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Assigned schools */}
+                                                    {c.schools.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-stone-50">
+                                                            {c.schools.map((s: any) => <span key={s.schoolId} className="bg-emerald-50 text-emerald-700 rounded-lg px-2 py-1 text-[11px] font-bold">{s.schoolName} · {s.mealCount}</span>)}
+                                                        </div>
+                                                    ) : (
+                                                        <p className="text-[11px] font-bold text-stone-400 mt-3 pt-3 border-t border-stone-50">No schools assigned — sees all stops (single-van mode).</p>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             )}
 
                             {showTrackingMap && <TrackingMap />}
