@@ -7,6 +7,7 @@
   "crons": [
     { "path": "/api/cron/run", "schedule": "0 20 * * *" },
     { "path": "/api/cron/print?pass=preorder", "schedule": "0 17 * * *" },
-    { "path": "/api/cron/print?pass=morning", "schedule": "0 14 * * *" }
+    { "path": "/api/cron/print?pass=morning", "schedule": "0 14 * * *" },
+    { "path": "/api/quickbooks/auto-sync", "schedule": "0 7 * * *" }
   ]
 }

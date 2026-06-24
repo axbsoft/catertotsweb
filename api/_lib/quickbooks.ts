@@ -79,3 +79,46 @@ export async function qboRequest(path: string, init: any = {}): Promise<any> {
 export function qboQuery(query: string): Promise<any> {
   return qboRequest(`query?query=${encodeURIComponent(query)}`, { method: "GET" });
 }
+
+// Push every closed shift in [from,to] to QBO as a TimeActivity. Idempotent:
+// entries already carrying quickbooksTimeActivityId are skipped, so a rolling
+// window can be re-run safely. Shared by the manual sync + the nightly cron.
+export async function syncTimesheets(from: string, to: string): Promise<any> {
+  const a = getAdmin();
+  if (!a) return { error: "Unavailable" };
+  const db = a.firestore();
+  const snap = await db.collection("time_entries").where("date", ">=", from).where("date", "<=", to).get();
+  const usersSnap = await db.collection("users").get();
+  const empByUser = new Map<string, string>();
+  usersSnap.forEach((d: any) => { const u = d.data() || {}; if (u.quickbooksEmployeeId) empByUser.set(d.id, String(u.quickbooksEmployeeId)); });
+
+  let synced = 0, alreadySynced = 0, unmapped = 0, errorCount = 0;
+  const unmappedNames = new Set<string>();
+  const errors: string[] = [];
+  for (const doc of snap.docs) {
+    const t = doc.data() || {};
+    if (!t.clockOutAt) continue;
+    if (t.quickbooksTimeActivityId) { alreadySynced++; continue; }
+    const empId = empByUser.get(t.userId);
+    if (!empId) { unmapped++; unmappedNames.add(t.userName || "Unknown"); continue; }
+    const mins = Math.max(0, Number(t.durationMins) || 0);
+    const payload = {
+      NameOf: "Employee",
+      EmployeeRef: { value: empId },
+      TxnDate: t.date,
+      Hours: Math.floor(mins / 60),
+      Minutes: mins % 60,
+      Description: `CaterTots shift ${t.date} (${(t.role || "").toLowerCase()})`,
+    };
+    try {
+      const r = await qboRequest("timeactivity", { method: "POST", body: JSON.stringify(payload) });
+      const id = r?.TimeActivity?.Id;
+      if (id) { await doc.ref.set({ quickbooksTimeActivityId: id, quickbooksSyncedAt: new Date().toISOString() }, { merge: true }); synced++; }
+      else errorCount++;
+    } catch (e: any) {
+      errorCount++;
+      if (errors.length < 5) errors.push(`${t.userName || t.userId}: ${e?.message || "failed"}`);
+    }
+  }
+  return { synced, alreadySynced, unmapped, unmappedNames: Array.from(unmappedNames), errorCount, errors };
+}

@@ -67,6 +67,10 @@ const QuickBooksPanel: React.FC<{ mode?: 'manage' | 'sync'; from?: string; to?: 
     try { const r = await authedFetch('/api/quickbooks/sync-time', { method: 'POST', body: JSON.stringify({ from, to }) }); setResult(await r.json()); }
     catch { setResult({ error: 'Sync failed.' }); } finally { setSyncing(false); }
   };
+  const setAutoSync = async (on: boolean) => {
+    setStatus((s: any) => s ? { ...s, autoSync: on } : s);
+    await authedFetch('/api/quickbooks/status', { method: 'POST', body: JSON.stringify({ autoSync: on }) });
+  };
 
   if (!status) return null;
   // In sync mode (Timesheets), stay quiet when QuickBooks isn't set up at all.
@@ -117,6 +121,22 @@ const QuickBooksPanel: React.FC<{ mode?: 'manage' | 'sync'; from?: string; to?: 
 
       {mode === 'sync' && status.connected && (
         <p className="text-[11px] font-bold text-stone-400 mt-3">Pushes closed shifts in the selected range to QuickBooks as TimeActivity. Manage the connection and employee mapping in <button onClick={() => onGoIntegrations?.()} className="text-emerald-600 hover:text-emerald-700 underline">Integrations</button>.</p>
+      )}
+
+      {mode === 'manage' && status.connected && (
+        <div className="mt-4 pt-4 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-black text-stone-800 text-sm">Nightly auto-sync</p>
+            <p className="text-[11px] font-bold text-stone-400">
+              {status.lastAutoSyncAt
+                ? `Last run ${new Date(status.lastAutoSyncAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${status.lastSyncResult && typeof status.lastSyncResult.synced === 'number' ? ` · ${status.lastSyncResult.synced} synced` : status.lastSyncResult?.error ? ' · error' : ''}`
+                : 'Pushes the last 7 days of closed shifts to QuickBooks every night.'}
+            </p>
+          </div>
+          <button onClick={() => setAutoSync(!status.autoSync)} aria-label="Toggle nightly auto-sync" className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${status.autoSync ? 'bg-[#2CA01C]' : 'bg-stone-200'}`}>
+            <span className={`absolute top-1 left-1 w-5 h-5 bg-white rounded-full shadow transition-transform ${status.autoSync ? 'translate-x-5' : ''}`} />
+          </button>
+        </div>
       )}
 
       {mode === 'manage' && status.connected && showMap && (
