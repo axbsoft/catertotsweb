@@ -41,12 +41,23 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === "POST") {
+      const body = parseBody(req);
+      const action = String(body.action || "");
+
+      // Article feedback ("did this answer your question?") — open to any visitor, so
+      // it must NOT require staff. Just bumps a tally on the article.
+      if (action === "feedback") {
+        const id = String(body.id || ""); if (!id) { res.status(400).json({ error: "Missing id." }); return; }
+        const field = body.helpful ? "helpfulYes" : "helpfulNo";
+        await db.collection("help_articles").doc(id).set({ [field]: adminSdk.firestore.FieldValue.increment(1) }, { merge: true });
+        res.status(200).json({ ok: true });
+        return;
+      }
+
       const caller = await getCaller(req);
       if (!caller) { res.status(401).json({ error: "Unauthorized" }); return; }
       if (!STAFF.includes(String(caller.data.role))) { res.status(403).json({ error: "Admins only." }); return; }
 
-      const body = parseBody(req);
-      const action = String(body.action || "");
       if (action === "create") {
         const ref = await db.collection("help_articles").add(clean(body.data));
         res.status(200).json({ ok: true, id: ref.id });

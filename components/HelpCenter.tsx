@@ -17,6 +17,9 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
   const [remote, setRemote] = useState<HelpArticle[] | null>(null);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [voted, setVoted] = useState<Record<string, 'up' | 'down'>>(() => {
+    try { return JSON.parse(localStorage.getItem('ct_help_votes') || '{}'); } catch { return {}; }
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -26,6 +29,14 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
       .catch(() => { if (!cancelled) setRemote([]); });
     return () => { cancelled = true; };
   }, []);
+
+  // Real (server) articles back the feedback widget; starter fallbacks aren't in the DB.
+  const usingFallback = !(remote && remote.filter(a => a.published).length > 0);
+  const vote = (id: string, helpful: boolean) => {
+    setVoted(prev => { const next = { ...prev, [id]: (helpful ? 'up' : 'down') as 'up' | 'down' }; try { localStorage.setItem('ct_help_votes', JSON.stringify(next)); } catch { /* ignore */ } return next; });
+    if (usingFallback) return; // no real doc to record against yet
+    fetch('/api/help/articles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'feedback', id, helpful }) }).catch(() => { /* best effort */ });
+  };
 
   // Use published Firestore articles when any exist; otherwise the starter set.
   const articles = useMemo(() => {
@@ -113,6 +124,23 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
                               if (/^[-•]\s/.test(t)) return <div key={i} className="flex gap-2"><span className="text-orange-400">•</span><span>{t.replace(/^[-•]\s/, '')}</span></div>;
                               return <p key={i}>{t}</p>;
                             })}
+                          </div>
+                          {/* Did this answer your question? */}
+                          <div className="mt-5 pt-4 border-t border-stone-100 ml-10">
+                            {voted[a.id] ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-xs font-bold text-stone-400">Thanks for your feedback! 🙏</p>
+                                {voted[a.id] === 'down' && onContactSupport && (
+                                  <button onClick={onContactSupport} className="text-xs font-black text-stone-600 hover:text-stone-900 underline underline-offset-2">Chat with us →</button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-3">
+                                <span className="text-xs font-bold text-stone-400">Did this answer your question?</span>
+                                <button onClick={() => vote(a.id, true)} aria-label="Yes, this helped" title="Yes" className="w-9 h-9 rounded-full bg-stone-100 hover:bg-emerald-100 text-lg flex items-center justify-center transition-colors">🙂</button>
+                                <button onClick={() => vote(a.id, false)} aria-label="No, this didn't help" title="No" className="w-9 h-9 rounded-full bg-stone-100 hover:bg-rose-100 text-lg flex items-center justify-center transition-colors">🙁</button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}

@@ -96,7 +96,7 @@ const HelpArticlesAdmin: React.FC = () => {
             <span className="text-xl w-7 text-center shrink-0">{a.emoji || '📄'}</span>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-stone-800 text-sm truncate">{a.title} {!a.published && <span className="text-[9px] font-black uppercase tracking-wide text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Draft</span>}</p>
-              <p className="text-[11px] font-bold text-stone-400 truncate">{a.category} · {a.audience || 'parent'}{a.videoUrl ? ' · 🎬 video' : ''}</p>
+              <p className="text-[11px] font-bold text-stone-400 truncate">{a.category} · {a.audience || 'parent'}{a.videoUrl ? ' · 🎬 video' : ''}{(a.helpfulYes || a.helpfulNo) ? ` · 👍 ${a.helpfulYes || 0} 👎 ${a.helpfulNo || 0}` : ''}</p>
             </div>
             <button onClick={() => setEditing(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors">Edit</button>
             <button onClick={() => remove(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-rose-500 hover:bg-rose-50 hover:border-rose-200 transition-colors">Delete</button>

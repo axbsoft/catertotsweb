@@ -342,6 +342,8 @@ export interface HelpArticle {
   audience?: 'parent' | 'school' | 'all';
   order?: number;          // sort within a category
   published?: boolean;     // unpublished drafts are admin-only
+  helpfulYes?: number;     // "did this help?" 👍 tally
+  helpfulNo?: number;      // 👎 tally
   updatedAt?: string;
 }
 
