@@ -20,6 +20,17 @@ import MessageReactions from './MessageReactions';
 import { createPortal } from 'react-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LineChart, Line, PieChart, Pie, Legend } from 'recharts';
 
+// Trigger a client-side CSV download (quotes/escapes cells; no backend needed).
+const downloadCsv = (filename: string, rows: (string | number | null)[][]) => {
+  const cell = (v: string | number | null) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const csv = rows.map(r => r.map(cell).join(',')).join('\n');
+  const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+};
+
 // Compact per-row actions menu (kebab → portal popover) so the Customers table
 // isn't a wall of buttons. Rendered to <body> so it never clips inside the table.
 type RowAction = { label: string; onClick: () => void; danger?: boolean; divider?: boolean; icon?: React.ReactNode };
@@ -4244,6 +4255,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <div className="flex items-end gap-2">
                                         <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">From</label><input type="date" value={costFrom} max={costTo} onChange={e => setCostFrom(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs outline-none focus:ring-2 focus:ring-emerald-200" /></div>
                                         <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">To</label><input type="date" value={costTo} min={costFrom} onChange={e => setCostTo(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-xs outline-none focus:ring-2 focus:ring-emerald-200" /></div>
+                                        <button
+                                            onClick={() => {
+                                                const s = costData?.summary; if (!s) return;
+                                                const rows: (string | number | null)[][] = [];
+                                                rows.push([`CaterTots — Cost per delivery`]);
+                                                rows.push([`Range`, `${s.from} to ${s.to}`]);
+                                                rows.push([]);
+                                                rows.push(['Driver', 'Meals delivered', 'Stops delivered', 'Runs', 'Labor hours', 'Labor cost', 'Vehicle cost', 'Total cost', 'Cost per meal']);
+                                                (costData.drivers || []).forEach((d: any) => rows.push([d.name, d.deliveredMeals, d.deliveredStops, d.runs, d.laborHours, d.laborCost.toFixed(2), d.vehicleCost.toFixed(2), d.totalCost.toFixed(2), d.costPerMeal != null ? d.costPerMeal.toFixed(2) : '']));
+                                                rows.push(['TOTAL', s.deliveredMeals, s.deliveredStops, s.runsTotal, s.laborHours, s.laborCost.toFixed(2), s.vehicleCost.toFixed(2), s.totalCost.toFixed(2), s.costPerMeal != null ? s.costPerMeal.toFixed(2) : '']);
+                                                downloadCsv(`driver-costs_${s.from}_to_${s.to}.csv`, rows);
+                                            }}
+                                            disabled={!costData?.drivers?.length}
+                                            className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-stone-900 text-white hover:bg-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >⬇ CSV</button>
                                     </div>
                                 </div>
                                 {costLoading ? (
