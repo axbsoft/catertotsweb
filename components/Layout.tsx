@@ -180,11 +180,12 @@ const Layout: React.FC<LayoutProps> = ({
     { id: 'dashboard', label: 'Dashboard', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
     { id: 'kitchen', label: 'Kitchen', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
     { id: 'menu', label: 'Menu', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
-    { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
+    { id: 'customers', label: 'Customers', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
     { id: 'administration', label: 'Team', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
     // Support has no nav tab — the message bubble's count opens it.
     { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
-    { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN, Role.STAFF] },
+    { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN] },
+    { id: 'mytime', label: 'My Time', roles: [Role.STAFF] },
   ];
 
   // Build the nav once, render it for both desktop and mobile.
@@ -217,6 +218,8 @@ const Layout: React.FC<LayoutProps> = ({
     navItems = allAdminTabs
       .filter(tab => tab.roles.includes(userRole))
       .map(tab => ({ label: tab.label, onClick: () => onSetAdminView?.(tab.id), active: currentAdminView === tab.id }));
+    // Live kitchen display board (PIN-gated, opens in its own tab).
+    navItems.push({ label: 'Kitchen Display', onClick: () => window.open('/kitchen', '_blank'), active: false });
   }
 
   const getInitials = (name: string) =>
@@ -337,9 +340,10 @@ const Layout: React.FC<LayoutProps> = ({
               </button>
             )}
 
-            {/* Live-support chat: customers get the chat bubble; staff get the inbox bubble */}
+            {/* Live-support chat: customers get the chat bubble; admins get the inbox bubble.
+                Kitchen staff handle no customer support, so they get neither. */}
             <SupportChat user={user} userRole={userRole} />
-            <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />
+            {userRole !== Role.STAFF && <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />}
 
             {/* Notification bell */}
             <div className="relative" ref={bellRef}>

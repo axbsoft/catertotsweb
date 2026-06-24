@@ -250,6 +250,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production' && reportView !== 'labels') setReportView('orders');
       if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('finance');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kitchen staff are limited to kitchen / menu / my-time — coerce any other tab.
+  useEffect(() => {
+      if (currentUser?.role === Role.STAFF && !['kitchen', 'menu', 'mytime'].includes(activeTab)) onSetActiveTab?.('kitchen');
+  }, [currentUser?.role, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [myShifts, setMyShifts] = useState<any[]>([]);
+  useEffect(() => {
+      if (activeTab !== 'mytime') return;
+      let cancelled = false;
+      (async () => {
+          try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/time/clock', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setMyShifts(Array.isArray(d?.recent) ? d.recent : []); }
+          catch { if (!cancelled) setMyShifts([]); }
+      })();
+      return () => { cancelled = true; };
+  }, [activeTab]);
   const [teamSchoolId, setTeamSchoolId] = useState<string | null>(null); // school whose team is being managed
   // Lunch Fund ("pay it forward") — totals + the grant tool.
   const [lunchFund, setLunchFund] = useState<LunchFund>({ totalRaised: 0, totalGranted: 0, grantsCount: 0 });
@@ -2757,7 +2771,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="flex justify-between items-center mb-8">
                             <div className="flex gap-2 p-1 bg-stone-100 rounded-2xl">
                                 <button onClick={() => setMenuViewMode('planner')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'planner' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Planner</button>
-                                <button onClick={() => setMenuViewMode('builder')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'builder' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Order Builder</button>
+                                {currentUser?.role !== Role.STAFF && <button onClick={() => setMenuViewMode('builder')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'builder' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Order Builder</button>}
                                 <button onClick={() => setMenuViewMode('database')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'database' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Database</button>
                             </div>
                             <div className="flex gap-2">
@@ -2771,7 +2785,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 )}
                             </div>
                         </div>
-                        {menuViewMode === 'builder' ? (
+                        {menuViewMode === 'builder' && currentUser?.role !== Role.STAFF ? (
                             <OrderBuilder users={users} menuItems={menuItems} currentUser={currentUser} />
                         ) : menuViewMode === 'planner' ? (
                             showTemplateLibrary ? renderTemplateLibrary() : (
@@ -3465,6 +3479,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
             </div>
         )}
+
+        {/* MY TIME — clock in/out + personal shift history (kitchen staff) */}
+        {activeTab === 'mytime' && (() => {
+            const fmtDur = (m: number) => `${Math.floor(m / 60)}h ${m % 60}m`;
+            const fmtDay = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+            const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+            const closed = myShifts.filter(e => e.clockOutAt);
+            const total = closed.reduce((s, e) => s + (e.durationMins || 0), 0);
+            return (
+                <div className="h-full animate-in fade-in slide-in-from-bottom-4 max-w-2xl mx-auto">
+                    <h1 className="text-3xl font-black text-stone-800 font-display mb-6">My time</h1>
+                    <div className="mb-5"><TimeClock /></div>
+                    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Recent shifts</h3>
+                            <span className="text-sm font-bold text-stone-400">{fmtDur(total)} total</span>
+                        </div>
+                        {closed.length === 0 ? (
+                            <p className="text-sm text-stone-400 font-bold py-6 text-center">No shifts yet — they'll show here once you clock in and out.</p>
+                        ) : (
+                            <div className="divide-y divide-stone-50">
+                                {closed.map(e => (
+                                    <div key={e.id} className="flex items-center justify-between gap-3 py-3">
+                                        <div><p className="font-black text-stone-800 text-sm">{fmtDay(e.date)}</p><p className="text-[11px] font-bold text-stone-400">{fmtT(e.clockInAt)} → {fmtT(e.clockOutAt)}</p></div>
+                                        <span className="font-black text-stone-800">{fmtDur(e.durationMins)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        })()}
 
         {(activeTab === 'reports' || activeTab === 'kitchen') && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
