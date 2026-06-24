@@ -329,7 +329,42 @@ export interface Announcement {
   createdAt?: string;
 }
 
-// A help/tutorial article shown in the in-app Help Center. Stored in Firestore
+// A line in the school agreement's price table (mirrors the paper contract).
+export interface AgreementPriceLine {
+  item: string;       // "Box Lunch w/Drink"
+  portion: string;    // "Reg"
+  price: string;      // "$6.00" (free text — some lines are flat/per-meal)
+  offeredTo: string;  // "Students & Faculty"
+}
+
+// The variable terms a CaterTots admin sets per school; the rest of the contract
+// is fixed boilerplate (see buildAgreementClauses in constants).
+export interface SchoolAgreementTerms {
+  servicePeriod: string;          // "Summer Camp 26" / "2026–27 School Year"
+  serviceDays: string;            // "Monday thru Thursday"
+  priceLines: AgreementPriceLine[];
+  serviceMinimum: number;         // daily minimum meals (0 = none)
+  terminationNoticeDays: number;  // default 60
+}
+
+// A school's service agreement + its e-signature audit trail. Stored server-side
+// (school_agreements/{schoolId}); written only via the Admin SDK endpoint.
+export interface SchoolAgreement {
+  schoolId: string;
+  status: 'draft' | 'sent' | 'signed';
+  version: string;
+  terms: SchoolAgreementTerms;
+  termsSnapshot?: SchoolAgreementTerms; // frozen at the moment of signing
+  signerName?: string;
+  signerTitle?: string;
+  signerEmail?: string;
+  signedAt?: string;   // ISO
+  ip?: string;         // captured for the audit trail
+  userAgent?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 // (`help_articles`) so non-developers can add/edit them; a built-in starter set
 // (STARTER_HELP_ARTICLES in constants) is shown when the collection is empty.
 export interface HelpArticle {

@@ -1,5 +1,5 @@
 
-import { School, MenuItem, Student, User, Role, OrderDetail, PortionSize, HelpArticle } from './types';
+import { School, MenuItem, Student, User, Role, OrderDetail, PortionSize, HelpArticle, SchoolAgreementTerms } from './types';
 
 // The unit price of an item for a given portion: Junior/Super use their own price when
 // set, otherwise fall back to the Regular price. Shared so every cart/preview matches.
@@ -101,6 +101,36 @@ export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '
 // lunches per month — used to estimate the savings shown in the bag upsell.
 export const MEMBERSHIP_MONTHLY_PRICE = 175;
 export const LUNCHES_PER_MONTH = 20;
+
+// --- SCHOOL FOOD-SERVICE AGREEMENT ---
+// The legal entity on the contract, and a version stamp so a signed copy is always
+// tied to the exact wording it was signed against. Bump the version if the boilerplate
+// in buildAgreementClauses changes.
+export const AGREEMENT_COMPANY = 'Cater Tots Too, Inc.';
+export const SCHOOL_AGREEMENT_VERSION = '2026.1';
+export const DEFAULT_AGREEMENT_TERMS: SchoolAgreementTerms = {
+  servicePeriod: '',
+  serviceDays: 'Monday thru Thursday',
+  priceLines: [{ item: 'Box Lunch w/Drink', portion: 'Reg', price: '$6.00', offeredTo: 'Students & Faculty' }],
+  serviceMinimum: 0,
+  terminationNoticeDays: 60,
+};
+
+// The fixed clauses of the agreement, with the admin-set terms interpolated. Shared by
+// the on-screen contract, the printable copy, and the emailed copy so they always match.
+export const buildAgreementClauses = (t: SchoolAgreementTerms): { h: string; p: string }[] => {
+  const days = t.terminationNoticeDays || 60;
+  const min = Number(t.serviceMinimum) || 0;
+  return [
+    { h: 'Term / Termination', p: `This Agreement shall remain in effect until terminated in writing by either party. Should either party desire to terminate, the parties reserve the right to terminate this Agreement at any time upon ${days} (sixty) days' written notice to the other party. Any such termination notice will be deemed effective ${days} days from the date of receipt of said notice (the "Termination Date").` },
+    { h: 'Service Minimum', p: min > 0
+        ? `The daily minimum meal order at each site is ${min} meals. In the event a site does not maintain a minimum of ${min} orders per day for 60 calendar days, ${AGREEMENT_COMPANY} will notify the site and service will cease 30 days thereafter.`
+        : `There is no daily minimum meal order for this site.` },
+    { h: 'Pricing / Force Majeure', p: `We aim to hold our prices for the entire service period, but in the event of unforeseeable circumstances beyond our control — significant supplier, labor, or fuel/gas price changes — ${AGREEMENT_COMPANY} will inform the school in writing with regard to any amendment to the contract.` },
+    { h: 'Parent Order Cancellation', p: `Parents may cancel a meal by 9:00am the business day prior to service. For illness, parents may cancel a meal by 8:00am the same day and will receive 1/2 day credit for confirmed absences from school.` },
+    { h: 'Parent Payments', p: `Parents may place orders online. Orders will not be processed without payment.` },
+  ];
+};
 
 // Built-in starter content for the in-app Help Center. These show when the
 // `help_articles` Firestore collection is empty, so the Help Center is never

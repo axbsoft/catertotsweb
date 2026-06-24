@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE } from '../constants';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
+import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { createNotification } from '../services/notificationService';
@@ -12,6 +12,7 @@ import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/cu
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
+import { AgreementContract, printAgreement } from './SchoolAgreement';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
 import { createPortal } from 'react-dom';
@@ -255,6 +256,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [supportStats, setSupportStats] = useState<any>(null);
   const [supportStatsLoading, setSupportStatsLoading] = useState(false);
   const [helpArticles, setHelpArticles] = useState<HelpArticle[]>([]);
+  // School service agreement editor (admin sets variable terms / views the signed copy).
+  const [agreementSchool, setAgreementSchool] = useState<User | null>(null);
+  const [agreementData, setAgreementData] = useState<SchoolAgreement | null>(null);
+  const [agreementTerms, setAgreementTerms] = useState<SchoolAgreementTerms>(DEFAULT_AGREEMENT_TERMS);
+  const [agreementBusy, setAgreementBusy] = useState(false);
+  const openAgreementAdmin = async (u: User) => {
+      setAgreementSchool(u);
+      setAgreementData(null);
+      setAgreementTerms(DEFAULT_AGREEMENT_TERMS);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch(`/api/school/agreement?schoolId=${encodeURIComponent(u.id)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const d = await r.json();
+          if (d?.agreement) { setAgreementData(d.agreement); setAgreementTerms({ ...DEFAULT_AGREEMENT_TERMS, ...d.agreement.terms }); }
+      } catch { /* ignore */ }
+  };
+  const saveAgreementTerms = async () => {
+      if (!agreementSchool) return;
+      if (agreementData?.status === 'signed' && !confirm('This agreement is already signed. Changing the terms will void the signature and require the school to re-sign. Continue?')) return;
+      setAgreementBusy(true);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/school/agreement', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action: 'set-terms', schoolId: agreementSchool.id, terms: agreementTerms }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) { alert('Agreement sent to the school for signature.'); setAgreementSchool(null); }
+          else alert(d.error || 'Could not save the agreement.');
+      } catch { alert('Could not save the agreement.'); }
+      finally { setAgreementBusy(false); }
+  };
   // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
   // sorted, and the search / rating filters applied to it.
   const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
@@ -2359,7 +2389,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return (
     <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${u.role === Role.ADMIN ? 'bg-purple-100 text-purple-600' : u.role === Role.SCHOOL_ADMIN ? 'bg-indigo-100 text-indigo-600' : 'bg-orange-100 text-orange-600'}`}>{u.role}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
                         const acts: RowAction[] = [];
-                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         if (u.role !== Role.ADMIN && u.role !== Role.SUPER_ADMIN && u.role !== Role.STAFF) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
                         if (u.role === Role.PARENT) acts.push({ label: 'Membership', icon: riIcon(RA_ICON.membership), onClick: () => setMembershipUser(u) });
                         acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
@@ -5214,6 +5244,74 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
             </div>
         )}
+
+        {/* Service agreement — set terms / view signed copy (CaterTots admin) */}
+        {agreementSchool && (() => {
+            const signed = agreementData?.status === 'signed';
+            const setLine = (i: number, k: keyof SchoolAgreementTerms['priceLines'][number], v: string) => setAgreementTerms(t => ({ ...t, priceLines: t.priceLines.map((l, idx) => idx === i ? { ...l, [k]: v } : l) }));
+            const inputCls = "bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200 w-full";
+            return (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in" onClick={() => !agreementBusy && setAgreementSchool(null)}>
+                <div className="relative w-full max-w-2xl bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-h-[92vh] overflow-y-auto custom-scrollbar animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <div className="sticky top-0 bg-white/95 backdrop-blur border-b border-stone-100 px-6 py-4 flex items-center justify-between z-10">
+                        <div>
+                            <h3 className="font-black text-stone-800 font-display text-lg">Service agreement</h3>
+                            <p className="text-[11px] font-bold text-stone-400">{agreementSchool.schoolName || agreementSchool.name}</p>
+                        </div>
+                        <button onClick={() => setAgreementSchool(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center">✕</button>
+                    </div>
+                    <div className="p-6 space-y-4">
+                        {signed && agreementData && (
+                            <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-[11px] font-black uppercase tracking-widest text-emerald-700">✅ Signed</p>
+                                    <p className="font-black text-stone-800 mt-0.5">{agreementData.signerName}{agreementData.signerTitle ? `, ${agreementData.signerTitle}` : ''}</p>
+                                    <p className="text-[11px] text-stone-500">{agreementData.signedAt ? new Date(agreementData.signedAt).toLocaleString() : ''} · IP {agreementData.ip || '—'} · v{agreementData.version}</p>
+                                </div>
+                                <button onClick={() => printAgreement(agreementData, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
+                            </div>
+                        )}
+                        {!agreementData && <p className="text-xs font-bold text-stone-400">No agreement yet — set the terms below and send it for signature.</p>}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service period</label><input value={agreementTerms.servicePeriod} onChange={e => setAgreementTerms(t => ({ ...t, servicePeriod: e.target.value }))} placeholder="e.g. 2026–27 School Year" className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service days</label><input value={agreementTerms.serviceDays} onChange={e => setAgreementTerms(t => ({ ...t, serviceDays: e.target.value }))} className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Daily service minimum</label><input type="number" min={0} value={agreementTerms.serviceMinimum} onChange={e => setAgreementTerms(t => ({ ...t, serviceMinimum: Number(e.target.value) }))} className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Termination notice (days)</label><input type="number" min={0} value={agreementTerms.terminationNoticeDays} onChange={e => setAgreementTerms(t => ({ ...t, terminationNoticeDays: Number(e.target.value) }))} className={inputCls} /></div>
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between mb-2">
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Price lines</label>
+                                <button onClick={() => setAgreementTerms(t => ({ ...t, priceLines: [...t.priceLines, { item: '', portion: 'Reg', price: '', offeredTo: 'Students & Faculty' }] }))} className="text-[10px] font-black uppercase tracking-wide text-emerald-600 hover:text-emerald-800">+ Add line</button>
+                            </div>
+                            <div className="space-y-2">
+                                {agreementTerms.priceLines.map((l, i) => (
+                                    <div key={i} className="grid grid-cols-12 gap-2 items-center">
+                                        <input value={l.item} onChange={e => setLine(i, 'item', e.target.value)} placeholder="Item" className={`${inputCls} col-span-4`} />
+                                        <input value={l.portion} onChange={e => setLine(i, 'portion', e.target.value)} placeholder="Portion" className={`${inputCls} col-span-2`} />
+                                        <input value={l.price} onChange={e => setLine(i, 'price', e.target.value)} placeholder="$0.00" className={`${inputCls} col-span-2`} />
+                                        <input value={l.offeredTo} onChange={e => setLine(i, 'offeredTo', e.target.value)} placeholder="Offered to" className={`${inputCls} col-span-3`} />
+                                        <button onClick={() => setAgreementTerms(t => ({ ...t, priceLines: t.priceLines.filter((_, idx) => idx !== i) }))} className="col-span-1 text-rose-400 hover:text-rose-600 font-black">✕</button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <details className="rounded-2xl border border-stone-100 bg-stone-50 p-4">
+                            <summary className="text-[11px] font-black uppercase tracking-widest text-stone-400 cursor-pointer">Preview contract</summary>
+                            <div className="mt-3 bg-white rounded-xl p-4 border border-stone-100"><AgreementContract terms={agreementTerms} schoolName={agreementSchool.schoolName || agreementSchool.name || 'School'} /></div>
+                        </details>
+
+                        <div className="flex gap-3 pt-1">
+                            <button onClick={() => setAgreementSchool(null)} disabled={agreementBusy} className="flex-1 py-3 bg-stone-100 text-stone-500 font-black rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Close</button>
+                            <button onClick={saveAgreementTerms} disabled={agreementBusy} className="flex-1 py-3 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black transition-colors disabled:opacity-40">{agreementBusy ? 'Saving…' : signed ? 'Re-issue for signature' : 'Send for signature'}</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            );
+        })()}
 
         {/* Promo code editor */}
         {editingCoupon && (

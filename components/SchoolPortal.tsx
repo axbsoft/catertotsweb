@@ -7,6 +7,9 @@ import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
+import SchoolAgreementModal from './SchoolAgreement';
+import { SchoolAgreement } from '../types';
+import { auth } from '../lib/firebase';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
 
 interface SchoolPortalProps {
@@ -204,6 +207,32 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   useEffect(() => {
       if (schoolSettingsSignal) setShowSchoolModal(true);
   }, [schoolSettingsSignal]);
+
+  // --- Service agreement (e-sign) ---
+  const [agreement, setAgreement] = useState<SchoolAgreement | null>(null);
+  const [showAgreement, setShowAgreement] = useState(false);
+  const [signingAgreement, setSigningAgreement] = useState(false);
+  const loadAgreement = async () => {
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/school/agreement', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          const d = await r.json();
+          setAgreement(d?.agreement || null);
+      } catch { /* ignore */ }
+  };
+  useEffect(() => { loadAgreement(); }, [user?.id]);
+  const signAgreement = async (signerName: string, signerTitle: string) => {
+      setSigningAgreement(true);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/school/agreement', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action: 'sign', signerName, signerTitle }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) { await loadAgreement(); setShowAgreement(false); }
+          else alert(d.error || 'Could not sign the agreement.');
+      } catch { alert('Could not sign the agreement.'); }
+      finally { setSigningAgreement(false); }
+  };
+  const agreementPending = !!agreement && agreement.status !== 'signed';
 
   // Sync edit state with assigned school
   useEffect(() => {
@@ -1860,6 +1889,35 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
 
         {/* Marketing banners/popups (managed from the admin Marketing tab) */}
         <Announcements announcements={announcements} audience="school" viewerSchoolIds={[user.schoolId || user.id]} />
+
+        {/* Service agreement — sign banner (pending) or signed confirmation */}
+        {agreement && (
+            agreementPending ? (
+                <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-200 rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="text-3xl shrink-0">📝</div>
+                    <div className="flex-1 min-w-0">
+                        <p className="font-black text-stone-800 font-display">Action needed: sign your service agreement</p>
+                        <p className="text-sm text-stone-500 font-medium mt-0.5">Please review and e-sign your CaterTots Food Service Agreement to finish setting up your account.</p>
+                    </div>
+                    <button onClick={() => setShowAgreement(true)} className="shrink-0 px-5 py-3 rounded-xl bg-stone-900 hover:bg-black text-white text-[11px] font-black uppercase tracking-widest transition-colors">Review & sign</button>
+                </div>
+            ) : (
+                <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-100 rounded-2xl px-4 py-2.5">
+                    <p className="text-sm font-bold text-emerald-700">✅ Service agreement signed{agreement.signedAt ? ` on ${new Date(agreement.signedAt).toLocaleDateString()}` : ''}.</p>
+                    <button onClick={() => setShowAgreement(true)} className="text-[11px] font-black uppercase tracking-widest text-emerald-700 hover:text-emerald-900 transition-colors shrink-0">View</button>
+                </div>
+            )
+        )}
+        {showAgreement && agreement && (
+            <SchoolAgreementModal
+                agreement={agreement}
+                schoolName={user.schoolName || user.name || 'your school'}
+                canSign={agreementPending}
+                onClose={() => setShowAgreement(false)}
+                onSign={signAgreement}
+                busy={signingAgreement}
+            />
+        )}
 
         {/* Meal-standard certification (set by CaterTots admin) */}
         {(user.dietaryCertifications || []).length > 0 && (
