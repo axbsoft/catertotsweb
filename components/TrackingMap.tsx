@@ -1,34 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
+import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 
-// Live van tracking map for admins. Renders with Leaflet (loaded from CDN — no API
-// key, free OpenStreetMap tiles) and reads positions from /api/tracking/positions
-// (Tuqiang, polled on-demand only while this is open). Also replays a van's route
-// for a chosen day via /api/tracking/history.
-let leafletPromise: Promise<any> | null = null;
-function loadLeaflet(): Promise<any> {
-  if ((window as any).L) return Promise.resolve((window as any).L);
-  if (leafletPromise) return leafletPromise;
-  leafletPromise = new Promise((resolve, reject) => {
-    const css = document.createElement('link');
-    css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    document.head.appendChild(css);
-    const s = document.createElement('script');
-    s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    s.onload = () => resolve((window as any).L);
-    s.onerror = reject;
-    document.head.appendChild(s);
-  });
-  return leafletPromise;
-}
-
+// Live van tracking map for admins. Renders with the Google Maps JS API and reads
+// positions from /api/tracking/positions (Tuqiang, polled on-demand only while this
+// is open). Also replays a van's route for a chosen day via /api/tracking/history.
 const TrackingMap: React.FC = () => {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
+  const infoRef = useRef<any>(null);
   const markersRef = useRef<Record<string, any>>({});
   const routeRef = useRef<any>(null);
+  const fitOnceRef = useRef(false);
   const [devices, setDevices] = useState<any[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
+  const [mapsReady, setMapsReady] = useState(false);
   const [error, setError] = useState('');
   const [sel, setSel] = useState('');
   const [histDate, setHistDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -39,17 +25,46 @@ const TrackingMap: React.FC = () => {
     return fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   }, []);
 
-  // Init the map once Leaflet is ready.
+  // Init the map once the Google Maps JS API is ready.
   useEffect(() => {
     let cancelled = false;
-    loadLeaflet().then((L) => {
+    if (!googleMapsConfigured()) { setMapsReady(false); setError('Google Maps key is not configured (set VITE_GOOGLE_MAPS_API_KEY).'); return; }
+    loadGoogleMaps().then((maps) => {
       if (cancelled || !mapEl.current || mapRef.current) return;
-      const map = L.map(mapEl.current).setView([39.5, -98.35], 4); // US center
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+      const map = new maps.Map(mapEl.current, {
+        center: { lat: 39.5, lng: -98.35 }, // US center
+        zoom: 4,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true,
+        clickableIcons: false,
+      });
       mapRef.current = map;
+      infoRef.current = new maps.InfoWindow();
+      setMapsReady(true);
     }).catch(() => setError('Could not load the map.'));
-    return () => { cancelled = true; if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } markersRef.current = {}; };
+    return () => {
+      cancelled = true;
+      Object.values(markersRef.current).forEach((m: any) => { try { m.setMap(null); } catch { /* noop */ } });
+      markersRef.current = {};
+      if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
+      mapRef.current = null;
+      infoRef.current = null;
+      fitOnceRef.current = false;
+    };
   }, []);
+
+  // An emoji "pin" — a classic marker with a label and an invisible icon, so the
+  // van shows as a 🚚/🅿️ glyph without pulling in Advanced Markers (which need a mapId).
+  const vanMarkerOptions = useCallback((maps: any, dev: any) => ({
+    position: { lat: dev.lat, lng: dev.lng },
+    label: { text: dev.online ? '🚚' : '🅿️', fontSize: '22px' },
+    icon: { path: maps.SymbolPath.CIRCLE, scale: 0, fillOpacity: 0, strokeOpacity: 0 },
+    title: dev.name,
+  }), []);
+
+  const popupHtml = (dev: any) =>
+    `<div style="font-family:system-ui;min-width:140px"><b>${dev.name}</b><br>${dev.online ? 'Online' : 'Offline'} · ${Math.round(dev.speed)} km/h${dev.battery != null ? ` · 🔋${dev.battery}%` : ''}<br><span style="color:#888">${dev.lastPosTime || ''}</span></div>`;
 
   const refresh = useCallback(async () => {
     try {
@@ -59,48 +74,61 @@ const TrackingMap: React.FC = () => {
       setConfigured(true);
       setDevices(d.devices || []);
       setUpdatedAt(d.time ? new Date(d.time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '');
-      const L = (window as any).L; const map = mapRef.current;
-      if (!L || !map) return;
+      const maps = (window as any).google?.maps; const map = mapRef.current;
+      if (!maps || !map) return;
       const seen = new Set<string>();
       (d.devices || []).forEach((dev: any) => {
         seen.add(dev.deviceId);
-        const icon = L.divIcon({ html: `<div style="font-size:24px;line-height:1">${dev.online ? '🚚' : '🅿️'}</div>`, className: '', iconSize: [24, 24], iconAnchor: [12, 12] });
-        const popup = `<b>${dev.name}</b><br>${dev.online ? 'Online' : 'Offline'} · ${Math.round(dev.speed)} km/h${dev.battery != null ? ` · 🔋${dev.battery}%` : ''}<br><span style="color:#888">${dev.lastPosTime || ''}</span>`;
-        if (markersRef.current[dev.deviceId]) {
-          markersRef.current[dev.deviceId].setLatLng([dev.lat, dev.lng]).setIcon(icon).bindPopup(popup);
+        let m = markersRef.current[dev.deviceId];
+        if (m) {
+          m.setPosition({ lat: dev.lat, lng: dev.lng });
+          m.setLabel({ text: dev.online ? '🚚' : '🅿️', fontSize: '22px' });
         } else {
-          markersRef.current[dev.deviceId] = L.marker([dev.lat, dev.lng], { icon }).bindPopup(popup).addTo(map);
+          m = new maps.Marker({ ...vanMarkerOptions(maps, dev), map });
+          m.addListener('click', () => { if (infoRef.current) { infoRef.current.setContent(popupHtml(m._dev)); infoRef.current.open(map, m); } });
+          markersRef.current[dev.deviceId] = m;
         }
+        m._dev = dev; // keep latest for the info window
       });
       // Drop stale markers.
-      Object.keys(markersRef.current).forEach(id => { if (!seen.has(id)) { map.removeLayer(markersRef.current[id]); delete markersRef.current[id]; } });
+      Object.keys(markersRef.current).forEach(id => { if (!seen.has(id)) { markersRef.current[id].setMap(null); delete markersRef.current[id]; } });
       // Fit to vans on first load.
-      const pts = (d.devices || []).map((x: any) => [x.lat, x.lng]);
-      if (pts.length && !(map as any)._fitOnce) { map.fitBounds(pts, { padding: [40, 40], maxZoom: 13 }); (map as any)._fitOnce = true; }
+      const pts = (d.devices || []);
+      if (pts.length && !fitOnceRef.current) {
+        const bounds = new maps.LatLngBounds();
+        pts.forEach((x: any) => bounds.extend({ lat: x.lat, lng: x.lng }));
+        map.fitBounds(bounds, 40);
+        const l = maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 13) map.setZoom(13); });
+        void l;
+        fitOnceRef.current = true;
+      }
     } catch { setError('Could not load van positions.'); }
-  }, [authedFetch]);
+  }, [authedFetch, vanMarkerOptions]);
 
   // Poll while mounted (this component only renders when the admin opens the map).
   useEffect(() => {
+    if (!mapsReady) return;
     refresh();
     const id = setInterval(refresh, 20000);
     const onVis = () => { if (document.visibilityState === 'visible') refresh(); };
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
-  }, [refresh]);
+  }, [refresh, mapsReady]);
 
   const showRoute = async () => {
     if (!sel) return;
     try {
       const r = await authedFetch(`/api/tracking/history?deviceId=${encodeURIComponent(sel)}&date=${histDate}`);
       const d = await r.json();
-      const L = (window as any).L; const map = mapRef.current;
-      if (!L || !map) return;
-      if (routeRef.current) { map.removeLayer(routeRef.current); routeRef.current = null; }
-      const latlngs = (d.points || []).map((p: any) => [p.lat, p.lng]);
-      if (!latlngs.length) { alert('No track points for that day.'); return; }
-      routeRef.current = L.polyline(latlngs, { color: '#2F8F4F', weight: 4, opacity: 0.8 }).addTo(map);
-      map.fitBounds(latlngs, { padding: [40, 40] });
+      const maps = (window as any).google?.maps; const map = mapRef.current;
+      if (!maps || !map) return;
+      if (routeRef.current) { routeRef.current.setMap(null); routeRef.current = null; }
+      const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
+      if (!path.length) { alert('No track points for that day.'); return; }
+      routeRef.current = new maps.Polyline({ path, strokeColor: '#2F8F4F', strokeWeight: 4, strokeOpacity: 0.85, map });
+      const bounds = new maps.LatLngBounds();
+      path.forEach((p: any) => bounds.extend(p));
+      map.fitBounds(bounds, 40);
     } catch { alert('Could not load the route.'); }
   };
 
@@ -128,7 +156,7 @@ const TrackingMap: React.FC = () => {
         </div>
       </div>
       {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
-      <div ref={mapEl} className="w-full rounded-2xl overflow-hidden" style={{ height: 420 }} />
+      <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
     </div>
   );
 };

@@ -6,6 +6,7 @@ import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firesto
 import { Role } from '../types';
 import { getPendingReferrer, clearPendingReferrer } from '../services/referralService';
 import { validateSchoolCode } from '../services/schoolService';
+import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 import logo from '../src/assets/images/Webp.svg';
 
 interface AuthPageProps {
@@ -195,10 +196,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
         }
     };
 
-    const timer = setTimeout(initAutocomplete, 500);
+    let cancelled = false;
+    if (googleMapsConfigured()) {
+        loadGoogleMaps().then(() => { if (!cancelled) initAutocomplete(); }).catch(() => { /* address autocomplete is optional */ });
+    }
 
     return () => {
-        clearTimeout(timer);
+        cancelled = true;
         if(autocompleteInstance.current) {
              if ((window as any).google) {
                 try {
