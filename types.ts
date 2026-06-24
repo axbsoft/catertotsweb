@@ -130,6 +130,10 @@ export interface User {
   // pay by check: the order is confirmed for the kitchen immediately but billed on Net-30
   // terms (paymentStatus 'invoiced') instead of charged through Stripe. No card fee.
   allowCheck?: boolean;
+  // SPIKE: when true, this school's pay-by-check invoices are issued through Stripe
+  // Invoicing (hosted invoice + PDF + paid_out_of_band) instead of our homegrown flow.
+  useStripeInvoicing?: boolean;
+  stripeCustomerId?: string; // cached Stripe Customer for this school (invoicing/subscriptions)
   // How a school pays at checkout (set by CaterTots admin). 'bank' = ACH only (cheap, ~$5
   // cap — forced for schools we want on bank), 'card' = card only, 'both'/undefined = offer
   // both and let them choose. Honored by create-checkout-session for bulk orders.
@@ -244,6 +248,12 @@ export interface BulkOrder {
   paymentMethod?: 'card' | 'bank' | 'check' | 'credit'; // how it was paid, captured at confirm
   stripePaymentIntentId?: string; // Stripe pi_… for finance traceability (card/bank only)
   stripeSessionId?: string; // Stripe cs_… checkout session id
+  // SPIKE: Stripe Invoicing path (when the school's useStripeInvoicing flag is on).
+  stripeInvoiceId?: string;     // Stripe in_… invoice object
+  stripeInvoiceNumber?: string; // Stripe's own invoice number
+  stripeInvoiceUrl?: string;    // hosted invoice page (pay/view online)
+  stripeInvoicePdf?: string;    // downloadable PDF
+  stripeInvoiceStatus?: 'open' | 'paid'; // mirror of the Stripe invoice status
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)
