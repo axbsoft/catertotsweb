@@ -6,13 +6,14 @@ import { STARTER_HELP_ARTICLES } from '../constants';
 // Admin editor for the in-app Help Center. Reads/writes through /api/help/articles
 // (Admin SDK) so it works without deploying client Firestore rules. A one-click
 // "import starters" seeds the built-in set so there's content to edit from day one.
-const blank = (): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience: 'parent', order: 1, published: true, videoUrl: '' });
+const blank = (audience: 'parent' | 'school' | 'all' = 'parent'): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience, order: 1, published: true, videoUrl: '' });
 
 const HelpArticlesAdmin: React.FC = () => {
   const [articles, setArticles] = useState<HelpArticle[]>([]);
   const [editing, setEditing] = useState<Partial<HelpArticle> | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<'parent' | 'school' | 'all'>('parent');
 
   const authedFetch = useCallback(async (url: string, init?: RequestInit) => {
     const token = await auth.currentUser?.getIdToken();
@@ -70,24 +71,36 @@ const HelpArticlesAdmin: React.FC = () => {
     finally { setBusy(false); }
   };
 
-  const sorted = [...articles].sort((a, b) => (a.category || '').localeCompare(b.category || '') || (a.order ?? 99) - (b.order ?? 99));
+  const count = (aud: 'parent' | 'school' | 'all') => articles.filter(a => (a.audience || 'parent') === aud).length;
+  const visible = articles.filter(a => (a.audience || 'parent') === tab);
+  const sorted = [...visible].sort((a, b) => (a.category || '').localeCompare(b.category || '') || (a.order ?? 99) - (b.order ?? 99));
+  const tabBtn = (k: 'parent' | 'school' | 'all', label: string) => (
+    <button onClick={() => setTab(k)} className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label} <span className="text-stone-300">{count(k)}</span></button>
+  );
 
   return (
     <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Help Center articles</h3>
-          <p className="text-[11px] font-bold text-stone-400">{articles.length} article{articles.length === 1 ? '' : 's'} · parents see the published ones under Help &amp; tutorials</p>
+          <p className="text-[11px] font-bold text-stone-400">{articles.length} total · users see the published ones for their role under Help &amp; tutorials</p>
         </div>
         <div className="flex items-center gap-2">
           {!loading && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
-          <button onClick={() => setEditing(blank())} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">+ New article</button>
+          <button onClick={() => setEditing(blank(tab))} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">+ New article</button>
         </div>
       </div>
 
+      {/* Audience tabs — keep school & parent articles separate */}
+      <div className="inline-flex bg-stone-100 rounded-2xl p-1 mb-4">
+        {tabBtn('parent', '👪 Parents')}
+        {tabBtn('school', '🏫 Schools')}
+        {tabBtn('all', '🌐 Everyone')}
+      </div>
+
       {loading && <p className="text-sm text-stone-400 font-bold py-6 text-center">Loading…</p>}
-      {!loading && articles.length === 0 && (
-        <p className="text-sm text-stone-400 font-bold py-6 text-center">No articles yet — parents currently see the built-in starters. Import them to edit, or write your own.</p>
+      {!loading && visible.length === 0 && (
+        <p className="text-sm text-stone-400 font-bold py-6 text-center">No {tab === 'all' ? 'shared' : tab} articles yet. {articles.length === 0 ? 'Import the starters to edit, or write your own.' : 'Add one with “+ New article”.'}</p>
       )}
 
       <div className="divide-y divide-stone-50">
@@ -96,7 +109,7 @@ const HelpArticlesAdmin: React.FC = () => {
             <span className="text-xl w-7 text-center shrink-0">{a.emoji || '📄'}</span>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-stone-800 text-sm truncate">{a.title} {!a.published && <span className="text-[9px] font-black uppercase tracking-wide text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Draft</span>}</p>
-              <p className="text-[11px] font-bold text-stone-400 truncate">{a.category} · {a.audience || 'parent'}{a.videoUrl ? ' · 🎬 video' : ''}{(a.helpfulYes || a.helpfulNo) ? ` · 👍 ${a.helpfulYes || 0} 👎 ${a.helpfulNo || 0}` : ''}</p>
+              <p className="text-[11px] font-bold text-stone-400 truncate">{a.category}{a.videoUrl ? ' · 🎬 video' : ''}{(a.helpfulYes || a.helpfulNo) ? ` · 👍 ${a.helpfulYes || 0} 👎 ${a.helpfulNo || 0}` : ''}{a.views ? ` · ${a.views} views` : ''}</p>
             </div>
             <button onClick={() => setEditing(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors">Edit</button>
             <button onClick={() => remove(a)} className="shrink-0 px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-rose-500 hover:bg-rose-50 hover:border-rose-200 transition-colors">Delete</button>
