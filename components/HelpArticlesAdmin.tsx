@@ -74,6 +74,38 @@ const HelpArticlesAdmin: React.FC = () => {
   const count = (aud: 'parent' | 'school' | 'all') => articles.filter(a => (a.audience || 'parent') === aud).length;
   const visible = articles.filter(a => (a.audience || 'parent') === tab);
   const sorted = [...visible].sort((a, b) => (a.category || '').localeCompare(b.category || '') || (a.order ?? 99) - (b.order ?? 99));
+
+  // Drag to reorder. Dropping onto an item reorders within that item's category
+  // (and moves the dragged article into that category if it came from another).
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const reorder = async (sourceId: string, targetId: string) => {
+    setDragId(null); setOverId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const drag = articles.find(a => a.id === sourceId);
+    const target = articles.find(a => a.id === targetId);
+    if (!drag || !target) return;
+    const cat = target.category || 'Help';
+    const catItems = sorted.filter(a => a.category === cat && a.id !== sourceId);
+    const idx = catItems.findIndex(a => a.id === targetId);
+    catItems.splice(idx < 0 ? catItems.length : idx, 0, { ...drag, category: cat });
+    const changes = new Map<string, Partial<HelpArticle>>();
+    catItems.forEach((a, i) => {
+      const order = i + 1;
+      if (a.id === sourceId) { if ((drag.order ?? 99) !== order || (drag.category || '') !== cat) changes.set(a.id, { order, category: cat }); }
+      else if ((a.order ?? 99) !== order) changes.set(a.id, { order });
+    });
+    if (changes.size === 0) return;
+    // Optimistic local update, then persist each changed article.
+    setBusy(true);
+    setArticles(prev => prev.map(a => changes.has(a.id) ? { ...a, ...changes.get(a.id) } : a));
+    try {
+      for (const [id, patch] of changes) {
+        const base = articles.find(a => a.id === id)!;
+        await post({ action: 'update', id, data: { ...base, ...patch } });
+      }
+    } finally { setBusy(false); await load(); }
+  };
   const tabBtn = (k: 'parent' | 'school' | 'all', label: string) => (
     <button onClick={() => setTab(k)} className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label} <span className="text-stone-300">{count(k)}</span></button>
   );
@@ -103,9 +135,23 @@ const HelpArticlesAdmin: React.FC = () => {
         <p className="text-sm text-stone-400 font-bold py-6 text-center">No {tab === 'all' ? 'shared' : tab} articles yet. {articles.length === 0 ? 'Import the starters to edit, or write your own.' : 'Add one with “+ New article”.'}</p>
       )}
 
+      {sorted.length > 1 && <p className="text-[11px] font-medium text-stone-400 mb-1">Drag the ⠿ handle to set the order parents/schools see.</p>}
       <div className="divide-y divide-stone-50">
         {sorted.map(a => (
-          <div key={a.id} className="flex items-center gap-3 py-3">
+          <div
+            key={a.id}
+            onDragOver={e => { e.preventDefault(); if (overId !== a.id) setOverId(a.id); }}
+            onDragLeave={() => setOverId(prev => prev === a.id ? null : prev)}
+            onDrop={() => dragId && reorder(dragId, a.id)}
+            className={`flex items-center gap-3 py-3 transition-colors ${dragId === a.id ? 'opacity-40' : ''} ${overId === a.id && dragId && dragId !== a.id ? 'bg-emerald-50 rounded-xl' : ''}`}
+          >
+            <span
+              draggable={!busy}
+              onDragStart={e => { setDragId(a.id); e.dataTransfer.effectAllowed = 'move'; }}
+              onDragEnd={() => { setDragId(null); setOverId(null); }}
+              title="Drag to reorder"
+              className="shrink-0 text-stone-300 hover:text-stone-500 cursor-grab active:cursor-grabbing select-none px-1 text-lg leading-none"
+            >⠿</span>
             <span className="text-xl w-7 text-center shrink-0">{a.emoji || '📄'}</span>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-stone-800 text-sm truncate">{a.title} {!a.published && <span className="text-[9px] font-black uppercase tracking-wide text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Draft</span>}</p>
