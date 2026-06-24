@@ -344,6 +344,7 @@ export interface HelpArticle {
   published?: boolean;     // unpublished drafts are admin-only
   helpfulYes?: number;     // "did this help?" 👍 tally
   helpfulNo?: number;      // 👎 tally
+  views?: number;          // how many times the article was opened
   updatedAt?: string;
 }
 

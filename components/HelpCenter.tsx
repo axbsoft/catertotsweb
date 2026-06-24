@@ -32,6 +32,14 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
 
   // Real (server) articles back the feedback widget; starter fallbacks aren't in the DB.
   const usingFallback = !(remote && remote.filter(a => a.published).length > 0);
+  const viewedRef = React.useRef<Set<string>>(new Set());
+  const openArticle = (id: string) => {
+    setOpenId(prev => (prev === id ? null : id));
+    if (id && !usingFallback && !viewedRef.current.has(id)) {
+      viewedRef.current.add(id); // count one view per article per visit
+      fetch('/api/help/articles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'view', id }) }).catch(() => { /* best effort */ });
+    }
+  };
   const vote = (id: string, helpful: boolean) => {
     setVoted(prev => { const next = { ...prev, [id]: (helpful ? 'up' : 'down') as 'up' | 'down' }; try { localStorage.setItem('ct_help_votes', JSON.stringify(next)); } catch { /* ignore */ } return next; });
     if (usingFallback) return; // no real doc to record against yet
@@ -105,7 +113,7 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
                   const open = openId === a.id;
                   return (
                     <div key={a.id}>
-                      <button onClick={() => setOpenId(open ? null : a.id)} className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-stone-50 transition-colors">
+                      <button onClick={() => openArticle(a.id)} className="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-stone-50 transition-colors">
                         <span className="text-xl shrink-0 w-7 text-center">{a.emoji || '📄'}</span>
                         <span className="flex-1 font-bold text-stone-800 text-sm">{a.title}</span>
                         <svg className={`w-4 h-4 text-stone-300 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>

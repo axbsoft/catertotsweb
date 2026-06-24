@@ -44,12 +44,18 @@ export default async function handler(req: any, res: any) {
       const body = parseBody(req);
       const action = String(body.action || "");
 
-      // Article feedback ("did this answer your question?") — open to any visitor, so
-      // it must NOT require staff. Just bumps a tally on the article.
+      // Article feedback ("did this answer your question?") and view counts — open to
+      // any visitor, so they must NOT require staff. Just bump a tally on the article.
       if (action === "feedback") {
         const id = String(body.id || ""); if (!id) { res.status(400).json({ error: "Missing id." }); return; }
         const field = body.helpful ? "helpfulYes" : "helpfulNo";
         await db.collection("help_articles").doc(id).set({ [field]: adminSdk.firestore.FieldValue.increment(1) }, { merge: true });
+        res.status(200).json({ ok: true });
+        return;
+      }
+      if (action === "view") {
+        const id = String(body.id || ""); if (!id) { res.status(400).json({ error: "Missing id." }); return; }
+        await db.collection("help_articles").doc(id).set({ views: adminSdk.firestore.FieldValue.increment(1) }, { merge: true });
         res.status(200).json({ ok: true });
         return;
       }

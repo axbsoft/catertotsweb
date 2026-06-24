@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize } from '../types';
+import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
@@ -254,6 +254,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
   const [supportStats, setSupportStats] = useState<any>(null);
   const [supportStatsLoading, setSupportStatsLoading] = useState(false);
+  const [helpArticles, setHelpArticles] = useState<HelpArticle[]>([]);
   // Per-dish feedback drill-down (full page): which dish's voter table is open, how it's
   // sorted, and the search / rating filters applied to it.
   const [selectedDish, setSelectedDish] = useState<{ id: string; name: string; image?: string } | null>(null);
@@ -710,6 +711,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return () => unsubscribe();
       }
   }, [activeTab]);
+
+  // Help Center article analytics — loaded when the Support report opens (views + 👍/👎).
+  useEffect(() => {
+      if (activeTab !== 'reports' || reportView !== 'support') return;
+      let cancelled = false;
+      (async () => {
+          try {
+              const token = await auth.currentUser?.getIdToken();
+              const r = await fetch('/api/help/articles?scope=all', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+              const d = await r.json();
+              if (!cancelled) setHelpArticles(Array.isArray(d?.articles) ? d.articles : []);
+          } catch { if (!cancelled) setHelpArticles([]); }
+      })();
+      return () => { cancelled = true; };
+  }, [activeTab, reportView]);
 
   // Support analytics — computed once when the Support report opens (reads conversations
   // + their messages). Volume/first-response need message timestamps, so it's a one-shot
@@ -3834,6 +3850,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </>
                             )}
                             {!supportStatsLoading && !s && <div className="py-16 text-center text-stone-400 font-bold">No support data yet.</div>}
+
+                            {/* Help Center article analytics — deflection signal: views + 👍/👎 */}
+                            {(() => {
+                                const arts = helpArticles;
+                                const totalViews = arts.reduce((n, a) => n + (a.views || 0), 0);
+                                const totalYes = arts.reduce((n, a) => n + (a.helpfulYes || 0), 0);
+                                const totalNo = arts.reduce((n, a) => n + (a.helpfulNo || 0), 0);
+                                const totalVotes = totalYes + totalNo;
+                                const rows = [...arts].sort((a, b) => (b.views || 0) - (a.views || 0));
+                                const needsWork = arts
+                                    .map(a => ({ a, votes: (a.helpfulYes || 0) + (a.helpfulNo || 0), rate: ((a.helpfulYes || 0) + (a.helpfulNo || 0)) ? (a.helpfulYes || 0) / ((a.helpfulYes || 0) + (a.helpfulNo || 0)) : 1 }))
+                                    .filter(x => x.votes >= 2 && x.rate < 0.5)
+                                    .sort((x, y) => x.rate - y.rate);
+                                return (
+                                    <div className="bg-white p-6 rounded-[2rem] border border-stone-100 shadow-sm">
+                                        <div className="flex items-center justify-between gap-3 mb-4">
+                                            <h3 className="text-sm font-black text-stone-400 uppercase tracking-widest">Help Center articles</h3>
+                                            <button onClick={() => goTo('marketing')} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600 transition-colors">Edit articles →</button>
+                                        </div>
+                                        {arts.length === 0 ? (
+                                            <p className="text-stone-400 font-bold text-sm py-8 text-center">No articles published yet — add them in Marketing → Help Center.</p>
+                                        ) : (
+                                            <>
+                                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+                                                    <div className="bg-stone-50 rounded-2xl p-4"><p className="text-2xl font-black font-display text-stone-800">{arts.filter(a => a.published).length}</p><p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">Published</p></div>
+                                                    <div className="bg-stone-50 rounded-2xl p-4"><p className="text-2xl font-black font-display text-stone-800">{totalViews.toLocaleString()}</p><p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">Total views</p></div>
+                                                    <div className="bg-stone-50 rounded-2xl p-4"><p className="text-2xl font-black font-display text-emerald-600">{totalVotes ? Math.round((totalYes / totalVotes) * 100) : 0}%</p><p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">Found helpful</p></div>
+                                                    <div className="bg-stone-50 rounded-2xl p-4"><p className="text-2xl font-black font-display text-stone-800">👍 {totalYes} 👎 {totalNo}</p><p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1">{totalVotes} votes</p></div>
+                                                </div>
+
+                                                {needsWork.length > 0 && (
+                                                    <div className="mb-5 rounded-2xl border border-amber-100 bg-amber-50 p-4">
+                                                        <p className="text-[11px] font-black uppercase tracking-widest text-amber-700 mb-2">Needs attention · mostly 👎</p>
+                                                        <div className="space-y-1">
+                                                            {needsWork.map(x => (
+                                                                <div key={x.a.id} className="flex items-center justify-between gap-3 text-sm">
+                                                                    <span className="font-bold text-stone-700 truncate">{x.a.emoji} {x.a.title}</span>
+                                                                    <span className="font-black text-amber-700 shrink-0">{Math.round(x.rate * 100)}% · 👍{x.a.helpfulYes || 0} 👎{x.a.helpfulNo || 0}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-left">
+                                                        <thead className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b border-stone-100">
+                                                            <tr><th className="pb-3 pl-2">Article</th><th className="pb-3">Category</th><th className="pb-3 text-right">Views</th><th className="pb-3 text-right">👍</th><th className="pb-3 text-right">👎</th><th className="pb-3 text-right pr-2">Helpful</th></tr>
+                                                        </thead>
+                                                        <tbody className="divide-y divide-stone-50">
+                                                            {rows.map(a => {
+                                                                const votes = (a.helpfulYes || 0) + (a.helpfulNo || 0);
+                                                                const rate = votes ? Math.round(((a.helpfulYes || 0) / votes) * 100) : null;
+                                                                return (
+                                                                    <tr key={a.id} className="hover:bg-stone-50 transition-colors">
+                                                                        <td className="py-2.5 pl-2 text-sm font-bold text-stone-800 truncate max-w-[220px]">{a.emoji} {a.title} {!a.published && <span className="text-[9px] font-black uppercase text-amber-600">draft</span>}</td>
+                                                                        <td className="py-2.5 text-xs font-bold text-stone-400">{a.category}</td>
+                                                                        <td className="py-2.5 text-right font-black text-stone-800">{(a.views || 0).toLocaleString()}</td>
+                                                                        <td className="py-2.5 text-right font-bold text-emerald-600">{a.helpfulYes || 0}</td>
+                                                                        <td className="py-2.5 text-right font-bold text-rose-500">{a.helpfulNo || 0}</td>
+                                                                        <td className="py-2.5 text-right pr-2 font-black text-stone-600">{rate === null ? '—' : `${rate}%`}</td>
+                                                                    </tr>
+                                                                );
+                                                            })}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                );
+                            })()}
                         </div>
                     );
                 })()}
