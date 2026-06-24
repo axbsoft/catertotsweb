@@ -31,6 +31,101 @@ const downloadCsv = (filename: string, rows: (string | number | null)[][]) => {
   document.body.removeChild(a); URL.revokeObjectURL(url);
 };
 
+// QuickBooks Online panel for the Timesheets report: connect/disconnect, map
+// team members to QBO employees, and push the selected range's shifts as
+// TimeActivity records. All gated behind server config (configured:false → hint).
+const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) => {
+  const [status, setStatus] = useState<any | null>(null);
+  const [map, setMap] = useState<{ qboEmployees: any[]; team: any[] } | null>(null);
+  const [showMap, setShowMap] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [result, setResult] = useState<any | null>(null);
+
+  const authedFetch = async (url: string, init?: RequestInit) => {
+    const token = await auth.currentUser?.getIdToken();
+    return fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
+  };
+  const loadStatus = async () => { try { const r = await authedFetch('/api/quickbooks/status'); setStatus(await r.json()); } catch { setStatus({ configured: false }); } };
+  const loadMap = async () => { try { const r = await authedFetch('/api/quickbooks/employees'); setMap(await r.json()); } catch { /* ignore */ } };
+  useEffect(() => { loadStatus(); }, []);
+
+  const connect = async () => { const t = await auth.currentUser?.getIdToken(); window.location.href = `/api/quickbooks/connect?token=${encodeURIComponent(t || '')}`; };
+  const disconnect = async () => { if (!confirm('Disconnect QuickBooks?')) return; await authedFetch('/api/quickbooks/disconnect', { method: 'POST' }); setStatus(null); setMap(null); setShowMap(false); loadStatus(); };
+  const toggleMap = async () => { const next = !showMap; setShowMap(next); if (next && !map) await loadMap(); };
+  const setMapping = async (userId: string, employeeId: string) => {
+    setMap(m => m ? ({ ...m, team: m.team.map((t: any) => t.id === userId ? { ...t, quickbooksEmployeeId: employeeId || null } : t) }) : m);
+    await authedFetch('/api/quickbooks/employees', { method: 'POST', body: JSON.stringify({ userId, employeeId: employeeId || null }) });
+  };
+  const sync = async () => {
+    setSyncing(true); setResult(null);
+    try { const r = await authedFetch('/api/quickbooks/sync-time', { method: 'POST', body: JSON.stringify({ from, to }) }); setResult(await r.json()); }
+    catch { setResult({ error: 'Sync failed.' }); } finally { setSyncing(false); }
+  };
+
+  if (!status) return null;
+  if (status.configured === false) {
+    return (
+      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">QuickBooks</h3>
+        <p className="text-[11px] font-bold text-stone-400">Not enabled. Add <span className="text-stone-600">QUICKBOOKS_CLIENT_ID / SECRET / REDIRECT_URI</span> on the server to sync timesheets to QuickBooks Online.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-xl bg-[#2CA01C]/10 text-[#2CA01C] flex items-center justify-center font-black">qb</span>
+          <div>
+            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide flex items-center gap-2">QuickBooks{status.env === 'sandbox' && <span className="bg-amber-50 text-amber-600 text-[9px] px-1.5 py-0.5 rounded normal-case tracking-normal">Sandbox</span>}</h3>
+            <p className="text-[11px] font-bold text-stone-400">{status.connected ? `Connected${status.companyName ? ` · ${status.companyName}` : ''}` : 'Not connected'}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {status.connected ? (
+            <>
+              <button onClick={toggleMap} className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">Map employees</button>
+              <button onClick={sync} disabled={syncing} className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-[#2CA01C] text-white hover:brightness-95 transition disabled:opacity-40">{syncing ? 'Syncing…' : 'Sync range'}</button>
+              <button onClick={disconnect} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-brand-red transition-colors">Disconnect</button>
+            </>
+          ) : (
+            <button onClick={connect} className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-[#2CA01C] text-white hover:brightness-95 transition">Connect QuickBooks</button>
+          )}
+        </div>
+      </div>
+
+      {result && (
+        <div className={`mt-4 rounded-2xl px-4 py-3 text-sm font-bold ${result.error ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-700'}`}>
+          {result.error ? result.error : (
+            <>✓ Synced {result.synced} shift{result.synced === 1 ? '' : 's'} to QuickBooks{result.alreadySynced ? ` · ${result.alreadySynced} already synced` : ''}{result.unmapped ? ` · ${result.unmapped} skipped (unmapped: ${(result.unmappedNames || []).join(', ')})` : ''}{result.errorCount ? ` · ${result.errorCount} error(s)` : ''}</>
+          )}
+        </div>
+      )}
+
+      {status.connected && showMap && (
+        <div className="mt-4 pt-4 border-t border-stone-100">
+          <p className="text-[11px] font-bold text-stone-400 mb-3">Match each team member to their QuickBooks employee. Unmapped people are skipped when syncing.</p>
+          {!map ? <p className="text-sm text-stone-400 font-bold py-4 text-center">Loading…</p> : map.team.length === 0 ? (
+            <p className="text-sm text-stone-400 font-bold py-4 text-center">No team members to map.</p>
+          ) : (
+            <div className="divide-y divide-stone-50">
+              {map.team.map((t: any) => (
+                <div key={t.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0"><p className="font-bold text-stone-800 text-sm truncate">{t.name}</p><p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{({ SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' } as any)[t.role] || t.role}</p></div>
+                  <select value={t.quickbooksEmployeeId || ''} onChange={e => setMapping(t.id, e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200 shrink-0 max-w-[55%]">
+                    <option value="">Not mapped</option>
+                    {(map.qboEmployees || []).map((q: any) => <option key={q.id} value={q.id}>{q.name}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Live "who's on the clock" card for the dashboard. Polls /api/time/active and
 // ticks every 30s so the running timers stay current without a reload.
 const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' };
@@ -4324,6 +4419,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Est. payroll</p><p className="text-3xl font-black font-display text-emerald-600 mt-1">${totalPay.toFixed(2)}</p></div>
                                 <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">People</p><p className="text-3xl font-black font-display text-stone-800 mt-1">{tsData.employees.length}</p></div>
                             </div>
+
+                            {/* QuickBooks Online — push these shifts to payroll */}
+                            <QuickBooksPanel from={tsFrom} to={tsTo} />
 
                             {/* Per-employee totals (editable hourly rate) */}
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">

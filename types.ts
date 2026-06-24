@@ -135,6 +135,7 @@ export interface User {
   payType?: 'hourly' | 'salary';  // salary = exempt from the time clock (office 9–5)
   hourlyRate?: number;            // $/hour, used to estimate payroll in timesheets
   clockPin?: string;              // numeric login number for the front-desk time-clock kiosk
+  quickbooksEmployeeId?: string;  // maps this team member to a QuickBooks Online employee
   // SPIKE: when true, this school's pay-by-check invoices are issued through Stripe
   // Invoicing (hosted invoice + PDF + paid_out_of_band) instead of our homegrown flow.
   useStripeInvoicing?: boolean;
