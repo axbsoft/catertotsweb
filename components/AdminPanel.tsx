@@ -3820,16 +3820,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${ok ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-400'}`}>{ok ? okText : offText}</span>
             );
             const cards = s ? [
-                { icon: '🛰️', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', ok: !!s.tuqiang?.configured, on: 'Connected', off: 'Add keys', note: 'TUQIANG_ACCESS_KEY / TUQIANG_ACCESS_SECRET' },
-                { icon: '💳', name: 'Payments', desc: 'Card payments & billing portal (Stripe).', ok: !!s.stripe?.configured, on: 'Connected', off: 'Add keys', note: 'STRIPE_SECRET_KEY' },
-                { icon: '✉️', name: 'Email', desc: 'Transactional email (Amazon SES).', ok: !!s.email?.configured, on: 'Connected', off: 'Add keys', note: s.email?.from ? `From: ${s.email.from}` : 'SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY' },
-                { icon: '🗺️', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', ok: !!s.maps?.configured, on: 'Connected', off: 'Add key', note: 'VITE_GOOGLE_MAPS_API_KEY' },
+                { icon: '🛰️', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', ok: !!s.tuqiang?.configured, on: 'Configured', off: 'Not set', note: 'TUQIANG_ACCESS_KEY / TUQIANG_ACCESS_SECRET' },
+                { icon: '💳', name: 'Payments', desc: 'Card payments & billing portal (Stripe).', ok: !!s.stripe?.configured, on: 'Configured', off: 'Not set', note: 'STRIPE_SECRET_KEY' },
+                { icon: '✉️', name: 'Email', desc: 'Transactional email (Amazon SES).', ok: !!s.email?.configured, on: 'Configured', off: 'Not set', note: s.email?.from ? `From: ${s.email.from}` : 'SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY' },
+                { icon: '🗺️', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', ok: !!s.maps?.configured, on: 'Configured', off: 'Not set', note: 'VITE_GOOGLE_MAPS_API_KEY' },
             ] : [];
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
                     <div>
                         <h1 className="text-3xl font-black text-stone-800 font-display">Integrations</h1>
-                        <p className="text-stone-500 font-medium text-sm mt-1">Connect CaterTots to the tools you already use. Connections are managed here; keys are set on the server.</p>
+                        <p className="text-stone-500 font-medium text-sm mt-1">Connect CaterTots to the tools you already use. QuickBooks connects here; the rest are keyed on the server.</p>
+                    </div>
+
+                    <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-[13px] font-medium text-sky-800">
+                        <b>“Configured” means the server keys are present in this deployment</b> — not that the service is in live mode. Stripe can be in test, SES in sandbox, QuickBooks in sandbox. Keys are set per environment in Vercel → Settings → Environment Variables (set them for <b>both</b> Production and Preview), then redeploy. They can't be added from this screen.
                     </div>
 
                     {/* QuickBooks — the one with live actions */}

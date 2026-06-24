@@ -268,7 +268,6 @@ const Layout: React.FC<LayoutProps> = ({
     if (!g) { g = { group: item.group, items: [] }; adminNavGroups.push(g); }
     g.items.push(item);
   });
-  const roleLabel = ({ SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver', SCHOOL_ADMIN: 'School', PARENT: 'Parent' } as Record<string, string>)[user?.role || ''] || 'User';
 
   const getInitials = (name: string) =>
     name ? name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'U';
@@ -625,18 +624,6 @@ const Layout: React.FC<LayoutProps> = ({
             </div>
           ))}
         </nav>
-        {/* Signed-in user badge */}
-        <div className={`px-3 pt-3 ${sidebarCollapsed ? 'lg:px-2' : ''}`}>
-          <div className={`flex items-center gap-2.5 rounded-2xl bg-stone-50 dark:bg-stone-700/40 px-3 py-2.5 ${sidebarCollapsed ? 'lg:justify-center lg:px-0 lg:bg-transparent dark:lg:bg-transparent' : ''}`}>
-            {user.photoURL
-              ? <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
-              : <div className="w-8 h-8 rounded-full bg-brand-green text-white text-xs font-black flex items-center justify-center shrink-0">{getInitials(user?.name || '')}</div>}
-            <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              <p className="text-sm font-black text-stone-700 dark:text-stone-100 truncate leading-tight">{user?.name || 'User'}</p>
-              <p className="text-[10px] font-black uppercase tracking-widest text-brand-greenDark dark:text-emerald-300 leading-tight">{roleLabel}</p>
-            </div>
-          </div>
-        </div>
         <div className="p-3 border-t border-stone-100 dark:border-stone-700 mt-1">
           <button
             onClick={toggleSidebar}
