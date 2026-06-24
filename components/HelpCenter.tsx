@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, query } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { HelpArticle } from '../types';
 import { STARTER_HELP_ARTICLES } from '../constants';
 
@@ -10,22 +8,23 @@ interface HelpCenterProps {
   onContactSupport?: () => void;
 }
 
-// In-app Help Center. Reads published articles from the `help_articles` Firestore
-// collection (admin-editable); when that's empty it falls back to the built-in
-// STARTER_HELP_ARTICLES so the page is never blank. Search + category grouping +
-// one-tap expand. Kept deliberately lightweight — parents skim this on a phone.
+// In-app Help Center. Loads published articles from /api/help/articles (served via
+// the Admin SDK, so no client Firestore rules needed); when that's empty it falls
+// back to the built-in STARTER_HELP_ARTICLES so the page is never blank. Search +
+// category grouping + one-tap expand. Kept deliberately lightweight — parents skim
+// this on a phone.
 const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, onContactSupport }) => {
   const [remote, setRemote] = useState<HelpArticle[] | null>(null);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = onSnapshot(
-      query(collection(db, 'help_articles')),
-      (snap) => setRemote(snap.docs.map(d => ({ id: d.id, ...d.data() } as HelpArticle))),
-      () => setRemote([]), // permission/none → fall back to starters
-    );
-    return () => unsub();
+    let cancelled = false;
+    fetch('/api/help/articles')
+      .then(r => r.json())
+      .then(d => { if (!cancelled) setRemote(Array.isArray(d?.articles) ? d.articles : []); })
+      .catch(() => { if (!cancelled) setRemote([]); });
+    return () => { cancelled = true; };
   }, []);
 
   // Use published Firestore articles when any exist; otherwise the starter set.
@@ -39,6 +38,18 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
       .filter(a => !q || a.title.toLowerCase().includes(q) || a.body.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
       .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   }, [remote, search, audience]);
+
+  // Turn a normal YouTube/Loom share link into an embeddable URL (a raw watch?v=
+  // or youtu.be link won't load in an iframe).
+  const toEmbed = (url: string): string => {
+    try {
+      const u = new URL(url);
+      if (u.hostname.includes('youtube.com') && u.searchParams.get('v')) return `https://www.youtube.com/embed/${u.searchParams.get('v')}`;
+      if (u.hostname === 'youtu.be') return `https://www.youtube.com/embed/${u.pathname.slice(1)}`;
+      if (u.hostname.includes('loom.com') && u.pathname.includes('/share/')) return url.replace('/share/', '/embed/');
+      return url;
+    } catch { return url; }
+  };
 
   // Group by category, preserving first-seen order.
   const groups = useMemo(() => {
@@ -92,7 +103,7 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
                         <div className="px-5 pb-5 pt-0 animate-in fade-in slide-in-from-top-1">
                           {a.videoUrl && (
                             <div className="relative w-full rounded-2xl overflow-hidden mb-4 bg-stone-100" style={{ paddingTop: '56.25%' }}>
-                              <iframe src={a.videoUrl} title={a.title} className="absolute inset-0 w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
+                              <iframe src={toEmbed(a.videoUrl)} title={a.title} className="absolute inset-0 w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
                             </div>
                           )}
                           <div className="text-sm text-stone-600 font-medium leading-relaxed space-y-2 pl-10">

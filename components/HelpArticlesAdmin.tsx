@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, query } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import React, { useCallback, useEffect, useState } from 'react';
+import { auth } from '../lib/firebase';
 import { HelpArticle } from '../types';
 import { STARTER_HELP_ARTICLES } from '../constants';
 
-// Admin editor for the in-app Help Center. Staff create/edit/publish articles in
-// the `help_articles` collection; parents read the published ones. A one-click
+// Admin editor for the in-app Help Center. Reads/writes through /api/help/articles
+// (Admin SDK) so it works without deploying client Firestore rules. A one-click
 // "import starters" seeds the built-in set so there's content to edit from day one.
 const blank = (): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience: 'parent', order: 1, published: true, videoUrl: '' });
 
@@ -13,40 +12,57 @@ const HelpArticlesAdmin: React.FC = () => {
   const [articles, setArticles] = useState<HelpArticle[]>([]);
   const [editing, setEditing] = useState<Partial<HelpArticle> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const unsub = onSnapshot(query(collection(db, 'help_articles')),
-      (snap) => setArticles(snap.docs.map(d => ({ id: d.id, ...d.data() } as HelpArticle))),
-      () => setArticles([]));
-    return () => unsub();
+  const authedFetch = useCallback(async (url: string, init?: RequestInit) => {
+    const token = await auth.currentUser?.getIdToken();
+    return fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
   }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await authedFetch('/api/help/articles?scope=all');
+      const d = await r.json();
+      setArticles(Array.isArray(d?.articles) ? d.articles : []);
+    } catch { setArticles([]); }
+    finally { setLoading(false); }
+  }, [authedFetch]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const post = async (payload: any): Promise<boolean> => {
+    const r = await authedFetch('/api/help/articles', { method: 'POST', body: JSON.stringify(payload) });
+    const d = await r.json().catch(() => ({}));
+    if (d?.configured === false) { alert('The server isn’t configured yet.'); return false; }
+    if (!(r.ok && d?.ok)) { alert(d?.error || 'Request failed.'); return false; }
+    return true;
+  };
 
   const save = async () => {
     if (!editing || !editing.title?.trim()) { alert('Give the article a title.'); return; }
     setBusy(true);
     try {
       const { id, ...data } = editing;
-      const payload = { ...data, title: data.title!.trim(), updatedAt: new Date().toISOString() };
-      if (id) await updateDoc(doc(db, 'help_articles', id), payload as any);
-      else await addDoc(collection(db, 'help_articles'), payload as any);
-      setEditing(null);
+      const ok = await post(id ? { action: 'update', id, data } : { action: 'create', data });
+      if (ok) { setEditing(null); await load(); }
     } catch (e) { console.error('save help article failed', e); alert('Could not save the article.'); }
     finally { setBusy(false); }
   };
 
   const remove = async (a: HelpArticle) => {
     if (!confirm(`Delete “${a.title}”?`)) return;
-    try { await deleteDoc(doc(db, 'help_articles', a.id)); } catch { alert('Could not delete.'); }
+    if (await post({ action: 'delete', id: a.id })) await load();
   };
 
   const importStarters = async () => {
-    if (!confirm('Import the built-in starter articles into Firestore so you can edit them?')) return;
+    if (!confirm('Import the built-in starter articles so you can edit them?')) return;
     setBusy(true);
     try {
       for (const s of STARTER_HELP_ARTICLES) {
         const { id, ...data } = s;
-        await addDoc(collection(db, 'help_articles'), { ...data, updatedAt: new Date().toISOString() });
+        await post({ action: 'create', data });
       }
+      await load();
     } catch (e) { console.error('import starters failed', e); alert('Could not import starters.'); }
     finally { setBusy(false); }
   };
@@ -61,12 +77,13 @@ const HelpArticlesAdmin: React.FC = () => {
           <p className="text-[11px] font-bold text-stone-400">{articles.length} article{articles.length === 1 ? '' : 's'} · parents see the published ones under Help &amp; tutorials</p>
         </div>
         <div className="flex items-center gap-2">
-          {articles.length === 0 && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
+          {articles.length === 0 && !loading && <button onClick={importStarters} disabled={busy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">⬇ Import starters</button>}
           <button onClick={() => setEditing(blank())} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors">+ New article</button>
         </div>
       </div>
 
-      {articles.length === 0 && (
+      {loading && <p className="text-sm text-stone-400 font-bold py-6 text-center">Loading…</p>}
+      {!loading && articles.length === 0 && (
         <p className="text-sm text-stone-400 font-bold py-6 text-center">No articles yet — parents currently see the built-in starters. Import them to edit, or write your own.</p>
       )}
 
