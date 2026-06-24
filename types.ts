@@ -134,6 +134,7 @@ export interface User {
   // Time tracking / payroll classification for staff & drivers.
   payType?: 'hourly' | 'salary';  // salary = exempt from the time clock (office 9–5)
   hourlyRate?: number;            // $/hour, used to estimate payroll in timesheets
+  clockPin?: string;              // numeric login number for the front-desk time-clock kiosk
   // SPIKE: when true, this school's pay-by-check invoices are issued through Stripe
   // Invoicing (hosted invoice + PDF + paid_out_of_band) instead of our homegrown flow.
   useStripeInvoicing?: boolean;

@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import InstallPrompt from './components/InstallPrompt';
 import GiftRevealPage from './components/GiftReveal';
 import KitchenDisplay from './components/KitchenDisplay';
+import TimeKiosk from './components/TimeKiosk';
 import { autoEnablePush } from './services/pushService';
 import AuthPage from './components/AuthPage';
 // Role portals are code-split — a parent never downloads the admin panel (or recharts),
@@ -93,7 +94,7 @@ const App: React.FC = () => {
   // (dashboard/reports/customers/marketing) even on first load (adminView defaults to
   // 'dashboard'). Allowed: kitchen, menu, my-time.
   useEffect(() => {
-      if (user?.role === Role.STAFF && !['kitchen', 'menu', 'mytime'].includes(adminView)) {
+      if (user?.role === Role.STAFF && !['kitchen', 'mytime'].includes(adminView)) {
           setAdminView('kitchen');
       }
   }, [user?.role, adminView]);
@@ -797,6 +798,8 @@ const App: React.FC = () => {
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/gift')) return <GiftRevealPage />;
   // PIN-gated kitchen production board (wall tablet/TV) — works logged-out.
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/kitchen')) return <KitchenDisplay />;
+  // Front-desk time-clock kiosk (shared tablet) — works logged-out.
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/timeclock')) return <TimeKiosk />;
 
   if (loading) return <div className="h-screen flex items-center justify-center bg-stone-50 text-stone-400">Loading...</div>;
   if (!user) return <AuthPage onLogin={() => {}} />;

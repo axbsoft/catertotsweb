@@ -13,7 +13,6 @@ import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/cu
 import OrderBuilder from './OrderBuilder';
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
-import TimeClock from './TimeClock';
 import { AgreementContract, printAgreement } from './SchoolAgreement';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
 import MessageReactions from './MessageReactions';
@@ -2105,6 +2104,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setStaffLinkCopied(true);
       setTimeout(() => setStaffLinkCopied(false), 1600);
   };
+  // Set the shared front-desk time-clock kiosk code (server-side via Admin SDK).
+  const setKioskCode = async () => {
+      const code = window.prompt('Set the time-clock kiosk code (entered once on the tablet to unlock it):');
+      if (!code || !code.trim()) return;
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/time/kiosk', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ action: 'set-code', code: code.trim() }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) alert('Kiosk code saved. Open the kiosk at /timeclock and enter it once.');
+          else alert(d.error || 'Could not save the kiosk code.');
+      } catch { alert('Could not save the kiosk code.'); }
+  };
+  // Assign a staff member's personal clock-in number (used at the kiosk).
+  const setClockNumber = async (u: User) => {
+      const cur = u.clockPin || '';
+      const input = window.prompt(`Clock-in number for ${u.name || 'this person'} (digits they tap at the kiosk):`, cur);
+      if (input == null) return;
+      const num = input.trim();
+      if (num && users.some(x => x.id !== u.id && x.clockPin === num)) { alert('That number is already used by another team member.'); return; }
+      try { await updateDoc(doc(db, 'users', u.id), { clockPin: num || null }); }
+      catch { alert('Could not save the number.'); }
+  };
 
   const handleEditSchoolCode = async (u: User) => {
       const input = window.prompt(`Parent access code for "${u.schoolName || u.name}":`, u.schoolCode || '');
@@ -2487,6 +2508,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         if (isCustomer) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
                         if (u.role === Role.PARENT) acts.push({ label: 'Membership', icon: riIcon(RA_ICON.membership), onClick: () => setMembershipUser(u) });
                         if (isCustomer) acts.push({ label: 'Adjust credit', icon: riIcon(RA_ICON.credit), onClick: () => openCreditModal(u) });
+                        if (isInternal && (u.role === Role.STAFF || u.role === Role.DRIVER)) acts.push({ label: u.clockPin ? `Clock number · ${u.clockPin}` : 'Set clock number', icon: '🕐', onClick: () => setClockNumber(u) });
                         acts.push({ label: 'View as user', icon: riIcon(RA_ICON.view), onClick: () => onImpersonate(u.id) });
                         // Role changes only between internal team roles (Super Admin / Staff / Kitchen / Driver).
                         if (isSupportAdmin && u.id !== currentUser?.id && isInternal) {
@@ -2506,10 +2528,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   return (
     <div className="h-full">
-        {/* Time clock for hourly staff (e.g. kitchen). Renders nothing for salaried/office. */}
-        {(currentUser?.role === Role.STAFF || currentUser?.payType === 'hourly') && (
-            <div className="mb-4 max-w-md"><TimeClock /></div>
-        )}
         {/* ... (Dashboard, Menu Tabs preserved) ... */}
         {activeTab === 'dashboard' && (() => {
             // Anchor the greeting to Pacific (the business timezone) so it's correct
@@ -3450,7 +3468,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <h2 className="text-2xl font-black text-stone-800 font-display">Team</h2>
                         <p className="text-stone-500 font-medium text-sm">{users.filter(u => [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER].includes(u.role)).length} internal accounts — Super Admins, Staff, Kitchen &amp; Drivers.</p>
                     </div>
-                    <div className="flex gap-3 items-center">
+                    <div className="flex gap-3 items-center flex-wrap">
+                        <button onClick={() => window.open('/timeclock', '_blank')} title="Open the front-desk time-clock kiosk" className="bg-sky-50 text-sky-700 hover:bg-sky-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">🕐 Time-clock kiosk</button>
+                        <button onClick={setKioskCode} title="Set the code that unlocks the kiosk tablet" className="bg-stone-100 text-stone-600 hover:bg-stone-200 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">⚙️ Kiosk code</button>
                         <button onClick={copyStaffSignupLink} title="Copy a private signup link for new staff/drivers" className="bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{staffLinkCopied ? 'Link copied!' : '🔗 Staff signup link'}</button>
                         <input placeholder="Search team..." value={teamSearch} onChange={(e) => setTeamSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-56" />
                         <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800">
@@ -3485,8 +3505,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const total = closed.reduce((s, e) => s + (e.durationMins || 0), 0);
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 max-w-2xl mx-auto">
-                    <h1 className="text-3xl font-black text-stone-800 font-display mb-6">My time</h1>
-                    <div className="mb-5"><TimeClock /></div>
+                    <h1 className="text-3xl font-black text-stone-800 font-display mb-2">My time</h1>
+                    <p className="text-stone-500 font-medium text-sm mb-5">Clock in and out at the front-desk time-clock tablet using your number. Your hours show here.</p>
                     <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Recent shifts</h3>

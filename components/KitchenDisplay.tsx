@@ -284,6 +284,9 @@ const KitchenDisplay: React.FC = () => {
           </div>
           {MuteBtn}
           {ThemeBtn}
+          <button onClick={() => { window.location.href = '/'; }} title="Back to app" aria-label="Back to app" className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-colors ${t.toggle}`}>
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+          </button>
         </div>
       </div>
 

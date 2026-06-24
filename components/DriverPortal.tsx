@@ -46,9 +46,6 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
       const r = await authedFetch('/api/driver/run', { method: 'POST', body: JSON.stringify({ action, date, ...extra }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.ok) setRun(d.run); else { alert(d.error || 'Could not update the run.'); return; }
-      // The driver's run clock-in/out is also their company time clock (one tap, both).
-      if (action === 'clock-in') await authedFetch('/api/time/clock', { method: 'POST', body: JSON.stringify({ action: 'in' }) }).catch(() => {});
-      if (action === 'clock-out') await authedFetch('/api/time/clock', { method: 'POST', body: JSON.stringify({ action: 'out' }) }).catch(() => {});
     } catch { alert('Could not update the run.'); } finally { setBusy(false); }
   };
 
@@ -87,11 +84,11 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
         <div className="space-y-4">
           {/* Step 1: clock in */}
           {status === 'not_started' ? (
-            <button onClick={() => act('clock-in')} disabled={busy} className="w-full py-5 bg-brand-green text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg shadow-brand-green/20 disabled:opacity-40">🕐 Clock in & start run</button>
+            <button onClick={() => act('clock-in')} disabled={busy} className="w-full py-5 bg-brand-green text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg shadow-brand-green/20 disabled:opacity-40">🚀 Start run</button>
           ) : (
             <div className="bg-white rounded-3xl border border-stone-100 shadow-sm p-5">
               <div className="grid grid-cols-2 gap-y-2 text-sm">
-                <span className="font-bold text-stone-400">Clocked in</span><span className="font-black text-stone-800 text-right">{fmtT(run?.clockInAt) || '—'}</span>
+                <span className="font-bold text-stone-400">Run started</span><span className="font-black text-stone-800 text-right">{fmtT(run?.clockInAt) || '—'}</span>
                 <span className="font-bold text-stone-400">Food loaded</span><span className="font-black text-stone-800 text-right">{fmtT(run?.loadedAt) || '—'}</span>
                 <span className="font-bold text-stone-400">Back at HQ</span><span className="font-black text-stone-800 text-right">{fmtT(run?.returnedAt) || '—'}</span>
               </div>
@@ -135,12 +132,12 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
             <button onClick={() => act('return')} disabled={busy} className={`w-full py-5 rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg disabled:opacity-40 ${allDelivered ? 'bg-stone-900 text-white shadow-stone-300' : 'bg-white text-stone-600 border border-stone-200 shadow-none'}`}>🏠 Back at HQ</button>
           )}
           {status === 'returned' && (
-            <button onClick={() => act('clock-out')} disabled={busy} className="w-full py-5 bg-brand-red text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg shadow-brand-red/20 disabled:opacity-40">✅ Clock out — end shift</button>
+            <button onClick={() => act('clock-out')} disabled={busy} className="w-full py-5 bg-brand-red text-white rounded-3xl font-black uppercase tracking-widest text-sm shadow-lg shadow-brand-red/20 disabled:opacity-40">🏁 End run</button>
           )}
           {status === 'done' && (
             <div className="bg-emerald-50 border border-emerald-100 rounded-3xl p-6 text-center">
               <p className="text-3xl mb-1">🎉</p>
-              <p className="font-black text-emerald-700">Shift complete — clocked out {fmtT(run?.clockOutAt)}. Nice work!</p>
+              <p className="font-black text-emerald-700">Run complete — ended {fmtT(run?.clockOutAt)}. Nice work!</p>
             </div>
           )}
         </div>
