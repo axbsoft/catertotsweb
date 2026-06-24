@@ -2367,8 +2367,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     <div className="h-full">
         {/* ... (Dashboard, Menu Tabs preserved) ... */}
         {activeTab === 'dashboard' && (() => {
-            const hr = new Date().getHours();
-            const greeting = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+            // Anchor the greeting to Pacific (the business timezone) so it's correct
+            // regardless of where this renders — getHours() would otherwise read the
+            // runtime's zone (often UTC in hosted/preview environments).
+            const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false }).formatToParts(new Date()).find(p => p.type === 'hour')?.value || '0') % 24;
+            const greeting = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : hr < 22 ? 'Good evening' : 'Good night';
             const unreadSupport = conversations.filter(c => hasUnreadForStaff(c)).length;
             const fundBalance = Math.max(0, lunchFund.totalRaised - lunchFund.totalGranted);
             const tones: Record<string, string> = {
