@@ -34,7 +34,7 @@ const downloadCsv = (filename: string, rows: (string | number | null)[][]) => {
 // QuickBooks Online panel for the Timesheets report: connect/disconnect, map
 // team members to QBO employees, and push the selected range's shifts as
 // TimeActivity records. All gated behind server config (configured:false → hint).
-const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) => {
+const QuickBooksPanel: React.FC<{ mode?: 'manage' | 'sync'; from?: string; to?: string; onGoIntegrations?: () => void }> = ({ mode = 'manage', from, to, onGoIntegrations }) => {
   const [status, setStatus] = useState<any | null>(null);
   const [map, setMap] = useState<{ qboEmployees: any[]; team: any[] } | null>(null);
   const [showMap, setShowMap] = useState(false);
@@ -69,7 +69,9 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
   };
 
   if (!status) return null;
+  // In sync mode (Timesheets), stay quiet when QuickBooks isn't set up at all.
   if (status.configured === false) {
+    if (mode === 'sync') return null;
     return (
       <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
         <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">QuickBooks</h3>
@@ -88,10 +90,15 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {status.connected ? (
+          {mode === 'sync' ? (
+            status.connected ? (
+              <button onClick={sync} disabled={syncing} className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-[#2CA01C] text-white hover:brightness-95 transition disabled:opacity-40">{syncing ? 'Syncing…' : 'Sync range'}</button>
+            ) : (
+              <button onClick={() => onGoIntegrations?.()} className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-stone-100 text-stone-600 hover:bg-stone-200 transition">Connect in Integrations →</button>
+            )
+          ) : status.connected ? (
             <>
               <button onClick={toggleMap} className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">Map employees</button>
-              <button onClick={sync} disabled={syncing} className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-[#2CA01C] text-white hover:brightness-95 transition disabled:opacity-40">{syncing ? 'Syncing…' : 'Sync range'}</button>
               <button onClick={disconnect} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-brand-red transition-colors">Disconnect</button>
             </>
           ) : (
@@ -108,7 +115,11 @@ const QuickBooksPanel: React.FC<{ from: string; to: string }> = ({ from, to }) =
         </div>
       )}
 
-      {status.connected && showMap && (
+      {mode === 'sync' && status.connected && (
+        <p className="text-[11px] font-bold text-stone-400 mt-3">Pushes closed shifts in the selected range to QuickBooks as TimeActivity. Manage the connection and employee mapping in <button onClick={() => onGoIntegrations?.()} className="text-emerald-600 hover:text-emerald-700 underline">Integrations</button>.</p>
+      )}
+
+      {mode === 'manage' && status.connected && showMap && (
         <div className="mt-4 pt-4 border-t border-stone-100">
           <div className="flex items-center justify-between gap-3 mb-3">
             <p className="text-[11px] font-bold text-stone-400">Match each team member to their QuickBooks employee. Unmapped people are skipped when syncing.</p>
@@ -418,6 +429,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [costTo, setCostTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [costData, setCostData] = useState<any | null>(null);
   const [costLoading, setCostLoading] = useState(false);
+  const [integStatus, setIntegStatus] = useState<any | null>(null);
+  useEffect(() => {
+      if (activeTab !== 'integrations') return;
+      let cancelled = false;
+      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/integrations/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setIntegStatus(d); } catch { if (!cancelled) setIntegStatus(null); } })();
+      return () => { cancelled = true; };
+  }, [activeTab]);
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -3776,6 +3794,63 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
         })()}
 
+        {activeTab === 'integrations' && (() => {
+            const s = integStatus;
+            const badge = (ok: boolean, okText: string, offText: string) => (
+                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${ok ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-400'}`}>{ok ? okText : offText}</span>
+            );
+            const cards = s ? [
+                { icon: '🛰️', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', ok: !!s.tuqiang?.configured, on: 'Connected', off: 'Add keys', note: 'TUQIANG_ACCESS_KEY / TUQIANG_ACCESS_SECRET' },
+                { icon: '💳', name: 'Payments', desc: 'Card payments & billing portal (Stripe).', ok: !!s.stripe?.configured, on: 'Connected', off: 'Add keys', note: 'STRIPE_SECRET_KEY' },
+                { icon: '✉️', name: 'Email', desc: 'Transactional email (Amazon SES).', ok: !!s.email?.configured, on: 'Connected', off: 'Add keys', note: s.email?.from ? `From: ${s.email.from}` : 'SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY' },
+                { icon: '🗺️', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', ok: !!s.maps?.configured, on: 'Connected', off: 'Add key', note: 'VITE_GOOGLE_MAPS_API_KEY' },
+            ] : [];
+            return (
+                <div className="h-full animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
+                    <div>
+                        <h1 className="text-3xl font-black text-stone-800 font-display">Integrations</h1>
+                        <p className="text-stone-500 font-medium text-sm mt-1">Connect CaterTots to the tools you already use. Connections are managed here; keys are set on the server.</p>
+                    </div>
+
+                    {/* QuickBooks — the one with live actions */}
+                    <QuickBooksPanel mode="manage" />
+
+                    {/* Everything else — status at a glance */}
+                    {!s ? (
+                        <p className="text-center text-stone-400 font-bold py-10">Loading…</p>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {cards.map(c => (
+                                <div key={c.name} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex items-start gap-4">
+                                    <span className="w-11 h-11 rounded-2xl bg-stone-50 flex items-center justify-center text-xl shrink-0">{c.icon}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h3 className="font-black text-stone-800">{c.name}</h3>
+                                            {badge(c.ok, c.on, c.off)}
+                                        </div>
+                                        <p className="text-[13px] font-medium text-stone-500 mt-0.5">{c.desc}</p>
+                                        <p className="text-[10px] font-bold text-stone-300 mt-2 font-mono truncate">{c.note}</p>
+                                    </div>
+                                </div>
+                            ))}
+                            {/* Status page (informational link) */}
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex items-start gap-4">
+                                <span className="w-11 h-11 rounded-2xl bg-stone-50 flex items-center justify-center text-xl shrink-0">📊</span>
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="font-black text-stone-800">Status page</h3>
+                                        <a href="https://status.catertots.com/" target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide bg-sky-50 text-sky-600 hover:bg-sky-100 transition-colors">Open ↗</a>
+                                    </div>
+                                    <p className="text-[13px] font-medium text-stone-500 mt-0.5">Public uptime & incident page (Better Stack).</p>
+                                    <p className="text-[10px] font-bold text-stone-300 mt-2 font-mono truncate">status.catertots.com</p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        })()}
+
         {activeTab === 'drivers' && (() => {
             const fmtT = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
             const statusLabel: Record<string, string> = { not_started: 'Not started', clocked_in: 'Clocked in', loaded: 'Loaded', en_route: 'En route', returned: 'Back at HQ', done: 'Done' };
@@ -4438,8 +4513,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <div className="bg-white rounded-2xl border border-stone-100 p-5 shadow-sm"><p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">People</p><p className="text-3xl font-black font-display text-stone-800 mt-1">{tsData.employees.length}</p></div>
                             </div>
 
-                            {/* QuickBooks Online — push these shifts to payroll */}
-                            <QuickBooksPanel from={tsFrom} to={tsTo} />
+                            {/* QuickBooks Online — push these shifts to payroll (connection lives in Integrations) */}
+                            <QuickBooksPanel mode="sync" from={tsFrom} to={tsTo} onGoIntegrations={() => onSetActiveTab?.('integrations')} />
 
                             {/* Per-employee totals (editable hourly rate) */}
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">

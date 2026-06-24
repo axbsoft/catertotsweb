@@ -204,6 +204,7 @@ const Layout: React.FC<LayoutProps> = ({
     // Support has no nav tab — the message bubble's count opens it.
     { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />) },
     { id: 'marketing', label: 'Marketing', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />) },
+    { id: 'integrations', label: 'Integrations', roles: [Role.SUPER_ADMIN], group: 'Settings', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />) },
   ];
 
   // Build the nav once, render it for both desktop and mobile.
