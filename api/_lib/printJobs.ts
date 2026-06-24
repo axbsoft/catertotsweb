@@ -21,6 +21,18 @@ export function addDays(dateStr: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+function isWeekend(dateStr: string): boolean {
+  const day = new Date(dateStr + "T12:00:00Z").getUTCDay(); // 0 = Sun, 6 = Sat
+  return day === 0 || day === 6;
+}
+// The next day the kitchen actually works (Mon–Fri), skipping weekends. So the
+// day-before label run on a Friday targets MONDAY (printed Fri morning) rather than
+// Saturday — because the kitchen is off on weekends.
+export function nextBusinessDay(dateStr: string): string {
+  let d = addDays(dateStr, 1);
+  while (isWeekend(d)) d = addDays(d, 1);
+  return d;
+}
 // Where the QR feedback link points (the app). Override with APP_PUBLIC_URL.
 const APP_URL = () => (process.env.APP_PUBLIC_URL || "https://app.catertots.com").replace(/\/$/, "");
 

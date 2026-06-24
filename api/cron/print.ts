@@ -1,5 +1,7 @@
 // Label-printing cron. Two scheduled passes (see vercel.json):
-//   • ?pass=preorder — runs the day before; queues TOMORROW's confirmed meals.
+//   • ?pass=preorder — the day-before run; queues the NEXT WORKING DAY's confirmed
+//                      meals. On a Friday that's Monday (kitchen is off weekends),
+//                      so Monday's labels print Friday morning, not over the weekend.
 //   • ?pass=morning  — runs on service morning; catches anything added late or
 //                      that wasn't queued yet for TODAY.
 // Each pass groups labels by delivery date → school and drops them in the
@@ -7,7 +9,7 @@
 //
 // Security mirrors api/cron/run: requires CRON_SECRET.
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { runLabelPrintBatch, todayStr, addDays } from "../_lib/printJobs.js";
+import { runLabelPrintBatch, todayStr, nextBusinessDay } from "../_lib/printJobs.js";
 
 export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET;
@@ -20,8 +22,9 @@ export default async function handler(req: any, res: any) {
   if (!adminSdk) { res.status(200).json({ configured: false }); return; }
 
   const pass = String(req.query?.pass || "preorder") === "morning" ? "morning" : "preorder";
-  // Day-before pass targets tomorrow; morning pass targets today.
-  const targetDate = pass === "preorder" ? addDays(todayStr(), 1) : todayStr();
+  // Day-before pass targets the next WORKING day (skips weekends so Monday's labels
+  // queue on Friday); morning pass targets today.
+  const targetDate = pass === "preorder" ? nextBusinessDay(todayStr()) : todayStr();
 
   try {
     const labels = await runLabelPrintBatch(adminSdk, targetDate, pass);
