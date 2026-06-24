@@ -291,6 +291,15 @@ export async function confirmCheckout(
       invoiceNumber = `INV-${String(nextNo).padStart(5, "0")}`;
       tx.set(counterRef, { next: nextNo, updatedAt: nowIso }, { merge: true });
     }
+    // Stripe IDs for finance traceability. The payment_intent (pi_…) maps 1:1 to the
+    // charge/payout line in the Stripe Dashboard, so each order ties back to the exact
+    // Stripe payment. A single checkout can confirm several orders — they share it.
+    const stripePaymentIntentId = session
+      ? (typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : (session.payment_intent && (session.payment_intent as any).id) || "")
+      : "";
+    const stripeSessionId = session ? String(session.id || "") : "";
     for (const w of writes) {
       tx.update(w.ref, {
         status: "confirmed",
@@ -300,6 +309,9 @@ export async function confirmCheckout(
         ...(invoiceMode
           ? { paymentStatus: "invoiced", invoicedAt: nowIso, dueDate: dueIso, invoiceNumber, ...(poNumber ? { poNumber } : {}) }
           : { paidAt: nowIso, ...(collectionName === "bulk_orders" ? { paymentStatus: "paid" } : {}) }),
+        // Stripe references (only on Stripe-paid orders; check/credit have none).
+        ...(stripePaymentIntentId ? { stripePaymentIntentId } : {}),
+        ...(stripeSessionId ? { stripeSessionId } : {}),
         // Persist the authoritative price so records/reports reflect reality (not the
         // browser's claim). Parent meals also persist their coverage flag.
         totalPrice: w.total,

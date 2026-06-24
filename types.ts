@@ -182,6 +182,8 @@ export interface OrderDetail {
   status: 'pending' | 'confirmed' | 'cancelled' | 'delivered';
   totalPrice: number;
   paymentMethod?: 'card' | 'bank' | 'check' | 'credit'; // how it was paid, captured at confirm
+  stripePaymentIntentId?: string; // Stripe pi_… for finance traceability (Stripe-paid only)
+  stripeSessionId?: string; // Stripe cs_… checkout session id
   portionSize: PortionSize;
   notes?: string;
   rating?: MealRating; // Deprecated, kept for backward compatibility
@@ -240,6 +242,8 @@ export interface BulkOrder {
   invoiceNumber?: string; // human invoice no. (e.g. INV-00042), assigned at invoice time
   poNumber?: string;     // the school's purchase-order number, entered at checkout
   paymentMethod?: 'card' | 'bank' | 'check' | 'credit'; // how it was paid, captured at confirm
+  stripePaymentIntentId?: string; // Stripe pi_… for finance traceability (card/bank only)
+  stripeSessionId?: string; // Stripe cs_… checkout session id
   notes?: string;
   serviceStyle?: 'boxed' | 'family';
   itemRatings?: Record<string, MealRating>; // school feedback on the day's meal (keyed by item id)

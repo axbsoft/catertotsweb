@@ -1962,11 +1962,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Export every confirmed order (parent + school) with its money fields for the bookkeeper.
   const exportFinanceCSV = () => {
       const schoolNm = (id: string) => users.find(u => u.id === id)?.schoolName || users.find(u => u.id === id)?.name || 'School';
-      const rows: string[][] = [['Type', 'Date', 'Account', 'Amount', 'Method', 'Status', 'Invoice', 'PO', 'Due', 'Paid']];
-      orders.filter(o => o.status === 'confirmed').forEach(o => rows.push(['Parent', o.date || '', (o as any).studentName || '', (o.totalPrice || 0).toFixed(2), (o as any).paymentMethod || ((o as any).subscription ? 'membership' : 'card'), 'collected', '', '', '', (o as any).paidAt || '']));
+      const rows: string[][] = [['Type', 'Date', 'Account', 'Amount', 'Method', 'Status', 'Invoice', 'PO', 'Due', 'Paid', 'Stripe Payment ID', 'Stripe Session ID']];
+      orders.filter(o => o.status === 'confirmed').forEach(o => rows.push(['Parent', o.date || '', (o as any).studentName || '', (o.totalPrice || 0).toFixed(2), (o as any).paymentMethod || ((o as any).subscription ? 'membership' : 'card'), 'collected', '', '', '', (o as any).paidAt || '', (o as any).stripePaymentIntentId || '', (o as any).stripeSessionId || '']));
       bulkOrders.filter(o => o.status === 'confirmed').forEach(o => {
           const owed = o.paymentStatus === 'invoiced';
-          rows.push(['School', o.date || '', schoolNm(o.schoolId), (o.totalPrice || 0).toFixed(2), o.paymentMethod || (owed ? 'check' : '—'), owed ? 'owed' : 'collected', o.invoiceNumber || '', o.poNumber || '', o.dueDate || '', o.paidAt || '']);
+          rows.push(['School', o.date || '', schoolNm(o.schoolId), (o.totalPrice || 0).toFixed(2), o.paymentMethod || (owed ? 'check' : '—'), owed ? 'owed' : 'collected', o.invoiceNumber || '', o.poNumber || '', o.dueDate || '', o.paidAt || '', (o as any).stripePaymentIntentId || '', (o as any).stripeSessionId || '']);
       });
       const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -3192,20 +3192,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ];
 
                     // Unified ledger for the Activity tab (respects every filter).
-                    type Ledger = { id: string; ref: string; date: Date; kind: 'order' | 'wallet'; status: 'collected' | 'owed' | 'refunded'; account: string; detail: string; schoolId?: string; method?: string; label: string; amount: number };
+                    type Ledger = { id: string; ref: string; date: Date; kind: 'order' | 'wallet'; status: 'collected' | 'owed' | 'refunded'; account: string; detail: string; schoolId?: string; method?: string; label: string; amount: number; stripeId?: string };
                     const shortId = (s: string) => '#' + String(s).slice(-6).toUpperCase();
                     const ledger: Ledger[] = [];
                     cfParent.forEach(o => {
                         const parent = users.find(u => u.students?.some(s => s.id === o.studentId));
                         const student = parent?.students?.find(s => s.id === o.studentId);
-                        ledger.push({ id: o.id, ref: shortId(o.id), date: new Date((o as any).paidAt || o.date), kind: 'order', status: 'collected', account: student?.name || parent?.name || 'Parent', detail: `${o.portionSize || ''} · ${o.date}`, schoolId: o.schoolId, method: (o as any).paymentMethod || 'card', label: `Order · ${student?.name || 'student'}`, amount: o.totalPrice || 0 });
+                        const pi = (o as any).stripePaymentIntentId || '';
+                        ledger.push({ id: o.id, ref: pi || shortId(o.id), date: new Date((o as any).paidAt || o.date), kind: 'order', status: 'collected', account: student?.name || parent?.name || 'Parent', detail: `${o.portionSize || ''} · ${o.date}`, schoolId: o.schoolId, method: (o as any).paymentMethod || 'card', label: `Order · ${student?.name || 'student'}`, amount: o.totalPrice || 0, stripeId: pi });
                     });
                     cfBulk.forEach(o => {
                         const owed = o.paymentStatus === 'invoiced';
-                        ledger.push({ id: o.id, ref: o.invoiceNumber || shortId(o.id), date: new Date((o as any).paidAt || (o as any).invoicedAt || o.date), kind: 'order', status: owed ? 'owed' : 'collected', account: schoolNm(o.schoolId), detail: `Delivery ${fmtD(o.date)}${o.poNumber ? ' · PO ' + o.poNumber : ''}`, schoolId: o.schoolId, method: (o as any).paymentMethod || (owed ? 'check' : undefined), label: `School order · ${fmtD(o.date)}${o.invoiceNumber ? ' · ' + o.invoiceNumber : ''}`, amount: o.totalPrice || 0 });
+                        const pi = (o as any).stripePaymentIntentId || '';
+                        ledger.push({ id: o.id, ref: o.invoiceNumber || pi || shortId(o.id), date: new Date((o as any).paidAt || (o as any).invoicedAt || o.date), kind: 'order', status: owed ? 'owed' : 'collected', account: schoolNm(o.schoolId), detail: `Delivery ${fmtD(o.date)}${o.poNumber ? ' · PO ' + o.poNumber : ''}`, schoolId: o.schoolId, method: (o as any).paymentMethod || (owed ? 'check' : undefined), label: `School order · ${fmtD(o.date)}${o.invoiceNumber ? ' · ' + o.invoiceNumber : ''}`, amount: o.totalPrice || 0, stripeId: pi });
                     });
                     [...orders, ...bulkOrders].filter(o => ((o as any).refundAmount || 0) > 0).forEach(o => {
-                        ledger.push({ id: o.id + '-r', ref: (o as any).invoiceNumber || shortId(o.id), date: new Date((o as any).refundedAt || (o as any).createdAt || o.date), kind: 'order', status: 'refunded', account: schoolNm(o.schoolId), detail: `Refund · ${o.date}`, schoolId: o.schoolId, label: 'Refund', amount: -((o as any).refundAmount || 0) });
+                        const pi = (o as any).stripePaymentIntentId || '';
+                        ledger.push({ id: o.id + '-r', ref: (o as any).invoiceNumber || shortId(o.id), date: new Date((o as any).refundedAt || (o as any).createdAt || o.date), kind: 'order', status: 'refunded', account: schoolNm(o.schoolId), detail: `Refund · ${o.date}`, schoolId: o.schoolId, label: 'Refund', amount: -((o as any).refundAmount || 0), stripeId: pi });
                     });
                     transactions.forEach(t => {
                         ledger.push({ id: t.id, ref: shortId(t.id), date: new Date(t.date), kind: 'wallet', status: t.amount < 0 ? 'refunded' : 'collected', account: t.userName || 'User', detail: 'Wallet', method: 'credit', label: t.description || 'Wallet adjustment', amount: t.amount });
@@ -3214,7 +3217,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         .filter(l => l.date.getTime() >= fromT && l.date.getTime() <= toT)
                         .filter(l => matchSchool(l.schoolId))
                         .filter(l => finStatus === 'all' || l.status === finStatus)
-                        .filter(l => !q || l.account.toLowerCase().includes(q) || l.label.toLowerCase().includes(q) || l.ref.toLowerCase().includes(q))
+                        .filter(l => !q || l.account.toLowerCase().includes(q) || l.label.toLowerCase().includes(q) || l.ref.toLowerCase().includes(q) || (l.stripeId || '').toLowerCase().includes(q))
                         .sort((a, b) => b.date.getTime() - a.date.getTime());
                     const ledgerRows = ledgerFiltered.slice(0, 200);
 
@@ -3300,7 +3303,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <tr key={l.id} className="hover:bg-stone-50 transition-colors">
                                                         <td className="px-2 py-2.5 text-xs font-bold text-stone-500 whitespace-nowrap">{l.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</td>
                                                         <td className="px-2 py-2.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase ${badge}`}>{tag}</span></td>
-                                                        <td className="px-2 py-2.5 text-xs font-mono font-bold text-stone-500 whitespace-nowrap">{l.ref}</td>
+                                                        <td className="px-2 py-2.5 text-xs font-mono font-bold whitespace-nowrap">{l.stripeId ? <a href={`https://dashboard.stripe.com/payments/${l.stripeId}`} target="_blank" rel="noopener noreferrer" title={`Open in Stripe · ${l.stripeId}`} className="text-indigo-500 hover:text-indigo-700 hover:underline">{l.ref} ↗</a> : <span className="text-stone-500">{l.ref}</span>}</td>
                                                         <td className="px-2 py-2.5 text-sm font-bold text-stone-800 truncate max-w-[160px]">{l.account}</td>
                                                         <td className="px-2 py-2.5 text-xs font-medium text-stone-400 truncate max-w-[180px]">{l.detail}</td>
                                                         <td className="px-2 py-2.5 text-xs font-bold text-stone-500 capitalize">{l.method || '—'}</td>
