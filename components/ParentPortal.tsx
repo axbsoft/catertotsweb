@@ -3223,7 +3223,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
                 {/* ON-BREAK + EARLY-BIRD NUDGE — the school is outside its school year */}
                 {activeSchoolBreak && (
-                    <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="bg-gradient-to-r from-sky-50 to-orange-50 border-2 border-orange-200 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
                         <div className="text-4xl shrink-0">🌞</div>
                         <div className="flex-1">
                             <p className="font-black text-stone-800 text-lg font-display">{activeSchoolName || 'Your school'} is on break</p>
