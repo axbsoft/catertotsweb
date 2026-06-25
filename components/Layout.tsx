@@ -44,6 +44,33 @@ interface LayoutProps {
 
 type NavItem = { label: string; onClick: () => void; active: boolean; icon?: React.ReactNode; report?: boolean };
 
+// Opt-in toggle for the new (V2) parent ordering experience. Stored in localStorage
+// and broadcast via a window event so the planner (ParentPortal) reacts instantly.
+const PlannerBetaToggle: React.FC = () => {
+  const [on, setOn] = useState<boolean>(() => { try { return localStorage.getItem('ct_planner_v2') === '1'; } catch { return false; } });
+  useEffect(() => {
+    const h = () => { try { setOn(localStorage.getItem('ct_planner_v2') === '1'); } catch { /* ignore */ } };
+    window.addEventListener('ct:planner-v2', h as EventListener);
+    return () => window.removeEventListener('ct:planner-v2', h as EventListener);
+  }, []);
+  const flip = () => {
+    const next = !on; setOn(next);
+    try { localStorage.setItem('ct_planner_v2', next ? '1' : '0'); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('ct:planner-v2', { detail: next }));
+  };
+  return (
+    <button onClick={flip} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">
+      <span className="flex items-center gap-2.5">
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
+        New ordering <span className="text-[9px] font-black uppercase bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded">Beta</span>
+      </span>
+      <span className={`w-10 h-6 rounded-full p-0.5 flex items-center transition-colors ${on ? 'bg-brand-green justify-end' : 'bg-stone-200 dark:bg-stone-600 justify-start'}`}>
+        <span className="w-5 h-5 rounded-full bg-white shadow"></span>
+      </span>
+    </button>
+  );
+};
+
 const Layout: React.FC<LayoutProps> = ({
   children,
   userRole,
@@ -445,6 +472,7 @@ const Layout: React.FC<LayoutProps> = ({
             </button>
           )}
           <DarkModeToggle variant="menu" />
+          {userRole === Role.PARENT && <PlannerBetaToggle />}
           <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
           <button onClick={() => { setIsProfileOpen(false); if (onLogout) onLogout(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-brand-red hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">Sign Out</button>
         </div>
