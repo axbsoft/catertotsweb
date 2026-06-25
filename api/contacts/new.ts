@@ -4,6 +4,7 @@
 // double-send. Auth: the caller must be the freshly-created user themselves.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { dispatchWebhooks, buildContactPayload } from "../_lib/webhooks.js";
+import { enforceRateLimit } from "../_lib/rateLimit.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
@@ -13,6 +14,7 @@ export default async function handler(req: any, res: any) {
   try {
     const uid = await verifyCaller(req);
     if (!uid) { res.status(401).json({ error: "Unauthorized" }); return; }
+    if (await enforceRateLimit(res, adminSdk, `contact:${uid}`, { limit: 10, windowSec: 60 })) return;
 
     const ref = adminSdk.firestore().collection("users").doc(uid);
     const snap = await ref.get();

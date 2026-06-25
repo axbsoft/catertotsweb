@@ -2,6 +2,7 @@
 // review.submitted event flows to webhooks. The caller is verified to own the order.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { fireEvent } from "../_lib/webhooks.js";
+import { enforceRateLimit } from "../_lib/rateLimit.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
@@ -11,6 +12,7 @@ export default async function handler(req: any, res: any) {
   try {
     const uid = await verifyCaller(req);
     if (!uid) { res.status(401).json({ error: "Unauthorized" }); return; }
+    if (await enforceRateLimit(res, adminSdk, `review:${uid}`, { limit: 30, windowSec: 60 })) return;
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const orderId = String(body.orderId || "");
     const rating = String(body.rating || "");

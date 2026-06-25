@@ -7,6 +7,51 @@
 // receiver can verify it really came from us. Delivery is best-effort with a short
 // timeout — a slow/broken endpoint never blocks the action that triggered the event.
 import { createHmac, randomBytes } from "node:crypto";
+import { isIP } from "node:net";
+import { lookup } from "node:dns/promises";
+
+// ── SSRF guard ────────────────────────────────────────────────────────────────
+// Webhook URLs are admin-supplied and the server makes requests to them, so they must
+// not be allowed to point at internal/cloud-metadata/loopback addresses.
+function isPrivateIp(ip: string): boolean {
+  const v = ip.toLowerCase();
+  if (isIP(v) === 6) {
+    if (v === "::1") return true;                          // loopback
+    if (v.startsWith("fe80")) return true;                 // link-local
+    if (v.startsWith("fc") || v.startsWith("fd")) return true; // unique-local
+    if (v.startsWith("::ffff:")) return isPrivateIp(v.slice(7)); // IPv4-mapped
+    return false;
+  }
+  const [a, b] = v.split(".").map(Number);
+  if (a === 0 || a === 10 || a === 127) return true;        // this-network / private / loopback
+  if (a === 169 && b === 254) return true;                  // link-local + cloud metadata (169.254.169.254)
+  if (a === 172 && b >= 16 && b <= 31) return true;         // private
+  if (a === 192 && b === 168) return true;                  // private
+  if (a === 100 && b >= 64 && b <= 127) return true;        // CGNAT
+  if (a >= 224) return true;                                // multicast / reserved
+  return false;
+}
+
+// Returns an error message if the URL is unsafe/invalid, or null if it's allowed.
+// Resolves the hostname so a public name can't smuggle an internal IP.
+export async function validateWebhookUrl(raw: string): Promise<string | null> {
+  let u: URL;
+  try { u = new URL(String(raw || "")); } catch { return "Enter a valid URL."; }
+  if (u.protocol !== "https:") return "Webhook URLs must use https://.";
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) {
+    return "That host isn't allowed.";
+  }
+  if (isIP(host)) return isPrivateIp(host) ? "Private or internal addresses aren't allowed." : null;
+  try {
+    const results = await lookup(host, { all: true });
+    if (!results.length) return "Could not resolve that host.";
+    if (results.some((r) => isPrivateIp(r.address))) return "That host resolves to a private/internal address.";
+  } catch {
+    return "Could not resolve that host.";
+  }
+  return null;
+}
 
 // Every event the platform can emit. Endpoints with an empty events list receive
 // all of them; otherwise they receive only the ones they subscribed to.

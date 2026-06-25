@@ -5,6 +5,7 @@
 import { getAdmin, parseBody } from "./_lib/firebaseAdmin.js";
 import { sendEmail, emailConfigured, escapeHtml, emailLayout } from "./_lib/email.js";
 import { fireEvent } from "./_lib/webhooks.js";
+import { enforceRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -22,6 +23,9 @@ export default async function handler(req: any, res: any) {
   const message = String(body.message || "").trim().slice(0, 2000);
   const source = String(body.source || "for-schools").slice(0, 60);
   if (!name || !EMAIL_RE.test(email)) { res.status(400).json({ error: "Please enter your name and a valid email." }); return; }
+
+  // Public form — throttle by IP to stop spam/abuse.
+  if (await enforceRateLimit(res, getAdmin(), `lead:${clientIp(req)}`, { limit: 5, windowSec: 60 })) return;
 
   try {
     const a = getAdmin();

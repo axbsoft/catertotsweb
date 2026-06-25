@@ -4,6 +4,7 @@
 // confirmation page. Always responds with HTML (it's opened in a browser).
 import { getAdmin } from "./_lib/firebaseAdmin.js";
 import { verifyUnsub } from "./_lib/unsub.js";
+import { rateLimit, clientIp } from "./_lib/rateLimit.js";
 
 function page(title: string, body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
@@ -21,6 +22,10 @@ export default async function handler(req: any, res: any) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   const uid = String(req.query?.u || "");
   const token = String(req.query?.t || "");
+
+  // Public endpoint — throttle by IP (the HMAC token already scopes it per user).
+  const rl = await rateLimit(getAdmin(), `unsub:${clientIp(req)}`, { limit: 20, windowSec: 60 });
+  if (!rl.ok) { res.status(429).send(page("Slow down", "Too many requests — please try again in a moment.")); return; }
 
   if (!verifyUnsub(uid, token)) {
     res.status(400).send(page("Link expired", "This unsubscribe link isn't valid. You can manage all email preferences in your account settings."));

@@ -5,9 +5,7 @@
 //   PATCH  /api/webhooks { id, active?, url?, label?, events? } → update
 //   DELETE /api/webhooks?id=<id>                             → delete
 import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
-import { newWebhookSecret, pingWebhook, WEBHOOK_EVENTS } from "../_lib/webhooks.js";
-
-const isHttpUrl = (s: string) => /^https?:\/\/.+/i.test(String(s || "").trim());
+import { newWebhookSecret, pingWebhook, validateWebhookUrl, WEBHOOK_EVENTS } from "../_lib/webhooks.js";
 
 function shape(id: string, w: any) {
   return {
@@ -55,8 +53,9 @@ export default async function handler(req: any, res: any) {
         res.status(200).json({ ok: true, webhook: shape(fresh.id, fresh.data()) });
         return;
       }
-      // Create a new endpoint.
-      if (!isHttpUrl(body.url)) { res.status(400).json({ error: "Enter a valid https:// URL." }); return; }
+      // Create a new endpoint (SSRF-guarded).
+      const urlErr = await validateWebhookUrl(body.url);
+      if (urlErr) { res.status(400).json({ error: urlErr }); return; }
       // Default to an empty list, which means "all events" (including ones added later) —
       // so an endpoint never silently misses new event types.
       const events = Array.isArray(body.events) && body.events.length
@@ -83,7 +82,7 @@ export default async function handler(req: any, res: any) {
       const ref = col.doc(String(body.id));
       const patch: Record<string, any> = {};
       if (typeof body.active === "boolean") patch.active = body.active;
-      if (typeof body.url === "string") { if (!isHttpUrl(body.url)) { res.status(400).json({ error: "Enter a valid https:// URL." }); return; } patch.url = body.url.trim(); }
+      if (typeof body.url === "string") { const e = await validateWebhookUrl(body.url); if (e) { res.status(400).json({ error: e }); return; } patch.url = body.url.trim(); }
       if (typeof body.label === "string") patch.label = body.label.trim() || null;
       if (Array.isArray(body.events)) patch.events = body.events.filter((e: string) => (WEBHOOK_EVENTS as readonly string[]).includes(e));
       if (Object.keys(patch).length === 0) { res.status(400).json({ error: "Nothing to update." }); return; }
