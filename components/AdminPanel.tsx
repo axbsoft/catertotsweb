@@ -603,11 +603,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [finSchool, setFinSchool] = useState<string>('all');
   const [finStatus, setFinStatus] = useState<'all' | 'collected' | 'owed' | 'refunded'>('all');
   const [finSearch, setFinSearch] = useState('');
-  // Orders + Production live under the Kitchen tab; the rest under Reports. Keep the
-  // shared reportView pointed at a view that belongs to the current tab.
+  // The shared reportView is split across three tabs: Kitchen (orders/production/
+  // labels), Administration (finance/drivers/timesheets), Reports (support/feedback/
+  // fund). Keep it pointed at a view that belongs to the current tab.
   useEffect(() => {
-      if (activeTab === 'kitchen' && reportView !== 'orders' && reportView !== 'production' && reportView !== 'labels') setReportView('orders');
-      if (activeTab === 'reports' && (reportView === 'orders' || reportView === 'production' || reportView === 'labels')) setReportView('finance');
+      const kitchenViews = ['orders', 'production', 'labels'];
+      const adminViews = ['finance', 'drivers', 'timesheets'];
+      const reportsViews = ['support', 'feedback', 'fund'];
+      if (activeTab === 'kitchen' && !kitchenViews.includes(reportView)) setReportView('orders');
+      if (activeTab === 'admin' && !adminViews.includes(reportView)) setReportView('finance');
+      if (activeTab === 'reports' && !reportsViews.includes(reportView)) setReportView('support');
   }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myShifts, setMyShifts] = useState<any[]>([]);
   const [myClock, setMyClock] = useState<{ open: any; todayMins: number } | null>(null);
@@ -1123,7 +1128,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -1137,7 +1142,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [activeTab]);
 
   useEffect(() => {
-      if (activeTab === 'reports') {
+      if (activeTab === 'reports' || activeTab === 'admin') {
           const q = query(collection(db, 'transactions'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loaded: Transaction[] = [];
@@ -1153,7 +1158,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Driver runs/assignments (Drivers operations tab) + vehicle expenses (Drivers report).
   useEffect(() => {
       const onDriversTab = activeTab === 'drivers';
-      const onDriversReport = activeTab === 'reports' && reportView === 'drivers';
+      const onDriversReport = (activeTab === 'reports' || activeTab === 'admin') && reportView === 'drivers';
       if (!onDriversTab && !onDriversReport) return;
       let cancelled = false;
       (async () => {
@@ -1193,9 +1198,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       } catch { alert('Could not save the assignment.'); }
   }, [refreshAssign]);
 
-  // Cost-per-delivery analytics (its own date range) for the Drivers report.
+  // Cost-per-delivery analytics (its own date range) for the Driver costs report.
   useEffect(() => {
-      if (activeTab !== 'reports' || reportView !== 'drivers') return;
+      if (!((activeTab === 'reports' || activeTab === 'admin') && reportView === 'drivers')) return;
       let cancelled = false;
       setCostLoading(true);
       (async () => {
@@ -1219,7 +1224,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           setTsData({ employees: Array.isArray(d?.employees) ? d.employees : [], entries: Array.isArray(d?.entries) ? d.entries : [] });
       } catch { setTsData({ employees: [], entries: [] }); }
   }, [tsFrom, tsTo]);
-  useEffect(() => { if (activeTab === 'reports' && reportView === 'timesheets') loadTimesheets(); }, [activeTab, reportView, loadTimesheets]);
+  useEffect(() => { if ((activeTab === 'reports' || activeTab === 'admin') && reportView === 'timesheets') loadTimesheets(); }, [activeTab, reportView, loadTimesheets]);
 
   // Help Center article analytics — loaded when the Support report opens (views + 👍/👎).
   useEffect(() => {
@@ -2945,7 +2950,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             };
             const attention = [
                 pendingSchools.length > 0 && { key: 'schools', icon: '🏫', label: `${pendingSchools.length} school request${pendingSchools.length === 1 ? '' : 's'}`, hint: 'Awaiting approval', tone: 'amber', onClick: () => goTo('customers') },
-                cmd.overdueCount > 0 && { key: 'overdue', icon: '⏰', label: `${cmd.overdueCount} overdue invoice${cmd.overdueCount === 1 ? '' : 's'}`, hint: `$${cmd.overdueTotal.toFixed(2)} past due`, tone: 'rose', onClick: () => goTo('reports', 'finance', 'receivables') },
+                cmd.overdueCount > 0 && { key: 'overdue', icon: '⏰', label: `${cmd.overdueCount} overdue invoice${cmd.overdueCount === 1 ? '' : 's'}`, hint: `$${cmd.overdueTotal.toFixed(2)} past due`, tone: 'rose', onClick: () => goTo('admin', 'finance', 'receivables') },
                 cmd.allergyAhead > 0 && { key: 'allergy', icon: '⚠️', label: `${cmd.allergyAhead} allergy-safe meal${cmd.allergyAhead === 1 ? '' : 's'}`, hint: 'Kitchen prep needed', tone: 'orange', onClick: () => goTo('kitchen', 'orders') },
                 unreadSupport > 0 && { key: 'support', icon: '💬', label: `${unreadSupport} unread chat${unreadSupport === 1 ? '' : 's'}`, hint: 'Customers waiting', tone: 'sky', onClick: () => goTo('support') },
             ].filter(Boolean) as { key: string; icon: string; label: string; hint: string; tone: string; onClick: () => void }[];
@@ -3026,7 +3031,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
 
                     {/* Outstanding A/R */}
-                    <button onClick={() => goTo('reports', 'finance', 'receivables')} className="text-left bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-rose-200 transition-all">
+                    <button onClick={() => goTo('admin', 'finance', 'receivables')} className="text-left bg-white p-6 rounded-[2rem] shadow-sm border border-stone-100 h-40 flex flex-col justify-between relative overflow-hidden group hover:border-rose-200 transition-all">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-rose-50 rounded-full -translate-y-1/2 translate-x-1/2 group-hover:scale-110 transition-transform"></div>
                         <div className="relative z-10">
                             <p className="text-xs font-black text-stone-400 uppercase tracking-widest mb-2">Outstanding A/R</p>
@@ -3060,7 +3065,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 {/* Who's working right now */}
-                <OnTheClockCard onOpen={() => goTo('reports', 'timesheets')} />
+                <OnTheClockCard onOpen={() => goTo('admin', 'timesheets')} />
 
                 {/* Chart + top schools */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[420px]">
@@ -3135,7 +3140,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="bg-white rounded-[2.5rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100">
                     <div className="flex items-center justify-between mb-6">
                         <h3 className="text-xl font-black text-stone-800 font-display">Recent activity</h3>
-                        <button onClick={() => goTo('reports', 'finance')} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600 transition-colors">Full ledger →</button>
+                        <button onClick={() => goTo('admin', 'finance')} className="text-[10px] font-black uppercase tracking-widest text-stone-400 hover:text-stone-600 transition-colors">Full ledger →</button>
                     </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
@@ -4230,18 +4235,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
         })()}
 
-        {(activeTab === 'reports' || activeTab === 'kitchen') && (
+        {(activeTab === 'reports' || activeTab === 'kitchen' || activeTab === 'admin') && (() => {
+            const sIcon = (d: string) => <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>;
+            const viewMeta: Record<string, { label: string; icon: React.ReactNode }> = {
+                orders: { label: 'Orders', icon: sIcon('M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2') },
+                production: { label: 'Production', icon: sIcon('M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10') },
+                labels: { label: 'Labels', icon: sIcon('M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A1.99 1.99 0 013 9V4a1 1 0 011-1z') },
+                finance: { label: 'Finance', icon: sIcon('M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z') },
+                drivers: { label: 'Driver costs', icon: sIcon('M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0z') },
+                timesheets: { label: 'Time', icon: sIcon('M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z') },
+                support: { label: 'Support', icon: sIcon('M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z') },
+                feedback: { label: 'Feedback', icon: sIcon('M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z') },
+                fund: { label: 'Fund', icon: sIcon('M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z') },
+            };
+            const chips = activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : activeTab === 'admin' ? ['finance', 'drivers', 'timesheets'] : ['support', 'feedback', 'fund'];
+            const title = activeTab === 'kitchen' ? 'Kitchen' : activeTab === 'admin' ? 'Administration' : 'Reports';
+            return (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
-                    <h1 className="text-3xl font-black text-stone-800 font-display">{activeTab === 'kitchen' ? 'Kitchen' : 'Reports'}</h1>
+                    <h1 className="text-3xl font-black text-stone-800 font-display">{title}</h1>
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
-                        {(activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : ['finance', 'drivers', 'timesheets', 'support', 'feedback', 'fund']).map(view => (
+                        {chips.map(view => (
                             <button
                                 key={view}
                                 onClick={() => setReportView(view as any)}
-                                className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
+                                className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${reportView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'fund' ? '🧡 Fund' : view === 'drivers' ? '🚚 Driver costs' : view === 'timesheets' ? '⏱ Time' : view}
+                                {viewMeta[view]?.icon}{viewMeta[view]?.label || view}
                             </button>
                         ))}
                     </div>
@@ -5666,7 +5686,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 )}
             </div>
-        )}
+            );
+        })()}
 
         {activeTab === 'support' && (() => {
             const fmtTime = (iso?: string) => { if (!iso) return ''; try { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
