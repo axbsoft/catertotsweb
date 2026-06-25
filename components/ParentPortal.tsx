@@ -1203,7 +1203,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           let updatedStudents = [...students];
           if (viewMode === 'edit-student') {
-              updatedStudents = updatedStudents.map(s => s.id === studentData.id ? studentData : s);
+              // Merge so fields managed outside this form (subscription, favorite/hidden
+              // entrées) survive an edit — the form only owns the fields it renders.
+              updatedStudents = updatedStudents.map(s => s.id === studentData.id ? { ...s, ...studentData } : s);
           } else {
               updatedStudents.push(studentData);
           }
@@ -1223,6 +1225,24 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const handleSelectEntree = (id: string) => {
       setMealSelection(prev => ({ ...prev, entreeId: id === prev.entreeId ? null : id }));
   };
+
+  // Per-child favorite/hidden entrées — float favorites to the top, drop hidden.
+  const updateActiveStudent = (patch: (s: Student) => Student) => {
+      if (!activeStudent) return;
+      onUpdateUser({ students: students.map(s => s.id === activeStudent.id ? patch(s) : s) });
+  };
+  const toggleFavoriteEntree = (id: string) => updateActiveStudent(s => {
+      const set = new Set(s.favoriteEntrees || []);
+      set.has(id) ? set.delete(id) : set.add(id);
+      return { ...s, favoriteEntrees: Array.from(set) };
+  });
+  const toggleHiddenEntree = (id: string) => updateActiveStudent(s => {
+      const set = new Set(s.hiddenEntrees || []);
+      set.has(id) ? set.delete(id) : set.add(id);
+      return { ...s, hiddenEntrees: Array.from(set) };
+  });
+  const isFav = (id: string) => (activeStudent?.favoriteEntrees || []).includes(id);
+  const isHidden = (id: string) => (activeStudent?.hiddenEntrees || []).includes(id);
 
   // Toggle a paid upgrade (e.g. Halal) on a specific item in the meal.
   const toggleMealOption = (itemId: string, optionId: string) => {
@@ -1832,8 +1852,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
                   {days.map((day, idx) => {
                       const items = getDailyMenu(day);
-                      // Order entrées to match this child's taste profile (picky → favorites first).
-                      const entrees = sortMenuForPalette(items.filter(i => i.category === 'entree'), activeStudent?.palette);
+                      // Hide what they've hidden, order by taste profile, then float favorites up.
+                      const hiddenSet = new Set(activeStudent?.hiddenEntrees || []);
+                      const favSet = new Set(activeStudent?.favoriteEntrees || []);
+                      const sortedEntrees = sortMenuForPalette(items.filter(i => i.category === 'entree' && !hiddenSet.has(i.id)), activeStudent?.palette);
+                      const entrees = [...sortedEntrees.filter(e => favSet.has(e.id)), ...sortedEntrees.filter(e => !favSet.has(e.id))];
                       const extras = items.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
                       const isToday = new Date().toISOString().split('T')[0] === formatDateKey(day);
                       const hasMenu = entrees.length > 0;
@@ -1851,14 +1874,22 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       {entrees.length > 1 && <p className="text-[9px] font-black uppercase tracking-widest text-orange-600 mb-2">Choose 1 of {entrees.length}</p>}
                                       <div className="flex flex-col gap-2">
                                           {entrees.map(en => (
-                                              <button
-                                                  key={en.id}
-                                                  onClick={() => setViewItemDetails(en)}
-                                                  className="flex items-center gap-2.5 text-left rounded-2xl p-1.5 hover:bg-orange-50 transition-colors group/entree"
-                                              >
-                                                  <img src={en.image} className="w-11 h-11 rounded-xl object-cover shadow-sm bg-stone-100 shrink-0" />
-                                                  <span className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 group-hover/entree:text-orange-700">{en.name}</span>
-                                              </button>
+                                              <div key={en.id} className="relative group/entree">
+                                                  <button
+                                                      onClick={() => setViewItemDetails(en)}
+                                                      className="w-full flex items-center gap-2.5 text-left rounded-2xl p-1.5 pr-7 hover:bg-orange-50 transition-colors"
+                                                  >
+                                                      <img src={en.image} className="w-11 h-11 rounded-xl object-cover shadow-sm bg-stone-100 shrink-0" />
+                                                      <span className="text-xs font-bold text-stone-800 leading-tight line-clamp-2 group-hover/entree:text-orange-700">{en.name}</span>
+                                                  </button>
+                                                  {activeStudent && (
+                                                      <button
+                                                          onClick={(e) => { e.stopPropagation(); toggleFavoriteEntree(en.id); }}
+                                                          title={isFav(en.id) ? 'Remove favorite' : 'Mark favorite'}
+                                                          className={`absolute top-1 right-1 w-5 h-5 flex items-center justify-center text-sm transition-all ${isFav(en.id) ? 'text-rose-500' : 'text-stone-300 opacity-0 group-hover/entree:opacity-100 hover:text-rose-400'}`}
+                                                      >{isFav(en.id) ? '♥' : '♡'}</button>
+                                                  )}
+                                              </div>
                                           ))}
                                       </div>
                                       {extras.length > 0 && (
@@ -1897,6 +1928,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               </div>
                           </div>
                           <div className="p-8 overflow-y-auto custom-scrollbar">
+                              {activeStudent && viewItemDetails.category === 'entree' && (
+                                  <div className="flex gap-2 mb-6">
+                                      <button onClick={() => toggleFavoriteEntree(viewItemDetails.id)} className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide border transition-colors flex items-center justify-center gap-1.5 ${isFav(viewItemDetails.id) ? 'bg-rose-50 border-rose-200 text-rose-600' : 'bg-white border-stone-200 text-stone-500 hover:border-rose-200 hover:text-rose-500'}`}>
+                                          {isFav(viewItemDetails.id) ? '♥ Favorited' : '♡ Favorite'}
+                                      </button>
+                                      <button onClick={() => { toggleHiddenEntree(viewItemDetails.id); setViewItemDetails(null); }} className="flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wide border bg-white border-stone-200 text-stone-500 hover:border-stone-400 hover:text-stone-700 transition-colors flex items-center justify-center gap-1.5">
+                                          🙈 Hide from {activeStudent.name?.split(' ')[0] || 'menu'}
+                                      </button>
+                                  </div>
+                              )}
                               {viewItemDetails.description && <p className="text-stone-600 font-medium mb-8 leading-relaxed">{viewItemDetails.description}</p>}
                               <h4 className="text-xs font-black uppercase tracking-widest text-stone-400 mb-4">Nutrition</h4>
                               <div className="grid grid-cols-2 gap-4 mb-8">
@@ -2101,6 +2142,38 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         </div>
                         <p className="text-[11px] text-stone-400 mt-1.5 ml-1">We'll order the menu to match — familiar favorites first for picky eaters, more variety for adventurous ones.</p>
                     </div>
+
+                    {viewMode === 'edit-student' && ((activeStudent?.favoriteEntrees?.length || 0) + (activeStudent?.hiddenEntrees?.length || 0) > 0) && (
+                        <div>
+                            <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Favorite &amp; hidden entrées</label>
+                            {(activeStudent?.favoriteEntrees || []).length > 0 && (
+                                <div className="mb-3">
+                                    <p className="text-[11px] font-black text-rose-500 uppercase tracking-wide mb-1.5 ml-1">♥ Favorites</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {(activeStudent!.favoriteEntrees || []).map(id => (
+                                            <span key={id} className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-100 text-rose-600 rounded-lg px-2.5 py-1 text-xs font-bold">
+                                                {menuItems.find(i => i.id === id)?.name || id}
+                                                <button type="button" onClick={() => toggleFavoriteEntree(id)} className="text-rose-300 hover:text-rose-600">✕</button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            {(activeStudent?.hiddenEntrees || []).length > 0 && (
+                                <div>
+                                    <p className="text-[11px] font-black text-stone-400 uppercase tracking-wide mb-1.5 ml-1">🙈 Hidden</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {(activeStudent!.hiddenEntrees || []).map(id => (
+                                            <span key={id} className="inline-flex items-center gap-1.5 bg-stone-100 border border-stone-200 text-stone-500 rounded-lg px-2.5 py-1 text-xs font-bold">
+                                                {menuItems.find(i => i.id === id)?.name || id}
+                                                <button type="button" onClick={() => toggleHiddenEntree(id)} className="text-stone-400 hover:text-stone-700" title="Show again">✕</button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <div>
                         <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Lunch Reminders</label>

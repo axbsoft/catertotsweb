@@ -88,6 +88,9 @@ export interface Student {
   birthday: string;
   // Taste profile — used to personalize how the menu is ordered for this child.
   palette?: 'adventurous' | 'likes' | 'picky';
+  // Per-child entrée personalization: favorites float to the top, hidden are removed.
+  favoriteEntrees?: string[];
+  hiddenEntrees?: string[];
   // Upgrade option ids this child always wants when offered (e.g. ['halal']) — auto-applied.
   defaultOptions?: string[];
   // Weekdays (0=Sun … 6=Sat) this child gets SCHOOL lunch — drives the order nudges so a
