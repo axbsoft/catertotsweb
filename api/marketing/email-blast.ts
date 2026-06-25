@@ -45,7 +45,7 @@ export default async function handler(req: any, res: any) {
     if (body.test) {
       if (!caller.email) { res.status(400).json({ error: "Your account has no email on file." }); return; }
       const merged = text.replace(/\{first_?name\}/gi, firstName(caller.name)).replace(/\{name\}/gi, String(caller.name || "there"));
-      const html = emailLayout({ heading: subject, bodyHtml: escapeHtml(merged).replace(/\n/g, "<br>") });
+      const html = await emailLayout({ heading: subject, bodyHtml: escapeHtml(merged).replace(/\n/g, "<br>") });
       const ok = await sendEmail({ to: caller.email, subject: `[Test] ${subject}`, html });
       res.status(ok ? 200 : 502).json({ ok, test: true, sent: ok ? 1 : 0 });
       return;

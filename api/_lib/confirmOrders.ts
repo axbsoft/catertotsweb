@@ -416,7 +416,7 @@ export async function confirmCheckout(
         await sendEmail({
           to: email,
           subject: `Your CaterTots order is confirmed 🎉`,
-          html: emailLayout({ heading: "Order confirmed 🎉", bodyHtml: body, cta: { label: "View your orders", url: "https://app.catertots.com" } }),
+          html: await emailLayout({ heading: "Order confirmed 🎉", bodyHtml: body, cta: { label: "View your orders", url: "https://app.catertots.com" } }),
           text: `Your ${confirmed} lunch(es) are confirmed. Meal total $${serverMealTotal.toFixed(2)}.`,
         });
       }

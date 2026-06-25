@@ -63,7 +63,7 @@ export async function mintGiftCard(
       await sendEmail({
         to: dest,
         subject: `Your $${amount.toFixed(2)} CaterTots gift card 🎁`,
-        html: emailLayout({
+        html: await emailLayout({
           heading: "A CaterTots gift card is yours! 🎁",
           bodyHtml: `${params.message ? `<p style="margin:0 0 14px;font-style:italic">“${escapeHtml(params.message)}”</p>` : ""}
             <p style="margin:0 0 14px">Here's your gift card worth <b>$${amount.toFixed(2)}</b> of healthy school lunches.</p>

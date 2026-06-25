@@ -36,7 +36,7 @@ export default async function handler(req: any, res: any) {
       if (to) await sendEmail({
         to, replyTo: email,
         subject: `New schools lead: ${school || name}`,
-        html: emailLayout({
+        html: await emailLayout({
           heading: "New schools inquiry",
           bodyHtml: `<p><b>Name:</b> ${escapeHtml(name)}</p><p><b>School:</b> ${escapeHtml(school) || "—"}</p><p><b>Email:</b> ${escapeHtml(email)}</p><p><b>Phone:</b> ${escapeHtml(phone) || "—"}</p><p><b>Message:</b><br>${escapeHtml(message).replace(/\n/g, "<br>") || "—"}</p>`,
         }),

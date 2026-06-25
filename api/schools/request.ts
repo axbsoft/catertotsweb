@@ -59,7 +59,7 @@ export default async function handler(req: any, res: any) {
       await sendEmail({
         to: parentEmail,
         subject: `You're on the list for ${schoolName} 🎒`,
-        html: emailLayout({
+        html: await emailLayout({
           heading: "We'll check with your school 🙌",
           bodyHtml:
             `<p style="margin:0 0 12px">Thanks, ${escapeHtml(parentName.split(" ")[0] || "there")}! We don't serve <b>${escapeHtml(schoolName)}</b> just yet — but we've added you to the list and we'll reach out to the school to get healthy lunches going.</p>` +

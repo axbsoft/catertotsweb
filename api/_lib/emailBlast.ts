@@ -1,7 +1,7 @@
 // Shared email-blast delivery — used by the immediate endpoint AND the scheduled
 // runner so both behave identically. Resolves the audience, sends one individual
 // email per recipient, and logs the run. Best-effort; never throws past the caller.
-import { sendEmail, emailLayout, escapeHtml } from "./email.js";
+import { sendEmail, emailLayout, escapeHtml, getEmailBranding } from "./email.js";
 import { unsubUrl } from "./unsub.js";
 
 const firstName = (n?: string) => (String(n || "").trim().split(/\s+/)[0] || "there");
@@ -35,11 +35,12 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
   const userIds = (p.userIds || []).map(String).filter(Boolean);
   const promotional = !!p.promotional;
 
+  const branding = await getEmailBranding();
   const buildHtml = (u: any) => {
     const footer = promotional
       ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e"><a href="${unsubUrl(u.id || p.sentByUid || "")}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
       : "";
-    return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${footer}` });
+    return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${footer}`, branding });
   };
 
   let skippedOptOut = 0, skippedNoEmail = 0;
@@ -73,13 +74,14 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
   let sent = 0, failed = 0;
   const BATCH = 20;
   for (let i = 0; i < recipients.length; i += BATCH) {
-    await Promise.all(recipients.slice(i, i + BATCH).map((u) =>
-      sendEmail({ to: u.email, subject, html: buildHtml(u) }).then((ok) => { ok ? sent++ : failed++; }).catch(() => { failed++; })
-    ));
+    await Promise.all(recipients.slice(i, i + BATCH).map(async (u) => {
+      const html = await buildHtml(u);
+      return sendEmail({ to: u.email, subject, html }).then((ok) => { ok ? sent++ : failed++; }).catch(() => { failed++; });
+    }));
   }
 
   if (p.copyToSelf && p.senderEmail) {
-    await sendEmail({ to: p.senderEmail, subject: `[Copy] ${subject}`, html: buildHtml({ id: p.sentByUid, name: p.sentByName }) }).catch(() => {});
+    await sendEmail({ to: p.senderEmail, subject: `[Copy] ${subject}`, html: await buildHtml({ id: p.sentByUid, name: p.sentByName }) }).catch(() => {});
   }
 
   try {

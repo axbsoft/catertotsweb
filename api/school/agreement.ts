@@ -134,7 +134,7 @@ export default async function handler(req: any, res: any) {
                 ${rows}
               </table>
               <p style="margin:14px 0 0;font-size:12px;color:#a8a29e">A full copy is available in your CaterTots portal. ${escapeHtml(COMPANY)}.</p>`;
-            const html = emailLayout({ heading: "Food Service Agreement signed ✅", bodyHtml });
+            const html = await emailLayout({ heading: "Food Service Agreement signed ✅", bodyHtml });
             const recipients = [String(caller.data.email || ""), process.env.AGREEMENT_NOTIFY_EMAIL || "billing@catertots.com"].filter(Boolean);
             for (const to of recipients) await sendEmail({ to, subject: `CaterTots agreement signed — ${schoolName}`, html });
           } catch (e) { console.warn("agreement email failed:", e); }

@@ -82,7 +82,7 @@ export default async function handler(req: any, res: any) {
           await sendEmail({
             to: email,
             subject: `You've been added to ${owner.schoolName || "your school"} on CaterTots`,
-            html: emailLayout({
+            html: await emailLayout({
               heading: "Welcome to the team 🍎",
               bodyHtml: `<p style="margin:0 0 14px">You've been added as a team member for <b>${owner.schoolName || "your school"}</b> on CaterTots. Set your password to sign in:</p>`,
               cta: { label: "Set your password", url: resetLink },

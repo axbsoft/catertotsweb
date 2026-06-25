@@ -360,7 +360,7 @@ export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"):
       when === "evening"
         ? `Here's what's packed for ${escapeHtml(dayLabel)}:`
         : `Have a great ${escapeHtml(dayLabel)} — here's today's lunch:`;
-    const html = emailLayout({
+    const html = await emailLayout({
       heading,
       bodyHtml:
         `<p style="margin:0 0 12px">${intro}</p>` +
@@ -431,7 +431,7 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
           `<td style="padding:8px 0;color:#57534e">${cell}</td></tr>`;
       })
       .join("");
-    const html = emailLayout({
+    const html = await emailLayout({
       heading: `Next week's lunches 🗓️`,
       bodyHtml:
         `<p style="margin:0 0 12px">Here's your plan for the week of ${escapeHtml(weekStartLabel)}. Anything marked “No order yet” can still be added before the cutoff.</p>` +

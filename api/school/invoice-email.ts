@@ -88,7 +88,7 @@ export default async function handler(req: any, res: any) {
     const ok = await sendEmail({
       to,
       subject: `CaterTots invoice ${inv.invoiceNumber || ""} — $${total.toFixed(2)} due ${fmt(inv.dueDate)}`,
-      html: emailLayout({ heading: `Invoice ${inv.invoiceNumber || ""}`, bodyHtml }),
+      html: await emailLayout({ heading: `Invoice ${inv.invoiceNumber || ""}`, bodyHtml }),
     });
     if (!ok) { res.status(502).json({ error: "Could not send the invoice email." }); return; }
     res.status(200).json({ ok: true, to });

@@ -21,7 +21,7 @@ export default async function handler(req: any, res: any) {
     if (!to || lines.length === 0) { res.status(400).json({ error: "Missing recipient or transcript." }); return; }
 
     const rows = lines.map((l) => `<p style="margin:4px 0;color:#57534e;font-size:14px">${escapeHtml(l)}</p>`).join("");
-    const html = emailLayout({
+    const html = await emailLayout({
       heading: "Your support conversation",
       bodyHtml: `<p style="margin:0 0 12px">Hi ${escapeHtml(name) || "there"}, here's a copy of our conversation:</p>
         <div style="background:#fafaf9;border:1px solid #f5f5f4;border-radius:14px;padding:14px 16px">${rows}</div>

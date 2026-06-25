@@ -21,7 +21,7 @@ async function inviteWaitlist(adminSdk: any, schoolName: string): Promise<number
     const ok = await sendEmail({
       to: r.parentEmail,
       subject: `${schoolName} is on CaterTots — finish your signup 🎉`,
-      html: emailLayout({
+      html: await emailLayout({
         heading: `${escapeHtml(schoolName)} is live! 🎉`,
         bodyHtml:
           `<p style="margin:0 0 12px">Great news, ${escapeHtml(String(r.parentName || "there").split(" ")[0])} — <b>${escapeHtml(schoolName)}</b> is now set up on CaterTots. You can create your account and order healthy lunches.</p>`,

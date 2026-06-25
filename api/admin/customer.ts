@@ -58,7 +58,7 @@ export default async function handler(req: any, res: any) {
           await sendEmail({
             to: newEmail,
             subject: "Your CaterTots account access",
-            html: emailLayout({
+            html: await emailLayout({
               heading: "You've been given CaterTots access",
               bodyHtml: `<p style="margin:0 0 14px">Your organization's CaterTots account has been assigned to this email. Set your password to sign in:</p>`,
               cta: { label: "Set your password", url: resetLink },
