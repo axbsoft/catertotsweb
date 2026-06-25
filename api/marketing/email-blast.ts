@@ -49,10 +49,18 @@ export default async function handler(req: any, res: any) {
     const schoolSet = new Set(schoolIds);
     const test = !!body.test;       // send only to the caller, as a preview
     const copyToSelf = !!body.copyToSelf;
+    // Operational (default) vs promotional. Operational = a service message to customers:
+    // it reaches everyone (ignores the marketing opt-out) and carries a "manage preferences"
+    // link, NOT a blanket unsubscribe. Promotional re-applies marketing rules: skip opted-out
+    // recipients and include a real one-click unsubscribe (CAN-SPAM).
+    const promotional = !!body.promotional;
+    const appBase = (process.env.PUBLIC_BASE_URL || "https://catertots.com").replace(/\/$/, "");
 
-    // Build the rendered email for one recipient (branded shell + unsubscribe footer).
+    // Build the rendered email for one recipient (branded shell + appropriate footer).
     const buildHtml = (u: any) => {
-      const footer = `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e">You're receiving this because you have a CaterTots account. <a href="${unsubUrl(u.id || uid)}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from emails like this</a>.</p>`;
+      const footer = promotional
+        ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e">You're receiving this because you have a CaterTots account. <a href="${unsubUrl(u.id || uid)}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
+        : `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e">You're receiving this because you have a CaterTots account. <a href="${appBase}/?tab=account" style="color:#a8a29e;text-decoration:underline">Manage your email preferences</a>.</p>`;
       return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${footer}` });
     };
 
@@ -78,7 +86,7 @@ export default async function handler(req: any, res: any) {
           : (u.students || []).some((s: any) => schoolSet.has(String(s.schoolId)));
         if (!matches) return;
       }
-      if (u.commPrefs?.marketing === false) { skippedOptOut++; return; } // honor opt-out
+      if (promotional && u.commPrefs?.marketing === false) { skippedOptOut++; return; } // honor opt-out for promos only
       if (!u.email) { skippedNoEmail++; return; }
       recipients.push(u);
     });
@@ -101,7 +109,7 @@ export default async function handler(req: any, res: any) {
     // Log it (best-effort).
     try {
       await db.collection("email_blast_log").add({
-        subject, audience, schoolIds,
+        subject, audience, schoolIds, promotional,
         recipients: recipients.length, sent, failed, skippedOptOut, skippedNoEmail,
         sentByUid: uid, sentByName: String(caller.name || caller.email || "Staff"),
         sentAt: new Date().toISOString(),

@@ -790,7 +790,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
-  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[]; promotional: boolean }>({ subject: '', body: '', audience: 'all', schoolIds: [], promotional: false });
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -806,11 +806,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         const matches = role === 'SCHOOL_ADMIN' ? set.has(u.id) : (u.students || []).some((s: any) => set.has(String(s.schoolId)));
         if (!matches) return false;
       }
-      if ((u.commPrefs as any)?.marketing === false) return false;
+      // Marketing opt-out only excludes recipients for promotional sends; operational
+      // service notices reach every customer with an email.
+      if (emailBlast.promotional && (u.commPrefs as any)?.marketing === false) return false;
       if (!u.email) return false;
       return true;
     }).length;
-  }, [users, emailBlast.audience, emailBlast.schoolIds]);
+  }, [users, emailBlast.audience, emailBlast.schoolIds, emailBlast.promotional]);
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
     if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
@@ -822,7 +824,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, copyToSelf: emailBlastCopyMe, test }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, copyToSelf: emailBlastCopyMe, promotional: emailBlast.promotional, test }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
@@ -6583,7 +6585,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
                             <div>
                                 <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
-                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email an announcement to parents or schools — e.g. "No lunch this Friday" or "New allergy form." For operational notices; recurring promos belong in a dedicated email tool.</p>
+                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Service notices reach everyone; flip the promo switch below for marketing.</p>
                             </div>
 
                             <div>
@@ -6632,6 +6634,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             )}
 
+                            {/* Operational vs promotional — changes who it reaches and the footer */}
+                            <label className={`flex items-start gap-3 cursor-pointer rounded-2xl border p-3.5 transition-colors ${emailBlast.promotional ? 'bg-amber-50 border-amber-200' : 'bg-stone-50 border-stone-100'}`}>
+                                <input type="checkbox" checked={emailBlast.promotional} onChange={e => setEmailBlast(b => ({ ...b, promotional: e.target.checked }))} className="w-4 h-4 rounded accent-amber-500 mt-0.5" />
+                                <span className="min-w-0">
+                                    <span className="text-sm font-black text-stone-700">This is a promotional message</span>
+                                    <span className="block text-[12px] font-medium text-stone-500 mt-0.5">{emailBlast.promotional
+                                        ? 'Marketing rules on: opted-out customers are skipped and a one-click unsubscribe is added (required for promos).'
+                                        : 'Off = operational notice: reaches every customer with an email, with a “manage preferences” link instead of an unsubscribe.'}</span>
+                                </span>
+                            </label>
+
                             <label className="flex items-center gap-2.5 cursor-pointer">
                                 <input type="checkbox" checked={emailBlastCopyMe} onChange={e => setEmailBlastCopyMe(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
                                 <span className="text-sm font-bold text-stone-600">Email a copy to me</span>
@@ -6657,11 +6670,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}</p>
                             </div>
                             <div className="bg-stone-50 rounded-2xl border border-stone-100 p-4 text-[12px] font-medium text-stone-500 space-y-2">
-                                <p className="font-black text-stone-700 text-[11px] uppercase tracking-wide">Built-in safeguards</p>
+                                <p className="font-black text-stone-700 text-[11px] uppercase tracking-wide">{emailBlast.promotional ? 'Promotional — safeguards' : 'Operational notice'}</p>
                                 <p>✓ Sent individually — no one sees other addresses</p>
-                                <p>✓ Skips anyone who opted out of emails</p>
-                                <p>✓ Every email has a one-click unsubscribe</p>
                                 <p>✓ Obeys the comms kill switch in Integrations</p>
+                                {emailBlast.promotional ? (
+                                    <>
+                                        <p>✓ Skips customers who opted out of marketing</p>
+                                        <p>✓ One-click unsubscribe in every email</p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p>✓ Reaches <b>every</b> customer with an email</p>
+                                        <p>✓ Footer links to in-app preferences (no unsubscribe — these are service messages)</p>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </div>
