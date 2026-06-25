@@ -17,7 +17,7 @@ export default async function handler(req: any, res: any) {
       quickbooks: { configured: quickbooksConfigured(), connected: !!(qcfg?.refreshToken && qcfg?.realmId), companyName: qcfg?.companyName || null, env: QBO_ENV(), connectedAt: qcfg?.connectedAt || null },
       tuqiang: { configured: tuqiangConfigured() },
       stripe: { configured: !!process.env.STRIPE_SECRET_KEY },
-      email: { configured: !!(process.env.ZEPTOMAIL_TOKEN || (process.env.SES_ACCESS_KEY_ID && process.env.SES_SECRET_ACCESS_KEY)), provider: process.env.ZEPTOMAIL_TOKEN ? "ZeptoMail" : (process.env.SES_ACCESS_KEY_ID ? "Amazon SES" : null), from: process.env.EMAIL_FROM || null },
+      email: { configured: !!process.env.ZEPTOMAIL_TOKEN, provider: process.env.ZEPTOMAIL_TOKEN ? "ZeptoMail" : null, from: process.env.EMAIL_FROM || null },
       maps: { configured: !!process.env.VITE_GOOGLE_MAPS_API_KEY },
     });
   } catch (err: any) {
