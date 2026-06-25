@@ -588,6 +588,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [costTo, setCostTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [costData, setCostData] = useState<any | null>(null);
   const [costLoading, setCostLoading] = useState(false);
+  // Leads board (school demand + sales inquiries).
+  const [leadsData, setLeadsData] = useState<{ demand: any[]; inquiries: any[] } | null>(null);
+  const [leadsLoading, setLeadsLoading] = useState(false);
+  useEffect(() => {
+      if (activeTab !== 'leads') return;
+      let cancelled = false;
+      setLeadsLoading(true);
+      (async () => { try { const t = await auth.currentUser?.getIdToken(); const r = await fetch('/api/leads', { headers: t ? { Authorization: `Bearer ${t}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setLeadsData({ demand: d.demand || [], inquiries: d.inquiries || [] }); } catch { /* leave */ } finally { if (!cancelled) setLeadsLoading(false); } })();
+      return () => { cancelled = true; };
+  }, [activeTab]);
+  const setLeadStatus = async (key: string, status: string) => {
+      setLeadsData(prev => prev ? { demand: prev.demand.map(g => g.key === key ? { ...g, status } : g), inquiries: prev.inquiries.map(i => i.key === key ? { ...i, status } : i) } : prev);
+      try { const t = await auth.currentUser?.getIdToken(); await fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ key, status }) }); } catch { /* best-effort */ }
+  };
   const [integStatus, setIntegStatus] = useState<any | null>(null);
   const [integDetail, setIntegDetail] = useState<string | null>(null); // which integration is open (grid → detail)
   const [commsCfg, setCommsCfg] = useState<{ emailEnabled: boolean; notificationsEnabled: boolean; updatedByName?: string | null; updatedAt?: string | null } | null>(null);
@@ -1256,7 +1270,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu' || activeTab === 'marketing') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu' || activeTab === 'marketing' || activeTab === 'leads') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -3926,6 +3940,112 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         )}
 
 
+
+        {activeTab === 'leads' && (() => {
+            const customerEmails = new Set(users.map(u => String(u.email || '').toLowerCase()).filter(Boolean));
+            const statusPill: Record<string, string> = { new: 'bg-sky-50 text-sky-600', contacted: 'bg-amber-50 text-amber-600', won: 'bg-emerald-50 text-emerald-600', lost: 'bg-stone-100 text-stone-400' };
+            const StatusSelect = ({ k, value }: { k: string; value: string }) => (
+                <select value={value} onChange={e => setLeadStatus(k, e.target.value)} onClick={e => e.stopPropagation()} className={`text-[10px] font-black uppercase tracking-wide rounded-lg px-2 py-1 outline-none cursor-pointer border-0 ${statusPill[value] || statusPill.new}`}>
+                    {['new', 'contacted', 'won', 'lost'].map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+            );
+            const demand = leadsData?.demand || [];
+            const inquiries = leadsData?.inquiries || [];
+            return (
+                <div className="h-full animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
+                    <div>
+                        <h1 className="text-3xl font-black text-stone-800 font-display">Leads</h1>
+                        <p className="text-stone-500 font-medium text-sm mt-1">Schools and parents who aren't customers yet. They move to Customers automatically once they sign up.</p>
+                    </div>
+
+                    {leadsLoading && !leadsData ? (
+                        <p className="text-center text-stone-400 font-bold py-10">Loading…</p>
+                    ) : (
+                    <>
+                        {/* Pending school applications — approve to activate + auto-invite the waitlist */}
+                        {pendingSchools.length > 0 && (
+                            <div>
+                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Pending applications <span className="text-stone-400 normal-case font-bold">· {pendingSchools.length}</span></h3>
+                                <div className="grid sm:grid-cols-2 gap-3">
+                                    {pendingSchools.map(u => (
+                                        <div key={u.id} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm flex items-center justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="font-black text-stone-800 truncate">{u.schoolName || u.name}</p>
+                                                <p className="text-[12px] font-medium text-stone-400 truncate">{u.email}{u.city ? ` · ${u.city}` : ''}</p>
+                                            </div>
+                                            <div className="flex gap-2 shrink-0">
+                                                <button onClick={() => handleApproveSchool(u)} className="px-3 py-1.5 bg-brand-green text-white rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-brand-greenDark transition-colors">Approve</button>
+                                                <button onClick={() => handleRejectSchool(u)} className="px-3 py-1.5 bg-stone-100 text-stone-500 rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">Decline</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* School demand — parent waitlist grouped by school */}
+                        <div>
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">School demand <span className="text-stone-400 normal-case font-bold">· parents waiting for their school</span></h3>
+                            {demand.length === 0 ? (
+                                <div className="bg-white rounded-2xl border border-stone-100 p-8 text-center shadow-sm"><p className="font-bold text-stone-500">No school requests yet.</p><p className="text-sm text-stone-400 font-medium mt-1">When a parent signs up and their school isn't listed, it shows up here.</p></div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {demand.map(g => {
+                                        const joined = g.parents.filter((p: any) => customerEmails.has(String(p.email || '').toLowerCase())).length;
+                                        return (
+                                            <div key={g.key} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <p className="font-black text-stone-800">{g.schoolName}</p>
+                                                            <span className="text-[10px] font-black uppercase tracking-wide bg-brand-green/10 text-brand-green px-2 py-0.5 rounded-full">{g.count} waiting</span>
+                                                            {g.estStudents > 0 && <span className="text-[10px] font-bold text-stone-400">~{g.estStudents} students</span>}
+                                                            {joined > 0 && <span className="text-[10px] font-bold text-emerald-600">{joined} joined</span>}
+                                                        </div>
+                                                        <p className="text-[12px] font-medium text-stone-400 mt-0.5">{[g.city, g.state].filter(Boolean).join(', ') || 'Location not given'}</p>
+                                                    </div>
+                                                    <StatusSelect k={g.key} value={g.status} />
+                                                </div>
+                                                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                                    {g.parents.map((p: any, i: number) => {
+                                                        const isJoined = customerEmails.has(String(p.email || '').toLowerCase());
+                                                        return <a key={i} href={`mailto:${p.email}`} title={p.phone || ''} className={`text-[11px] font-bold px-2 py-1 rounded-lg ${isJoined ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-50 text-stone-500 hover:bg-stone-100'}`}>{p.name || p.email}{isJoined ? ' ✓' : ''}</a>;
+                                                    })}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* School inquiries — the /for-schools sales form */}
+                        <div>
+                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">School inquiries <span className="text-stone-400 normal-case font-bold">· from the sales page</span></h3>
+                            {inquiries.length === 0 ? (
+                                <div className="bg-white rounded-2xl border border-stone-100 p-8 text-center shadow-sm"><p className="font-bold text-stone-500">No inquiries yet.</p><p className="text-sm text-stone-400 font-medium mt-1">Submissions from the “Book a call” form on /for-schools land here.</p></div>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {inquiries.map(l => (
+                                        <div key={l.key} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <p className="font-black text-stone-800 truncate">{l.school || l.name}</p>
+                                                    <p className="text-[12px] font-medium text-stone-400 truncate"><a href={`mailto:${l.email}`} className="hover:text-brand-green">{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}{l.createdAt ? ` · ${new Date(l.createdAt).toLocaleDateString()}` : ''}</p>
+                                                    {l.message && <p className="text-[12px] text-stone-500 mt-1.5 line-clamp-2">{l.message}</p>}
+                                                </div>
+                                                <StatusSelect k={l.key} value={l.status} />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </>
+                    )}
+                </div>
+            );
+        })()}
 
         {activeTab === 'customers' && (
             <div className="h-full bg-white rounded-[3rem] p-8 shadow-xl shadow-stone-200/50 border border-stone-100 flex flex-col animate-in fade-in slide-in-from-bottom-4">
