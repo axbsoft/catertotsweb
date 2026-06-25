@@ -309,6 +309,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  // V2 ordering experience (opt-in beta toggle, per device). When on, the planner
+  // renders the new three-pane "Build a Lunch" layout instead of the classic calendar.
+  const [plannerV2, setPlannerV2] = useState<boolean>(() => { try { return localStorage.getItem('ct_planner_v2') === '1'; } catch { return false; } });
+  const togglePlannerV2 = (on: boolean) => { setPlannerV2(on); try { localStorage.setItem('ct_planner_v2', on ? '1' : '0'); } catch { /* ignore */ } if (!on) setSelectedDay(null); };
 
   // Opening a day's build-a-lunch should start at the top of the page (not wherever
   // the calendar was scrolled). Same when switching major views.
@@ -1805,6 +1809,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return days;
   }, [currentMonth]);
 
+  // V2 always has a day open (three-pane). Auto-select the first available weekday.
+  useEffect(() => {
+      if (plannerV2 && viewMode === 'planner' && !selectedDay && daysInWeek.length) setSelectedDay(daysInWeek[0]);
+  }, [plannerV2, viewMode, selectedDay, daysInWeek]);
+
   // Synchronize mobileFocusedDay with the first available day in the current week/month
   useEffect(() => {
       const daysSource = calendarView === 'week' ? daysInWeek : daysInMonth;
@@ -3166,10 +3175,236 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             );
         })()}
         {/* The calendar/planner hides while a day is open, so Build-a-Lunch is a full page (nav stays). */}
-        {viewMode === 'planner' && (
+        {/* ── V2 ordering experience (opt-in beta) ───────────────────────────── */}
+        {viewMode === 'planner' && plannerV2 && (() => {
+            const day = selectedDay || daysInWeek[0] || null;
+            const dateStr = day ? formatDateKey(day) : '';
+            const win = day ? getDayWindow(dateStr) : 'closed';
+            const findItem = (id?: string | null) => id ? menuItems.find(i => i.id === id) : undefined;
+            const getPrice = (item: MenuItem) => portionPrice(item, mealSelection.portionSize);
+            const optDelta = (id?: string | null) => {
+                if (!id) return 0;
+                const avail = availableItemOptions(findItem(id), activeSchoolDiet).map(o => o.id);
+                return itemOptionsDelta(findItem(id), (mealSelection.selectedOptions[id] || []).filter(x => avail.includes(x)));
+            };
+            const daily = day ? getDailyMenu(day) : [];
+            let entrees = daily.filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
+            entrees = sortMenuForPalette(entrees, activeStudent?.palette);
+            entrees = [...entrees].sort((a, b) => (isFav(b.id) ? 1 : 0) - (isFav(a.id) ? 1 : 0)); // favorites float
+            const sides = daily.filter(i => i.category === 'side' || i.category === 'snack');
+            const drinks = daily.filter(i => i.category === 'drink');
+            const childAllergies = activeStudent?.allergies || [];
+            const selItems = [mealSelection.entreeId, ...mealSelection.sideIds, mealSelection.drinkId].map(findItem);
+            const mealConflicts = mealAllergenConflicts(childAllergies, selItems);
+            const blockedByAllergy = mealConflicts.length > 0 && (!!activeStudent?.strictMode);
+            const mealCovered = activeStudent?.subscription?.status === 'active' && win !== 'emergency';
+            let mealTotal = 0;
+            if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if (i) mealTotal += getPrice(i) + optDelta(mealSelection.entreeId); }
+            mealSelection.sideIds.forEach(id => { const i = findItem(id); if (i) mealTotal += getPrice(i) + optDelta(id); });
+            if (mealSelection.drinkId) { const i = findItem(mealSelection.drinkId); if (i) mealTotal += getPrice(i) + optDelta(mealSelection.drinkId); }
+            const pending = orders.filter(o => o.status === 'pending');
+            const pendingTotal = pending.reduce((a, b) => a + (b.totalPrice || 0), 0);
+            const scheduled = orders.filter(o => o.studentId === activeStudent?.id && (o.status === 'confirmed' || o.status === 'delivered'));
+            const nameOf = (id?: string | null) => findItem(id)?.name || 'Lunch';
+            const dayName = (d: string) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : '';
+            const sidesPicked = mealSelection.sideIds.length;
+            const drinkIncluded = (() => { const dr = findItem(mealSelection.drinkId); return dr ? getPrice(dr) === 0 : false; })();
+            const initial = (activeStudent?.name || '?').charAt(0).toUpperCase();
+            return (
+                <div className="mt-2 animate-in fade-in pb-16">
+                    {/* Beta bar */}
+                    <div className="flex items-center justify-between gap-3 mb-5 bg-violet-50 border border-violet-100 rounded-2xl px-4 py-2.5">
+                        <p className="text-[13px] font-bold text-violet-700">✨ You're trying the <b>new ordering experience</b> (beta).</p>
+                        <button onClick={() => togglePlannerV2(false)} className="text-[11px] font-black uppercase tracking-wide text-violet-500 hover:text-violet-700 whitespace-nowrap">Switch to classic</button>
+                    </div>
+
+                    {/* Student header */}
+                    <div className="bg-emerald-50/60 border border-emerald-100 rounded-3xl px-5 py-4 mb-5 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-full bg-pink-400 text-white font-black text-lg flex items-center justify-center shrink-0">{initial}</div>
+                            <div className="min-w-0">
+                                <p className="font-black text-stone-800 text-lg leading-tight truncate">{activeStudent?.name || 'Your child'}</p>
+                                <p className="text-[13px] font-medium text-stone-500 truncate">{activeStudent?.schoolName || activeSchoolName}{activeStudent?.grade ? ` · ${activeStudent.grade}` : ''}</p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {students.length > 1 && (
+                                <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="text-[12px] font-bold text-stone-600 bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 outline-none">
+                                    {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                            )}
+                            <span className={`text-[11px] font-black px-2.5 py-1 rounded-full ${(activeStudent?.allergies || []).length ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>{(activeStudent?.allergies || []).length ? `${activeStudent!.allergies!.length} allergen${activeStudent!.allergies!.length === 1 ? '' : 's'}` : 'No allergies'}</span>
+                        </div>
+                    </div>
+
+                    <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">
+                        {/* LEFT — build a lunch */}
+                        <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-5 sm:p-6">
+                            <div className="flex items-center justify-between mb-4">
+                                <h2 className="text-lg font-black text-stone-800 font-display flex items-center gap-2">📅 Build a Lunch</h2>
+                                {day && <span className="text-[12px] font-bold text-stone-400">Week of {daysInWeek[0] ? daysInWeek[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>}
+                            </div>
+                            {/* Day tabs */}
+                            <div className="flex gap-2 flex-wrap mb-5">
+                                {daysInWeek.map(d => {
+                                    const ds = formatDateKey(d); const on = dateStr === ds;
+                                    return (
+                                        <button key={ds} onClick={() => setSelectedDay(d)} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}>
+                                            <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                            <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {win === 'closed' ? (
+                                <p className="text-center text-stone-400 font-bold py-10">Ordering is closed for this day.</p>
+                            ) : entrees.length === 0 ? (
+                                <p className="text-center text-stone-400 font-bold py-10">No menu published for this day yet.</p>
+                            ) : (
+                                <>
+                                    {/* Entrées */}
+                                    <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">1. Pick an entrée</p>
+                                    <div className="grid sm:grid-cols-3 gap-3 mb-6">
+                                        {entrees.map(e => {
+                                            const on = mealSelection.entreeId === e.id;
+                                            const unsafe = allergenConflicts(childAllergies, e).length > 0;
+                                            return (
+                                                <button key={e.id} disabled={unsafe && !!activeStudent?.strictMode} onClick={() => handleSelectEntree(e.id)} className={`text-left rounded-2xl border-2 overflow-hidden transition-all relative ${on ? 'border-brand-green ring-2 ring-emerald-100' : 'border-stone-100 hover:border-stone-200'} ${unsafe && activeStudent?.strictMode ? 'opacity-50' : ''}`}>
+                                                    {isFav(e.id) && <span className="absolute top-2 right-2 z-10 text-rose-500 text-lg drop-shadow">♥</span>}
+                                                    <div className="h-28 bg-stone-100">{e.image && <img src={e.image} alt="" className="w-full h-full object-cover" />}</div>
+                                                    <div className="p-3">
+                                                        <p className="font-black text-stone-800 text-sm leading-tight">{e.name}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{unsafe ? <span className="text-rose-500">⚠ Contains allergen</span> : ((e.tags || []).slice(0, 2).join(' · ') || ' ')}</p>
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Sides */}
+                                    {sides.length > 0 && (
+                                        <>
+                                            <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">2. Pick 2 sides <span className="text-stone-300 normal-case tracking-normal">· {sidesPicked}/2</span></p>
+                                            <div className="grid sm:grid-cols-3 gap-3 mb-6">
+                                                {sides.map(s => {
+                                                    const on = mealSelection.sideIds.includes(s.id);
+                                                    const full = sidesPicked >= 2 && !on;
+                                                    return (
+                                                        <button key={s.id} disabled={full} onClick={() => handleUpdateSideQuantity(s.id, on ? -1 : 1)} className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border-2 transition-all ${on ? 'border-brand-green bg-emerald-50/50' : full ? 'border-stone-100 opacity-40' : 'border-stone-100 hover:border-stone-200'}`}>
+                                                            <span className="flex items-center gap-2 min-w-0">{s.image && <img src={s.image} alt="" className="w-7 h-7 rounded-lg object-cover shrink-0" />}<span className="font-bold text-stone-700 text-sm truncate">{s.name}</span></span>
+                                                            <span className={`w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center text-[10px] ${on ? 'bg-brand-green border-brand-green text-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {/* Drink */}
+                                    {drinks.length > 0 && (
+                                        <>
+                                            <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">3. Drink{drinkIncluded ? ' (included)' : ''}</p>
+                                            <div className="grid sm:grid-cols-3 gap-3 mb-6">
+                                                {drinks.map(dr => {
+                                                    const on = mealSelection.drinkId === dr.id;
+                                                    return (
+                                                        <button key={dr.id} onClick={() => handleSelectDrink(dr.id)} className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border-2 transition-all ${on ? 'border-brand-green bg-emerald-50/50' : 'border-stone-100 hover:border-stone-200'}`}>
+                                                            <span className="flex items-center gap-2 min-w-0">{dr.image && <img src={dr.image} alt="" className="w-7 h-7 rounded-lg object-cover shrink-0" />}<span className="font-bold text-stone-700 text-sm truncate">{dr.name}</span></span>
+                                                            {on && <span className="text-[10px] font-black text-brand-green uppercase">{getPrice(dr) === 0 ? 'Included' : `$${getPrice(dr).toFixed(2)}`}</span>}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    {/* Total + add */}
+                                    <div className="flex items-center justify-between gap-3 bg-stone-50 rounded-2xl p-4 mt-2">
+                                        <div>
+                                            <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Meal total</p>
+                                            <p className="text-2xl font-black text-stone-800 font-display">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</p>
+                                        </div>
+                                        <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy} className="px-5 py-3.5 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+                                            <span className="text-base leading-none">＋</span> Add to Cart
+                                        </button>
+                                    </div>
+                                    {blockedByAllergy && <p className="text-[12px] font-bold text-rose-500 mt-2">⚠ This meal contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>}
+                                </>
+                            )}
+                        </div>
+
+                        {/* RIGHT — cart */}
+                        <div className="lg:sticky lg:top-4 space-y-4">
+                            <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                                <div className="bg-brand-green text-white px-5 py-3 flex items-center justify-between">
+                                    <span className="font-black flex items-center gap-2">🛍️ Your Cart</span>
+                                    <span className="text-[11px] font-black bg-white/20 px-2 py-0.5 rounded-full">{pending.length} lunch{pending.length === 1 ? '' : 'es'}</span>
+                                </div>
+                                {pending.length === 0 ? (
+                                    <p className="text-center text-stone-400 font-medium text-sm py-8 px-4">Your cart is empty. Build a lunch and add it here.</p>
+                                ) : (
+                                    <div className="divide-y divide-stone-50">
+                                        {pending.map(o => {
+                                            const sideNames = (o.sideIds || []).map(nameOf);
+                                            const drink = o.drinkId ? nameOf(o.drinkId) : null;
+                                            const child = students.find(s => s.id === o.studentId);
+                                            return (
+                                                <div key={o.id} className="flex gap-3 px-4 py-3">
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="font-black text-stone-800 text-sm leading-tight">{o.entreeName || nameOf(o.entreeId)}</p>
+                                                        <p className="text-[11px] font-medium text-stone-400 mt-0.5">{dayName(o.date)}{child ? ` · ${child.name?.split(' ')[0]}` : ''}</p>
+                                                        <p className="text-[11px] font-medium text-stone-400">{[...sideNames, drink].filter(Boolean).join(' · ')}</p>
+                                                    </div>
+                                                    <div className="text-right shrink-0">
+                                                        <p className="font-black text-stone-800 text-sm">${(o.totalPrice || 0).toFixed(2)}</p>
+                                                        <button onClick={() => onCancelOrder(o.id, false, true)} title="Remove" className="text-stone-300 hover:text-brand-red text-xs mt-1">🗑</button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                {pending.length > 0 && (
+                                    <div className="px-5 py-4 border-t border-stone-100">
+                                        <div className="flex items-center justify-between mb-3"><span className="font-bold text-stone-500 text-sm">Subtotal</span><span className="text-xl font-black text-stone-800 font-display">${pendingTotal.toFixed(2)}</span></div>
+                                        <button onClick={() => setViewMode('checkout')} className="w-full py-3.5 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors flex items-center justify-center gap-2">Checkout <span>›</span></button>
+                                        <p className="text-[11px] font-medium text-stone-400 text-center mt-2">🕒 Edit for free until 11:30 PM the night before</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Your Orders */}
+                    {scheduled.length > 0 && (
+                        <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm mt-5 overflow-hidden">
+                            <div className="flex items-center justify-between px-5 py-3 border-b border-stone-50"><h3 className="font-black text-stone-800">Your Orders</h3><span className="text-[11px] font-bold text-stone-400">{scheduled.length} total</span></div>
+                            <div className="divide-y divide-stone-50">
+                                {scheduled.map(o => (
+                                    <div key={o.id} className="flex items-center gap-3 px-5 py-3">
+                                        <span className="font-bold text-stone-800 text-sm flex-1 min-w-0 truncate">{o.entreeName || nameOf(o.entreeId)}</span>
+                                        <span className="text-[12px] text-stone-400 hidden sm:block">{dayName(o.date)}</span>
+                                        <span className="text-[10px] font-black uppercase tracking-wide bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-full">scheduled</span>
+                                        <span className="font-black text-stone-800 text-sm">${(o.totalPrice || 0).toFixed(2)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        })()}
+
+        {viewMode === 'planner' && !plannerV2 && (
             <div className="mt-2">
                  {/* Calendar hides while a day is open so Build-a-Lunch is a full page (nav stays). */}
                  {!selectedDay && (<>
+                 {/* Opt-in to the new ordering experience */}
+                 <button onClick={() => togglePlannerV2(true)} className="w-full mb-5 flex items-center justify-between gap-3 bg-violet-50 border border-violet-100 rounded-2xl px-4 py-3 text-left hover:bg-violet-100/70 transition-colors">
+                     <span className="text-[13px] font-bold text-violet-700">✨ Try our new ordering experience — everything on one screen.</span>
+                     <span className="text-[11px] font-black uppercase tracking-wide text-violet-500 whitespace-nowrap">Try it →</span>
+                 </button>
                  {/* First-run activation checklist — guides a new parent to their first order */}
                  <GettingStarted
                      userId={user.id}
