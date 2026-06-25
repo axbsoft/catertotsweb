@@ -611,7 +611,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setCommsSaving(null);
   };
   // Outbound webhooks (Integrations → Webhooks).
-  type Webhook = { id: string; url: string; label?: string | null; events: string[]; active: boolean; secret?: string | null; lastStatus?: any; lastEvent?: string | null; lastDeliveryAt?: string | null; failureCount?: number; createdByName?: string | null };
+  type Webhook = { id: string; url: string; label?: string | null; events: string[]; active: boolean; secret?: string | null; lastStatus?: any; lastEvent?: string | null; lastDeliveryAt?: string | null; failureCount?: number; autoDisabledAt?: string | null; autoDisabledReason?: string | null; createdByName?: string | null };
   const [webhooks, setWebhooks] = useState<Webhook[]>([]);
   const [webhookEvents, setWebhookEvents] = useState<string[]>([]);
   const [newWebhookUrl, setNewWebhookUrl] = useState('');
@@ -653,6 +653,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setWebhookBusy(id);
       try { const d = await webhookFetch('DELETE', { id }); if (d?.ok) setWebhooks(w => w.filter(x => x.id !== id)); } catch { /* noop */ }
       setWebhookBusy(null);
+  };
+  const rotateWebhook = async (id: string) => {
+      if (!confirm('Rotate this signing secret? The current secret stops working immediately — update it wherever you verify deliveries.')) return;
+      setWebhookBusy(id);
+      try { const d = await webhookFetch('POST', { id, rotate: true }); if (d?.ok && d.webhook) { setWebhooks(w => w.map(x => x.id === id ? d.webhook : x)); setRevealedSecrets(s => ({ ...s, [id]: true })); setWebhookMsg('Signing secret rotated.'); } } catch { /* noop */ }
+      setWebhookBusy(null);
+  };
+  const [editingEventsId, setEditingEventsId] = useState<string | null>(null);
+  const toggleWebhookEvent = (w: Webhook, ev: string) => {
+      const all = !w.events || w.events.length === 0;          // empty list = all events
+      const base = all ? [...webhookEvents] : [...w.events];
+      const has = base.includes(ev);
+      const next = has ? base.filter(e => e !== ev) : [...base, ev];
+      // If they end up with everything selected, store [] (= all, incl. future events).
+      updateWebhook(w.id, { events: next.length >= webhookEvents.length ? [] : next });
   };
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
@@ -4251,8 +4266,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <div className="flex items-center gap-2 flex-wrap">
                                                     {w.label && <span className="font-black text-stone-800 text-sm">{w.label}</span>}
                                                     <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${w.active ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-200 text-stone-500'}`}>{w.active ? 'Active' : 'Paused'}</span>
+                                                    {!w.active && w.autoDisabledAt && <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-rose-100 text-rose-600" title={w.autoDisabledReason || ''}>Auto-paused</span>}
                                                     {w.lastStatus != null && <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>last: {String(w.lastStatus)}</span>}
                                                 </div>
+                                                {!w.active && w.autoDisabledAt && <p className="text-[11px] font-bold text-rose-500 mt-1">{w.autoDisabledReason || 'Auto-paused after repeated failures.'} Fix the endpoint, then Resume.</p>}
                                                 <p className="text-[12px] font-mono text-stone-500 truncate mt-1">{w.url}</p>
                                                 <p className="text-[11px] font-bold text-stone-400 mt-1">
                                                     {(w.events || []).join(', ') || 'all events'}
@@ -4265,20 +4282,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         <code className="text-[11px] font-mono text-stone-500 bg-white border border-stone-200 rounded px-1.5 py-0.5">{revealed ? w.secret : '••••••••••••'}</code>
                                                         <button onClick={() => setRevealedSecrets(s => ({ ...s, [w.id]: !revealed }))} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600">{revealed ? 'Hide' : 'Reveal'}</button>
                                                         {revealed && <button onClick={() => navigator.clipboard?.writeText(w.secret || '')} className="text-[10px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">Copy</button>}
+                                                        <button onClick={() => rotateWebhook(w.id)} disabled={webhookBusy === w.id} className="text-[10px] font-black uppercase tracking-wide text-amber-600 hover:text-amber-700 disabled:opacity-40">Rotate</button>
                                                     </div>
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-1.5 shrink-0">
+                                                <button onClick={() => setEditingEventsId(id => id === w.id ? null : w.id)} title="Choose which events to send" className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border transition-colors ${editingEventsId === w.id ? 'bg-stone-900 text-white border-stone-900' : 'bg-white border-stone-200 text-stone-600 hover:bg-stone-100'}`}>Events</button>
                                                 <button onClick={() => testWebhook(w.id)} disabled={webhookBusy === `test:${w.id}`} title="Send a test ping" className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40">{webhookBusy === `test:${w.id}` ? '…' : 'Test'}</button>
                                                 <button onClick={() => updateWebhook(w.id, { active: !w.active })} disabled={webhookBusy === w.id} title={w.active ? 'Pause' : 'Resume'} className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40">{w.active ? 'Pause' : 'Resume'}</button>
                                                 <button onClick={() => deleteWebhook(w.id)} disabled={webhookBusy === w.id} title="Delete" className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-400 hover:text-brand-red hover:bg-rose-50 transition-colors disabled:opacity-40">Delete</button>
                                             </div>
                                         </div>
+                                        {/* Per-endpoint event filter */}
+                                        {editingEventsId === w.id && (
+                                            <div className="mt-3 pt-3 border-t border-stone-200">
+                                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Send only these events <span className="normal-case tracking-normal text-stone-300">· all checked = everything (incl. new types)</span></p>
+                                                <div className="grid sm:grid-cols-2 gap-1">
+                                                    {webhookEvents.map(ev => {
+                                                        const all = !w.events || w.events.length === 0;
+                                                        const checked = all || w.events.includes(ev);
+                                                        return (
+                                                            <button key={ev} onClick={() => toggleWebhookEvent(w, ev)} disabled={webhookBusy === w.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-[11px] font-mono transition-colors ${checked ? 'bg-brand-green/10 text-stone-700' : 'bg-white text-stone-400 hover:bg-stone-100'}`}>
+                                                                <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${checked ? 'bg-brand-green text-white border-brand-green' : 'border-stone-300'}`}>{checked ? '✓' : ''}</span>
+                                                                <span className="truncate">{ev}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })}
                         </div>
-                        <p className="text-[11px] font-medium text-stone-400 mt-3">Each delivery is signed with <code className="font-mono">X-CaterTots-Signature</code> (HMAC-SHA256 of the body using the endpoint's secret). Payload includes <code className="font-mono">marketingOptIn</code> so you can respect opt-outs downstream.</p>
+                        <p className="text-[11px] font-medium text-stone-400 mt-3">Each delivery is signed with <code className="font-mono">X-CaterTots-Signature</code> = HMAC-SHA256 of <code className="font-mono">timestamp.body</code> (see <code className="font-mono">X-CaterTots-Timestamp</code>) using the endpoint's secret — verify it and reject stale timestamps to block replays. Endpoints auto-pause after repeated failures; rotate the secret if it ever leaks.</p>
                     </div>
                     )}
 

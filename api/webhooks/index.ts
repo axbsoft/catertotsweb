@@ -19,6 +19,8 @@ function shape(id: string, w: any) {
     lastEvent: w.lastEvent || null,
     lastDeliveryAt: w.lastDeliveryAt || null,
     failureCount: Number(w.failureCount) || 0,
+    autoDisabledAt: w.autoDisabledAt || null,
+    autoDisabledReason: w.autoDisabledReason || null,
     createdAt: w.createdAt || null,
     createdByName: w.createdByName || null,
   };
@@ -53,6 +55,16 @@ export default async function handler(req: any, res: any) {
         res.status(200).json({ ok: true, webhook: shape(fresh.id, fresh.data()) });
         return;
       }
+      // Rotate an endpoint's signing secret (old secret stops working immediately).
+      if (body.id && body.rotate) {
+        const ref = col.doc(String(body.id));
+        const doc = await ref.get();
+        if (!doc.exists) { res.status(404).json({ error: "Webhook not found." }); return; }
+        await ref.set({ secret: newWebhookSecret(), secretRotatedAt: new Date().toISOString() }, { merge: true });
+        const fresh = await ref.get();
+        res.status(200).json({ ok: true, webhook: shape(fresh.id, fresh.data()) });
+        return;
+      }
       // Create a new endpoint (SSRF-guarded).
       const urlErr = await validateWebhookUrl(body.url);
       if (urlErr) { res.status(400).json({ error: urlErr }); return; }
@@ -81,7 +93,12 @@ export default async function handler(req: any, res: any) {
       if (!body.id) { res.status(400).json({ error: "Missing id." }); return; }
       const ref = col.doc(String(body.id));
       const patch: Record<string, any> = {};
-      if (typeof body.active === "boolean") patch.active = body.active;
+      if (typeof body.active === "boolean") {
+        patch.active = body.active;
+        // Resuming (manually or after an auto-pause) clears the failure streak so it
+        // isn't immediately re-disabled.
+        if (body.active) { patch.failureCount = 0; patch.autoDisabledAt = null; patch.autoDisabledReason = null; }
+      }
       if (typeof body.url === "string") { const e = await validateWebhookUrl(body.url); if (e) { res.status(400).json({ error: e }); return; } patch.url = body.url.trim(); }
       if (typeof body.label === "string") patch.label = body.label.trim() || null;
       if (Array.isArray(body.events)) patch.events = body.events.filter((e: string) => (WEBHOOK_EVENTS as readonly string[]).includes(e));

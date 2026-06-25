@@ -146,28 +146,42 @@ export function buildContactPayload(uid: string, u: any) {
   };
 }
 
+// Auto-pause an endpoint after this many consecutive failed deliveries, so a dead or
+// hostile URL isn't hammered forever (and customer data stops flowing to a stale host).
+const AUTO_DISABLE_AFTER = 15;
+
 async function deliver(ref: any, w: any, event: string, body: string): Promise<void> {
+  // Signature covers `timestamp.body` so receivers can reject stale/replayed deliveries.
+  const ts = Math.floor(Date.now() / 1000);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-CaterTots-Event": event,
+    "X-CaterTots-Timestamp": String(ts),
     "User-Agent": "CaterTots-Webhooks/1",
   };
-  if (w.secret) headers["X-CaterTots-Signature"] = "sha256=" + createHmac("sha256", w.secret).update(body).digest("hex");
+  if (w.secret) headers["X-CaterTots-Signature"] = "sha256=" + createHmac("sha256", w.secret).update(`${ts}.${body}`).digest("hex");
+
+  const record = async (statusVal: number | string, ok: boolean) => {
+    const failureCount = ok ? 0 : (Number(w.failureCount) || 0) + 1;
+    const patch: Record<string, any> = {
+      lastStatus: statusVal,
+      lastDeliveryAt: new Date().toISOString(),
+      lastEvent: event,
+      failureCount,
+    };
+    if (!ok && failureCount >= AUTO_DISABLE_AFTER && w.active !== false) {
+      patch.active = false;
+      patch.autoDisabledAt = new Date().toISOString();
+      patch.autoDisabledReason = `Auto-paused after ${failureCount} consecutive failures.`;
+    }
+    await ref.update(patch).catch(() => {});
+  };
+
   try {
     const r = await fetch(w.url, { method: "POST", headers, body, signal: AbortSignal.timeout(6000) });
-    await ref.update({
-      lastStatus: r.status,
-      lastDeliveryAt: new Date().toISOString(),
-      lastEvent: event,
-      failureCount: r.ok ? 0 : (Number(w.failureCount) || 0) + 1,
-    }).catch(() => {});
+    await record(r.status, r.ok);
   } catch (e: any) {
-    await ref.update({
-      lastStatus: String(e?.name === "TimeoutError" ? "timeout" : e?.message || "error").slice(0, 120),
-      lastDeliveryAt: new Date().toISOString(),
-      lastEvent: event,
-      failureCount: (Number(w.failureCount) || 0) + 1,
-    }).catch(() => {});
+    await record(String(e?.name === "TimeoutError" ? "timeout" : e?.message || "error").slice(0, 120), false);
   }
 }
 
