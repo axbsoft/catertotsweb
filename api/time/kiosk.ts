@@ -2,9 +2,12 @@
 // clock in/out — no individual login. Public clock action is gated by a kiosk code
 // (set by an admin, stored in app_config/timeclock). All writes via Admin SDK.
 //
-//   POST /api/time/kiosk { action:'set-code', code }   (admin) — set the kiosk code
-//   POST /api/time/kiosk { action:'verify', code }     (public) — tablet unlock check
-//   POST /api/time/kiosk { action:'clock', code, number } (public) — toggle a staff clock
+//   POST /api/time/kiosk { action:'set-code', code }      (admin) — set the kiosk code
+//   POST /api/time/kiosk { action:'verify', code }        (public) — tablet unlock check
+//   POST /api/time/kiosk { action:'clock', code, number } (public) — clock in, or (if
+//        already on shift) return the choice menu state
+//   POST /api/time/kiosk { action:'break', code, number } (public) — start / end a break
+//   POST /api/time/kiosk { action:'out',   code, number } (public) — end the shift
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -43,7 +46,7 @@ export default async function handler(req: any, res: any) {
 
     if (action === "verify") { res.status(200).json({ ok: true }); return; }
 
-    if (action === "clock") {
+    if (action === "clock" || action === "break" || action === "out") {
       const number = String(body.number || "").trim();
       if (!number) { res.status(200).json({ ok: false, error: "Enter your number." }); return; }
       const snap = await db.collection("users").where("clockPin", "==", number).limit(1).get();
@@ -51,32 +54,62 @@ export default async function handler(req: any, res: any) {
       const userDoc = snap.docs[0];
       const uid = userDoc.id;
       const u = userDoc.data() as any;
+      const name = u.name || "there";
       const openRef = db.collection("time_open").doc(uid);
       const openSnap = await openRef.get();
-      const nowIso = new Date().toISOString();
+      const open = openSnap.exists ? (openSnap.data() as any) : null;
+      const now = Date.now();
+      const nowIso = new Date(now).toISOString();
+      // Accumulated break minutes, including an in-progress break up to now.
+      const accruedBreak = (o: any) => (Number(o?.breakMins) || 0) + (o?.onBreak && o?.breakStartedAt ? Math.max(0, Math.round((now - new Date(o.breakStartedAt).getTime()) / 60000)) : 0);
 
-      if (openSnap.exists) {
-        // Clock OUT
-        const eid = (openSnap.data() as any).entryId;
-        const eRef = db.collection("time_entries").doc(eid);
+      // --- Clock in, or present the on-shift menu ---
+      if (action === "clock") {
+        if (open) {
+          const sinceMins = Math.max(0, Math.round((now - new Date(open.clockInAt).getTime()) / 60000));
+          res.status(200).json({ ok: true, action: "choose", name, onBreak: !!open.onBreak, sinceMins, breakMins: accruedBreak(open) });
+          return;
+        }
+        const ref = await db.collection("time_entries").add({
+          userId: uid, userName: name, role: u.role || "", date: todayStr(),
+          clockInAt: nowIso, clockOutAt: null, breakMins: 0, createdAt: nowIso, source: "kiosk",
+        });
+        await openRef.set({ entryId: ref.id, clockInAt: nowIso, breakMins: 0, onBreak: false });
+        res.status(200).json({ ok: true, action: "in", name, at: nowIso });
+        return;
+      }
+
+      if (!open) { res.status(200).json({ ok: false, error: "You're not clocked in." }); return; }
+
+      // --- Start / end a break ---
+      if (action === "break") {
+        if (open.onBreak) {
+          const added = open.breakStartedAt ? Math.max(0, Math.round((now - new Date(open.breakStartedAt).getTime()) / 60000)) : 0;
+          const breakMins = (Number(open.breakMins) || 0) + added;
+          await openRef.set({ onBreak: false, breakStartedAt: null, breakMins }, { merge: true });
+          res.status(200).json({ ok: true, action: "break-end", name, breakMins });
+        } else {
+          await openRef.set({ onBreak: true, breakStartedAt: nowIso }, { merge: true });
+          res.status(200).json({ ok: true, action: "break-start", name, breakMins: Number(open.breakMins) || 0 });
+        }
+        return;
+      }
+
+      // --- End shift (close any open break first; net out break time) ---
+      if (action === "out") {
+        const breakMins = accruedBreak(open);
+        const eRef = db.collection("time_entries").doc(open.entryId);
         const e = await eRef.get();
         let mins = 0;
         if (e.exists) {
-          mins = Math.max(0, Math.round((Date.now() - new Date((e.data() as any).clockInAt).getTime()) / 60000));
-          await eRef.update({ clockOutAt: nowIso, durationMins: mins });
+          const gross = Math.max(0, Math.round((now - new Date((e.data() as any).clockInAt).getTime()) / 60000));
+          mins = Math.max(0, gross - breakMins);
+          await eRef.update({ clockOutAt: nowIso, durationMins: mins, breakMins });
         }
         await openRef.delete();
-        res.status(200).json({ ok: true, action: "out", name: u.name || "there", mins });
+        res.status(200).json({ ok: true, action: "out", name, mins, breakMins });
         return;
       }
-      // Clock IN
-      const ref = await db.collection("time_entries").add({
-        userId: uid, userName: u.name || "Staff", role: u.role || "", date: todayStr(),
-        clockInAt: nowIso, clockOutAt: null, createdAt: nowIso, source: "kiosk",
-      });
-      await openRef.set({ entryId: ref.id, clockInAt: nowIso });
-      res.status(200).json({ ok: true, action: "in", name: u.name || "there", at: nowIso });
-      return;
     }
 
     res.status(400).json({ error: "Unknown action." });

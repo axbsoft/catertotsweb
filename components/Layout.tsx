@@ -245,11 +245,11 @@ const Layout: React.FC<LayoutProps> = ({
   // Internal (team) roles get the left sidebar; customers keep the top bar.
   const isInternal = userRole === Role.ADMIN || userRole === Role.SUPER_ADMIN || userRole === Role.STAFF;
   type AdminNavItem = { id: string; label: string; icon: React.ReactNode; onClick: () => void; active: boolean; external?: boolean; group: string };
+  const toNav = (tab: typeof allAdminTabs[number]): AdminNavItem => ({ id: tab.id, label: tab.label, icon: tab.icon, group: tab.group, onClick: () => { onSetAdminView?.(tab.id); setIsMobileMenuOpen(false); }, active: currentAdminView === tab.id });
   const adminNav: AdminNavItem[] = isInternal
     ? [
-        ...allAdminTabs
-          .filter(tab => tab.roles.includes(userRole))
-          .map(tab => ({ id: tab.id, label: tab.label, icon: tab.icon, group: tab.group, onClick: () => { onSetAdminView?.(tab.id); setIsMobileMenuOpen(false); }, active: currentAdminView === tab.id })),
+        // Everything except Drivers, which we place right under Kitchen Display below.
+        ...allAdminTabs.filter(tab => tab.roles.includes(userRole) && tab.id !== 'drivers').map(toNav),
         {
           id: 'kitchen-display',
           label: 'Kitchen Display',
@@ -259,6 +259,8 @@ const Layout: React.FC<LayoutProps> = ({
           active: false,
           external: true,
         },
+        // Drivers sits under Kitchen Display.
+        ...allAdminTabs.filter(tab => tab.id === 'drivers' && tab.roles.includes(userRole)).map(toNav),
       ]
     : [];
   const activeAdminLabel = adminNav.find(i => i.active)?.label || 'Dashboard';
