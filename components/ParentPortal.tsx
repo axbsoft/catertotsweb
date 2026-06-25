@@ -544,9 +544,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       if (!order.entreeId) return;
       const next = { ...(order.itemRatings || {}) };
       // Tapping the current rating again clears it.
-      if (next[order.entreeId] === rating) delete next[order.entreeId];
+      const cleared = next[order.entreeId] === rating;
+      if (cleared) delete next[order.entreeId];
       else next[order.entreeId] = rating;
       onRateOrder(order.id, next);
+      // Fire-and-forget the review.submitted webhook (only when a rating was set).
+      if (!cleared) {
+          (async () => {
+              try {
+                  const t = await auth.currentUser?.getIdToken();
+                  void fetch('/api/reviews/new', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ orderId: order.id, rating }) });
+              } catch { /* non-blocking */ }
+          })();
+      }
   };
 
   const RATING_OPTIONS: { v: MealRating; emoji: string; label: string }[] = [

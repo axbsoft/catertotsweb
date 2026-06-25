@@ -16,11 +16,18 @@ export const WEBHOOK_EVENTS = [
   "student.created",       // a parent added a child
   "order.placed",          // an order was confirmed (kitchen will make it)
   "order.paid",            // payment received for an order
+  "order.invoice_paid",    // a school's pay-by-check invoice settled
   "order.updated",         // a paid order's contents changed
   "order.cancelled",       // an order was cancelled
   "delivery.completed",    // a driver marked a school's lunch delivered
+  "review.submitted",      // a parent rated a meal
   "subscription.started",  // a Tots Club membership began
+  "subscription.paused",   // a membership was paused (vacation hold)
+  "subscription.resumed",  // a paused membership resumed
   "subscription.cancelled",// a membership ended
+  "school.activated",      // a pending school account was approved
+  "wallet.topped_up",      // a parent added wallet credit
+  "giftcard.purchased",    // a gift card was bought
   "payment.failed",        // a charge failed
   "lead.created",          // a school enquiry from the sales page
 ] as const;

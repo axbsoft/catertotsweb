@@ -2597,6 +2597,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       try {
           await updateDoc(doc(db, 'users', u.id), { role: Role.SCHOOL_ADMIN, schoolCode: code, requestedRole: null });
           setSchools(prev => prev.some(s => s.id === u.id) ? prev : [...prev, { id: u.id, name: u.schoolName || u.name || 'School', code, address: u.address || '', phone: u.phone || '', minOrderRequirement: 0 }]);
+          // Fire-and-forget the school.activated webhook.
+          try {
+              const t = await auth.currentUser?.getIdToken();
+              void fetch('/api/school/activated', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ schoolUserId: u.id }) });
+          } catch { /* non-blocking */ }
       } catch (e) { console.error('Approve school failed', e); alert('Failed to approve the school.'); }
   };
 

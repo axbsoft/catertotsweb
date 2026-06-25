@@ -14,6 +14,7 @@
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { getStripe } from "../_lib/stripe.js";
 import { createAndSendCheckInvoice, markStripeInvoicePaidOOB } from "../_lib/stripeInvoicing.js";
+import { fireEvent, buildOrderPayload } from "../_lib/webhooks.js";
 
 async function loadInvoiceOrders(db: any, body: any): Promise<{ id: string; data: any }[]> {
   const invoiceNumber = String(body.invoiceNumber || "").trim();
@@ -60,6 +61,10 @@ export default async function handler(req: any, res: any) {
         paymentStatus: "paid", paidAt: nowIso, stripeInvoiceStatus: "paid",
       });
       await writer.commit();
+      // Webhooks: the invoice settled, and each covered order is now paid.
+      const invTotal = orders.reduce((sum, o) => sum + (Number(o.data.totalPrice) || 0), 0);
+      await fireEvent(adminSdk, "order.invoice_paid", { invoiceNumber: inv.invoiceNumber || null, schoolId, stripeInvoiceId, orderCount: orders.length, total: Math.round(invTotal * 100) / 100, paidAt: nowIso });
+      for (const o of orders) await fireEvent(adminSdk, "order.paid", buildOrderPayload({ id: o.id, ...o.data, status: "confirmed", paymentStatus: "paid" }));
       res.status(200).json({ ok: true, action: "pay", stripeInvoiceId });
       return;
     }

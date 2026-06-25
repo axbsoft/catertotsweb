@@ -9,6 +9,7 @@
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { getStripe } from "../_lib/stripe.js";
 import { getOrCreateSchoolCustomer, markStripeInvoicePaidOOB } from "../_lib/stripeInvoicing.js";
+import { fireEvent } from "../_lib/webhooks.js";
 
 export default async function handler(req: any, res: any) {
   const a = getAdmin();
@@ -43,6 +44,7 @@ export default async function handler(req: any, res: any) {
       if (action === "pay") {
         await markStripeInvoicePaidOOB(stripe, inv.invoiceId);
         await ref.update({ status: "paid", paidAt: new Date().toISOString() });
+        await fireEvent(a, "order.invoice_paid", { invoiceId: id, custom: true, schoolId: inv.schoolId || null, schoolName: inv.schoolName || null, total: inv.total ?? null, paidAt: new Date().toISOString() });
       } else {
         await stripe.invoices.voidInvoice(inv.invoiceId);
         await ref.update({ status: "void", voidedAt: new Date().toISOString() });

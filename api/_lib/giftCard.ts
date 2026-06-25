@@ -6,6 +6,7 @@ import { randomBytes } from "crypto";
 import { logTransaction } from "./ledger.js";
 import { createNotification } from "./notify.js";
 import { sendEmail, emailLayout, escapeHtml } from "./email.js";
+import { fireEvent } from "./webhooks.js";
 
 // Unambiguous charset (no 0/O/1/I/L). Doc id is the plain core (e.g. "CT7K9M2QX4");
 // we display it grouped as "CT-7K9M-2QX4".
@@ -76,6 +77,7 @@ export async function mintGiftCard(
         text: `Your CaterTots gift card worth $${amount.toFixed(2)}. Code: ${pretty}. Redeem at app.catertots.com → Wallet → Redeem a gift card.`,
       });
     }
+    await fireEvent(adminSdk, "giftcard.purchased", { amount, purchaserEmail: params.purchaserEmail || null, recipientEmail: params.recipientEmail || null });
   }
   return core;
 }

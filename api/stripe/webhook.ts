@@ -34,22 +34,24 @@ function readRawBody(req: any): Promise<Buffer> {
   });
 }
 
-async function setStudentSubStatus(userId: string, studentId: string, status: string, extra: Record<string, any> = {}) {
+async function setStudentSubStatus(userId: string, studentId: string, status: string, extra: Record<string, any> = {}): Promise<string | null> {
   const adminSdk = getAdmin();
-  if (!adminSdk) return;
+  if (!adminSdk) return null;
   const db = adminSdk.firestore();
   const ref = db.collection("users").doc(userId);
+  let prior: string | null = null;
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const data = snap.data() as any;
-    const students = (data.students || []).map((s: any) =>
-      s.id === studentId
-        ? { ...s, subscription: { ...(s.subscription || {}), ...extra, status } }
-        : s
-    );
+    const students = (data.students || []).map((s: any) => {
+      if (s.id !== studentId) return s;
+      prior = s.subscription?.status ?? null;
+      return { ...s, subscription: { ...(s.subscription || {}), ...extra, status } };
+    });
     tx.update(ref, { students });
   });
+  return prior;
 }
 
 export default async function handler(req: any, res: any) {
@@ -183,10 +185,15 @@ export default async function handler(req: any, res: any) {
         if (periodEnd) extra.renewsAt = new Date(periodEnd * 1000).toISOString();
         // Set (or clear) the resume date so the UI reflects the current pause state.
         extra.pausedUntil = resumesAt ? new Date(resumesAt * 1000).toISOString() : null;
-        await setStudentSubStatus(userId, studentId, status, extra);
+        const prior = await setStudentSubStatus(userId, studentId, status, extra);
+        const adminSdk = getAdmin();
+        const subInfo = { userId, studentId, planId: String(meta.planId || "") };
         if (cancelled) {
-          const adminSdk = getAdmin();
-          await fireEvent(adminSdk, "subscription.cancelled", { userId, studentId, planId: String(meta.planId || ""), status });
+          await fireEvent(adminSdk, "subscription.cancelled", { ...subInfo, status });
+        } else if (paused && prior !== "paused") {
+          await fireEvent(adminSdk, "subscription.paused", { ...subInfo, resumesAt: extra.pausedUntil || null });
+        } else if (!paused && prior === "paused" && status === "active") {
+          await fireEvent(adminSdk, "subscription.resumed", { ...subInfo });
         }
       }
     }

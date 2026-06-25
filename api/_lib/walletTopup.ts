@@ -3,6 +3,7 @@
 // credit is applied only by the webhook after Stripe confirms the payment.
 import { logTransaction } from "./ledger.js";
 import { createNotification } from "./notify.js";
+import { fireEvent } from "./webhooks.js";
 
 export const MIN_TOPUP = 10;
 export const MAX_TOPUP = 1000;
@@ -52,6 +53,7 @@ export async function creditTopup(
       title: `$${total.toFixed(2)} added to your wallet 💎`,
       message: params.bonus > 0 ? `Your top-up landed — including a $${params.bonus.toFixed(2)} bonus. It applies automatically at checkout.` : `Your top-up landed and applies automatically at checkout.`,
     });
+    await fireEvent(adminSdk, "wallet.topped_up", { userId: params.uid, base: params.base, bonus: params.bonus, total });
   }
   return credited;
 }
