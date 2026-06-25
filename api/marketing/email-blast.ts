@@ -54,13 +54,14 @@ export default async function handler(req: any, res: any) {
     // link, NOT a blanket unsubscribe. Promotional re-applies marketing rules: skip opted-out
     // recipients and include a real one-click unsubscribe (CAN-SPAM).
     const promotional = !!body.promotional;
-    const appBase = (process.env.PUBLIC_BASE_URL || "https://catertots.com").replace(/\/$/, "");
 
-    // Build the rendered email for one recipient (branded shell + appropriate footer).
+    // Build the rendered email for one recipient. Operational notices read like a normal
+    // email — no extra footer line. Promotional sends still get a one-click unsubscribe
+    // (legally required for marketing email).
     const buildHtml = (u: any) => {
       const footer = promotional
-        ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e">You're receiving this because you have a CaterTots account. <a href="${unsubUrl(u.id || uid)}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
-        : `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e">You're receiving this because you have a CaterTots account. <a href="${appBase}/?tab=account" style="color:#a8a29e;text-decoration:underline">Manage your email preferences</a>.</p>`;
+        ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e"><a href="${unsubUrl(u.id || uid)}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
+        : "";
       return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${footer}` });
     };
 

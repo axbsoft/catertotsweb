@@ -14,15 +14,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="CaterTots">
   <script>
-    // Apply the saved (or system) theme before paint to avoid a light flash.
+    // Apply the saved theme before paint to avoid a flash. Light is the default for
+    // every account — dark only applies when the user explicitly chose it (we no longer
+    // follow the OS preference, so new/returning users always start in light mode).
     try {
       // The kitchen board (/kitchen) has its own theme, saved separately, and drives the
       // global .dark class itself — honour it here so light mode doesn't flash broken.
       if (location.pathname.indexOf('/kitchen') === 0) {
         if (localStorage.getItem('ct_kitchen_theme') !== 'light') document.documentElement.classList.add('dark');
       } else {
-        var t = localStorage.getItem('ct-theme');
-        if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (localStorage.getItem('ct-theme') === 'dark') {
           document.documentElement.classList.add('dark');
         }
       }

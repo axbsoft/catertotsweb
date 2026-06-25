@@ -6641,7 +6641,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <span className="text-sm font-black text-stone-700">This is a promotional message</span>
                                     <span className="block text-[12px] font-medium text-stone-500 mt-0.5">{emailBlast.promotional
                                         ? 'Marketing rules on: opted-out customers are skipped and a one-click unsubscribe is added (required for promos).'
-                                        : 'Off = operational notice: reaches every customer with an email, with a “manage preferences” link instead of an unsubscribe.'}</span>
+                                        : 'Off = operational notice: reads like a normal email and reaches every customer with an email — no unsubscribe footer.'}</span>
                                 </span>
                             </label>
 
@@ -6681,7 +6681,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 ) : (
                                     <>
                                         <p>✓ Reaches <b>every</b> customer with an email</p>
-                                        <p>✓ Footer links to in-app preferences (no unsubscribe — these are service messages)</p>
+                                        <p>✓ Reads like a normal email — no unsubscribe footer (these are service messages)</p>
                                     </>
                                 )}
                             </div>
