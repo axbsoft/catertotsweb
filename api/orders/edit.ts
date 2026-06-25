@@ -12,6 +12,7 @@ import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { computeOrderTotal } from "../_lib/pricing.js";
 import { logTransaction } from "../_lib/ledger.js";
 import { HttpError } from "../_lib/http.js";
+import { fireEvent, buildOrderPayload } from "../_lib/webhooks.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -51,6 +52,7 @@ export default async function handler(req: any, res: any) {
     const newTotal = await computeOrderTotal({ entreeId, sideIds, drinkId, familyTrayId, portionSize, schoolId: preSchoolId });
 
     const userRef = db.collection("users").doc(uid);
+    let editedOrder: any = null; // captured for the post-commit webhook
 
     const result = await db.runTransaction(async (tx) => {
       // Firestore requires ALL reads before ANY writes — read the order (and the
@@ -60,6 +62,7 @@ export default async function handler(req: any, res: any) {
       const order = snap.data() as any;
       if (order.userId !== uid) throw new HttpError(403, "Not your order.");
       if (order.status !== "confirmed") throw new HttpError(400, "Only a paid meal can be edited this way.");
+      editedOrder = { id: String(orderId), ...order };
 
       const oldTotal = Number(order.totalPrice) || 0;
 
@@ -120,6 +123,14 @@ export default async function handler(req: any, res: any) {
         description: "Refund — meal change (cheaper)",
         orderId: String(orderId),
       });
+    }
+
+    if ((result as any).ok && editedOrder) {
+      // Reflect the new contents/price in the payload.
+      await fireEvent(adminSdk, "order.updated", buildOrderPayload({
+        ...editedOrder, entreeId, entreeName: entreeName || editedOrder.entreeName, sideIds, drinkId,
+        totalPrice: (result as any).totalPrice, status: "confirmed",
+      }));
     }
 
     res.status(200).json(result);

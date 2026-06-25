@@ -21,6 +21,7 @@ import { addToLunchFund } from "./lunchFund.js";
 import { createNotification, notifyStaff } from "./notify.js";
 import { sendEmail, emailLayout, escapeHtml } from "./email.js";
 import { loadNutritionMap, snapshotFor } from "./nutrition.js";
+import { fireEvent, buildOrderPayload } from "./webhooks.js";
 
 export class ConfirmError extends Error {
   status: number;
@@ -232,6 +233,9 @@ export async function confirmCheckout(
     }
   }
 
+  // Confirmed-order info captured inside the transaction, fired to webhooks after commit.
+  const hookOrders: any[] = [];
+
   // --- Phase B: tight transaction — re-check status, write, deduct credit once. ---
   await db.runTransaction(async (tx: any) => {
     const ids = Object.keys(priceMap);
@@ -258,6 +262,17 @@ export async function confirmCheckout(
       if (!pm) continue;
       owed += pm.total;
       writes.push({ id: snap.id, ref: snap.ref, total: pm.total, covered: pm.covered, studentId: String(o.studentId || ""), hasTreat: !!o.birthdayTreatId, bdayComp: !!birthdayCompMap[snap.id] });
+      // Capture for the post-commit webhook fan-out (order.placed / order.paid).
+      hookOrders.push({
+        id: snap.id,
+        userId: isParent ? uid : null,
+        studentId: String(o.studentId || ""),
+        studentName: studentsA.find((st: any) => String(st.id) === String(o.studentId))?.name || null,
+        schoolId: o.schoolId || null,
+        date: o.date || null,
+        entreeName: o.entreeName || null,
+        total: pm.total,
+      });
     }
 
     if (writes.length === 0) return; // nothing to confirm — idempotent no-op
@@ -373,6 +388,15 @@ export async function confirmCheckout(
         : `Your delivery (${confirmed} day${confirmed > 1 ? "s" : ""}) is confirmed.`,
       icon: "🍽️",
     });
+
+    // Outbound webhooks: every confirmed order is "placed"; Stripe/credit-paid orders are
+    // also "paid" now (invoiced school orders pay later, when the invoice settles).
+    const paidNow = !invoiceMode;
+    for (const ho of hookOrders) {
+      const payload = buildOrderPayload({ ...ho, totalPrice: ho.total, status: "confirmed", paymentStatus: invoiceMode ? "invoiced" : "paid" });
+      await fireEvent(adminSdk, "order.placed", payload);
+      if (paidNow) await fireEvent(adminSdk, "order.paid", payload);
+    }
   }
 
   // Emailed receipt (best-effort; no-op if SES isn't configured).

@@ -10,6 +10,7 @@
 //                                                      deliver / return / clock-out
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { createNotification } from "../_lib/notify.js";
+import { fireEvent } from "../_lib/webhooks.js";
 import { effectiveAssignments } from "./assign.js";
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -111,6 +112,13 @@ export default async function handler(req: any, res: any) {
         await ref.set({ ...base, status: "en_route", stops: { [schoolId]: { status: "delivered", deliveredAt: nowIso, ...(body.photoUrl ? { photoUrl: String(body.photoUrl) } : {}), ...(body.note ? { note: String(body.note).slice(0, 300) } : {}) } } }, { merge: true });
         // Tell the school it arrived (best-effort).
         try { await createNotification(adminSdk, { userId: schoolId, type: "order", icon: "🚚", title: "Lunch delivered", message: `Your CaterTots delivery for ${date} has arrived. Enjoy!` }); } catch { /* ignore */ }
+        // Outbound webhook: a school's lunch was delivered.
+        const deliveredStop = (await buildRun(db, driverId, driverName, date)).stops.find((st: any) => st.schoolId === schoolId);
+        await fireEvent(adminSdk, "delivery.completed", {
+          schoolId, schoolName: deliveredStop?.schoolName || null, date, driverId, driverName,
+          deliveredAt: nowIso, mealCount: deliveredStop?.mealCount || null,
+          photoUrl: body.photoUrl ? String(body.photoUrl) : null,
+        });
       } else if (action === "undo-deliver") {
         const schoolId = String(body.schoolId || "");
         if (!schoolId) { res.status(400).json({ error: "Missing schoolId." }); return; }

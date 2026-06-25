@@ -12,6 +12,7 @@ import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { getRefundRate } from "../_lib/refund.js";
 import { logTransaction } from "../_lib/ledger.js";
 import { HttpError } from "../_lib/http.js";
+import { fireEvent, buildOrderPayload } from "../_lib/webhooks.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -42,6 +43,7 @@ export default async function handler(req: any, res: any) {
 
     const db = adminSdk.firestore();
     let refund = 0;
+    let cancelledOrder: any = null; // captured for the post-commit webhook
 
     await db.runTransaction(async (tx) => {
       const orderRef = db.collection("orders").doc(orderId);
@@ -54,6 +56,7 @@ export default async function handler(req: any, res: any) {
       const order = snap.data() as any;
       if (order.userId !== uid) throw new HttpError(403, "Not your order.");
       if (order.status === "cancelled") return; // already cancelled, no double credit
+      cancelledOrder = { id: orderId, ...order };
 
       // Full credit (100%, ignoring the tiered policy) is granted ONLY when WE changed
       // the menu out from under a paid order — verified server-side so it can't be
@@ -92,6 +95,10 @@ export default async function handler(req: any, res: any) {
         description: "Refund — cancelled lunch",
         orderId,
       });
+    }
+
+    if (cancelledOrder) {
+      await fireEvent(adminSdk, "order.cancelled", buildOrderPayload({ ...cancelledOrder, status: "cancelled" }, { refundAmount: Math.round(refund * 100) / 100 }));
     }
 
     res.status(200).json({ ok: true, refundAmount: refund });

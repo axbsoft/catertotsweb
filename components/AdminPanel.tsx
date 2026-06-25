@@ -597,7 +597,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       let cancelled = false;
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/integrations/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setIntegStatus(d); } catch { if (!cancelled) setIntegStatus(null); } })();
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/comms/config', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setCommsCfg(d); } catch { /* leave null */ } })();
-      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/webhooks', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setWebhooks(d.webhooks || []); } catch { /* leave */ } })();
+      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/webhooks', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) { setWebhooks(d.webhooks || []); setWebhookEvents(d.events || []); } } catch { /* leave */ } })();
       return () => { cancelled = true; };
   }, [activeTab]);
   const toggleComms = async (key: 'emailEnabled' | 'notificationsEnabled', next: boolean) => {
@@ -613,6 +613,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Outbound webhooks (Integrations → Webhooks).
   type Webhook = { id: string; url: string; label?: string | null; events: string[]; active: boolean; secret?: string | null; lastStatus?: any; lastEvent?: string | null; lastDeliveryAt?: string | null; failureCount?: number; createdByName?: string | null };
   const [webhooks, setWebhooks] = useState<Webhook[]>([]);
+  const [webhookEvents, setWebhookEvents] = useState<string[]>([]);
   const [newWebhookUrl, setNewWebhookUrl] = useState('');
   const [newWebhookLabel, setNewWebhookLabel] = useState('');
   const [webhookBusy, setWebhookBusy] = useState<string | null>(null); // 'create' | id | 'test:<id>'
@@ -4219,6 +4220,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <button onClick={createWebhook} disabled={webhookBusy === 'create'} className="px-5 py-3 bg-brand-green text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 whitespace-nowrap">{webhookBusy === 'create' ? 'Adding…' : '+ Add'}</button>
                         </div>
                         {webhookMsg && <p className="text-[12px] font-bold text-stone-500 mt-2">{webhookMsg}</p>}
+
+                        {/* Events every endpoint receives */}
+                        {webhookEvents.length > 0 && (
+                            <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-100 p-4">
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Events delivered <span className="normal-case tracking-normal text-stone-300">· {webhookEvents.length} types</span></p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {webhookEvents.map(ev => <code key={ev} className="text-[11px] font-mono text-stone-600 bg-white border border-stone-200 rounded-lg px-2 py-1">{ev}</code>)}
+                                </div>
+                            </div>
+                        )}
 
                         {/* List */}
                         <div className="mt-4 space-y-2.5">

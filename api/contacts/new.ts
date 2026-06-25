@@ -20,7 +20,10 @@ export default async function handler(req: any, res: any) {
     const u = snap.data() as any;
     if (u.webhookSyncedAt) { res.status(200).json({ ok: true, alreadySynced: true }); return; } // idempotent
 
-    const dispatched = await dispatchWebhooks(adminSdk, "contact.created", buildContactPayload(uid, u));
+    const payload = buildContactPayload(uid, u);
+    const dispatched = await dispatchWebhooks(adminSdk, "contact.created", payload);
+    // A school account is also a distinct school.created event.
+    if (payload.type === "school") await dispatchWebhooks(adminSdk, "school.created", payload);
     await ref.set({ webhookSyncedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
     res.status(200).json({ ok: true, dispatched });
   } catch (err: any) {

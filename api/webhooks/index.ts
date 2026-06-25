@@ -57,9 +57,11 @@ export default async function handler(req: any, res: any) {
       }
       // Create a new endpoint.
       if (!isHttpUrl(body.url)) { res.status(400).json({ error: "Enter a valid https:// URL." }); return; }
+      // Default to an empty list, which means "all events" (including ones added later) —
+      // so an endpoint never silently misses new event types.
       const events = Array.isArray(body.events) && body.events.length
         ? body.events.filter((e: string) => (WEBHOOK_EVENTS as readonly string[]).includes(e))
-        : [...WEBHOOK_EVENTS];
+        : [];
       const doc = {
         url: String(body.url).trim(),
         label: String(body.label || "").trim() || null,

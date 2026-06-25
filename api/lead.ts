@@ -4,6 +4,7 @@
 //   POST /api/lead { name, email, school?, phone?, message?, source?, company? }
 import { getAdmin, parseBody } from "./_lib/firebaseAdmin.js";
 import { sendEmail, emailConfigured, escapeHtml, emailLayout } from "./_lib/email.js";
+import { fireEvent } from "./_lib/webhooks.js";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -25,6 +26,7 @@ export default async function handler(req: any, res: any) {
   try {
     const a = getAdmin();
     if (a) await a.firestore().collection("school_leads").add({ name, email, school, phone, message, source, status: "new", createdAt: new Date().toISOString() });
+    if (a) await fireEvent(a, "lead.created", { name, email, school: school || null, phone: phone || null, message: message || null, source });
     if (emailConfigured()) {
       const to = process.env.LEADS_EMAIL || process.env.EMAIL_FROM;
       if (to) await sendEmail({

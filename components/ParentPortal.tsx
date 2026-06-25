@@ -16,7 +16,7 @@ import HelpCenter from './HelpCenter';
 import GettingStarted from './GettingStarted';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { collection, query, where, getDocs, doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 
 // Dietary tags parents can filter entrees by (matched against item.tags, case-insensitive).
 const DIETARY_FILTERS = ['Vegetarian', 'Vegan', 'Gluten Free', 'Dairy Free', 'Nut Free', 'Halal'];
@@ -1211,7 +1211,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           }
 
           onUpdateUser({ students: updatedStudents });
-          setActiveSchoolName(confirmedSchool.name); 
+          // New child → fire-and-forget the student.created webhook (skip on edits).
+          if (viewMode !== 'edit-student') {
+              try {
+                  const t = await auth.currentUser?.getIdToken();
+                  void fetch('/api/students/new', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ student: studentData }) });
+              } catch { /* non-blocking */ }
+          }
+          setActiveSchoolName(confirmedSchool.name);
           setViewMode('planner');
           setSelectedStudentId(studentData.id);
       } catch (err) {

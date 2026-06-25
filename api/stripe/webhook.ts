@@ -20,6 +20,7 @@ import { queueLiveLabelsForUser } from "../_lib/printJobs.js";
 import { creditTopup } from "../_lib/walletTopup.js";
 import { mintGiftCard } from "../_lib/giftCard.js";
 import { notifyStaff } from "../_lib/notify.js";
+import { fireEvent } from "../_lib/webhooks.js";
 
 // Stripe needs the raw request body to verify the signature.
 export const config = { api: { bodyParser: false } };
@@ -108,6 +109,16 @@ export default async function handler(req: any, res: any) {
           res.status(200).json({ received: true });
           return;
         }
+        // Subscription checkout: no orders to confirm here (status syncs via
+        // customer.subscription.*), but a membership just began → fire the event.
+        if (meta.type === "subscription" && meta.userId) {
+          await fireEvent(adminSdk, "subscription.started", {
+            userId: String(meta.userId), studentId: String(meta.studentId || ""),
+            planId: String(meta.planId || ""), amount: (Number(session.amount_total) || 0) / 100,
+          });
+          res.status(200).json({ received: true });
+          return;
+        }
         if (uid) {
           try {
             await confirmCheckout(adminSdk, stripe, uid, { session });
@@ -147,6 +158,7 @@ export default async function handler(req: any, res: any) {
           message: `A payment failed${email ? ` for ${email}` : ""}${amount}. They may need a nudge or a card update.`,
           link: "reports",
         });
+        await fireEvent(adminSdk, "payment.failed", { email: email || null, amount: cents ? cents / 100 : null, reason: obj.failure_message || obj.last_payment_error?.message || null });
       }
       res.status(200).json({ received: true });
       return;
@@ -172,6 +184,10 @@ export default async function handler(req: any, res: any) {
         // Set (or clear) the resume date so the UI reflects the current pause state.
         extra.pausedUntil = resumesAt ? new Date(resumesAt * 1000).toISOString() : null;
         await setStudentSubStatus(userId, studentId, status, extra);
+        if (cancelled) {
+          const adminSdk = getAdmin();
+          await fireEvent(adminSdk, "subscription.cancelled", { userId, studentId, planId: String(meta.planId || ""), status });
+        }
       }
     }
     res.status(200).json({ received: true });

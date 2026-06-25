@@ -8,11 +8,67 @@
 // timeout — a slow/broken endpoint never blocks the action that triggered the event.
 import { createHmac, randomBytes } from "node:crypto";
 
-export const WEBHOOK_EVENTS = ["contact.created"] as const;
+// Every event the platform can emit. Endpoints with an empty events list receive
+// all of them; otherwise they receive only the ones they subscribed to.
+export const WEBHOOK_EVENTS = [
+  "contact.created",       // new parent or school account
+  "school.created",        // new school account (subset of contact.created)
+  "student.created",       // a parent added a child
+  "order.placed",          // an order was confirmed (kitchen will make it)
+  "order.paid",            // payment received for an order
+  "order.updated",         // a paid order's contents changed
+  "order.cancelled",       // an order was cancelled
+  "delivery.completed",    // a driver marked a school's lunch delivered
+  "subscription.started",  // a Tots Club membership began
+  "subscription.cancelled",// a membership ended
+  "payment.failed",        // a charge failed
+  "lead.created",          // a school enquiry from the sales page
+] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export function newWebhookSecret(): string {
   return "whsec_" + randomBytes(24).toString("hex");
+}
+
+// Best-effort fan-out that never throws into the caller (a webhook must not break the
+// action that triggered it). Use this at every fire site.
+export async function fireEvent(adminSdk: any, event: string, data: any): Promise<void> {
+  try { await dispatchWebhooks(adminSdk, event, data); } catch (e) { console.warn("fireEvent failed:", event, e); }
+}
+
+// Shared order payload. `studentName` is resolved by the caller where available.
+export function buildOrderPayload(order: any, extra?: Record<string, any>) {
+  return {
+    id: order.id,
+    type: order.userId ? "parent" : "school",
+    userId: order.userId || null,
+    studentId: order.studentId || null,
+    studentName: order.studentName || null,
+    schoolId: order.schoolId || null,
+    schoolName: order.schoolName || null,
+    date: order.date || null,
+    entreeName: order.entreeName || null,
+    quantity: order.quantity || null,
+    total: typeof order.totalPrice === "number" ? order.totalPrice : (order.total ?? null),
+    status: order.status || null,
+    paymentStatus: order.paymentStatus || null,
+    paymentMethod: order.paymentMethod || null,
+    ...extra,
+  };
+}
+
+// Shared student payload (new-child events).
+export function buildStudentPayload(parentUid: string, parent: any, student: any) {
+  return {
+    id: student.id || null,
+    name: student.name || null,
+    schoolId: student.schoolId || null,
+    grade: student.grade || null,
+    allergies: Array.isArray(student.allergies) ? student.allergies : [],
+    parentId: parentUid,
+    parentName: parent?.name || null,
+    parentEmail: parent?.email || null,
+  };
 }
 
 // Build the contact payload sent on parent/school signup. `marketingOptIn` reflects the
