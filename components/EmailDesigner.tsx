@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import StudioEditor from '@grapesjs/studio-sdk/react';
+import { tableComponent, lightGalleryComponent, swiperComponent, iconifyComponent, accordionComponent, flexComponent, layoutSidebarButtons, canvasGridMode, canvasFullSize, canvasEmptyState, rteProseMirror, listPagesComponent, fsLightboxComponent } from '@grapesjs/studio-sdk-plugins';
 import '@grapesjs/studio-sdk/style';
 
 // GrapesJS Studio SDK email builder. License key lives in env (domain-locked, so it's a
@@ -51,6 +52,21 @@ const EmailDesigner: React.FC<Props> = ({ projectId = 'catertots-email', identit
             identity: { id: identityId },
             assets: { storageType: 'cloud' },
             storage: { type: 'cloud', autosaveChanges: 100, autosaveIntervalMs: 10000 },
+            plugins: [
+              tableComponent.init({}),
+              lightGalleryComponent.init({}),
+              swiperComponent.init({}),
+              iconifyComponent.init({}),
+              accordionComponent.init({}),
+              flexComponent.init({}),
+              layoutSidebarButtons.init({}),
+              canvasGridMode.init({}),
+              canvasFullSize.init({}),
+              canvasEmptyState.init({}),
+              rteProseMirror.init({}),
+              listPagesComponent.init({}),
+              fsLightboxComponent.init({}),
+            ],
           } as any}
           onEditor={(editor: any) => { editorRef.current = editor; }}
         />

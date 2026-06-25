@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@grapesjs/studio-sdk": "^1.1.1",
+    "@grapesjs/studio-sdk-plugins": "^1.0.38",
     "express": "^5.2.1",
     "firebase": "^12.8.0",
     "firebase-admin": "^12.7.0",
