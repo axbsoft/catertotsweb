@@ -4242,14 +4242,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 production: { label: 'Production', icon: sIcon('M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10') },
                 labels: { label: 'Labels', icon: sIcon('M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A1.99 1.99 0 013 9V4a1 1 0 011-1z') },
                 finance: { label: 'Finance', icon: sIcon('M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z') },
-                drivers: { label: 'Driver costs', icon: sIcon('M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0z') },
+                drivers: { label: 'Fleet costs', icon: sIcon('M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0z') },
                 timesheets: { label: 'Time', icon: sIcon('M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z') },
                 support: { label: 'Support', icon: sIcon('M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z') },
                 feedback: { label: 'Feedback', icon: sIcon('M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z') },
                 fund: { label: 'Fund', icon: sIcon('M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z') },
             };
             const chips = activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : activeTab === 'admin' ? ['finance', 'drivers', 'timesheets'] : ['support', 'feedback', 'fund'];
-            const title = activeTab === 'kitchen' ? 'Kitchen' : activeTab === 'admin' ? 'Administration' : 'Reports';
+            const title = activeTab === 'kitchen' ? 'Kitchen' : activeTab === 'admin' ? 'Accounting' : 'Reports';
             return (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex justify-between items-center mb-8">
@@ -4305,6 +4305,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         { k: 'card', label: '💳 Card' }, { k: 'bank', label: '🏦 Bank (ACH)' }, { k: 'check', label: '🧾 Check' },
                         { k: 'credit', label: '👛 Wallet credit' }, { k: 'other', label: '• Unrecorded' },
                     ].filter(m => methodTotals[m.k] > 0);
+                    // Only worth showing once payments carry a real method — otherwise it's
+                    // just an "Unrecorded" block that looks broken.
+                    const hasRecordedMethod = ['card', 'bank', 'check', 'credit'].some(k => methodTotals[k] > 0);
 
                     // A/R aging + owed-by-school (point-in-time; respects school + search).
                     const now = Date.now();
@@ -4490,7 +4493,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="inline-flex bg-stone-100 rounded-2xl p-1">
                             {tabBtn('overview', 'Overview')}
                             {tabBtn('receivables', `Receivables${owedScopedList.length ? ` · ${owedScopedList.length}` : ''}`)}
-                            {tabBtn('invoicing', '⚡ Stripe Invoicing')}
+                            {tabBtn('invoicing', 'Invoicing')}
                         </div>
 
                         {finTab === 'overview' && (
@@ -4510,11 +4513,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     ))}
                                 </div>
-                                <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method</h3>
-                                    {methodCards.length === 0 ? (
-                                        <p className="text-sm text-stone-400 font-bold py-2">No payments collected in this range.</p>
-                                    ) : (
+                                {hasRecordedMethod && (
+                                    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Collected by method</h3>
                                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                                             {methodCards.map(m => (
                                                 <div key={m.k} className="bg-stone-50 rounded-2xl p-4">
@@ -4523,8 +4524,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             ))}
                                         </div>
-                                    )}
-                                </div>
+                                    </div>
+                                )}
                                 {activitySection}
                             </div>
                         )}
@@ -4567,8 +4568,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                     <div className="flex items-center gap-2 flex-wrap shrink-0">
                                                         <span className="font-black text-stone-800">${info.owed.toFixed(2)}</span>
-                                                        {/* SPIKE: per-school Stripe Invoicing toggle (compare vs the homegrown flow) */}
-                                                        <button onClick={() => toggleStripeInvoicing(sid, !useStripe)} title="Spike: issue this school's check invoices through Stripe Invoicing (hosted invoice + PDF + paid_out_of_band)" className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border transition-colors ${useStripe ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-400 hover:text-stone-600'}`}>⚡ Stripe {useStripe ? 'on' : 'off'}</button>
+                                                        {/* Per-school: issue this school's term invoices through Stripe vs the printable invoice */}
+                                                        <button onClick={() => toggleStripeInvoicing(sid, !useStripe)} title="Bill this school's term invoices through Stripe (hosted invoice + PDF + online payment). Off uses the printable invoice." className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border transition-colors ${useStripe ? 'bg-indigo-50 border-indigo-200 text-indigo-600' : 'bg-white border-stone-200 text-stone-400 hover:text-stone-600'}`}>{useStripe ? '⚡ Stripe billing' : 'Bill via Stripe'}</button>
                                                         {useStripe
                                                             ? (stripeSent
                                                                 ? <a href={first.stripeInvoiceUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-white border border-indigo-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-indigo-600 hover:bg-indigo-50 transition-colors">View ↗</a>
@@ -4592,19 +4593,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 {/* Admin-created custom invoices for a school */}
                                 <CustomInvoices schools={users.filter(u => u.role === Role.SCHOOL_ADMIN).map(u => ({ id: u.id, name: u.schoolName || u.name || 'School' }))} />
 
-                                <div className="bg-indigo-50 border border-indigo-100 rounded-[2rem] p-6">
-                                    <h3 className="text-sm font-black text-indigo-900 uppercase tracking-wide mb-2">⚡ Stripe Invoicing — spike</h3>
-                                    <p className="text-[13px] font-medium text-indigo-900/70 leading-relaxed">
-                                        Test the “buy” option side-by-side with the homegrown invoice flow. Flip a school <b>On</b> to issue its pay-by-check
-                                        invoices through Stripe — a hosted invoice page + PDF + automatic reminders. <b>Create &amp; send</b> a real Stripe invoice
-                                        for an outstanding bill, then <b>Mark paid (out of band)</b> when the check arrives — Stripe records it as paid with no card charge.
-                                        Leaving a school <b>Off</b> keeps the existing INV-xxxxx / printable flow.
-                                    </p>
-                                    <p className="text-[11px] font-bold text-indigo-700/60 mt-3">⚠ “Create &amp; send” emails the real school, and the paid action is final in Stripe. Test on a school whose billing email is your own first.</p>
-                                </div>
-
                                 <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-4">Check-paying schools</h3>
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Outstanding order invoices</h3>
+                                    <p className="text-[12px] font-medium text-stone-500 leading-relaxed mb-4">
+                                        Bills from school orders placed on terms (Net-30). <b>Bill via Stripe</b> sends a hosted invoice (PDF + online payment + reminders);
+                                        otherwise the printable invoice is used. <b>Mark paid</b> records the check when it arrives. Custom one-off invoices are above.
+                                    </p>
                                     {(() => {
                                         const schools = users.filter(u => u.role === Role.SCHOOL_ADMIN && (u.allowCheck || u.useStripeInvoicing));
                                         if (!schools.length) return <p className="text-sm text-stone-400 font-bold py-4 text-center">No check-enabled schools yet. Turn on “pay by check” for a school first.</p>;
@@ -4760,7 +4754,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     return (
                         <div className="space-y-6 animate-in fade-in">
                             <div>
-                                <h2 className="text-2xl font-black text-stone-800 font-display">Driver costs</h2>
+                                <h2 className="text-2xl font-black text-stone-800 font-display">Fleet costs</h2>
                                 <p className="text-stone-500 font-medium text-sm">Cost per delivery and all-time vehicle expenses. Live fleet, routes and runs are in the <span className="font-bold text-stone-600">Drivers</span> tab.</p>
                             </div>
 

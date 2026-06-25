@@ -3,5 +3,6 @@
 // account-ping, so configured = healthy here; a real failure surfaces on send.
 export default async function handler(_req: any, res: any) {
   const configured = !!process.env.ZEPTOMAIL_TOKEN && !!process.env.EMAIL_FROM;
-  res.status(configured ? 200 : 200).json({ ok: true, service: "email", provider: "zeptomail", configured, time: new Date().toISOString() });
+  // 503 when not configured so a status monitor actually flags missing email.
+  res.status(configured ? 200 : 503).json({ ok: configured, service: "email", provider: "zeptomail", configured, time: new Date().toISOString() });
 }

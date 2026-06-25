@@ -204,7 +204,7 @@ const Layout: React.FC<LayoutProps> = ({
     { id: 'administration', label: 'Team', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />) },
     // Support has no nav tab — the message bubble's count opens it.
     { id: 'reports', label: 'Reports', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />) },
-    { id: 'admin', label: 'Administration', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M20 7h-9m9 0a2 2 0 012 2v9a2 2 0 01-2 2h-9m9-13V5a2 2 0 00-2-2h-5a2 2 0 00-2 2v2m9 0H9m0 0v13m0-13H4a2 2 0 00-2 2v9a2 2 0 002 2h5" />) },
+    { id: 'admin', label: 'Accounting', roles: [Role.SUPER_ADMIN, Role.ADMIN], group: 'Business', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M20 7h-9m9 0a2 2 0 012 2v9a2 2 0 01-2 2h-9m9-13V5a2 2 0 00-2-2h-5a2 2 0 00-2 2v2m9 0H9m0 0v13m0-13H4a2 2 0 00-2 2v9a2 2 0 002 2h5" />) },
     { id: 'integrations', label: 'Integrations', roles: [Role.SUPER_ADMIN], group: 'Settings', icon: icon(<path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />) },
   ];
 
