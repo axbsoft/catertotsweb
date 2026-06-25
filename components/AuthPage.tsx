@@ -117,16 +117,16 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [schoolResults, setSchoolResults] = useState<{ id: string; name: string; city?: string | null; state?: string | null }[]>([]);
   const [schoolSearching, setSchoolSearching] = useState(false);
   const [selectedSchool, setSelectedSchool] = useState<{ id: string; name: string } | null>(null);
-  const [requestMode, setRequestMode] = useState(false);
   const [reqSchoolCity, setReqSchoolCity] = useState('');
   const [reqSchoolState, setReqSchoolState] = useState('');
+  const [reqSchoolWebsite, setReqSchoolWebsite] = useState('');
   const [reqEstStudents, setReqEstStudents] = useState('');
   const [reqBusy, setReqBusy] = useState(false);
   const [reqError, setReqError] = useState('');
   const [reqDone, setReqDone] = useState<{ school: string; waiting: number } | null>(null);
 
   useEffect(() => {
-    if (view !== 'SIGNUP' || signupType !== 'PARENT' || requestMode) return;
+    if (view !== 'SIGNUP' || signupType !== 'PARENT') return;
     const q = schoolQuery.trim();
     if (selectedSchool && selectedSchool.name === q) { setSchoolResults([]); setSchoolSearching(false); return; }
     if (q.length < 2) { setSchoolResults([]); setSchoolSearching(false); return; }
@@ -140,7 +140,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       } catch { if (!cancelled) { setSchoolResults([]); setSchoolSearching(false); } }
     }, 350);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [schoolQuery, signupType, view, requestMode, selectedSchool]);
+  }, [schoolQuery, signupType, view, selectedSchool]);
 
   const handleWaitlistRequest = async () => {
     setReqError('');
@@ -152,7 +152,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     try {
       const r = await fetch('/api/schools/request', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parentName: `${firstName} ${lastName}`.trim(), parentEmail: email.trim(), parentPhone: phone, schoolName: school, schoolCity: reqSchoolCity, schoolState: reqSchoolState, estStudents: reqEstStudents }),
+        body: JSON.stringify({ parentName: `${firstName} ${lastName}`.trim(), parentEmail: email.trim(), parentPhone: phone, schoolName: school, schoolCity: reqSchoolCity, schoolState: reqSchoolState, schoolWebsite: reqSchoolWebsite, estStudents: reqEstStudents }),
       });
       const d = await r.json();
       if (!r.ok) setReqError(d?.error || 'Could not submit. Please try again.');
@@ -287,7 +287,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // School-not-found path: capture a waitlist request instead of creating an account.
-    if (view === 'SIGNUP' && signupType === 'PARENT' && requestMode) { await handleWaitlistRequest(); return; }
+    const noMatch = signupType === 'PARENT' && !selectedSchool && schoolQuery.trim().length >= 2 && !schoolSearching && schoolResults.length === 0;
+    if (view === 'SIGNUP' && noMatch) { await handleWaitlistRequest(); return; }
     setError('');
     setNotice('');
     setLoading(true);
@@ -442,6 +443,36 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     );
   }
 
+  // School not in our system (parent typed a name we don't have) → waitlist mode.
+  const schoolNoMatch = view === 'SIGNUP' && signupType === 'PARENT' && !selectedSchool && schoolQuery.trim().length >= 2 && !schoolSearching && schoolResults.length === 0;
+
+  // Shared password fields + strength meter (used by school signup and a matched parent).
+  const passwordFields = (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className={inputClass} />
+        <input required type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm" className={inputClass} />
+      </div>
+      {password && (() => {
+        const score = passwordScore(password);
+        const labels = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
+        const colors = ['bg-rose-500', 'bg-rose-500', 'bg-amber-500', 'bg-lime-500', 'bg-brand-green'];
+        const issue = passwordProblem(password);
+        return (
+          <div className="ml-1">
+            <div className="flex gap-1 mb-1">
+              {[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i < score ? colors[score] : 'bg-stone-200'}`} />)}
+            </div>
+            <p className={`text-[11px] font-bold ${issue ? 'text-stone-400' : 'text-brand-green'}`}>{issue || `${labels[score]} password ✓`}</p>
+          </div>
+        );
+      })()}
+      {confirmPassword && password !== confirmPassword && (
+        <p className="text-[11px] font-bold text-rose-500 ml-1">Passwords don’t match.</p>
+      )}
+    </>
+  );
+
   return (
     <div className="min-h-screen flex bg-brand-cream">
       {/* Left Side - Brand visual (desktop only) */}
@@ -520,40 +551,13 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-3">
-                {view === 'SIGNUP' && requestMode ? (
-                    <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-3">
-                        {reqDone ? (
-                            <div className="text-center py-4">
-                                <div className="text-4xl mb-2">🎒</div>
-                                <h3 className="text-xl font-black text-stone-800 font-display">You're on the list!</h3>
-                                <p className="text-sm font-medium text-stone-500 mt-2">We'll reach out to <b>{reqDone.school}</b> to bring CaterTots to your school. The moment it's set up, we'll email you to finish signing up.</p>
-                                {reqDone.waiting > 1 && <p className="text-[12px] font-bold text-brand-green mt-3">🙌 {reqDone.waiting} families from your school are waiting too.</p>}
-                                <button type="button" onClick={() => { setRequestMode(false); setReqDone(null); }} className="mt-5 text-brand-green hover:text-brand-greenDark font-black text-sm">← Back to sign up</button>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
-                                    <p className="text-[12px] font-bold text-amber-800 leading-snug">We don't serve <b>{schoolQuery.trim() || 'your school'}</b> yet — tell us a bit more and we'll work on bringing them on board.</p>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <input required value={firstName} onChange={e => setFirstName(e.target.value)} type="text" placeholder="First Name" className={inputClass} />
-                                    <input required value={lastName} onChange={e => setLastName(e.target.value)} type="text" placeholder="Last Name" className={inputClass} />
-                                </div>
-                                <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
-                                <input value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} type="tel" inputMode="numeric" placeholder="Phone (optional)" className={inputClass} />
-                                <input required value={schoolQuery} onChange={e => setSchoolQuery(e.target.value)} type="text" placeholder="School name" className={inputClass} />
-                                <div className="grid grid-cols-6 gap-3">
-                                    <input value={reqSchoolCity} onChange={e => setReqSchoolCity(e.target.value)} type="text" placeholder="School city" className={`${inputClass} col-span-3`} />
-                                    <select value={reqSchoolState} onChange={e => setReqSchoolState(e.target.value)} className={`${inputClass} col-span-2 ${reqSchoolState ? '' : 'text-stone-400'}`}>
-                                        <option value="">State</option>
-                                        {US_STATES.map(s => <option key={s.code} value={s.code} className="text-stone-800">{s.name}</option>)}
-                                    </select>
-                                    <input value={reqEstStudents} onChange={e => setReqEstStudents(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="# kids" title="Roughly how many students attend the school" className={`${inputClass} col-span-1`} />
-                                </div>
-                                {reqError && <p className="text-[12px] font-bold text-rose-500 ml-1">{reqError}</p>}
-                                <button type="button" onClick={() => { setRequestMode(false); setReqError(''); }} className="text-brand-green hover:text-brand-greenDark font-black text-xs ml-1">← My school is listed after all</button>
-                            </>
-                        )}
+                {view === 'SIGNUP' && reqDone ? (
+                    <div className="animate-in fade-in slide-in-from-top-2 duration-300 text-center py-4">
+                        <div className="text-4xl mb-2">🎒</div>
+                        <h3 className="text-xl font-black text-stone-800 font-display">You're on the list!</h3>
+                        <p className="text-sm font-medium text-stone-500 mt-2">We'll reach out to <b>{reqDone.school}</b> to bring CaterTots to your school. The moment it's set up, we'll email you to finish signing up.</p>
+                        {reqDone.waiting > 1 && <p className="text-[12px] font-bold text-brand-green mt-3">🙌 {reqDone.waiting} families from your school are waiting too.</p>}
+                        <button type="button" onClick={() => { setReqDone(null); setSchoolQuery(''); }} className="mt-5 text-brand-green hover:text-brand-greenDark font-black text-sm">← Back to sign up</button>
                     </div>
                 ) : view === 'SIGNUP' ? (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-3">
@@ -594,7 +598,11 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                     </select>
                                     <input required value={zip} onChange={e => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-1`} />
                                 </div>
-                                {/* School-name search — reveals the access code when matched */}
+
+                                {/* Email — sits above the school name */}
+                                <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
+
+                                {/* School name — matched reveals code + password; no match opens the waitlist */}
                                 <div className="relative">
                                     <input
                                         required
@@ -617,64 +625,52 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                             ))}
                                         </div>
                                     )}
-                                    {/* No match → offer the waitlist */}
-                                    {!selectedSchool && !schoolSearching && schoolQuery.trim().length >= 2 && schoolResults.length === 0 && (
-                                        <button type="button" onClick={() => { setRequestMode(true); setReqError(''); }} className="mt-1.5 ml-1 text-[12px] font-bold text-brand-green hover:text-brand-greenDark">
-                                            Don't see “{schoolQuery.trim()}”? Request your school →
-                                        </button>
-                                    )}
                                 </div>
-                                {/* Access code — only once a school is picked */}
+
+                                {/* Matched school → access code + password */}
                                 {selectedSchool && (
-                                    <div className="animate-in fade-in slide-in-from-top-1">
-                                        <p className="text-[12px] font-bold text-emerald-600 mb-1.5 ml-1">✓ Found {selectedSchool.name} — enter the access code to join.</p>
-                                        <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School access code (ask your school)" className={inputClass} />
-                                        {schoolCode.trim().length >= 3 && (
-                                            <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
-                                                {schoolCodeStatus === 'checking' && 'Checking access code…'}
-                                                {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
-                                                {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
-                                                {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
-                                            </p>
-                                        )}
-                                        {schoolCodeStatus === 'valid' && resolvedSchoolDiet.length > 0 && (
-                                            <p className="text-[11px] font-black mt-1 ml-1 text-emerald-700">🛡️ Every meal is Certified {resolvedSchoolDiet.join(' & ')}</p>
-                                        )}
+                                    <div className="animate-in fade-in slide-in-from-top-1 space-y-3">
+                                        <div>
+                                            <p className="text-[12px] font-bold text-emerald-600 mb-1.5 ml-1">✓ Found {selectedSchool.name} — enter the access code to join.</p>
+                                            <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School access code (ask your school)" className={inputClass} />
+                                            {schoolCode.trim().length >= 3 && (
+                                                <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
+                                                    {schoolCodeStatus === 'checking' && 'Checking access code…'}
+                                                    {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
+                                                    {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
+                                                    {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
+                                                </p>
+                                            )}
+                                            {schoolCodeStatus === 'valid' && resolvedSchoolDiet.length > 0 && (
+                                                <p className="text-[11px] font-black mt-1 ml-1 text-emerald-700">🛡️ Every meal is Certified {resolvedSchoolDiet.join(' & ')}</p>
+                                            )}
+                                        </div>
+                                        {passwordFields}
+                                    </div>
+                                )}
+
+                                {/* School not in our system → waitlist */}
+                                {schoolNoMatch && (
+                                    <div className="animate-in fade-in slide-in-from-top-1 space-y-3">
+                                        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+                                            <p className="text-[12px] font-bold text-amber-800 leading-snug">Let us reach out to <b>{schoolQuery.trim()}</b> 🙌 — add a couple of details and we'll work on bringing CaterTots to your school.</p>
+                                        </div>
+                                        <input value={reqSchoolCity} onChange={e => setReqSchoolCity(e.target.value)} type="text" placeholder="School city" className={inputClass} />
+                                        <input value={reqSchoolWebsite} onChange={e => setReqSchoolWebsite(e.target.value)} type="url" placeholder="School website (optional)" className={inputClass} />
+                                        {reqError && <p className="text-[12px] font-bold text-rose-500 ml-1">{reqError}</p>}
                                     </div>
                                 )}
                             </>
                         )}
 
                         {signupType === 'SCHOOL' && (
-                            <p className="text-[11px] font-bold text-stone-500 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 leading-snug">
-                                🏫 School accounts are reviewed before activation — we’ll confirm your details and set up your menu &amp; access code, then email you when you’re live.
-                            </p>
-                        )}
-
-                        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className={inputClass} />
-                            <input required type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm" className={inputClass} />
-                        </div>
-                        {password && (() => {
-                            const score = passwordScore(password);
-                            const labels = ['Too weak', 'Weak', 'Fair', 'Good', 'Strong'];
-                            const colors = ['bg-rose-500', 'bg-rose-500', 'bg-amber-500', 'bg-lime-500', 'bg-brand-green'];
-                            const issue = passwordProblem(password);
-                            return (
-                                <div className="ml-1">
-                                    <div className="flex gap-1 mb-1">
-                                        {[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i < score ? colors[score] : 'bg-stone-200'}`} />)}
-                                    </div>
-                                    <p className={`text-[11px] font-bold ${issue ? 'text-stone-400' : 'text-brand-green'}`}>
-                                        {issue || `${labels[score]} password ✓`}
-                                    </p>
-                                </div>
-                            );
-                        })()}
-                        {confirmPassword && password !== confirmPassword && (
-                            <p className="text-[11px] font-bold text-rose-500 ml-1">Passwords don’t match.</p>
+                            <>
+                                <p className="text-[11px] font-bold text-stone-500 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 leading-snug">
+                                    🏫 School accounts are reviewed before activation — we’ll confirm your details and set up your menu &amp; access code, then email you when you’re live.
+                                </p>
+                                <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
+                                {passwordFields}
+                            </>
                         )}
                     </div>
                 ) : (
@@ -698,14 +694,14 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                     </div>
                 )}
 
-                {!(view === 'SIGNUP' && requestMode && reqDone) && (
+                {!(view === 'SIGNUP' && reqDone) && (
                 <button
                     type="submit"
                     disabled={loading || reqBusy}
-                    className="w-full bg-brand-green text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-all shadow-lg shadow-brand-green/30 active:scale-95 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    className={`w-full text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest transition-all shadow-lg active:scale-95 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${schoolNoMatch ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30' : 'bg-brand-green hover:bg-brand-greenDark shadow-brand-green/30'}`}
                 >
                     {(loading || reqBusy) && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                    {view === 'LOGIN' ? 'Sign In' : requestMode ? 'Join the waitlist' : 'Create Account'}
+                    {view === 'LOGIN' ? 'Sign In' : schoolNoMatch ? 'Join the waitlist' : 'Create Account'}
                 </button>
                 )}
             </form>

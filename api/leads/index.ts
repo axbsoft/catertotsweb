@@ -48,11 +48,12 @@ export default async function handler(req: any, res: any) {
       const key = `school:${r.schoolNameNorm || norm(r.schoolName)}`;
       const g = (groups[key] = groups[key] || {
         key, schoolName: r.schoolName, city: r.schoolCity || null, state: r.schoolState || null,
-        estStudents: 0, parents: [] as any[], latestAt: "",
+        website: r.schoolWebsite || null, estStudents: 0, parents: [] as any[], latestAt: "",
       });
       g.estStudents = Math.max(g.estStudents, Number(r.estStudents) || 0);
       if (!g.city && r.schoolCity) g.city = r.schoolCity;
       if (!g.state && r.schoolState) g.state = r.schoolState;
+      if (!g.website && r.schoolWebsite) g.website = r.schoolWebsite;
       g.parents.push({ name: r.parentName || null, email: r.parentEmail || null, phone: r.parentPhone || null, status: r.status || "waitlisted", at: r.createdAt || null });
       if (String(r.createdAt || "") > g.latestAt) g.latestAt = String(r.createdAt || "");
     });

@@ -4002,7 +4002,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                             {g.estStudents > 0 && <span className="text-[10px] font-bold text-stone-400">~{g.estStudents} students</span>}
                                                             {joined > 0 && <span className="text-[10px] font-bold text-emerald-600">{joined} joined</span>}
                                                         </div>
-                                                        <p className="text-[12px] font-medium text-stone-400 mt-0.5">{[g.city, g.state].filter(Boolean).join(', ') || 'Location not given'}</p>
+                                                        <p className="text-[12px] font-medium text-stone-400 mt-0.5">{[g.city, g.state].filter(Boolean).join(', ') || 'Location not given'}{g.website && <> · <a href={/^https?:\/\//.test(g.website) ? g.website : `https://${g.website}`} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline" onClick={e => e.stopPropagation()}>website ↗</a></>}</p>
                                                     </div>
                                                     <StatusSelect k={g.key} value={g.status} />
                                                 </div>

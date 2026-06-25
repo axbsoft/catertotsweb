@@ -29,6 +29,7 @@ export default async function handler(req: any, res: any) {
   const schoolCity = String(body.schoolCity || "").trim().slice(0, 80);
   const schoolState = String(body.schoolState || "").trim().slice(0, 40);
   const schoolZip = String(body.schoolZip || "").trim().slice(0, 12);
+  const schoolWebsite = String(body.schoolWebsite || "").trim().slice(0, 200);
   const estStudents = Math.max(0, Math.min(100000, parseInt(String(body.estStudents || "0"), 10) || 0));
   if (!parentName || !EMAIL_RE.test(parentEmail) || !schoolName) {
     res.status(400).json({ error: "Please enter your name, a valid email, and your school's name." });
@@ -42,7 +43,7 @@ export default async function handler(req: any, res: any) {
     const schoolNameNorm = norm(schoolName);
     await db.collection("school_requests").add({
       parentName, parentEmail, parentPhone,
-      schoolName, schoolNameNorm, schoolAddress, schoolCity, schoolState, schoolZip,
+      schoolName, schoolNameNorm, schoolAddress, schoolCity, schoolState, schoolZip, schoolWebsite,
       estStudents, status: "waitlisted", source: "parent-signup", createdAt: new Date().toISOString(),
     });
 
@@ -77,7 +78,8 @@ export default async function handler(req: any, res: any) {
     });
     await fireEvent(adminSdk, "school.requested", {
       schoolName, schoolCity: schoolCity || null, schoolState: schoolState || null, schoolAddress: schoolAddress || null,
-      estStudents: estStudents || null, parentName, parentEmail, parentPhone: parentPhone || null, waitingCount: waiting,
+      schoolWebsite: schoolWebsite || null, estStudents: estStudents || null,
+      parentName, parentEmail, parentPhone: parentPhone || null, waitingCount: waiting,
     });
 
     res.status(200).json({ ok: true, waiting });
