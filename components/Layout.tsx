@@ -550,6 +550,25 @@ const Layout: React.FC<LayoutProps> = ({
                       );
                     })}
                   </div>
+                  <p className="font-black text-stone-800 text-sm mt-5 mb-1">Lunch emails</p>
+                  <p className="text-xs text-stone-500 font-medium mb-3">Heads-up emails about meals already ordered — no nagging, just so you know what's for lunch.</p>
+                  <div className="space-y-3">
+                    {[
+                      { k: 'weeklySummary', label: 'Weekly summary', desc: "Every Friday — next week's lunches at a glance" },
+                      { k: 'dailyEvening', label: 'Evening heads-up', desc: "The night before, naming tomorrow's lunch" },
+                      { k: 'dailyMorning', label: 'Morning heads-up', desc: "Each morning, naming today's lunch" },
+                    ].map(p => {
+                      const on = (user.commPrefs as any)?.[p.k] !== false;
+                      return (
+                        <div key={p.k} className="flex items-center justify-between gap-3">
+                          <div className="min-w-0"><p className="font-bold text-stone-700 text-sm">{p.label}</p><p className="text-[11px] text-stone-400 font-medium">{p.desc}</p></div>
+                          <button onClick={() => onUpdateUser({ commPrefs: { ...(user.commPrefs || {}), [p.k]: !on } })} aria-label={`Toggle ${p.label}`} className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${on ? 'bg-brand-green' : 'bg-stone-200'}`}>
+                            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
               <div className="p-4 bg-stone-50 rounded-2xl">

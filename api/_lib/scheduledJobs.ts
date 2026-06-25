@@ -3,6 +3,7 @@
 // so every nudge also fires a web push.
 import { createNotification } from "./notify.js";
 import { fanOutCampaign, postCampaignBanner } from "./marketing.js";
+import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "./email.js";
 
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -294,6 +295,154 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
       link: "nutrition",
     });
     sent++;
+  }
+  return sent;
+}
+
+// ── 4b) DAILY & WEEKLY EMAIL DIGESTS ──────────────────────────────────────────
+// Opt-in-by-default email notifications that tell parents what their child is having.
+// Unlike the push nudges above these go out by EMAIL (so they land even when the app
+// is closed) and only describe meals already ordered — no nagging, just a heads-up.
+
+const longDay = (dateStr: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "long" }).format(new Date(dateStr + "T12:00:00Z"));
+const shortDay = (dateStr: string) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "short", month: "short", day: "numeric" }).format(new Date(dateStr + "T12:00:00Z"));
+const mealName = (o: any): string => String(o?.entreeName || "Lunch").trim() || "Lunch";
+
+// Group a parent's students into an id→first-name map (for naming kids in the email).
+function studentNames(u: any): Record<string, string> {
+  const m: Record<string, string> = {};
+  for (const s of (u.students || []) as any[]) if (s?.id) m[String(s.id)] = firstName(s.name);
+  return m;
+}
+
+// ── DAILY LUNCH EMAIL ─────────────────────────────────────────────────────────
+// `when` = 'evening' → tomorrow's lunch (sent the night before);
+//          'morning' → today's lunch (sent the morning of).
+export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const target = when === "evening" ? addDays(today, 1) : today;
+  const prefKey = when === "evening" ? "dailyEvening" : "dailyMorning";
+  const stampKey = when === "evening" ? "lastDailyEveningDate" : "lastDailyMorningDate";
+
+  // Orders served on the target day, grouped by family.
+  const snap = await db.collection("orders").where("date", "==", target).get();
+  const byUser: Record<string, any[]> = {};
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "confirmed" && o.status !== "delivered") return;
+    if (!o.userId) return;
+    (byUser[o.userId] = byUser[o.userId] || []).push(o);
+  });
+  if (Object.keys(byUser).length === 0) return 0;
+
+  const dayLabel = longDay(target);
+  let sent = 0;
+  for (const [uid, orders] of Object.entries(byUser)) {
+    const snapU = await db.collection("users").doc(uid).get();
+    if (!snapU.exists) continue;
+    const u = snapU.data() as any;
+    if (!u.email) continue;
+    if (u.commPrefs?.[prefKey] === false) continue; // opted out of this email
+    if (u[stampKey] === target) continue;           // already emailed for this day
+
+    const names = studentNames(u);
+    const rows = orders
+      .map((o) => `<tr><td style="padding:6px 0;font-weight:800;color:#292524">${escapeHtml(names[String(o.studentId)] || "Your child")}</td>` +
+        `<td style="padding:6px 0;text-align:right;color:#57534e">${escapeHtml(mealName(o))}</td></tr>`)
+      .join("");
+    const heading = when === "evening" ? `Tomorrow's lunch is set 🍱` : `Today's lunch 🍱`;
+    const intro =
+      when === "evening"
+        ? `Here's what's packed for ${escapeHtml(dayLabel)}:`
+        : `Have a great ${escapeHtml(dayLabel)} — here's today's lunch:`;
+    const html = emailLayout({
+      heading,
+      bodyHtml:
+        `<p style="margin:0 0 12px">${intro}</p>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f0efe9;border-bottom:1px solid #f0efe9">${rows}</table>` +
+        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">You're getting this because daily lunch emails are on. Manage these in your account settings.</p>`,
+      cta: { label: "View in app", url: "https://catertots.com/?tab=history" },
+    });
+    const ok = await sendEmail({ to: u.email, subject: `${when === "evening" ? "Tomorrow" : "Today"}: ${orders.map(mealName).join(", ")}`, html });
+    if (ok) {
+      await snapU.ref.update({ [stampKey]: target }).catch(() => {});
+      sent++;
+    }
+  }
+  return sent;
+}
+
+// ── WEEKLY LUNCH SUMMARY ──────────────────────────────────────────────────────
+// Friday recap of the NEXT school week's ordered lunches (Mon–Fri), so parents can
+// see at a glance what's covered and what still needs ordering. Deduped per week.
+export async function runWeeklySummary(adminSdk: any): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+
+  // Next week = the upcoming Mon…Fri. Find next Monday from today.
+  const todayW = weekdayOf(today);
+  const daysToMon = ((8 - todayW) % 7) || 7; // always the *next* Monday (1–7 days out)
+  const monday = addDays(today, daysToMon);
+  const weekDates = Array.from({ length: 5 }, (_, i) => addDays(monday, i)); // Mon–Fri
+
+  // Which of those days actually have a menu (skip breaks/holidays).
+  const menus = await db.collection("daily_menus").get();
+  const menuDates = new Set<string>();
+  menus.forEach((doc: any) => menuDates.add(String(doc.id).split("::")[0]));
+  const menuDays = weekDates.filter((d) => menuDates.has(d));
+  if (menuDays.length === 0) return 0;
+
+  // Orders across the week, grouped by family then by date.
+  const snap = await db.collection("orders").where("date", "in", menuDays).get();
+  const byUser: Record<string, Record<string, any[]>> = {};
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "confirmed" && o.status !== "delivered") return;
+    if (!o.userId) return;
+    const fam = (byUser[o.userId] = byUser[o.userId] || {});
+    (fam[o.date] = fam[o.date] || []).push(o);
+  });
+  if (Object.keys(byUser).length === 0) return 0;
+
+  const weekStartLabel = shortDay(menuDays[0]);
+  let sent = 0;
+  for (const [uid, byDate] of Object.entries(byUser)) {
+    const snapU = await db.collection("users").doc(uid).get();
+    if (!snapU.exists) continue;
+    const u = snapU.data() as any;
+    if (!u.email) continue;
+    if (u.commPrefs?.weeklySummary === false) continue; // opted out
+    if (u.lastWeeklySummaryWeek === monday) continue;    // already sent this week
+
+    const names = studentNames(u);
+    const rows = menuDays
+      .map((d) => {
+        const meals = byDate[d] || [];
+        const cell = meals.length
+          ? meals.map((o) => `<b style="color:#292524">${escapeHtml(names[String(o.studentId)] || "Child")}</b> · ${escapeHtml(mealName(o))}`).join("<br>")
+          : `<span style="color:#c2410c">No order yet</span>`;
+        return `<tr><td style="padding:8px 12px 8px 0;font-weight:800;color:#57534e;white-space:nowrap;vertical-align:top">${escapeHtml(longDay(d))}</td>` +
+          `<td style="padding:8px 0;color:#57534e">${cell}</td></tr>`;
+      })
+      .join("");
+    const html = emailLayout({
+      heading: `Next week's lunches 🗓️`,
+      bodyHtml:
+        `<p style="margin:0 0 12px">Here's your plan for the week of ${escapeHtml(weekStartLabel)}. Anything marked “No order yet” can still be added before the cutoff.</p>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f0efe9">${rows}</table>` +
+        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">You're getting this weekly summary because it's on in your settings.</p>`,
+      cta: { label: "Plan the week", url: "https://catertots.com/?tab=planner" },
+    });
+    const ok = await sendEmail({ to: u.email, subject: `Next week's lunches — week of ${weekStartLabel}`, html });
+    if (ok) {
+      await snapU.ref.update({ lastWeeklySummaryWeek: monday }).catch(() => {});
+      sent++;
+    }
   }
   return sent;
 }

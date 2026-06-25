@@ -3310,6 +3310,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 {s?.name?.charAt(0) || '?'}
                                                             </div>
                                                             <span className="font-bold text-xs truncate">{s?.name || 'Unknown'}</span>
+                                                            {s.palette && <span title={PALETTE_OPTIONS.find(p => p.id === s.palette)?.label} className="text-sm shrink-0">{PALETTE_OPTIONS.find(p => p.id === s.palette)?.emoji}</span>}
                                                             {s.subscription?.status === 'active' && <span title="Tots Club member" className="text-amber-500 text-sm shrink-0">★</span>}
                                                             {selectedStudentId === s.id && <span className="ml-auto text-orange-500 text-sm">✓</span>}
                                                         </button>

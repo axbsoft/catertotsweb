@@ -164,7 +164,17 @@ export interface User {
   //   orderReminder    — weekly nudge when no order for the upcoming week
   //   lastLunchReminder — evening-before nudge when a child still has no order for tomorrow
   //   marketing        — menu updates, promotions, win-back
-  commPrefs?: { orderReminder?: boolean; lastLunchReminder?: boolean; marketing?: boolean };
+  //   weeklySummary    — Friday email recap of next week's ordered lunches
+  //   dailyEvening     — evening-before email naming tomorrow's lunch
+  //   dailyMorning     — morning-of email naming today's lunch
+  commPrefs?: {
+    orderReminder?: boolean;
+    lastLunchReminder?: boolean;
+    marketing?: boolean;
+    weeklySummary?: boolean;
+    dailyEvening?: boolean;
+    dailyMorning?: boolean;
+  };
   archived?: boolean;  // soft-deleted: Auth login disabled, data kept (reversible)
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
@@ -179,6 +189,9 @@ export interface User {
   lastOrderReminderAt?: string;
   lastWinbackAt?: string;
   lastCallNudgeDate?: string; // the menu date (YYYY-MM-DD) we last sent a cutoff "last-call" for
+  lastWeeklySummaryWeek?: string;  // YYYY-MM-DD (Monday) of the week last summarised by email
+  lastDailyEveningDate?: string;   // the menu date we last sent an evening-before email for
+  lastDailyMorningDate?: string;   // the menu date we last sent a morning-of email for
 }
 
 export interface OrderDetail {
