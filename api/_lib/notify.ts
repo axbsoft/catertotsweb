@@ -1,4 +1,5 @@
 import { sendPushToUser } from "./push.js";
+import { notificationsAllowed } from "./commsConfig.js";
 
 // Server-side notification creation (Admin SDK). Writes a notification doc to a
 // user's in-app feed (the 🔔 bell) AND fires a web push to their devices. Best-effort:
@@ -8,6 +9,8 @@ export async function createNotification(
   n: { userId: string; type: string; title: string; message: string; icon?: string; link?: string }
 ): Promise<void> {
   if (!adminSdk || !n.userId) return;
+  // Kill switch: when notifications are turned off, skip the feed write AND the push.
+  if (!(await notificationsAllowed())) return;
   try {
     await adminSdk.firestore().collection("notifications").add({
       userId: n.userId,

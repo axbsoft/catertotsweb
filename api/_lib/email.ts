@@ -7,6 +7,8 @@
 //   EMAIL_REPLY_TO  (optional) e.g. hello@catertots.com
 //   ZEPTOMAIL_API_BASE (opt)   default https://api.zeptomail.com (use .eu / .in for those zones)
 
+import { emailsEnabled } from "./commsConfig.js";
+
 export function emailConfigured(): boolean {
   return !!process.env.ZEPTOMAIL_TOKEN && !!process.env.EMAIL_FROM;
 }
@@ -54,6 +56,8 @@ export async function sendEmail(opts: { to: string | string[]; subject: string; 
     const from = process.env.EMAIL_FROM;
     let token = String(process.env.ZEPTOMAIL_TOKEN || "").trim();
     if (!from || !token) { console.warn("sendEmail: ZeptoMail not configured"); return false; }
+    // Kill switch: an admin can halt all outbound email from the Integrations screen.
+    if (!(await emailsEnabled())) { console.warn("sendEmail: blocked by comms kill switch"); return false; }
     const to = (Array.isArray(opts.to) ? opts.to : [opts.to]).filter(Boolean);
     if (to.length === 0) return false;
 

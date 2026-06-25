@@ -589,12 +589,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [costData, setCostData] = useState<any | null>(null);
   const [costLoading, setCostLoading] = useState(false);
   const [integStatus, setIntegStatus] = useState<any | null>(null);
+  const [commsCfg, setCommsCfg] = useState<{ emailEnabled: boolean; notificationsEnabled: boolean; updatedByName?: string | null; updatedAt?: string | null } | null>(null);
+  const [commsSaving, setCommsSaving] = useState<null | 'emailEnabled' | 'notificationsEnabled'>(null);
   useEffect(() => {
       if (activeTab !== 'integrations') return;
       let cancelled = false;
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/integrations/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setIntegStatus(d); } catch { if (!cancelled) setIntegStatus(null); } })();
+      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/comms/config', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setCommsCfg(d); } catch { /* leave null */ } })();
       return () => { cancelled = true; };
   }, [activeTab]);
+  const toggleComms = async (key: 'emailEnabled' | 'notificationsEnabled', next: boolean) => {
+      setCommsSaving(key);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/comms/config', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ [key]: next }) });
+          const d = await r.json();
+          if (d?.ok) setCommsCfg(d);
+      } catch { /* keep previous state on failure */ }
+      setCommsSaving(null);
+  };
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
@@ -731,7 +744,49 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [expandedOrderMonths, setExpandedOrderMonths] = useState<Set<string>>(new Set());
 
   // --- MARKETING TAB STATE ---
-  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'help'>('coupons');
+  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
+  // Email blast composer (real email to a customer audience — announcements/operational).
+  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
+  const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
+  const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
+  // Live recipient estimate from the loaded user list (mirrors the server's audience/opt-out rules).
+  const emailBlastRecipients = useMemo(() => {
+    const set = new Set(emailBlast.schoolIds);
+    return users.filter(u => {
+      const role = String(u.role);
+      if (emailBlast.audience === 'parent' && role !== 'PARENT') return false;
+      if (emailBlast.audience === 'school' && role !== 'SCHOOL_ADMIN') return false;
+      if (emailBlast.audience === 'all' && role !== 'PARENT' && role !== 'SCHOOL_ADMIN') return false;
+      if (set.size > 0) {
+        const matches = role === 'SCHOOL_ADMIN' ? set.has(u.id) : (u.students || []).some((s: any) => set.has(String(s.schoolId)));
+        if (!matches) return false;
+      }
+      if ((u.commPrefs as any)?.marketing === false) return false;
+      if (!u.email) return false;
+      return true;
+    }).length;
+  }, [users, emailBlast.audience, emailBlast.schoolIds]);
+  const sendEmailBlast = async (test: boolean) => {
+    if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
+    if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
+    if (!test && !confirm(`Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
+    setEmailBlastBusy(test ? 'test' : 'send');
+    setEmailBlastMsg(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/marketing/email-blast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, copyToSelf: emailBlastCopyMe, test }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
+      else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.skippedOptOut ? ` ${d.skippedOptOut} opted out.` : ''}${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); }
+    } catch { setEmailBlastMsg('Send failed.'); }
+    setEmailBlastBusy(null);
+  };
   // Notification campaign composer (bell + push blast).
   const [campaign, setCampaign] = useState<{ icon: string; title: string; message: string; audience: MarketingAudience; link: string; schoolIds: string[] }>({ icon: '🎉', title: '', message: '', audience: 'all', link: '', schoolIds: [] });
   const [campaignAlsoBanner, setCampaignAlsoBanner] = useState(false);
@@ -3966,7 +4021,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const cards = s ? [
                 { icon: '🛰️', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', ok: !!s.tuqiang?.configured, on: 'Configured', off: 'Not set', note: 'TUQIANG_ACCESS_KEY / TUQIANG_ACCESS_SECRET' },
                 { icon: '💳', name: 'Payments', desc: 'Card payments & billing portal (Stripe).', ok: !!s.stripe?.configured, on: 'Configured', off: 'Not set', note: 'STRIPE_SECRET_KEY' },
-                { icon: '✉️', name: 'Email', desc: 'Transactional email (Amazon SES).', ok: !!s.email?.configured, on: 'Configured', off: 'Not set', note: s.email?.from ? `From: ${s.email.from}` : 'SES_ACCESS_KEY_ID / SES_SECRET_ACCESS_KEY' },
+                { icon: '✉️', name: 'Email', desc: `Transactional email (${s.email?.provider || 'ZeptoMail'}).`, ok: !!s.email?.configured, on: 'Configured', off: 'Not set', note: s.email?.from ? `From: ${s.email.from}` : 'ZEPTOMAIL_TOKEN / EMAIL_FROM' },
                 { icon: '🗺️', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', ok: !!s.maps?.configured, on: 'Configured', off: 'Not set', note: 'VITE_GOOGLE_MAPS_API_KEY' },
             ] : [];
             return (
@@ -3977,8 +4032,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
 
                     <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-[13px] font-medium text-sky-800">
-                        <b>“Configured” means the server keys are present in this deployment</b> — not that the service is in live mode. Stripe can be in test, SES in sandbox, QuickBooks in sandbox. Keys are set per environment in Vercel → Settings → Environment Variables (set them for <b>both</b> Production and Preview), then redeploy. They can't be added from this screen.
+                        <b>“Configured” means the server keys are present in this deployment</b> — not that the service is in live mode. Stripe can be in test, QuickBooks in sandbox. Keys are set per environment in Vercel → Settings → Environment Variables (set them for <b>both</b> Production and Preview), then redeploy. They can't be added from this screen.
                     </div>
+
+                    {/* Communications kill switch — emergency stop for all automated comms */}
+                    {(() => {
+                        const rows: { key: 'emailEnabled' | 'notificationsEnabled'; icon: string; name: string; desc: string }[] = [
+                            { key: 'emailEnabled', icon: '✉️', name: 'Outbound email', desc: 'All email — reminders, daily/weekly digests, blasts, receipts & resets.' },
+                            { key: 'notificationsEnabled', icon: '🔔', name: 'Notifications', desc: 'All in-app alerts and web push (reminders, campaigns, order updates).' },
+                        ];
+                        const anyOff = commsCfg && (!commsCfg.emailEnabled || !commsCfg.notificationsEnabled);
+                        return (
+                            <div className={`rounded-[2rem] border p-6 shadow-sm ${anyOff ? 'bg-rose-50 border-rose-200' : 'bg-white border-stone-100'}`}>
+                                <div className="flex items-start justify-between gap-3 mb-1">
+                                    <div>
+                                        <h3 className="font-black text-stone-800 flex items-center gap-2">🛑 Communications kill switch</h3>
+                                        <p className="text-[13px] font-medium text-stone-500 mt-0.5">Emergency stop. Turn a channel off to immediately halt all outgoing messages on it — no redeploy. Takes effect within ~15 seconds.</p>
+                                    </div>
+                                </div>
+                                {anyOff && (
+                                    <div className="rounded-xl bg-rose-100 text-rose-700 text-[12px] font-bold px-3 py-2 my-3">⚠️ A channel is currently OFF — customers are not receiving those messages.</div>
+                                )}
+                                <div className="divide-y divide-stone-100 mt-2">
+                                    {rows.map(r => {
+                                        const on = commsCfg ? (commsCfg as any)[r.key] : true;
+                                        const busy = commsSaving === r.key;
+                                        return (
+                                            <div key={r.key} className="flex items-center justify-between gap-3 py-3">
+                                                <div className="flex items-start gap-3 min-w-0">
+                                                    <span className="w-9 h-9 rounded-xl bg-stone-50 flex items-center justify-center text-lg shrink-0">{r.icon}</span>
+                                                    <div className="min-w-0">
+                                                        <p className="font-black text-stone-800 text-sm">{r.name} <span className={`ml-1 text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${on ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>{on ? 'On' : 'Off'}</span></p>
+                                                        <p className="text-[12px] font-medium text-stone-500">{r.desc}</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    disabled={busy || !commsCfg}
+                                                    onClick={() => toggleComms(r.key, !on)}
+                                                    aria-label={`Toggle ${r.name}`}
+                                                    className={`relative w-12 h-7 rounded-full shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''} ${busy ? 'animate-pulse' : ''}`} />
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                {commsCfg?.updatedByName && (
+                                    <p className="text-[11px] font-bold text-stone-300 mt-3">Last changed by {commsCfg.updatedByName}{commsCfg.updatedAt ? ` · ${new Date(commsCfg.updatedAt).toLocaleString()}` : ''}</p>
+                                )}
+                            </div>
+                        );
+                    })()}
 
                     {/* QuickBooks — the one with live actions */}
                     <QuickBooksPanel mode="manage" />
@@ -6066,13 +6170,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
                     </div>
                     <div className="flex p-1 bg-stone-100 rounded-2xl w-fit">
-                        {(['coupons', 'announcements', 'campaigns', 'help'] as const).map(view => (
+                        {(['coupons', 'announcements', 'campaigns', 'email', 'help'] as const).map(view => (
                             <button
                                 key={view}
                                 onClick={() => setMarketingView(view)}
                                 className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${marketingView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : view === 'campaigns' ? 'Notifications' : 'Help Center'}
+                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : view === 'campaigns' ? 'Notifications' : view === 'email' ? 'Email Blast' : 'Help Center'}
                             </button>
                         ))}
                     </div>
@@ -6362,6 +6466,96 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     })}
                                 </div>
                             )}
+                        </div>
+                    </div>
+                )}
+
+                {/* EMAIL BLAST — real email to a customer audience (announcements/operational) */}
+                {marketingView === 'email' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start max-w-5xl animate-in fade-in">
+                        <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
+                            <div>
+                                <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
+                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email an announcement to parents or schools — e.g. "No lunch this Friday" or "New allergy form." For operational notices; recurring promos belong in a dedicated email tool.</p>
+                            </div>
+
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Subject</label>
+                                <input value={emailBlast.subject} onChange={e => setEmailBlast(b => ({ ...b, subject: e.target.value }))} placeholder="No school lunch this Friday" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+                            </div>
+
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
+                                <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
+                            </div>
+
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Audience</label>
+                                <select value={emailBlast.audience} onChange={e => setEmailBlast(b => ({ ...b, audience: e.target.value as MarketingAudience }))} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                                    <option value="all">Everyone (parents &amp; schools)</option>
+                                    <option value="parent">Parents only</option>
+                                    <option value="school">Schools only</option>
+                                </select>
+                            </div>
+
+                            {/* Per-school targeting (leave empty = all schools) */}
+                            {emailBlast.audience !== 'school' && schools.length > 0 && (
+                                <div>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Schools <span className="normal-case tracking-normal text-stone-300">· empty = all</span></label>
+                                        {emailBlast.schoolIds.length > 0 && (
+                                            <button onClick={() => setEmailBlast(b => ({ ...b, schoolIds: [] }))} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red">Clear ({emailBlast.schoolIds.length})</button>
+                                        )}
+                                    </div>
+                                    <div className="max-h-36 overflow-y-auto border border-stone-200 rounded-xl p-1.5 bg-stone-50 grid sm:grid-cols-2 gap-1">
+                                        {schools.map(s => {
+                                            const on = emailBlast.schoolIds.includes(s.id);
+                                            return (
+                                                <button
+                                                    key={s.id}
+                                                    onClick={() => setEmailBlast(b => ({ ...b, schoolIds: on ? b.schoolIds.filter(id => id !== s.id) : [...b.schoolIds, s.id] }))}
+                                                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-bold transition-colors ${on ? 'bg-brand-green text-white' : 'bg-white text-stone-600 hover:bg-stone-100'}`}
+                                                >
+                                                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center text-[9px] shrink-0 ${on ? 'bg-white text-brand-green border-white' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                    <span className="truncate">{s.name}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            <label className="flex items-center gap-2.5 cursor-pointer">
+                                <input type="checkbox" checked={emailBlastCopyMe} onChange={e => setEmailBlastCopyMe(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
+                                <span className="text-sm font-bold text-stone-600">Email a copy to me</span>
+                            </label>
+
+                            {emailBlastMsg && <p className={`text-sm font-bold ${emailBlastMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{emailBlastMsg}</p>}
+
+                            <div className="flex gap-2">
+                                <button onClick={() => sendEmailBlast(true)} disabled={!!emailBlastBusy} className="px-4 py-3.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-2xl font-black uppercase text-xs tracking-widest transition-colors disabled:opacity-40">
+                                    {emailBlastBusy === 'test' ? 'Sending…' : 'Send test to me'}
+                                </button>
+                                <button onClick={() => sendEmailBlast(false)} disabled={!!emailBlastBusy || !emailBlast.subject.trim() || !emailBlast.body.trim()} className="flex-1 py-3.5 bg-brand-red hover:bg-red-600 text-white rounded-2xl font-black uppercase text-xs tracking-widest shadow-lg shadow-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                    {emailBlastBusy === 'send' ? 'Sending…' : `Send to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}`}
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Side rail — recipients + safeguards */}
+                        <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm text-center">
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Will reach</p>
+                                <p className="text-4xl font-black font-display text-stone-800 mt-1">{emailBlastRecipients}</p>
+                                <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}</p>
+                            </div>
+                            <div className="bg-stone-50 rounded-2xl border border-stone-100 p-4 text-[12px] font-medium text-stone-500 space-y-2">
+                                <p className="font-black text-stone-700 text-[11px] uppercase tracking-wide">Built-in safeguards</p>
+                                <p>✓ Sent individually — no one sees other addresses</p>
+                                <p>✓ Skips anyone who opted out of emails</p>
+                                <p>✓ Every email has a one-click unsubscribe</p>
+                                <p>✓ Obeys the comms kill switch in Integrations</p>
+                            </div>
                         </div>
                     </div>
                 )}
