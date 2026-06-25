@@ -62,6 +62,7 @@ export async function runOrderReminders(adminSdk: any): Promise<number> {
     const u = doc.data() as any;
     const students = (u.students || []) as any[];
     if (!students.length) continue;                       // no kids → nothing to order
+    if (u.commPrefs?.orderReminder === false) continue;   // parent turned this reminder off
     if (ordered.has(doc.id)) continue;                    // already ordered next week
     // Skip if none of their kids actually buy lunch on any upcoming menu weekday.
     if (!students.some((s) => menuWeekdays.some((w) => wantsLunchOn(s, w)))) continue;
@@ -118,6 +119,7 @@ export async function runLastCallNudge(adminSdk: any): Promise<number> {
     const u = doc.data() as any;
     const students = (u.students || []) as any[];
     if (!students.length) continue;
+    if (u.commPrefs?.lastLunchReminder === false) continue; // parent turned this reminder off
     if (u.lastCallNudgeDate === target) continue; // already nudged for tomorrow
     const needing = students.filter(
       (s) =>
@@ -204,6 +206,7 @@ export async function runWinBack(adminSdk: any): Promise<number> {
   let sent = 0;
   for (const doc of parents.docs) {
     const u = doc.data() as any;
+    if (u.commPrefs?.marketing === false) continue;        // opted out of marketing/win-back
     if (active.has(doc.id)) continue;
     if (hoursSince(u.lastWinbackAt) < 30 * 24) continue;   // at most once a month
     // Only "win back" real past customers (had a confirmed order before). Single-field

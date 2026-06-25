@@ -529,6 +529,29 @@ const Layout: React.FC<LayoutProps> = ({
                 <div className={`p-3 rounded-xl text-sm font-bold ${privacyMsg.kind === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>{privacyMsg.text}</div>
               )}
               <PushSettings />
+              {userRole === Role.PARENT && (
+                <div className="p-4 bg-stone-50 rounded-2xl">
+                  <p className="font-black text-stone-800 text-sm mb-1">Reminders &amp; emails</p>
+                  <p className="text-xs text-stone-500 font-medium mb-3">Choose which nudges you want — so you never miss an order, without the noise.</p>
+                  <div className="space-y-3">
+                    {[
+                      { k: 'orderReminder', label: 'Order reminders', desc: "When you haven't ordered for the upcoming week" },
+                      { k: 'lastLunchReminder', label: 'Last-lunch reminders', desc: 'The evening before a day your child still has no order' },
+                      { k: 'marketing', label: 'Menu updates & offers', desc: 'New entrées, promotions, and occasional check-ins' },
+                    ].map(p => {
+                      const on = (user.commPrefs as any)?.[p.k] !== false;
+                      return (
+                        <div key={p.k} className="flex items-center justify-between gap-3">
+                          <div className="min-w-0"><p className="font-bold text-stone-700 text-sm">{p.label}</p><p className="text-[11px] text-stone-400 font-medium">{p.desc}</p></div>
+                          <button onClick={() => onUpdateUser({ commPrefs: { ...(user.commPrefs || {}), [p.k]: !on } })} aria-label={`Toggle ${p.label}`} className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${on ? 'bg-brand-green' : 'bg-stone-200'}`}>
+                            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="p-4 bg-stone-50 rounded-2xl">
                 <p className="font-black text-stone-800 text-sm mb-1">Password</p>
                 <p className="text-xs text-stone-500 font-medium mb-3">We'll email you a secure link to set a new password.</p>

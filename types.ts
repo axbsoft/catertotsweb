@@ -160,6 +160,11 @@ export interface User {
   // profile (not just per-device) so the "Turn on notifications" prompt in the bell
   // dropdown stops nagging across their devices once they've opted in.
   pushEnabled?: boolean;
+  // Notification preferences (parents). Absent/true = on (opt-out model).
+  //   orderReminder    — weekly nudge when no order for the upcoming week
+  //   lastLunchReminder — evening-before nudge when a child still has no order for tomorrow
+  //   marketing        — menu updates, promotions, win-back
+  commPrefs?: { orderReminder?: boolean; lastLunchReminder?: boolean; marketing?: boolean };
   archived?: boolean;  // soft-deleted: Auth login disabled, data kept (reversible)
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
   referralRewarded?: boolean; // guard so the signup referral credit is granted only once
