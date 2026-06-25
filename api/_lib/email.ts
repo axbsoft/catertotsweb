@@ -1,14 +1,21 @@
-// Provider-agnostic transactional email. Today it's backed by Amazon SES (v2);
-// swapping providers later means changing only this file. Best-effort: a send
-// failure never throws into the action that triggered it.
+// Provider-agnostic transactional email. Prefers Zoho ZeptoMail (HTTP API) when
+// ZEPTOMAIL_TOKEN is set, otherwise falls back to Amazon SES (v2). Swapping
+// providers means changing only this file. Best-effort: a send failure never
+// throws into the action that triggered it.
 //
 // Env (Vercel → Settings → Environment Variables):
-//   SES_REGION                 e.g. us-east-1
-//   SES_ACCESS_KEY_ID          IAM access key with ses:SendEmail
-//   SES_SECRET_ACCESS_KEY      its secret
-//   EMAIL_FROM                 e.g. "CaterTots <hello@catertots.com>" (verified)
+//   EMAIL_FROM                 e.g. "CaterTots <no-reply@catertots.com>" (verified sender)
 //   EMAIL_REPLY_TO  (optional) e.g. support@catertots.com
+//   --- ZeptoMail (preferred) ---
+//   ZEPTOMAIL_TOKEN            the Send Mail token ("Zoho-enczapikey xxx" or just "xxx")
+//   ZEPTOMAIL_API_BASE (opt)   default https://api.zeptomail.com (use .eu / .in for those zones)
+//   --- Amazon SES (fallback) ---
+//   SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+
+function zeptoConfigured(): boolean {
+  return !!process.env.ZEPTOMAIL_TOKEN;
+}
 
 let client: SESv2Client | null = null;
 function getClient(): SESv2Client | null {
@@ -21,8 +28,40 @@ function getClient(): SESv2Client | null {
 }
 
 export function emailConfigured(): boolean {
-  return !!getClient() && !!process.env.EMAIL_FROM;
+  return (zeptoConfigured() || !!getClient()) && !!process.env.EMAIL_FROM;
 }
+
+// Split "Name <email@x.com>" into { name, address }; bare "email@x.com" → just address.
+function parseAddress(s: string): { name: string; address: string } {
+  const m = String(s || "").match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1].replace(/^"|"$/g, "").trim(), address: m[2].trim() };
+  return { name: "", address: String(s || "").trim() };
+}
+
+// Send via ZeptoMail's HTTP API. The token may be stored with or without the
+// "Zoho-enczapikey " prefix — normalise either way.
+async function sendViaZepto(opts: { to: string[]; subject: string; html: string; text?: string; replyTo?: string }, from: string): Promise<boolean> {
+  const base = (process.env.ZEPTOMAIL_API_BASE || "https://api.zeptomail.com").replace(/\/$/, "");
+  let token = String(process.env.ZEPTOMAIL_TOKEN || "").trim();
+  if (token && !/^zoho-enczapikey/i.test(token)) token = `Zoho-enczapikey ${token}`;
+  const f = parseAddress(from);
+  const body: any = {
+    from: { address: f.address, name: f.name || "CaterTots" },
+    to: opts.to.map((a) => ({ email_address: { address: a } })),
+    subject: opts.subject,
+    htmlbody: opts.html,
+    ...(opts.text ? { textbody: opts.text } : {}),
+    ...(opts.replyTo ? { reply_to: [{ address: opts.replyTo }] } : {}),
+  };
+  const r = await fetch(`${base}/v1.1/email`, {
+    method: "POST",
+    headers: { Authorization: token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { const t = await r.text().catch(() => ""); console.warn("zeptomail send failed:", r.status, t); return false; }
+  return true;
+}
+
 
 export function escapeHtml(s: string): string {
   return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
@@ -57,12 +96,18 @@ export function emailLayout(opts: { heading: string; bodyHtml: string; cta?: { l
 
 export async function sendEmail(opts: { to: string | string[]; subject: string; html: string; text?: string; replyTo?: string }): Promise<boolean> {
   try {
-    const c = getClient();
     const from = process.env.EMAIL_FROM;
-    if (!c || !from) { console.warn("sendEmail: SES not configured"); return false; }
+    if (!from) { console.warn("sendEmail: EMAIL_FROM not set"); return false; }
     const to = (Array.isArray(opts.to) ? opts.to : [opts.to]).filter(Boolean);
     if (to.length === 0) return false;
     const replyTo = opts.replyTo || process.env.EMAIL_REPLY_TO;
+
+    // Prefer ZeptoMail when configured.
+    if (zeptoConfigured()) return await sendViaZepto({ to, subject: opts.subject, html: opts.html, text: opts.text, replyTo }, from);
+
+    // Fallback: Amazon SES.
+    const c = getClient();
+    if (!c) { console.warn("sendEmail: no provider configured"); return false; }
     await c.send(new SendEmailCommand({
       FromEmailAddress: from,
       Destination: { ToAddresses: to },
