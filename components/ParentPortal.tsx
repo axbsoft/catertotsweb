@@ -3193,21 +3193,30 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 const avail = availableItemOptions(findItem(id), activeSchoolDiet).map(o => o.id);
                 return itemOptionsDelta(findItem(id), (mealSelection.selectedOptions[id] || []).filter(x => avail.includes(x)));
             };
+            // Same-day "emergency" meals: a fixed limited menu with set sides + drink.
+            const isEmergency = win === 'emergency';
             const daily = day ? getDailyMenu(day) : [];
-            let entrees = daily.filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
-            entrees = sortMenuForPalette(entrees, activeStudent?.palette);
-            entrees = [...entrees].sort((a, b) => (isFav(b.id) ? 1 : 0) - (isFav(a.id) ? 1 : 0)); // favorites float
+            let entrees = isEmergency ? emergencyEntrees : daily.filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
+            if (!isEmergency) {
+                entrees = sortMenuForPalette(entrees, activeStudent?.palette);
+                entrees = [...entrees].sort((a, b) => (isFav(b.id) ? 1 : 0) - (isFav(a.id) ? 1 : 0)); // favorites float
+            }
             const sides = daily.filter(i => i.category === 'side' || i.category === 'snack');
             const drinks = daily.filter(i => i.category === 'drink');
+            // Fixed emergency sides/drink (not user-pickable).
+            const emgSides = isEmergency ? (EMERGENCY_SIDE_IDS.map(findItem).filter(Boolean) as MenuItem[]) : [];
+            const emgDrink = isEmergency ? findItem(EMERGENCY_DRINK_ID) : undefined;
+            const sideIdsTotal = isEmergency ? EMERGENCY_SIDE_IDS : mealSelection.sideIds;
+            const drinkIdTotal = isEmergency ? EMERGENCY_DRINK_ID : mealSelection.drinkId;
             const childAllergies = activeStudent?.allergies || [];
-            const selItems = [mealSelection.entreeId, ...mealSelection.sideIds, mealSelection.drinkId].map(findItem);
+            const selItems = [mealSelection.entreeId, ...sideIdsTotal, drinkIdTotal].map(findItem);
             const mealConflicts = mealAllergenConflicts(childAllergies, selItems);
             const blockedByAllergy = mealConflicts.length > 0 && (!!activeStudent?.strictMode);
-            const mealCovered = activeStudent?.subscription?.status === 'active' && win !== 'emergency';
+            const mealCovered = activeStudent?.subscription?.status === 'active' && !isEmergency;
             let mealTotal = 0;
             if (mealSelection.entreeId) { const i = findItem(mealSelection.entreeId); if (i) mealTotal += getPrice(i) + optDelta(mealSelection.entreeId); }
-            mealSelection.sideIds.forEach(id => { const i = findItem(id); if (i) mealTotal += getPrice(i) + optDelta(id); });
-            if (mealSelection.drinkId) { const i = findItem(mealSelection.drinkId); if (i) mealTotal += getPrice(i) + optDelta(mealSelection.drinkId); }
+            sideIdsTotal.forEach(id => { const i = findItem(id); if (i) mealTotal += getPrice(i) + optDelta(id); });
+            if (drinkIdTotal) { const i = findItem(drinkIdTotal); if (i) mealTotal += getPrice(i) + optDelta(drinkIdTotal); }
             const pending = orders.filter(o => o.status === 'pending');
             const pendingTotal = pending.reduce((a, b) => a + (b.totalPrice || 0), 0);
             const scheduled = orders.filter(o => o.studentId === activeStudent?.id && (o.status === 'confirmed' || o.status === 'delivered'));
@@ -3239,6 +3248,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                 </select>
                             )}
+                            <button onClick={() => setViewMode('onboarding')} title="Add a child" className="flex items-center gap-1 text-[12px] font-black text-brand-green bg-white border border-emerald-200 rounded-xl px-2.5 py-1.5 hover:bg-emerald-50 transition-colors whitespace-nowrap">
+                                <span className="text-sm leading-none">＋</span> Add
+                            </button>
                             <span className={`text-[11px] font-black px-2.5 py-1 rounded-full ${(activeStudent?.allergies || []).length ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>{(activeStudent?.allergies || []).length ? `${activeStudent!.allergies!.length} allergen${activeStudent!.allergies!.length === 1 ? '' : 's'}` : 'No allergies'}</span>
                         </div>
                     </div>
@@ -3307,8 +3319,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <p className="text-center text-stone-400 font-bold py-10">No menu published for this day yet.</p>
                             ) : (
                                 <>
+                                    {isEmergency && (
+                                        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 mb-4">
+                                            <p className="text-[12px] font-bold text-amber-800 leading-snug">🚨 Same-day emergency meal — the regular cutoff has passed, so today's a limited menu with a set side &amp; drink.</p>
+                                        </div>
+                                    )}
                                     {/* Entrées */}
-                                    <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">1. Pick an entrée</p>
+                                    <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">{isEmergency ? 'Pick an emergency entrée' : '1. Pick an entrée'}</p>
                                     <div className="grid sm:grid-cols-3 gap-3 mb-6">
                                         {entrees.map(e => {
                                             const on = mealSelection.entreeId === e.id;
@@ -3326,8 +3343,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         })}
                                     </div>
 
+                                    {/* Emergency: fixed side + drink (not pickable) */}
+                                    {isEmergency && (emgSides.length > 0 || emgDrink) && (
+                                        <div className="rounded-2xl border-2 border-stone-100 bg-stone-50 p-4 mb-6">
+                                            <p className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-2">Comes with</p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {[...emgSides, ...(emgDrink ? [emgDrink] : [])].map(it => (
+                                                    <span key={it!.id} className="flex items-center gap-1.5 bg-white border border-stone-100 rounded-lg px-2.5 py-1.5 text-sm font-bold text-stone-600">{it!.image && <img src={it!.image} alt="" className="w-5 h-5 rounded object-cover" />}{it!.name}</span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {/* Sides */}
-                                    {sides.length > 0 && (
+                                    {!isEmergency && sides.length > 0 && (
                                         <>
                                             <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">2. Pick 2 sides <span className="text-stone-300 normal-case tracking-normal">· {sidesPicked}/2</span></p>
                                             <div className="grid sm:grid-cols-3 gap-3 mb-6">
@@ -3346,7 +3375,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     )}
 
                                     {/* Drink */}
-                                    {drinks.length > 0 && (
+                                    {!isEmergency && drinks.length > 0 && (
                                         <>
                                             <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">3. Drink{drinkIncluded ? ' (included)' : ''}</p>
                                             <div className="grid sm:grid-cols-3 gap-3 mb-6">
@@ -3393,8 +3422,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             const sideNames = (o.sideIds || []).map(nameOf);
                                             const drink = o.drinkId ? nameOf(o.drinkId) : null;
                                             const child = students.find(s => s.id === o.studentId);
+                                            const img = findItem(o.entreeId)?.image;
                                             return (
                                                 <div key={o.id} className="flex gap-3 px-4 py-3">
+                                                    <div className="w-11 h-11 rounded-xl bg-stone-100 overflow-hidden shrink-0">{img && <img src={img} alt="" className="w-full h-full object-cover" />}</div>
                                                     <div className="flex-1 min-w-0">
                                                         <p className="font-black text-stone-800 text-sm leading-tight">{o.entreeName || nameOf(o.entreeId)}</p>
                                                         <p className="text-[11px] font-medium text-stone-400 mt-0.5">{dayName(o.date)}{child ? ` · ${child.name?.split(' ')[0]}` : ''}</p>
