@@ -589,6 +589,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [costData, setCostData] = useState<any | null>(null);
   const [costLoading, setCostLoading] = useState(false);
   const [integStatus, setIntegStatus] = useState<any | null>(null);
+  const [integDetail, setIntegDetail] = useState<string | null>(null); // which integration is open (grid → detail)
   const [commsCfg, setCommsCfg] = useState<{ emailEnabled: boolean; notificationsEnabled: boolean; updatedByName?: string | null; updatedAt?: string | null } | null>(null);
   const [commsSaving, setCommsSaving] = useState<null | 'emailEnabled' | 'notificationsEnabled'>(null);
   useEffect(() => {
@@ -4071,28 +4072,88 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {activeTab === 'integrations' && (() => {
             const s = integStatus;
-            const badge = (ok: boolean, okText: string, offText: string) => (
-                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${ok ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-400'}`}>{ok ? okText : offText}</span>
-            );
-            const cards = s ? [
-                { icon: '🛰️', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', ok: !!s.tuqiang?.configured, on: 'Configured', off: 'Not set', note: 'TUQIANG_ACCESS_KEY / TUQIANG_ACCESS_SECRET' },
-                { icon: '💳', name: 'Payments', desc: 'Card payments & billing portal (Stripe).', ok: !!s.stripe?.configured, on: 'Configured', off: 'Not set', note: 'STRIPE_SECRET_KEY' },
-                { icon: '✉️', name: 'Email', desc: `Transactional email (${s.email?.provider || 'ZeptoMail'}).`, ok: !!s.email?.configured, on: 'Configured', off: 'Not set', note: s.email?.from ? `From: ${s.email.from}` : 'ZEPTOMAIL_TOKEN / EMAIL_FROM' },
-                { icon: '🗺️', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', ok: !!s.maps?.configured, on: 'Configured', off: 'Not set', note: 'VITE_GOOGLE_MAPS_API_KEY' },
-            ] : [];
+            const pill = (tone: string) => (({ ok: 'bg-emerald-50 text-emerald-600', warn: 'bg-amber-50 text-amber-600', off: 'bg-stone-100 text-stone-400', neutral: 'bg-sky-50 text-sky-600' } as any)[tone] || 'bg-stone-100 text-stone-400');
+            const BRAND: Record<string, { bg: string; mark: string; white?: boolean }> = {
+                quickbooks: { bg: 'bg-[#2CA01C]', mark: 'qb', white: true },
+                webhooks: { bg: 'bg-stone-100', mark: '🪝' },
+                payments: { bg: 'bg-[#635BFF]', mark: 'S', white: true },
+                email: { bg: 'bg-stone-100', mark: '✉️' },
+                gps: { bg: 'bg-stone-100', mark: '🛰️' },
+                maps: { bg: 'bg-[#1A73E8]', mark: 'G', white: true },
+                status: { bg: 'bg-stone-100', mark: '📊' },
+            };
+            const tile = (id: string, big?: boolean) => {
+                const b = BRAND[id] || BRAND.status;
+                return <span className={`${big ? 'w-14 h-14 text-2xl' : 'w-11 h-11 text-lg'} ${b.bg} ${b.white ? 'text-white font-black' : ''} rounded-2xl flex items-center justify-center shrink-0`}>{b.mark}</span>;
+            };
+            const INTEGRATIONS: { id: string; name: string; desc: string; kind: 'panel' | 'info' | 'external'; href?: string }[] = [
+                { id: 'quickbooks', name: 'QuickBooks', desc: 'Sync staff timesheets to QuickBooks Online.', kind: 'panel' },
+                { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
+                { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
+                { id: 'email', name: 'Email', desc: 'Transactional & blast email (ZeptoMail).', kind: 'info' },
+                { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', kind: 'info' },
+                { id: 'maps', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', kind: 'info' },
+                { id: 'status', name: 'Status page', desc: 'Public uptime & incident history.', kind: 'external', href: 'https://status.catertots.com/' },
+            ];
+            const statusOf = (id: string): { label: string; tone: string } => {
+                switch (id) {
+                    case 'quickbooks': return s?.quickbooks?.connected ? { label: 'Connected', tone: 'ok' } : { label: 'Not connected', tone: 'off' };
+                    case 'webhooks': return webhooks.length ? { label: `${webhooks.length} endpoint${webhooks.length === 1 ? '' : 's'}`, tone: 'ok' } : { label: 'None yet', tone: 'off' };
+                    case 'payments': return s?.stripe?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
+                    case 'email': return s?.email?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
+                    case 'gps': return s?.tuqiang?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
+                    case 'maps': return s?.maps?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
+                    case 'status': return { label: 'External', tone: 'neutral' };
+                    default: return { label: '', tone: 'off' };
+                }
+            };
+            const INFO_META: Record<string, { provider: string; env: string[]; blurb: string; extra?: string | null }> = {
+                payments: { provider: 'Stripe', env: ['STRIPE_SECRET_KEY'], blurb: 'Card payments, the billing portal, subscriptions and invoicing all run on Stripe.' },
+                email: { provider: s?.email?.provider || 'ZeptoMail', env: ['ZEPTOMAIL_TOKEN', 'EMAIL_FROM'], blurb: 'All transactional email — receipts, reminders, digests and email blasts — sends through this provider.', extra: s?.email?.from ? `From: ${s.email.from}` : null },
+                gps: { provider: 'Tuqiang', env: ['TUQIANG_ACCESS_KEY', 'TUQIANG_ACCESS_SECRET'], blurb: 'Powers live van tracking and route-history replay on the Drivers map.' },
+                maps: { provider: 'Google Maps', env: ['VITE_GOOGLE_MAPS_API_KEY'], blurb: 'Address autocomplete on signup and the live van map.' },
+            };
+            const openCfg = integDetail ? INTEGRATIONS.find(i => i.id === integDetail) : null;
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
-                    <div>
-                        <h1 className="text-3xl font-black text-stone-800 font-display">Integrations</h1>
-                        <p className="text-stone-500 font-medium text-sm mt-1">Connect CaterTots to the tools you already use. QuickBooks connects here; the rest are keyed on the server.</p>
+                    {/* Header — shows a back button + the open integration when drilled in */}
+                    <div className="flex items-center gap-3">
+                        {openCfg && (
+                            <button onClick={() => setIntegDetail(null)} className="w-10 h-10 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors shrink-0 text-lg" title="All integrations">←</button>
+                        )}
+                        {openCfg && tile(openCfg.id)}
+                        <div className="min-w-0">
+                            <h1 className="text-3xl font-black text-stone-800 font-display truncate">{openCfg ? openCfg.name : 'All Integrations'}</h1>
+                            <p className="text-stone-500 font-medium text-sm mt-0.5">{openCfg ? openCfg.desc : 'Connect CaterTots to the tools you already use.'}</p>
+                        </div>
                     </div>
 
-                    <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-[13px] font-medium text-sky-800">
-                        <b>“Configured” means the server keys are present in this deployment</b> — not that the service is in live mode. Stripe can be in test, QuickBooks in sandbox. Keys are set per environment in Vercel → Settings → Environment Variables (set them for <b>both</b> Production and Preview), then redeploy. They can't be added from this screen.
-                    </div>
+                    {/* GRID — default view: one uniform card per integration */}
+                    {!integDetail && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                            {INTEGRATIONS.map(it => {
+                                const st = statusOf(it.id);
+                                const cta = it.kind === 'external' ? 'Open ↗' : it.kind === 'panel' ? 'Manage' : 'View';
+                                const go = () => it.kind === 'external' ? window.open(it.href, '_blank', 'noopener') : setIntegDetail(it.id);
+                                return (
+                                    <button key={it.id} onClick={go} className="text-left bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm hover:shadow-md hover:border-stone-200 transition-all flex flex-col gap-4">
+                                        <div className="flex items-start justify-between gap-2">
+                                            {tile(it.id)}
+                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${pill(st.tone)}`}>{st.label}</span>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="font-black text-stone-800">{it.name}</h3>
+                                            <p className="text-[13px] font-medium text-stone-500 mt-0.5 leading-snug">{it.desc}</p>
+                                        </div>
+                                        <span className="mt-auto inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-widest text-brand-green">{cta}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
-                    {/* Communications kill switch — emergency stop for all automated comms */}
-                    {(() => {
+                    {/* SYSTEM CONTROLS — communications kill switch (grid view only; not a 3rd-party tool) */}
+                    {!integDetail && (() => {
                         const rows: { key: 'emailEnabled' | 'notificationsEnabled'; icon: string; name: string; desc: string }[] = [
                             { key: 'emailEnabled', icon: '✉️', name: 'Outbound email', desc: 'All email — reminders, daily/weekly digests, blasts, receipts & resets.' },
                             { key: 'notificationsEnabled', icon: '🔔', name: 'Notifications', desc: 'All in-app alerts and web push (reminders, campaigns, order updates).' },
@@ -4140,7 +4201,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         );
                     })()}
 
-                    {/* Webhooks — push new contacts to email/CRM tools */}
+                    {/* Webhooks — detail view */}
+                    {integDetail === 'webhooks' && (
                     <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
                         <div className="flex items-start justify-between gap-3">
                             <div>
@@ -4202,42 +4264,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
                         <p className="text-[11px] font-medium text-stone-400 mt-3">Each delivery is signed with <code className="font-mono">X-CaterTots-Signature</code> (HMAC-SHA256 of the body using the endpoint's secret). Payload includes <code className="font-mono">marketingOptIn</code> so you can respect opt-outs downstream.</p>
                     </div>
+                    )}
 
-                    {/* QuickBooks — the one with live actions */}
-                    <QuickBooksPanel mode="manage" />
+                    {/* QuickBooks — detail view (the one with live actions) */}
+                    {integDetail === 'quickbooks' && <QuickBooksPanel mode="manage" />}
 
-                    {/* Everything else — status at a glance */}
-                    {!s ? (
-                        <p className="text-center text-stone-400 font-bold py-10">Loading…</p>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {cards.map(c => (
-                                <div key={c.name} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex items-start gap-4">
-                                    <span className="w-11 h-11 rounded-2xl bg-stone-50 flex items-center justify-center text-xl shrink-0">{c.icon}</span>
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <h3 className="font-black text-stone-800">{c.name}</h3>
-                                            {badge(c.ok, c.on, c.off)}
-                                        </div>
-                                        <p className="text-[13px] font-medium text-stone-500 mt-0.5">{c.desc}</p>
-                                        <p className="text-[10px] font-bold text-stone-300 mt-2 font-mono truncate">{c.note}</p>
+                    {/* Info-only integrations (env-keyed services) — detail view */}
+                    {openCfg && openCfg.kind === 'info' && (() => {
+                        const m = INFO_META[openCfg.id];
+                        const st = statusOf(openCfg.id);
+                        if (!m) return null;
+                        return (
+                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm max-w-2xl space-y-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div>
+                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Provider</p>
+                                        <p className="font-black text-stone-800 text-lg">{m.provider}</p>
+                                    </div>
+                                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${pill(st.tone)}`}>{st.label}</span>
+                                </div>
+                                <p className="text-[13px] font-medium text-stone-500 leading-relaxed">{m.blurb}</p>
+                                {m.extra && <p className="text-[12px] font-bold text-stone-500 font-mono bg-stone-50 rounded-xl px-3 py-2">{m.extra}</p>}
+                                <div>
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5">Server keys</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {m.env.map(k => <code key={k} className="text-[11px] font-mono text-stone-600 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1">{k}</code>)}
                                     </div>
                                 </div>
-                            ))}
-                            {/* Status page (informational link) */}
-                            <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex items-start gap-4">
-                                <span className="w-11 h-11 rounded-2xl bg-stone-50 flex items-center justify-center text-xl shrink-0">📊</span>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <h3 className="font-black text-stone-800">Status page</h3>
-                                        <a href="https://status.catertots.com/" target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide bg-sky-50 text-sky-600 hover:bg-sky-100 transition-colors">Open ↗</a>
-                                    </div>
-                                    <p className="text-[13px] font-medium text-stone-500 mt-0.5">Public uptime & incident page (Better Stack).</p>
-                                    <p className="text-[10px] font-bold text-stone-300 mt-2 font-mono truncate">status.catertots.com</p>
+                                <div className="rounded-2xl bg-sky-50 border border-sky-100 px-4 py-3 text-[12px] font-medium text-sky-800">
+                                    Keys are set per environment in <b>Vercel → Settings → Environment Variables</b> (set them for both Production and Preview), then redeploy — they can't be changed from this screen. “Configured” means the keys are present, not that the service is in live mode.
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        );
+                    })()}
                 </div>
             );
         })()}
