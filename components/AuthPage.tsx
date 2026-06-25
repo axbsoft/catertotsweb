@@ -111,6 +111,56 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     return () => { cancelled = true; clearTimeout(t); };
   }, [schoolCode, signupType, view]);
 
+  // School-name-first signup: search our schools; reveal the code when matched, or
+  // offer the waitlist when the school isn't onboarded yet.
+  const [schoolQuery, setSchoolQuery] = useState('');
+  const [schoolResults, setSchoolResults] = useState<{ id: string; name: string; city?: string | null; state?: string | null }[]>([]);
+  const [schoolSearching, setSchoolSearching] = useState(false);
+  const [selectedSchool, setSelectedSchool] = useState<{ id: string; name: string } | null>(null);
+  const [requestMode, setRequestMode] = useState(false);
+  const [reqSchoolCity, setReqSchoolCity] = useState('');
+  const [reqSchoolState, setReqSchoolState] = useState('');
+  const [reqEstStudents, setReqEstStudents] = useState('');
+  const [reqBusy, setReqBusy] = useState(false);
+  const [reqError, setReqError] = useState('');
+  const [reqDone, setReqDone] = useState<{ school: string; waiting: number } | null>(null);
+
+  useEffect(() => {
+    if (view !== 'SIGNUP' || signupType !== 'PARENT' || requestMode) return;
+    const q = schoolQuery.trim();
+    if (selectedSchool && selectedSchool.name === q) { setSchoolResults([]); setSchoolSearching(false); return; }
+    if (q.length < 2) { setSchoolResults([]); setSchoolSearching(false); return; }
+    let cancelled = false;
+    setSchoolSearching(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/schools/search?q=${encodeURIComponent(q)}`);
+        const d = await r.json();
+        if (!cancelled) { setSchoolResults(Array.isArray(d.results) ? d.results : []); setSchoolSearching(false); }
+      } catch { if (!cancelled) { setSchoolResults([]); setSchoolSearching(false); } }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [schoolQuery, signupType, view, requestMode, selectedSchool]);
+
+  const handleWaitlistRequest = async () => {
+    setReqError('');
+    if (!firstName.trim() || !lastName.trim()) { setReqError('Please enter your first and last name.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setReqError('Please enter a valid email.'); return; }
+    const school = (schoolQuery || '').trim();
+    if (!school) { setReqError("Please enter your school's name."); return; }
+    setReqBusy(true);
+    try {
+      const r = await fetch('/api/schools/request', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parentName: `${firstName} ${lastName}`.trim(), parentEmail: email.trim(), parentPhone: phone, schoolName: school, schoolCity: reqSchoolCity, schoolState: reqSchoolState, estStudents: reqEstStudents }),
+      });
+      const d = await r.json();
+      if (!r.ok) setReqError(d?.error || 'Could not submit. Please try again.');
+      else setReqDone({ school, waiting: Number(d?.waiting) || 1 });
+    } catch { setReqError('Could not submit. Please try again.'); }
+    setReqBusy(false);
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = getPendingReferrer() || params.get('ref');
@@ -126,6 +176,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
       setSignupType('SCHOOL');
       const sn = params.get('school');
       if (sn) setSchoolName(sn);
+    } else if (params.get('signup')) {
+      // Waitlist "finish signing up" link → open the parent signup.
+      setView('SIGNUP');
+      setSignupType('PARENT');
     }
     const sc = params.get('staff');
     if (sc) setStaffCode(sc);
@@ -232,6 +286,8 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // School-not-found path: capture a waitlist request instead of creating an account.
+    if (view === 'SIGNUP' && signupType === 'PARENT' && requestMode) { await handleWaitlistRequest(); return; }
     setError('');
     setNotice('');
     setLoading(true);
@@ -262,6 +318,10 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
             }
             if (signupType === 'PARENT' && zip.length !== 5) {
                 throw new Error("Please enter a valid 5-digit ZIP code.");
+            }
+            // Parents must find & select their school (or request it via the waitlist).
+            if (signupType === 'PARENT' && !selectedSchool) {
+                throw new Error("Search for your school and pick it from the list — or request it if it's not there yet.");
             }
 
             // Parents: verify the school code against real schools before creating the
@@ -460,7 +520,42 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-3">
-                {view === 'SIGNUP' ? (
+                {view === 'SIGNUP' && requestMode ? (
+                    <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-3">
+                        {reqDone ? (
+                            <div className="text-center py-4">
+                                <div className="text-4xl mb-2">🎒</div>
+                                <h3 className="text-xl font-black text-stone-800 font-display">You're on the list!</h3>
+                                <p className="text-sm font-medium text-stone-500 mt-2">We'll reach out to <b>{reqDone.school}</b> to bring CaterTots to your school. The moment it's set up, we'll email you to finish signing up.</p>
+                                {reqDone.waiting > 1 && <p className="text-[12px] font-bold text-brand-green mt-3">🙌 {reqDone.waiting} families from your school are waiting too.</p>}
+                                <button type="button" onClick={() => { setRequestMode(false); setReqDone(null); }} className="mt-5 text-brand-green hover:text-brand-greenDark font-black text-sm">← Back to sign up</button>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
+                                    <p className="text-[12px] font-bold text-amber-800 leading-snug">We don't serve <b>{schoolQuery.trim() || 'your school'}</b> yet — tell us a bit more and we'll work on bringing them on board.</p>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <input required value={firstName} onChange={e => setFirstName(e.target.value)} type="text" placeholder="First Name" className={inputClass} />
+                                    <input required value={lastName} onChange={e => setLastName(e.target.value)} type="text" placeholder="Last Name" className={inputClass} />
+                                </div>
+                                <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email Address" className={inputClass} />
+                                <input value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} type="tel" inputMode="numeric" placeholder="Phone (optional)" className={inputClass} />
+                                <input required value={schoolQuery} onChange={e => setSchoolQuery(e.target.value)} type="text" placeholder="School name" className={inputClass} />
+                                <div className="grid grid-cols-6 gap-3">
+                                    <input value={reqSchoolCity} onChange={e => setReqSchoolCity(e.target.value)} type="text" placeholder="School city" className={`${inputClass} col-span-3`} />
+                                    <select value={reqSchoolState} onChange={e => setReqSchoolState(e.target.value)} className={`${inputClass} col-span-2 ${reqSchoolState ? '' : 'text-stone-400'}`}>
+                                        <option value="">State</option>
+                                        {US_STATES.map(s => <option key={s.code} value={s.code} className="text-stone-800">{s.name}</option>)}
+                                    </select>
+                                    <input value={reqEstStudents} onChange={e => setReqEstStudents(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="# kids" title="Roughly how many students attend the school" className={`${inputClass} col-span-1`} />
+                                </div>
+                                {reqError && <p className="text-[12px] font-bold text-rose-500 ml-1">{reqError}</p>}
+                                <button type="button" onClick={() => { setRequestMode(false); setReqError(''); }} className="text-brand-green hover:text-brand-greenDark font-black text-xs ml-1">← My school is listed after all</button>
+                            </>
+                        )}
+                    </div>
+                ) : view === 'SIGNUP' ? (
                     <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-3">
                         <div className="grid grid-cols-2 gap-3">
                             <input required value={firstName} onChange={e => setFirstName(e.target.value)} type="text" placeholder="First Name" className={inputClass} />
@@ -499,20 +594,54 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                     </select>
                                     <input required value={zip} onChange={e => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))} type="text" inputMode="numeric" placeholder="ZIP" className={`${inputClass} col-span-1`} />
                                 </div>
-                                <div>
-                                    <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School Code (ask your school)" className={inputClass} />
-                                    {schoolCode.trim().length >= 3 && (
-                                        <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
-                                            {schoolCodeStatus === 'checking' && 'Checking school code…'}
-                                            {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
-                                            {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
-                                            {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
-                                        </p>
+                                {/* School-name search — reveals the access code when matched */}
+                                <div className="relative">
+                                    <input
+                                        required
+                                        value={schoolQuery}
+                                        onChange={e => { setSchoolQuery(e.target.value); if (selectedSchool) { setSelectedSchool(null); setSchoolCode(''); } }}
+                                        type="text"
+                                        placeholder="Your child's school name"
+                                        autoComplete="off"
+                                        className={inputClass}
+                                    />
+                                    {!selectedSchool && (schoolSearching || schoolResults.length > 0) && schoolQuery.trim().length >= 2 && (
+                                        <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden">
+                                            {schoolSearching && schoolResults.length === 0 ? (
+                                                <p className="px-4 py-3 text-sm font-medium text-stone-400">Searching…</p>
+                                            ) : schoolResults.map(s => (
+                                                <button key={s.id} type="button" onClick={() => { setSelectedSchool({ id: s.id, name: s.name }); setSchoolQuery(s.name); setSchoolResults([]); }} className="w-full text-left px-4 py-2.5 hover:bg-stone-50 transition-colors">
+                                                    <span className="block text-sm font-bold text-stone-800">{s.name}</span>
+                                                    {(s.city || s.state) && <span className="block text-[11px] font-medium text-stone-400">{[s.city, s.state].filter(Boolean).join(', ')}</span>}
+                                                </button>
+                                            ))}
+                                        </div>
                                     )}
-                                    {schoolCodeStatus === 'valid' && resolvedSchoolDiet.length > 0 && (
-                                        <p className="text-[11px] font-black mt-1 ml-1 text-emerald-700">🛡️ Every meal is Certified {resolvedSchoolDiet.join(' & ')}</p>
+                                    {/* No match → offer the waitlist */}
+                                    {!selectedSchool && !schoolSearching && schoolQuery.trim().length >= 2 && schoolResults.length === 0 && (
+                                        <button type="button" onClick={() => { setRequestMode(true); setReqError(''); }} className="mt-1.5 ml-1 text-[12px] font-bold text-brand-green hover:text-brand-greenDark">
+                                            Don't see “{schoolQuery.trim()}”? Request your school →
+                                        </button>
                                     )}
                                 </div>
+                                {/* Access code — only once a school is picked */}
+                                {selectedSchool && (
+                                    <div className="animate-in fade-in slide-in-from-top-1">
+                                        <p className="text-[12px] font-bold text-emerald-600 mb-1.5 ml-1">✓ Found {selectedSchool.name} — enter the access code to join.</p>
+                                        <input required value={schoolCode} onChange={e => setSchoolCode(e.target.value.toUpperCase())} type="text" placeholder="School access code (ask your school)" className={inputClass} />
+                                        {schoolCode.trim().length >= 3 && (
+                                            <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
+                                                {schoolCodeStatus === 'checking' && 'Checking access code…'}
+                                                {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
+                                                {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
+                                                {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
+                                            </p>
+                                        )}
+                                        {schoolCodeStatus === 'valid' && resolvedSchoolDiet.length > 0 && (
+                                            <p className="text-[11px] font-black mt-1 ml-1 text-emerald-700">🛡️ Every meal is Certified {resolvedSchoolDiet.join(' & ')}</p>
+                                        )}
+                                    </div>
+                                )}
                             </>
                         )}
 
@@ -569,14 +698,16 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                     </div>
                 )}
 
+                {!(view === 'SIGNUP' && requestMode && reqDone) && (
                 <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || reqBusy}
                     className="w-full bg-brand-green text-white font-black py-4 rounded-2xl text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-all shadow-lg shadow-brand-green/30 active:scale-95 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                    {loading && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                    {view === 'LOGIN' ? 'Sign In' : 'Create Account'}
+                    {(loading || reqBusy) && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                    {view === 'LOGIN' ? 'Sign In' : requestMode ? 'Join the waitlist' : 'Create Account'}
                 </button>
+                )}
             </form>
 
             <div className="mt-6 text-center">

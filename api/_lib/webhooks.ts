@@ -71,6 +71,7 @@ export const WEBHOOK_EVENTS = [
   "subscription.resumed",  // a paused membership resumed
   "subscription.cancelled",// a membership ended
   "school.activated",      // a pending school account was approved
+  "school.requested",      // a parent asked us to onboard their school
   "wallet.topped_up",      // a parent added wallet credit
   "giftcard.purchased",    // a gift card was bought
   "payment.failed",        // a charge failed
