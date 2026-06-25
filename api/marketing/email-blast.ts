@@ -31,8 +31,9 @@ export default async function handler(req: any, res: any) {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const subject = String(body.subject || "").trim();
     const text = String(body.body || "").trim();
+    const designedHtml = typeof body.html === "string" ? body.html : "";
     if (!subject) { res.status(400).json({ error: "Enter a subject." }); return; }
-    if (!text) { res.status(400).json({ error: "Enter a message." }); return; }
+    if (!text && !designedHtml) { res.status(400).json({ error: "Write a message or design one." }); return; }
 
     const audience = String(body.audience || "all");
     const schoolIds: string[] = Array.isArray(body.schoolIds) ? body.schoolIds.map((s: any) => String(s)) : [];
@@ -44,8 +45,9 @@ export default async function handler(req: any, res: any) {
     // TEST mode: just send the caller a copy.
     if (body.test) {
       if (!caller.email) { res.status(400).json({ error: "Your account has no email on file." }); return; }
-      const merged = text.replace(/\{first_?name\}/gi, firstName(caller.name)).replace(/\{name\}/gi, String(caller.name || "there"));
-      const html = await emailLayout({ heading: subject, bodyHtml: escapeHtml(merged).replace(/\n/g, "<br>") });
+      const html = designedHtml
+        ? designedHtml.replace(/\{first_?name\}/gi, firstName(caller.name)).replace(/\{name\}/gi, String(caller.name || "there"))
+        : await emailLayout({ heading: subject, bodyHtml: escapeHtml(text.replace(/\{first_?name\}/gi, firstName(caller.name)).replace(/\{name\}/gi, String(caller.name || "there"))).replace(/\n/g, "<br>") });
       const ok = await sendEmail({ to: caller.email, subject: `[Test] ${subject}`, html });
       res.status(ok ? 200 : 502).json({ ok, test: true, sent: ok ? 1 : 0 });
       return;
@@ -55,7 +57,7 @@ export default async function handler(req: any, res: any) {
     const sendAt = String(body.sendAt || "").trim();
     if (sendAt && Date.parse(sendAt) > Date.now()) {
       const ref = await db.collection("scheduled_email_blasts").add({
-        subject, body: text, audience, schoolIds, userIds, promotional, copyToSelf,
+        subject, body: text, html: designedHtml || null, audience, schoolIds, userIds, promotional, copyToSelf,
         senderEmail: caller.email || null, sentByUid: uid, sentByName,
         sendAt, status: "scheduled", createdAt: new Date().toISOString(),
       });
@@ -65,7 +67,7 @@ export default async function handler(req: any, res: any) {
 
     // Send now.
     const result = await deliverEmailBlast(adminSdk, {
-      subject, text, audience, schoolIds, userIds, promotional, copyToSelf,
+      subject, text, html: designedHtml || undefined, audience, schoolIds, userIds, promotional, copyToSelf,
       senderEmail: caller.email, sentByUid: uid, sentByName,
     });
     res.status(200).json({ ok: true, ...result });

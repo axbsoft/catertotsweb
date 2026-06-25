@@ -1,6 +1,7 @@
 
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
+const EmailDesigner = lazy(() => import('./EmailDesigner'));
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
@@ -903,7 +904,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
-  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[]; html?: string }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  const [showEmailDesigner, setShowEmailDesigner] = useState(false);
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -935,7 +937,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const emailBlastRecipients = emailBlastRecipientList.length;
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
-    if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
+    if (!emailBlast.body.trim() && !emailBlast.html) { setEmailBlastMsg('Write a message or design one.'); return; }
     if (!test && emailBlastRecipients === 0) { setEmailBlastMsg('No recipients selected.'); return; }
     const scheduling = !test && !!emailBlastSendAt;
     if (!test && !confirm(scheduling ? `Schedule this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'} for ${new Date(emailBlastSendAt).toLocaleString()}?` : `Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
@@ -949,7 +951,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, html: emailBlast.html, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
@@ -6936,9 +6938,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
-                                <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
+                                    {!emailBlast.html && <button onClick={() => setShowEmailDesigner(true)} className="text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">🎨 Design with builder</button>}
+                                </div>
+                                {emailBlast.html ? (
+                                    <div className="rounded-xl border-2 border-brand-green/30 bg-emerald-50/50 p-4 flex items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span className="text-xl">🎨</span>
+                                            <div className="min-w-0"><p className="font-black text-stone-800 text-sm">Designed email attached</p><p className="text-[11px] font-medium text-stone-500">Built with the visual editor. {'{firstName}'} still personalizes it.</p></div>
+                                        </div>
+                                        <div className="flex gap-2 shrink-0">
+                                            <button onClick={() => setShowEmailDesigner(true)} className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100">Edit</button>
+                                            <button onClick={() => setEmailBlast(b => ({ ...b, html: undefined }))} className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-400 hover:text-brand-red">Remove</button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
+                                )}
                             </div>
+                            {showEmailDesigner && (
+                                <Suspense fallback={<div className="fixed inset-0 z-[200] bg-stone-900/60 flex items-center justify-center text-white font-bold">Loading designer…</div>}>
+                                    <EmailDesigner identityId={auth.currentUser?.uid || 'staff'} onUse={(html) => { setEmailBlast(b => ({ ...b, html })); setShowEmailDesigner(false); }} onClose={() => setShowEmailDesigner(false)} />
+                                </Suspense>
+                            )}
 
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Audience</label>

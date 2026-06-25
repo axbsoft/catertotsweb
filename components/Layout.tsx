@@ -815,7 +815,7 @@ const Layout: React.FC<LayoutProps> = ({
             {/* Live-support chat: customers get the chat bubble; admins get the inbox bubble.
                 Kitchen staff handle no customer support, so they get neither. */}
             <SupportChat user={user} userRole={userRole} />
-            {userRole !== Role.STAFF && <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />}
+            {(userRole as Role) !== Role.STAFF && <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />}
 
             {bellEl}
 

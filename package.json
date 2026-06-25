@@ -10,6 +10,7 @@
     "reset:data": "node scripts/reset-data.mjs"
   },
   "dependencies": {
+    "@grapesjs/studio-sdk": "^1.1.1",
     "express": "^5.2.1",
     "firebase": "^12.8.0",
     "firebase-admin": "^12.7.0",
