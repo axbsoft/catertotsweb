@@ -591,6 +591,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Leads board (school demand + sales inquiries).
   const [leadsData, setLeadsData] = useState<{ demand: any[]; inquiries: any[] } | null>(null);
   const [leadsLoading, setLeadsLoading] = useState(false);
+  const [expandedLead, setExpandedLead] = useState<string | null>(null); // demand row expanded to show parents
   useEffect(() => {
       if (activeTab !== 'leads') return;
       let cancelled = false;
@@ -825,6 +826,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
+  const [emailBlastSendAt, setEmailBlastSendAt] = useState(''); // datetime-local; '' = send now
   const [emailPickPeople, setEmailPickPeople] = useState(false);             // narrow to specific people
   const [emailDeselected, setEmailDeselected] = useState<Set<string>>(new Set()); // ids unchecked in the picker
   const [emailPeopleSearch, setEmailPeopleSearch] = useState('');
@@ -854,7 +856,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
     if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
     if (!test && emailBlastRecipients === 0) { setEmailBlastMsg('No recipients selected.'); return; }
-    if (!test && !confirm(`Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
+    const scheduling = !test && !!emailBlastSendAt;
+    if (!test && !confirm(scheduling ? `Schedule this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'} for ${new Date(emailBlastSendAt).toLocaleString()}?` : `Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
     setEmailBlastBusy(test ? 'test' : 'send');
     setEmailBlastMsg(null);
     try {
@@ -865,11 +868,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
+      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailBlastSendAt(''); }
       else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
@@ -3962,20 +3966,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-center text-stone-400 font-bold py-10">Loading…</p>
                     ) : (
                     <>
-                        {/* Pending school applications — approve to activate + auto-invite the waitlist */}
+                        {/* Pending applications — compact rows */}
                         {pendingSchools.length > 0 && (
                             <div>
-                                <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Pending applications <span className="text-stone-400 normal-case font-bold">· {pendingSchools.length}</span></h3>
-                                <div className="grid sm:grid-cols-2 gap-3">
+                                <h3 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-2">Pending applications · {pendingSchools.length}</h3>
+                                <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden divide-y divide-stone-50">
                                     {pendingSchools.map(u => (
-                                        <div key={u.id} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm flex items-center justify-between gap-3">
-                                            <div className="min-w-0">
-                                                <p className="font-black text-stone-800 truncate">{u.schoolName || u.name}</p>
-                                                <p className="text-[12px] font-medium text-stone-400 truncate">{u.email}{u.city ? ` · ${u.city}` : ''}</p>
-                                            </div>
-                                            <div className="flex gap-2 shrink-0">
-                                                <button onClick={() => handleApproveSchool(u)} className="px-3 py-1.5 bg-brand-green text-white rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-brand-greenDark transition-colors">Approve</button>
-                                                <button onClick={() => handleRejectSchool(u)} className="px-3 py-1.5 bg-stone-100 text-stone-500 rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">Decline</button>
+                                        <div key={u.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50/50">
+                                            <p className="font-bold text-stone-800 text-sm truncate flex-1 min-w-0">{u.schoolName || u.name}</p>
+                                            <a href={`mailto:${u.email}`} className="text-[12px] text-stone-400 hover:text-brand-green truncate hidden sm:block w-48">{u.email}</a>
+                                            <span className="text-[12px] text-stone-400 truncate hidden md:block w-28">{u.city || '—'}</span>
+                                            <div className="flex gap-1.5 shrink-0">
+                                                <button onClick={() => handleApproveSchool(u)} className="px-3 py-1 bg-brand-green text-white rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-brand-greenDark transition-colors">Approve</button>
+                                                <button onClick={() => handleRejectSchool(u)} className="px-2.5 py-1 bg-stone-100 text-stone-500 rounded-lg text-[10px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">Decline</button>
                                             </div>
                                         </div>
                                     ))}
@@ -3983,59 +3986,64 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         )}
 
-                        {/* School demand — parent waitlist grouped by school */}
+                        {/* School demand — airtable-style rows, expand to see parents */}
                         <div>
-                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">School demand <span className="text-stone-400 normal-case font-bold">· parents waiting for their school</span></h3>
+                            <h3 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-2">School demand · parents waiting for their school</h3>
                             {demand.length === 0 ? (
-                                <div className="bg-white rounded-2xl border border-stone-100 p-8 text-center shadow-sm"><p className="font-bold text-stone-500">No school requests yet.</p><p className="text-sm text-stone-400 font-medium mt-1">When a parent signs up and their school isn't listed, it shows up here.</p></div>
+                                <div className="bg-white rounded-2xl border border-stone-100 px-4 py-6 text-center shadow-sm text-sm font-medium text-stone-400">No school requests yet — they appear when a parent's school isn't listed.</div>
                             ) : (
-                                <div className="space-y-3">
-                                    {demand.map(g => {
-                                        const joined = g.parents.filter((p: any) => customerEmails.has(String(p.email || '').toLowerCase())).length;
-                                        return (
-                                            <div key={g.key} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-2 flex-wrap">
-                                                            <p className="font-black text-stone-800">{g.schoolName}</p>
-                                                            <span className="text-[10px] font-black uppercase tracking-wide bg-brand-green/10 text-brand-green px-2 py-0.5 rounded-full">{g.count} waiting</span>
-                                                            {g.estStudents > 0 && <span className="text-[10px] font-bold text-stone-400">~{g.estStudents} students</span>}
-                                                            {joined > 0 && <span className="text-[10px] font-bold text-emerald-600">{joined} joined</span>}
+                                <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden">
+                                    <div className="hidden sm:flex items-center gap-3 px-4 py-2 bg-stone-50 text-[10px] font-black text-stone-400 uppercase tracking-widest">
+                                        <span className="flex-1">School</span><span className="w-32">Location</span><span className="w-16 text-right">Waiting</span><span className="w-20 text-right">Students</span><span className="w-16 text-right">Joined</span><span className="w-24 text-center">Status</span>
+                                    </div>
+                                    <div className="divide-y divide-stone-50">
+                                        {demand.map(g => {
+                                            const joined = g.parents.filter((p: any) => customerEmails.has(String(p.email || '').toLowerCase())).length;
+                                            const open = expandedLead === g.key;
+                                            return (
+                                                <div key={g.key}>
+                                                    <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50/50 cursor-pointer" onClick={() => setExpandedLead(open ? null : g.key)}>
+                                                        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                                                            <svg className={`w-3.5 h-3.5 text-stone-300 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+                                                            <span className="font-bold text-stone-800 text-sm truncate">{g.schoolName}</span>
+                                                            {g.website && <a href={/^https?:\/\//.test(g.website) ? g.website : `https://${g.website}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-brand-green hover:underline text-[11px] shrink-0">↗</a>}
                                                         </div>
-                                                        <p className="text-[12px] font-medium text-stone-400 mt-0.5">{[g.city, g.state].filter(Boolean).join(', ') || 'Location not given'}{g.website && <> · <a href={/^https?:\/\//.test(g.website) ? g.website : `https://${g.website}`} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline" onClick={e => e.stopPropagation()}>website ↗</a></>}</p>
+                                                        <span className="text-[12px] text-stone-400 truncate w-32 hidden sm:block">{[g.city, g.state].filter(Boolean).join(', ') || '—'}</span>
+                                                        <span className="w-16 text-right"><span className="text-[10px] font-black bg-brand-green/10 text-brand-green px-2 py-0.5 rounded-full">{g.count}</span></span>
+                                                        <span className="w-20 text-right text-[12px] font-bold text-stone-500 hidden sm:block">{g.estStudents > 0 ? `~${g.estStudents}` : '—'}</span>
+                                                        <span className="w-16 text-right text-[12px] font-bold text-emerald-600 hidden sm:block">{joined || '—'}</span>
+                                                        <span className="w-24 flex justify-center" onClick={e => e.stopPropagation()}><StatusSelect k={g.key} value={g.status} /></span>
                                                     </div>
-                                                    <StatusSelect k={g.key} value={g.status} />
+                                                    {open && (
+                                                        <div className="px-4 pb-3 pt-1 bg-stone-50/40 flex flex-wrap gap-1.5">
+                                                            {g.parents.map((p: any, i: number) => {
+                                                                const isJoined = customerEmails.has(String(p.email || '').toLowerCase());
+                                                                return <a key={i} href={`mailto:${p.email}`} title={p.phone || ''} className={`text-[11px] font-bold px-2 py-1 rounded-lg ${isJoined ? 'bg-emerald-50 text-emerald-600' : 'bg-white border border-stone-100 text-stone-500 hover:bg-stone-100'}`}>{p.name || p.email}{isJoined ? ' ✓' : ''}</a>;
+                                                            })}
+                                                        </div>
+                                                    )}
                                                 </div>
-                                                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                                    {g.parents.map((p: any, i: number) => {
-                                                        const isJoined = customerEmails.has(String(p.email || '').toLowerCase());
-                                                        return <a key={i} href={`mailto:${p.email}`} title={p.phone || ''} className={`text-[11px] font-bold px-2 py-1 rounded-lg ${isJoined ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-50 text-stone-500 hover:bg-stone-100'}`}>{p.name || p.email}{isJoined ? ' ✓' : ''}</a>;
-                                                    })}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                             )}
                         </div>
 
-                        {/* School inquiries — the /for-schools sales form */}
+                        {/* School inquiries — compact rows */}
                         <div>
-                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">School inquiries <span className="text-stone-400 normal-case font-bold">· from the sales page</span></h3>
+                            <h3 className="text-[11px] font-black text-stone-400 uppercase tracking-widest mb-2">School inquiries · from the sales page</h3>
                             {inquiries.length === 0 ? (
-                                <div className="bg-white rounded-2xl border border-stone-100 p-8 text-center shadow-sm"><p className="font-bold text-stone-500">No inquiries yet.</p><p className="text-sm text-stone-400 font-medium mt-1">Submissions from the “Book a call” form on /for-schools land here.</p></div>
+                                <div className="bg-white rounded-2xl border border-stone-100 px-4 py-6 text-center shadow-sm text-sm font-medium text-stone-400">No inquiries yet — “Book a call” submissions from /for-schools land here.</div>
                             ) : (
-                                <div className="space-y-2.5">
+                                <div className="bg-white rounded-2xl border border-stone-100 shadow-sm overflow-hidden divide-y divide-stone-50">
                                     {inquiries.map(l => (
-                                        <div key={l.key} className="bg-white rounded-2xl border border-stone-100 p-4 shadow-sm">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <p className="font-black text-stone-800 truncate">{l.school || l.name}</p>
-                                                    <p className="text-[12px] font-medium text-stone-400 truncate"><a href={`mailto:${l.email}`} className="hover:text-brand-green">{l.email}</a>{l.phone ? ` · ${l.phone}` : ''}{l.createdAt ? ` · ${new Date(l.createdAt).toLocaleDateString()}` : ''}</p>
-                                                    {l.message && <p className="text-[12px] text-stone-500 mt-1.5 line-clamp-2">{l.message}</p>}
-                                                </div>
-                                                <StatusSelect k={l.key} value={l.status} />
-                                            </div>
+                                        <div key={l.key} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50/50">
+                                            <span className="font-bold text-stone-800 text-sm truncate flex-1 min-w-0" title={l.message || ''}>{l.school || l.name}</span>
+                                            <a href={`mailto:${l.email}`} className="text-[12px] text-stone-400 hover:text-brand-green truncate hidden sm:block w-48">{l.email}</a>
+                                            <span className="text-[12px] text-stone-400 w-20 hidden md:block">{l.phone || '—'}</span>
+                                            <span className="text-[12px] text-stone-400 w-20 hidden md:block">{l.createdAt ? new Date(l.createdAt).toLocaleDateString() : ''}</span>
+                                            <span className="shrink-0"><StatusSelect k={l.key} value={l.status} /></span>
                                         </div>
                                     ))}
                                 </div>
@@ -6518,22 +6526,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
                     <div>
                         <h1 className="text-3xl font-black text-stone-800 font-display">Marketing</h1>
-                        <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
                     </div>
                     <div className="flex p-1 bg-stone-100 rounded-2xl max-w-full overflow-x-auto">
                         {([
-                            { id: 'coupons', icon: '🎟️', label: 'Promo Codes' },
-                            { id: 'announcements', icon: '📣', label: 'Announcements' },
-                            { id: 'campaigns', icon: '🔔', label: 'Notifications' },
-                            { id: 'email', icon: '✉️', label: 'Email Blast' },
-                            { id: 'help', icon: '📚', label: 'Help Center' },
+                            { id: 'coupons', label: 'Promo Codes', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h2m0-14h6a2 2 0 012 2v10a2 2 0 01-2 2H9m0-14v14m0-9h.01M9 13h.01" /> },
+                            { id: 'announcements', label: 'Announcements', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" /> },
+                            { id: 'campaigns', label: 'Notifications', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /> },
+                            { id: 'email', label: 'Email Blast', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /> },
+                            { id: 'help', label: 'Help Center', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /> },
                         ] as const).map(v => (
                             <button
                                 key={v.id}
                                 onClick={() => setMarketingView(v.id)}
                                 className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest whitespace-nowrap transition-all ${marketingView === v.id ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                <span className="text-sm leading-none">{v.icon}</span>{v.label}
+                                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">{v.icon}</svg>{v.label}
                             </button>
                         ))}
                     </div>
@@ -6929,14 +6936,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <span className="text-sm font-bold text-stone-600">Email a copy to me</span>
                             </label>
 
-                            {emailBlastMsg && <p className={`text-sm font-bold ${emailBlastMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{emailBlastMsg}</p>}
+                            {/* When to send — blank = send now */}
+                            <div>
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">When to send <span className="normal-case tracking-normal text-stone-300">· leave blank to send now</span></label>
+                                <div className="flex items-center gap-2">
+                                    <input type="datetime-local" value={emailBlastSendAt} onChange={e => setEmailBlastSendAt(e.target.value)} className={`flex-1 bg-stone-50 border rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green ${emailBlastSendAt ? 'border-brand-green' : 'border-stone-200'}`} />
+                                    {emailBlastSendAt && <button type="button" onClick={() => setEmailBlastSendAt('')} title="Clear (send now instead)" className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 hover:border-rose-200 transition-colors">Clear</button>}
+                                </div>
+                                {emailBlastSendAt && <p className="text-[11px] font-bold text-brand-green mt-1.5">⏰ Will send {new Date(emailBlastSendAt).toLocaleString()}</p>}
+                            </div>
+
+                            {emailBlastMsg && <p className={`text-sm font-bold ${emailBlastMsg.startsWith('✓') || emailBlastMsg.startsWith('⏰') ? 'text-emerald-600' : 'text-brand-red'}`}>{emailBlastMsg}</p>}
 
                             <div className="flex gap-2">
                                 <button onClick={() => sendEmailBlast(true)} disabled={!!emailBlastBusy} className="px-4 py-3.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-2xl font-black uppercase text-xs tracking-widest transition-colors disabled:opacity-40">
                                     {emailBlastBusy === 'test' ? 'Sending…' : 'Send test to me'}
                                 </button>
-                                <button onClick={() => sendEmailBlast(false)} disabled={!!emailBlastBusy || !emailBlast.subject.trim() || !emailBlast.body.trim()} className="flex-1 py-3.5 bg-brand-red hover:bg-red-600 text-white rounded-2xl font-black uppercase text-xs tracking-widest shadow-lg shadow-red-500/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                                    {emailBlastBusy === 'send' ? 'Sending…' : `Send to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}`}
+                                <button onClick={() => sendEmailBlast(false)} disabled={!!emailBlastBusy || !emailBlast.subject.trim() || !emailBlast.body.trim()} className={`flex-1 py-3.5 text-white rounded-2xl font-black uppercase text-xs tracking-widest shadow-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${emailBlastSendAt ? 'bg-stone-900 hover:bg-black shadow-stone-900/20' : 'bg-brand-red hover:bg-red-600 shadow-red-500/20'}`}>
+                                    {emailBlastBusy === 'send' ? (emailBlastSendAt ? 'Scheduling…' : 'Sending…') : emailBlastSendAt ? `⏰ Schedule for ${emailBlastRecipients}` : `Send to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}`}
                                 </button>
                             </div>
                         </div>

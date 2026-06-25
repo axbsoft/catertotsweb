@@ -4,6 +4,7 @@
 import { createNotification } from "./notify.js";
 import { fanOutCampaign, postCampaignBanner } from "./marketing.js";
 import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "./email.js";
+import { deliverEmailBlast } from "./emailBlast.js";
 
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -445,6 +446,40 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
     }
   }
   return sent;
+}
+
+// ── 4c) SCHEDULED EMAIL BLASTS ────────────────────────────────────────────────
+// Deliver any admin-scheduled email blasts whose send time has arrived. Single-field
+// status query + in-code time filter (no composite index). Timing precision is bounded
+// by the cron cadence.
+export async function runDueEmailBlasts(adminSdk: any): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const nowIso = new Date().toISOString();
+  const snap = await db.collection("scheduled_email_blasts").where("status", "==", "scheduled").get();
+  let count = 0;
+  for (const doc of snap.docs) {
+    const c = doc.data() as any;
+    if (String(c.sendAt || "") > nowIso) continue; // not due yet
+    // Claim it first so a retry/overlap can't double-send.
+    try {
+      await doc.ref.update({ status: "sending", startedAt: nowIso });
+    } catch { continue; }
+    try {
+      const result = await deliverEmailBlast(adminSdk, {
+        subject: c.subject, text: c.body, audience: c.audience, schoolIds: c.schoolIds || [],
+        userIds: c.userIds || [], promotional: !!c.promotional, copyToSelf: !!c.copyToSelf,
+        senderEmail: c.senderEmail || undefined, sentByUid: c.sentByUid, sentByName: c.sentByName,
+        ...( { scheduled: true } as any ),
+      });
+      await doc.ref.update({ status: "sent", sentAt: new Date().toISOString(), sent: result.sent, failed: result.failed });
+      count++;
+    } catch (e: any) {
+      console.error("scheduled email blast failed:", doc.id, e);
+      await doc.ref.update({ status: "error", error: String(e?.message || e), erroredAt: new Date().toISOString() }).catch(() => {});
+    }
+  }
+  return count;
 }
 
 // ── 5) SCHEDULED CAMPAIGNS ────────────────────────────────────────────────────
