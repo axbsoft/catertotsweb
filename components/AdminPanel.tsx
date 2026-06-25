@@ -175,6 +175,145 @@ const QuickBooksPanel: React.FC<{ mode?: 'manage' | 'sync'; from?: string; to?: 
   );
 };
 
+// Admin-created custom invoices for a school, via Stripe Invoicing. Build line
+// items, send a real hosted Stripe invoice, then reconcile (mark paid / void).
+const CustomInvoices: React.FC<{ schools: { id: string; name: string }[] }> = ({ schools }) => {
+  const [data, setData] = useState<any | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<any | null>(null);
+  const blankForm = { schoolId: '', dueDays: '30', poNumber: '', memo: '', items: [{ description: '', quantity: '1', amount: '' }] };
+  const [form, setForm] = useState<any>(blankForm);
+
+  const authedFetch = async (url: string, init?: RequestInit) => {
+    const token = await auth.currentUser?.getIdToken();
+    return fetch(url, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
+  };
+  const load = async () => { try { const r = await authedFetch('/api/school/custom-invoice'); setData(await r.json()); } catch { setData({ configured: false }); } };
+  useEffect(() => { load(); }, []);
+
+  const total = form.items.reduce((s: number, it: any) => s + (Number(it.amount) || 0) * (Number(it.quantity) || 1), 0);
+  const setItem = (i: number, patch: any) => setForm((f: any) => ({ ...f, items: f.items.map((it: any, idx: number) => idx === i ? { ...it, ...patch } : it) }));
+  const addItem = () => setForm((f: any) => ({ ...f, items: [...f.items, { description: '', quantity: '1', amount: '' }] }));
+  const removeItem = (i: number) => setForm((f: any) => ({ ...f, items: f.items.filter((_: any, idx: number) => idx !== i) }));
+
+  const create = async () => {
+    setResult(null);
+    if (!form.schoolId) { setResult({ error: 'Pick a school.' }); return; }
+    const items = form.items.filter((it: any) => it.description.trim() && Number(it.amount) > 0);
+    if (items.length === 0) { setResult({ error: 'Add at least one line item with a description and amount.' }); return; }
+    setBusy(true);
+    try {
+      const r = await authedFetch('/api/school/custom-invoice', { method: 'POST', body: JSON.stringify({ action: 'create', schoolId: form.schoolId, dueDays: Number(form.dueDays) || 30, poNumber: form.poNumber, memo: form.memo, lineItems: items.map((it: any) => ({ description: it.description, quantity: Number(it.quantity) || 1, amount: Number(it.amount) })) }) });
+      const d = await r.json();
+      if (r.ok && d.ok) { setResult({ ok: true, ...d }); setForm(blankForm); await load(); }
+      else setResult({ error: d.error || 'Could not create the invoice.' });
+    } catch { setResult({ error: 'Could not create the invoice.' }); } finally { setBusy(false); }
+  };
+  const act = async (id: string, action: 'pay' | 'void') => {
+    if (action === 'void' && !confirm('Void this invoice in Stripe? This cannot be undone.')) return;
+    if (action === 'pay' && !confirm('Mark this invoice paid (check received)? This is final in Stripe.')) return;
+    try { await authedFetch('/api/school/custom-invoice', { method: 'POST', body: JSON.stringify({ action, id }) }); await load(); }
+    catch { alert('Could not update the invoice.'); }
+  };
+
+  const inputCls = 'bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200';
+  const statusStyle: Record<string, string> = { open: 'bg-amber-50 text-amber-600', paid: 'bg-emerald-50 text-emerald-600', void: 'bg-stone-100 text-stone-400' };
+
+  if (data?.configured === false) {
+    return (
+      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+        <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-1">Custom invoices</h3>
+        <p className="text-[11px] font-bold text-stone-400">Connect Stripe (set STRIPE_SECRET_KEY) to create and send invoices to schools.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">Custom invoices</h3>
+          <p className="text-[11px] font-bold text-stone-400">Bill a school for anything — hosted Stripe invoice, payable by card/ACH.</p>
+        </div>
+        <button onClick={() => { setResult(null); setForm(blankForm); setOpen(true); }} className="px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest bg-stone-900 text-white hover:bg-black transition-colors shrink-0">+ New invoice</button>
+      </div>
+
+      {(data?.invoices || []).length === 0 ? (
+        <p className="text-sm text-stone-400 font-bold py-6 text-center">No custom invoices yet.</p>
+      ) : (
+        <div className="divide-y divide-stone-50">
+          {data.invoices.map((inv: any) => (
+            <div key={inv.id} className="flex items-center gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-stone-800 text-sm truncate">{inv.schoolName} <span className="text-stone-400 font-medium">· {inv.number || 'draft'}</span></p>
+                <p className="text-[11px] font-bold text-stone-400">${Number(inv.amount).toFixed(2)}{inv.dueDate ? ` · due ${new Date(inv.dueDate).toLocaleDateString()}` : ''}{inv.poNumber ? ` · PO ${inv.poNumber}` : ''}</p>
+              </div>
+              <span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide shrink-0 ${statusStyle[inv.status] || 'bg-stone-100 text-stone-400'}`}>{inv.status}</span>
+              {inv.hostedUrl && <a href={inv.hostedUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-black uppercase tracking-wide text-sky-600 hover:text-sky-700 shrink-0">Open ↗</a>}
+              {inv.status === 'open' && <button onClick={() => act(inv.id, 'pay')} className="text-[11px] font-black uppercase tracking-wide text-emerald-600 hover:text-emerald-700 shrink-0">Mark paid</button>}
+              {inv.status === 'open' && <button onClick={() => act(inv.id, 'void')} className="text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red shrink-0">Void</button>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm" onClick={() => setOpen(false)}>
+          <div className="bg-white w-full max-w-lg rounded-[2rem] shadow-2xl max-h-[90vh] overflow-y-auto p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-black font-display text-stone-800">New invoice</h3>
+              <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-full bg-stone-100 text-stone-400 hover:bg-stone-200">✕</button>
+            </div>
+
+            {result?.ok ? (
+              <div className="text-center py-6">
+                <div className="text-4xl mb-2">🎉</div>
+                <p className="font-black text-stone-800">Invoice {result.number} created &amp; emailed.</p>
+                {result.hostedUrl && <a href={result.hostedUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-4 px-5 py-3 rounded-2xl bg-stone-900 text-white font-black uppercase text-xs tracking-widest hover:bg-black">Open invoice ↗</a>}
+                <button onClick={() => { setResult(null); setOpen(false); }} className="block mx-auto mt-3 text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600">Done</button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <select value={form.schoolId} onChange={e => setForm((f: any) => ({ ...f, schoolId: e.target.value }))} className={`w-full ${inputCls}`}>
+                  <option value="">Select a school…</option>
+                  {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+
+                <div className="space-y-2">
+                  {form.items.map((it: any, i: number) => (
+                    <div key={i} className="flex gap-2 items-center">
+                      <input placeholder="Description" value={it.description} onChange={e => setItem(i, { description: e.target.value })} className={`flex-1 ${inputCls}`} />
+                      <input type="number" min="1" placeholder="Qty" value={it.quantity} onChange={e => setItem(i, { quantity: e.target.value })} className={`w-16 ${inputCls}`} />
+                      <input type="number" min="0" step="0.01" placeholder="$ each" value={it.amount} onChange={e => setItem(i, { amount: e.target.value })} className={`w-24 ${inputCls}`} />
+                      {form.items.length > 1 && <button onClick={() => removeItem(i)} className="text-stone-300 hover:text-brand-red text-lg shrink-0">✕</button>}
+                    </div>
+                  ))}
+                  <button onClick={addItem} className="text-[11px] font-black uppercase tracking-wide text-emerald-600 hover:text-emerald-700">+ Add line</button>
+                </div>
+
+                <div className="flex justify-between items-center py-1 border-t border-stone-100 pt-3">
+                  <span className="text-xs font-black uppercase tracking-widest text-stone-400">Total</span>
+                  <span className="text-xl font-black font-display text-stone-800">${total.toFixed(2)}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Due in (days)</label><input type="number" min="0" value={form.dueDays} onChange={e => setForm((f: any) => ({ ...f, dueDays: e.target.value }))} className={`w-full ${inputCls}`} /></div>
+                  <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">PO number (optional)</label><input value={form.poNumber} onChange={e => setForm((f: any) => ({ ...f, poNumber: e.target.value }))} className={`w-full ${inputCls}`} /></div>
+                </div>
+                <textarea placeholder="Memo / note shown on the invoice (optional)" value={form.memo} onChange={e => setForm((f: any) => ({ ...f, memo: e.target.value }))} rows={2} className={`w-full ${inputCls} resize-none`} />
+
+                {result?.error && <p className="text-rose-500 text-sm font-bold">{result.error}</p>}
+                <button onClick={create} disabled={busy} className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-50">{busy ? 'Creating…' : 'Create & send invoice'}</button>
+                <p className="text-[11px] font-bold text-stone-400 text-center">Emails a real Stripe invoice to the school, payable online. You can mark it paid here when a check arrives.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Live "who's on the clock" card for the dashboard. Polls /api/time/active and
 // ticks every 30s so the running timers stay current without a reload.
 const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Staff', STAFF: 'Kitchen', DRIVER: 'Driver' };
@@ -4430,6 +4569,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                         {finTab === 'invoicing' && (
                             <div className="space-y-6">
+                                {/* Admin-created custom invoices for a school */}
+                                <CustomInvoices schools={users.filter(u => u.role === Role.SCHOOL_ADMIN).map(u => ({ id: u.id, name: u.schoolName || u.name || 'School' }))} />
+
                                 <div className="bg-indigo-50 border border-indigo-100 rounded-[2rem] p-6">
                                     <h3 className="text-sm font-black text-indigo-900 uppercase tracking-wide mb-2">⚡ Stripe Invoicing — spike</h3>
                                     <p className="text-[13px] font-medium text-indigo-900/70 leading-relaxed">
