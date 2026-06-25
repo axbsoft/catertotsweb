@@ -790,12 +790,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
-  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[]; promotional: boolean }>({ subject: '', body: '', audience: 'all', schoolIds: [], promotional: false });
+  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
-  // Live recipient estimate from the loaded user list (mirrors the server's audience/opt-out rules).
-  const emailBlastRecipients = useMemo(() => {
+  const [emailPickPeople, setEmailPickPeople] = useState(false);             // narrow to specific people
+  const [emailDeselected, setEmailDeselected] = useState<Set<string>>(new Set()); // ids unchecked in the picker
+  const [emailPeopleSearch, setEmailPeopleSearch] = useState('');
+  // Everyone the current audience + school filter matches (and who has an email).
+  const emailBlastCandidates = useMemo(() => {
     const set = new Set(emailBlast.schoolIds);
     return users.filter(u => {
       const role = String(u.role);
@@ -806,30 +809,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         const matches = role === 'SCHOOL_ADMIN' ? set.has(u.id) : (u.students || []).some((s: any) => set.has(String(s.schoolId)));
         if (!matches) return false;
       }
-      // Marketing opt-out only excludes recipients for promotional sends; operational
-      // service notices reach every customer with an email.
-      if (emailBlast.promotional && (u.commPrefs as any)?.marketing === false) return false;
       if (!u.email) return false;
       return true;
-    }).length;
-  }, [users, emailBlast.audience, emailBlast.schoolIds, emailBlast.promotional]);
+    });
+  }, [users, emailBlast.audience, emailBlast.schoolIds]);
+  // Actual recipients = candidates minus anyone unchecked in the picker.
+  const emailBlastRecipientList = useMemo(
+    () => emailPickPeople ? emailBlastCandidates.filter(u => !emailDeselected.has(u.id)) : emailBlastCandidates,
+    [emailBlastCandidates, emailPickPeople, emailDeselected]
+  );
+  const emailBlastRecipients = emailBlastRecipientList.length;
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
     if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
+    if (!test && emailBlastRecipients === 0) { setEmailBlastMsg('No recipients selected.'); return; }
     if (!test && !confirm(`Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
     setEmailBlastBusy(test ? 'test' : 'send');
     setEmailBlastMsg(null);
     try {
       const token = await auth.currentUser?.getIdToken();
+      // When the user narrowed to specific people, send an explicit id list; otherwise
+      // let the server resolve the whole audience.
+      const userIds = emailPickPeople ? emailBlastRecipientList.map(u => u.id) : undefined;
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, copyToSelf: emailBlastCopyMe, promotional: emailBlast.promotional, test }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
-      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.skippedOptOut ? ` ${d.skippedOptOut} opted out.` : ''}${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
   };
@@ -1229,7 +1239,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu') {
+      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu' || activeTab === 'marketing') {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
@@ -6278,14 +6288,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <h1 className="text-3xl font-black text-stone-800 font-display">Marketing</h1>
                         <p className="text-stone-500 font-medium text-sm">Run promo codes and post banners in the parent &amp; school portals.</p>
                     </div>
-                    <div className="flex p-1 bg-stone-100 rounded-2xl w-fit">
-                        {(['coupons', 'announcements', 'campaigns', 'email', 'help'] as const).map(view => (
+                    <div className="flex p-1 bg-stone-100 rounded-2xl max-w-full overflow-x-auto">
+                        {([
+                            { id: 'coupons', icon: '🎟️', label: 'Promo Codes' },
+                            { id: 'announcements', icon: '📣', label: 'Announcements' },
+                            { id: 'campaigns', icon: '🔔', label: 'Notifications' },
+                            { id: 'email', icon: '✉️', label: 'Email Blast' },
+                            { id: 'help', icon: '📚', label: 'Help Center' },
+                        ] as const).map(v => (
                             <button
-                                key={view}
-                                onClick={() => setMarketingView(view)}
-                                className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${marketingView === view ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
+                                key={v.id}
+                                onClick={() => setMarketingView(v.id)}
+                                className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest whitespace-nowrap transition-all ${marketingView === v.id ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}
                             >
-                                {view === 'coupons' ? 'Promo Codes' : view === 'announcements' ? 'Announcements' : view === 'campaigns' ? 'Notifications' : view === 'email' ? 'Email Blast' : 'Help Center'}
+                                <span className="text-sm leading-none">{v.icon}</span>{v.label}
                             </button>
                         ))}
                     </div>
@@ -6585,7 +6601,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
                             <div>
                                 <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
-                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Service notices reach everyone; flip the promo switch below for marketing.</p>
+                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
                             </div>
 
                             <div>
@@ -6634,16 +6650,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             )}
 
-                            {/* Operational vs promotional — changes who it reaches and the footer */}
-                            <label className={`flex items-start gap-3 cursor-pointer rounded-2xl border p-3.5 transition-colors ${emailBlast.promotional ? 'bg-amber-50 border-amber-200' : 'bg-stone-50 border-stone-100'}`}>
-                                <input type="checkbox" checked={emailBlast.promotional} onChange={e => setEmailBlast(b => ({ ...b, promotional: e.target.checked }))} className="w-4 h-4 rounded accent-amber-500 mt-0.5" />
-                                <span className="min-w-0">
-                                    <span className="text-sm font-black text-stone-700">This is a promotional message</span>
-                                    <span className="block text-[12px] font-medium text-stone-500 mt-0.5">{emailBlast.promotional
-                                        ? 'Marketing rules on: opted-out customers are skipped and a one-click unsubscribe is added (required for promos).'
-                                        : 'Off = operational notice: reads like a normal email and reaches every customer with an email — no unsubscribe footer.'}</span>
-                                </span>
-                            </label>
+                            {/* Choose specific people — narrow the audience down to individuals */}
+                            <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3.5">
+                                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                                    <span className="min-w-0">
+                                        <span className="text-sm font-black text-stone-700">Choose specific people</span>
+                                        <span className="block text-[12px] font-medium text-stone-500 mt-0.5">Off = email the whole {emailBlast.audience === 'school' ? 'school list' : 'audience'} above. On = pick exactly who gets it.</span>
+                                    </span>
+                                    <button type="button" onClick={() => setEmailPickPeople(v => !v)} aria-label="Choose specific people" className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${emailPickPeople ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${emailPickPeople ? 'translate-x-5' : ''}`} />
+                                    </button>
+                                </label>
+                                {emailPickPeople && (
+                                    <div className="mt-3">
+                                        <div className="flex items-center gap-2 mb-2">
+                                            <input value={emailPeopleSearch} onChange={e => setEmailPeopleSearch(e.target.value)} placeholder="Search by name or email…" className="flex-1 bg-white border border-stone-200 rounded-xl py-2 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+                                            <button type="button" onClick={() => setEmailDeselected(new Set())} className="text-[10px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark px-2">All</button>
+                                            <button type="button" onClick={() => setEmailDeselected(new Set(emailBlastCandidates.map(u => u.id)))} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red px-2">None</button>
+                                        </div>
+                                        <div className="max-h-56 overflow-y-auto border border-stone-200 rounded-xl bg-white divide-y divide-stone-50">
+                                            {emailBlastCandidates.length === 0 ? (
+                                                <p className="text-xs text-stone-400 font-medium text-center py-6">No people match this audience yet.</p>
+                                            ) : emailBlastCandidates
+                                                .filter(u => { const q = emailPeopleSearch.trim().toLowerCase(); return !q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q); })
+                                                .map(u => {
+                                                    const on = !emailDeselected.has(u.id);
+                                                    const sub = String(u.role) === 'SCHOOL_ADMIN' ? (u.schoolName || 'School') : (schools.find(s => (u.students || []).some((st: any) => String(st.schoolId) === s.id))?.name || u.email);
+                                                    return (
+                                                        <button key={u.id} type="button" onClick={() => setEmailDeselected(prev => { const n = new Set(prev); on ? n.add(u.id) : n.delete(u.id); return n; })} className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-stone-50 transition-colors">
+                                                            <span className={`w-4 h-4 rounded border flex items-center justify-center text-[9px] shrink-0 ${on ? 'bg-brand-green text-white border-brand-green' : 'border-stone-300'}`}>{on ? '✓' : ''}</span>
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block text-sm font-bold text-stone-800 truncate">{u.name || u.email}</span>
+                                                                <span className="block text-[11px] font-medium text-stone-400 truncate">{u.email}{sub && sub !== u.email ? ` · ${sub}` : ''}</span>
+                                                            </span>
+                                                        </button>
+                                                    );
+                                                })}
+                                        </div>
+                                        <p className="text-[11px] font-bold text-stone-400 mt-1.5">{emailBlastRecipients} of {emailBlastCandidates.length} selected</p>
+                                    </div>
+                                )}
+                            </div>
 
                             <label className="flex items-center gap-2.5 cursor-pointer">
                                 <input type="checkbox" checked={emailBlastCopyMe} onChange={e => setEmailBlastCopyMe(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
@@ -6662,28 +6709,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
 
-                        {/* Side rail — recipients + safeguards */}
+                        {/* Side rail — recipient count */}
                         <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm text-center">
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Will reach</p>
                                 <p className="text-4xl font-black font-display text-stone-800 mt-1">{emailBlastRecipients}</p>
-                                <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}</p>
-                            </div>
-                            <div className="bg-stone-50 rounded-2xl border border-stone-100 p-4 text-[12px] font-medium text-stone-500 space-y-2">
-                                <p className="font-black text-stone-700 text-[11px] uppercase tracking-wide">{emailBlast.promotional ? 'Promotional — safeguards' : 'Operational notice'}</p>
-                                <p>✓ Sent individually — no one sees other addresses</p>
-                                <p>✓ Obeys the comms kill switch in Integrations</p>
-                                {emailBlast.promotional ? (
-                                    <>
-                                        <p>✓ Skips customers who opted out of marketing</p>
-                                        <p>✓ One-click unsubscribe in every email</p>
-                                    </>
-                                ) : (
-                                    <>
-                                        <p>✓ Reaches <b>every</b> customer with an email</p>
-                                        <p>✓ Reads like a normal email — no unsubscribe footer (these are service messages)</p>
-                                    </>
-                                )}
+                                <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}{emailPickPeople ? ' selected' : ''}</p>
                             </div>
                         </div>
                     </div>

@@ -47,6 +47,8 @@ export default async function handler(req: any, res: any) {
     const audience = String(body.audience || "all");
     const schoolIds: string[] = Array.isArray(body.schoolIds) ? body.schoolIds.map((s: any) => String(s)) : [];
     const schoolSet = new Set(schoolIds);
+    // Explicit recipient list (when the sender narrowed to specific people in the UI).
+    const userIds: string[] = Array.isArray(body.userIds) ? body.userIds.map((s: any) => String(s)).filter(Boolean) : [];
     const test = !!body.test;       // send only to the caller, as a preview
     const copyToSelf = !!body.copyToSelf;
     // Operational (default) vs promotional. Operational = a service message to customers:
@@ -73,24 +75,38 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    // Resolve the audience.
-    const roles = audience === "parent" ? ["PARENT"] : audience === "school" ? ["SCHOOL_ADMIN"] : ["PARENT", "SCHOOL_ADMIN"];
-    const snap = await db.collection("users").where("role", "in", roles).get();
-
     let skippedOptOut = 0, skippedNoEmail = 0;
     const recipients: any[] = [];
-    snap.forEach((d: any) => {
-      const u = { id: d.id, ...(d.data() as any) };
-      if (schoolSet.size > 0) {
-        const matches = u.role === "SCHOOL_ADMIN"
-          ? schoolSet.has(d.id)
-          : (u.students || []).some((s: any) => schoolSet.has(String(s.schoolId)));
-        if (!matches) return;
+
+    if (userIds.length > 0) {
+      // Explicit recipients — fetch exactly those user docs (chunked for the 'in' limit).
+      for (let i = 0; i < userIds.length; i += 10) {
+        const chunk = userIds.slice(i, i + 10);
+        const snap = await db.collection("users").where("__name__", "in", chunk).get();
+        snap.forEach((d: any) => {
+          const u = { id: d.id, ...(d.data() as any) };
+          if (promotional && u.commPrefs?.marketing === false) { skippedOptOut++; return; }
+          if (!u.email) { skippedNoEmail++; return; }
+          recipients.push(u);
+        });
       }
-      if (promotional && u.commPrefs?.marketing === false) { skippedOptOut++; return; } // honor opt-out for promos only
-      if (!u.email) { skippedNoEmail++; return; }
-      recipients.push(u);
-    });
+    } else {
+      // Resolve the whole audience.
+      const roles = audience === "parent" ? ["PARENT"] : audience === "school" ? ["SCHOOL_ADMIN"] : ["PARENT", "SCHOOL_ADMIN"];
+      const snap = await db.collection("users").where("role", "in", roles).get();
+      snap.forEach((d: any) => {
+        const u = { id: d.id, ...(d.data() as any) };
+        if (schoolSet.size > 0) {
+          const matches = u.role === "SCHOOL_ADMIN"
+            ? schoolSet.has(d.id)
+            : (u.students || []).some((s: any) => schoolSet.has(String(s.schoolId)));
+          if (!matches) return;
+        }
+        if (promotional && u.commPrefs?.marketing === false) { skippedOptOut++; return; } // honor opt-out for promos only
+        if (!u.email) { skippedNoEmail++; return; }
+        recipients.push(u);
+      });
+    }
 
     // Send individually, throttled in small batches to stay friendly to the mail API.
     let sent = 0, failed = 0;
