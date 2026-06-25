@@ -8,10 +8,14 @@
 import { getStripe } from "../_lib/stripe.js";
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
-// Source of truth for recurring billing (amounts in cents).
-const PLANS: Record<string, { amount: number; interval: "month" | "year"; name: string }> = {
-  monthly: { amount: 17500, interval: "month", name: "Cater Tots Club — Monthly Lunch Plan" },
-  annual: { amount: 150000, interval: "year", name: "Cater Tots Club — Annual Lunch Plan (School Year)" },
+// Source of truth for recurring billing (amounts in cents). Tiered discount ladder:
+// more commitment → bigger savings (baseline monthly $175/child).
+//   Semester: 5-month prepay at 10% off → 175 × 5 × 0.90 = $787.50, billed every 5 months
+//   Annual:   school year at 15% off     → 175 × 9 × 0.85 = $1,338.75/year
+const PLANS: Record<string, { amount: number; interval: "month" | "year"; intervalCount: number; name: string }> = {
+  monthly: { amount: 17500, interval: "month", intervalCount: 1, name: "Cater Tots Club — Monthly Lunch Plan" },
+  semester: { amount: 78750, interval: "month", intervalCount: 5, name: "Cater Tots Club — Semester Lunch Plan (5 months)" },
+  annual: { amount: 133875, interval: "year", intervalCount: 1, name: "Cater Tots Club — Annual Lunch Plan (School Year)" },
 };
 
 export default async function handler(req: any, res: any) {
@@ -76,7 +80,7 @@ export default async function handler(req: any, res: any) {
             currency: "usd",
             product_data: { name: plan.name },
             unit_amount: plan.amount,
-            recurring: { interval: plan.interval },
+            recurring: { interval: plan.interval, interval_count: plan.intervalCount },
           },
           quantity: 1,
         },

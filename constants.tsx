@@ -97,6 +97,28 @@ export const UPGRADE_PRESETS = ['Halal', 'Organic'];
 // Grade options for the child profile (Pre-K, K, then 1st–12th).
 export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
 
+// Taste profile captured per child — drives how the menu is ordered for them.
+export const PALETTE_OPTIONS: { id: 'adventurous' | 'likes' | 'picky'; emoji: string; label: string; desc: string }[] = [
+  { id: 'adventurous', emoji: '🌶️', label: 'Adventurous', desc: 'Likes to mix it up' },
+  { id: 'likes', emoji: '😋', label: 'Has their likes', desc: 'Will try most things' },
+  { id: 'picky', emoji: '🙅', label: 'Picky', desc: 'Knows what they like' },
+];
+// Order entrées for a child's taste profile. Picky → familiar kid-favorites first;
+// adventurous → bolder/varied tags first; "likes"/unset → menu's natural order.
+const KID_FAVORITE_TAGS = ['Comfort', 'Protein', 'Cheese', 'Pasta', 'Classic', 'Chicken'];
+const BOLD_TAGS = ['Spicy', 'Veggie', 'Global', 'New', 'Vegetarian', 'Vegan'];
+export function sortMenuForPalette<T extends { tags?: string[] }>(items: T[], palette?: 'adventurous' | 'likes' | 'picky'): T[] {
+  if (!palette || palette === 'likes') return items;
+  const score = (it: T) => {
+    const tags = it.tags || [];
+    const fav = tags.filter(t => KID_FAVORITE_TAGS.includes(t)).length;
+    const bold = tags.filter(t => BOLD_TAGS.includes(t)).length;
+    return palette === 'picky' ? fav - bold : bold - fav;
+  };
+  // Stable sort by score (desc); ties keep original order.
+  return items.map((it, i) => ({ it, i })).sort((a, b) => score(b.it) - score(a.it) || a.i - b.i).map(x => x.it);
+}
+
 // Tots Club monthly membership price (per child) and a typical number of school
 // lunches per month — used to estimate the savings shown in the bag upsell.
 export const MEMBERSHIP_MONTHLY_PRICE = 175;

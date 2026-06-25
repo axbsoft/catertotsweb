@@ -77,7 +77,7 @@ export const stripeService = {
    * handles the recurring billing and returns to successUrl.
    */
   createSubscription: async (params: {
-    planId: 'monthly' | 'annual';
+    planId: 'monthly' | 'semester' | 'annual';
     studentId: string;
     userId?: string;
     email?: string;

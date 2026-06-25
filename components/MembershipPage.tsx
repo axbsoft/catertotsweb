@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { stripeService } from '../services/stripeService';
 import { Student } from '../types';
-import { MEMBERSHIP_MONTHLY_PRICE } from '../constants';
+import { MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH } from '../constants';
 
 interface MembershipPageProps {
   activeStudentId?: string; // Links the subscription to a student
@@ -23,11 +23,25 @@ interface MembershipPageProps {
 // Monthly only and can lock in the Annual rate next August.
 //
 // Tune MIN_MONTHS_FOR_ANNUAL to change how late in the year Annual stays offered.
-const MONTHLY_PRICE = MEMBERSHIP_MONTHLY_PRICE;
-const ANNUAL_PRICE = 1500;
+// Tiered discount ladder — more commitment, bigger savings. Must mirror the
+// server PLANS in api/stripe/create-subscription.ts.
+const MONTHLY_PRICE = MEMBERSHIP_MONTHLY_PRICE;   // $175 / month       — baseline
+const SEMESTER_PRICE = 787.50;                    // $787.50 / 5 months — 10% off
+const ANNUAL_PRICE = 1338.75;                     // $1,338.75 / year   — 15% off
+const SCHOOL_YEAR_MONTHS = 9;                     // Aug–May lunches billed per annual
 // School year runs Aug → May (JS month indices, 0 = Jan). June/July are off-season.
 const SCHOOL_MONTHS = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4];
-const MIN_MONTHS_FOR_ANNUAL = Math.floor(ANNUAL_PRICE / MONTHLY_PRICE) + 1; // 9
+// Annual only makes sense when ≥ this many school months remain (it prepays the year).
+const MIN_MONTHS_FOR_ANNUAL = SCHOOL_YEAR_MONTHS;  // 9
+
+// Display ladder. effMonthly = total ÷ months it covers; perLunch = effMonthly ÷ lunches/mo.
+const PLAN_LADDER = [
+  { id: 'monthly' as const, name: 'Monthly', tagline: 'Flexible & easy', total: MONTHLY_PRICE, months: 1, billNote: '/ month', savePct: 0 },
+  { id: 'semester' as const, name: 'Semester', tagline: 'Best balance', total: SEMESTER_PRICE, months: 5, billNote: 'every 5 months', savePct: 10 },
+  { id: 'annual' as const, name: 'Annual', tagline: 'Best value', total: ANNUAL_PRICE, months: SCHOOL_YEAR_MONTHS, billNote: '/ school year', savePct: 15 },
+];
+const effMonthly = (p: { total: number; months: number }) => p.total / p.months;
+const perLunch = (p: { total: number; months: number }) => effMonthly(p) / LUNCHES_PER_MONTH;
 
 function schoolMonthsRemaining(date: Date = new Date()): number {
   const idx = SCHOOL_MONTHS.indexOf(date.getMonth());
@@ -51,7 +65,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
   const subscribedKids = students.filter(s => s.subscription?.status === 'active');
   const annualAvailable = isAnnualAvailable();
 
-  const handleSubscribe = async (plan: 'monthly' | 'annual') => {
+  const handleSubscribe = async (plan: 'monthly' | 'semester' | 'annual') => {
     if (!activeStudentId) {
         setError("Please select a student first.");
         return;
@@ -118,7 +132,7 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
     const sub = activeStudent!.subscription!;
     const renews = sub.renewsAt ? new Date(sub.renewsAt) : null;
     const pausedUntil = (sub as any).pausedUntil ? new Date((sub as any).pausedUntil) : null;
-    const planLabel = sub.plan === 'annual' ? 'Annual Plan' : 'Monthly Plan';
+    const planLabel = sub.plan === 'annual' ? 'Annual Plan' : sub.plan === 'semester' ? 'Semester Plan' : 'Monthly Plan';
 
     return (
       <div className="w-full max-w-2xl mx-auto flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-500 py-8 sm:py-12 px-4">
@@ -259,89 +273,64 @@ const MembershipPage: React.FC<MembershipPageProps> = ({ activeStudentId, email,
         </div>
       )}
 
-      <div className={`grid grid-cols-1 ${annualAvailable ? 'md:grid-cols-2' : 'max-w-md mx-auto'} gap-6 md:gap-8 w-full items-stretch`}>
-        {/* Monthly Plan */}
-        <div className="bg-white rounded-[2.5rem] p-7 sm:p-10 flex flex-col border-2 border-stone-100 relative hover:border-orange-200 hover:shadow-xl transition-all">
-          <h3 className="text-xl font-black text-stone-800 uppercase tracking-tighter mb-1 font-display">Monthly</h3>
-          <p className="text-stone-400 text-xs font-bold mb-5 uppercase tracking-wide">Flexible &amp; easy</p>
-          <div className="flex items-baseline mb-8">
-            <span className="text-5xl sm:text-6xl font-black text-stone-800 tracking-tighter font-display">${MONTHLY_PRICE}</span>
-            <span className="text-stone-400 font-bold ml-2 text-sm">/ month</span>
-          </div>
+      {(() => {
+        // Annual prepays the school year, so it only appears near the start of the year.
+        const tiers = PLAN_LADDER.filter(p => p.id !== 'annual' || annualAvailable);
+        return (
+        <div className={`grid grid-cols-1 ${tiers.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2 max-w-2xl'} mx-auto gap-5 md:gap-6 w-full items-stretch`}>
+          {tiers.map(p => {
+            const featured = p.id === 'annual';
+            return (
+              <div key={p.id} className={`rounded-[2.5rem] p-6 sm:p-8 flex flex-col relative overflow-hidden transition-all ${featured ? 'bg-gradient-to-br from-brand-greenDark to-brand-green text-white shadow-2xl shadow-green-900/20 md:scale-[1.04] z-10' : 'bg-white border-2 border-stone-100 hover:border-orange-200 hover:shadow-xl'}`}>
+                {p.savePct > 0 && (
+                  <div className={`absolute top-0 right-0 text-[10px] font-black px-4 py-2 rounded-bl-2xl rounded-tr-[2.5rem] uppercase tracking-widest shadow-md ${featured ? 'bg-brand-red text-white' : 'bg-amber-400 text-stone-900'}`}>
+                    {featured ? 'Best value' : `Save ${p.savePct}%`}
+                  </div>
+                )}
+                <h3 className={`text-xl font-black uppercase tracking-tighter mb-1 font-display ${featured ? 'text-white' : 'text-stone-800'}`}>{p.name}</h3>
+                <p className={`text-xs font-black uppercase tracking-widest mb-4 ${featured ? 'text-brand-limeLight' : 'text-stone-400'}`}>{p.tagline}</p>
 
-          <ul className="space-y-4 mb-10 flex-1">
-            {[
-              'Daily Entrée + 2 Sides + Drink',
-              'Save ~$25/mo vs daily',
-              'Cancel anytime',
-              'Priority support'
-            ].map((feature, i) => (
-              <li key={i} className="flex items-center gap-3">
-                <div className="w-6 h-6 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5 text-orange-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
+                <div className="flex items-baseline">
+                  <span className={`text-4xl sm:text-5xl font-black tracking-tighter font-display ${featured ? 'text-white' : 'text-stone-800'}`}>${effMonthly(p) % 1 === 0 ? effMonthly(p).toFixed(0) : effMonthly(p).toFixed(2)}</span>
+                  <span className={`font-bold ml-2 text-sm ${featured ? 'text-white/60' : 'text-stone-400'}`}>/ mo</span>
                 </div>
-                <span className="font-bold text-stone-600 text-sm">{feature}</span>
-              </li>
-            ))}
-          </ul>
+                <p className={`text-xs font-bold mt-1 ${featured ? 'text-white/70' : 'text-stone-400'}`}>
+                  ${p.total % 1 === 0 ? p.total.toFixed(0) : p.total.toFixed(2)} {p.billNote} · ≈ ${perLunch(p).toFixed(2)}/lunch
+                </p>
+                {p.savePct > 0 && <p className={`text-[11px] font-black uppercase tracking-wide mt-1 ${featured ? 'text-brand-limeLight' : 'text-emerald-600'}`}>Save {p.savePct}% vs monthly</p>}
 
-          <button
-            onClick={() => handleSubscribe('monthly')}
-            disabled={isProcessing}
-            className="w-full py-4 rounded-2xl bg-stone-100 text-stone-700 font-black uppercase tracking-widest text-xs hover:bg-stone-200 transition-colors disabled:opacity-50"
-          >
-            Select Monthly
-          </button>
+                <ul className="space-y-3 my-7 flex-1">
+                  {[
+                    'Daily entrée + sides + drink',
+                    'Unlimited switches · cancel anytime',
+                    ...(p.id === 'monthly' ? ['Priority support'] : p.id === 'semester' ? ['Locks your rate for 5 months', 'Priority support'] : ['Covers the full school year', 'Free birthday treat 🎂', 'Dedicated account manager']),
+                  ].map((feature, i) => (
+                    <li key={i} className="flex items-center gap-3">
+                      <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${featured ? 'bg-white/20' : 'bg-orange-100'}`}>
+                        <svg className={`w-3 h-3 ${featured ? 'text-brand-limeLight' : 'text-orange-600'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                      </div>
+                      <span className={`font-bold text-sm ${featured ? 'text-white/90' : 'text-stone-600'}`}>{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <button
+                  onClick={() => handleSubscribe(p.id)}
+                  disabled={isProcessing}
+                  className={`w-full py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all disabled:opacity-50 ${featured ? 'bg-white text-brand-greenDark hover:bg-brand-cream shadow-lg hover:scale-[1.02] active:scale-95' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
+                >
+                  Select {p.name}
+                </button>
+              </div>
+            );
+          })}
         </div>
-
-        {/* Annual Plan (featured) — only shown near the start of the school year */}
-        {annualAvailable && (
-        <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2.5rem] p-7 sm:p-10 flex flex-col relative md:scale-[1.04] shadow-2xl shadow-green-900/20 z-10 overflow-hidden text-white">
-          <div className="absolute top-0 right-0 bg-brand-red text-white text-[10px] font-black px-5 py-2.5 rounded-bl-2xl rounded-tr-[2.5rem] uppercase tracking-widest shadow-md">
-            Best Value
-          </div>
-
-          <h3 className="text-xl font-black text-white uppercase tracking-tighter mb-1 font-display">Annual</h3>
-          <p className="text-brand-limeLight text-xs font-black uppercase tracking-widest mb-5">Billed $1,500 / school year</p>
-          <div className="flex items-baseline mb-8">
-            <span className="text-5xl sm:text-6xl font-black text-white tracking-tighter font-display">$150</span>
-            <span className="text-white/60 font-bold ml-2 text-sm">/ month</span>
-          </div>
-
-          <ul className="space-y-4 mb-10 flex-1">
-            {[
-              'Covers August – May',
-              'Save $250 / year',
-              'Free birthday treat 🎂',
-              'Dedicated account manager'
-            ].map((feature, i) => (
-              <li key={i} className="flex items-center gap-3">
-                 <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                  <svg className="w-3.5 h-3.5 text-brand-limeLight" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-                <span className="font-bold text-white/90 text-sm">{feature}</span>
-              </li>
-            ))}
-          </ul>
-
-          <button
-            onClick={() => handleSubscribe('annual')}
-            disabled={isProcessing}
-            className="w-full py-4 rounded-2xl bg-white text-brand-greenDark font-black uppercase tracking-widest text-xs hover:bg-brand-cream transition-all shadow-lg hover:scale-[1.02] active:scale-95 disabled:opacity-50"
-          >
-            Select Annual
-          </button>
-        </div>
-        )}
-      </div>
+        );
+      })()}
 
       {!annualAvailable && (
         <p className="mt-6 text-center text-xs text-stone-500 font-bold max-w-md leading-relaxed">
-          💡 Our <span className="text-brand-green">Annual plan</span> ($1,500 for the full school year) opens at the start of each year (Aug–Sep). Start Monthly now — cancel anytime — and lock in the annual rate next August.
+          💡 Our <span className="text-brand-green">Annual plan</span> (${ANNUAL_PRICE.toFixed(2)} for the full school year — save 15%) opens at the start of each year (Aug–Sep). Start Monthly or Semester now — cancel anytime — and lock in the annual rate next August.
         </p>
       )}
 

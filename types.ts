@@ -86,6 +86,8 @@ export interface Student {
   strictMode: boolean;
   portionSize: PortionSize;
   birthday: string;
+  // Taste profile — used to personalize how the menu is ordered for this child.
+  palette?: 'adventurous' | 'likes' | 'picky';
   // Upgrade option ids this child always wants when offered (e.g. ['halal']) — auto-applied.
   defaultOptions?: string[];
   // Weekdays (0=Sun … 6=Sat) this child gets SCHOOL lunch — drives the order nudges so a

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, PALETTE_OPTIONS, sortMenuForPalette, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
@@ -293,6 +293,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [newStudentGrade, setNewStudentGrade] = useState('');
   const [newStudentBirthday, setNewStudentBirthday] = useState('');
   const [newStudentPortion, setNewStudentPortion] = useState<PortionSize>('Regular');
+  const [newStudentPalette, setNewStudentPalette] = useState<'adventurous' | 'likes' | 'picky' | undefined>(undefined);
   const [newStudentAllergies, setNewStudentAllergies] = useState<string[]>([]);
   // Strict mode: block (vs warn) meals that contain one of this child's allergens.
   const [newStudentStrict, setNewStudentStrict] = useState(false);
@@ -959,6 +960,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               setNewStudentGrade(s.grade);
               setNewStudentBirthday(s.birthday || '');
               setNewStudentPortion(s.portionSize);
+              setNewStudentPalette(s.palette);
               setNewStudentAllergies(s.allergies);
               setNewStudentStrict(!!s.strictMode);
               setNewStudentOptions(s.defaultOptions || []);
@@ -971,7 +973,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           // same school, and they just verified it. They can still change it per child.
           setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
           setNewStudentGrade(''); setNewStudentBirthday('');
-          setNewStudentPortion('Regular'); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]); setNewStudentLunchDays([1, 2, 3, 4, 5]);
+          setNewStudentPortion('Regular'); setNewStudentPalette(undefined); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]); setNewStudentLunchDays([1, 2, 3, 4, 5]);
           setAcceptedTerms(false);
           setOnboardingError('');
       }
@@ -1195,6 +1197,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               defaultOptions: newStudentOptions,
               lunchDays: newStudentLunchDays,
               portionSize: newStudentPortion,
+              palette: newStudentPalette,
               birthday: newStudentBirthday
           };
 
@@ -1829,7 +1832,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-start">
                   {days.map((day, idx) => {
                       const items = getDailyMenu(day);
-                      const entrees = items.filter(i => i.category === 'entree');
+                      // Order entrées to match this child's taste profile (picky → favorites first).
+                      const entrees = sortMenuForPalette(items.filter(i => i.category === 'entree'), activeStudent?.palette);
                       const extras = items.filter(i => i.category === 'side' || i.category === 'snack' || i.category === 'drink');
                       const isToday = new Date().toISOString().split('T')[0] === formatDateKey(day);
                       const hasMenu = entrees.length > 0;
@@ -2082,6 +2086,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             ))}
                         </div>
                         <p className="text-[11px] text-stone-400 mt-1.5 ml-1">Junior = smaller, Super = larger (great for big appetites or adults). Pricing adjusts per portion.</p>
+                    </div>
+
+                    <div>
+                        <label className="text-xs font-bold text-stone-400 uppercase tracking-widest mb-3 block ml-1">Taste profile <span className="normal-case tracking-normal text-stone-300">(optional)</span></label>
+                        <div className="grid grid-cols-3 gap-2">
+                            {PALETTE_OPTIONS.map(p => (
+                                <button key={p.id} type="button" onClick={() => setNewStudentPalette(prev => prev === p.id ? undefined : p.id)} className={`rounded-2xl p-3 text-center border transition-all ${newStudentPalette === p.id ? 'bg-emerald-50 border-emerald-200 ring-1 ring-emerald-100' : 'bg-white border-stone-200 hover:border-stone-300'}`}>
+                                    <div className="text-2xl">{p.emoji}</div>
+                                    <p className="text-xs font-black text-stone-700 mt-1 leading-tight">{p.label}</p>
+                                    <p className="text-[10px] font-medium text-stone-400 leading-tight mt-0.5">{p.desc}</p>
+                                </button>
+                            ))}
+                        </div>
+                        <p className="text-[11px] text-stone-400 mt-1.5 ml-1">We'll order the menu to match — familiar favorites first for picky eaters, more variety for adventurous ones.</p>
                     </div>
 
                     <div>

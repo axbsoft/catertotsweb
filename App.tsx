@@ -411,12 +411,13 @@ const App: React.FC = () => {
 
       const params = new URLSearchParams(window.location.search);
       if (params.get('subscription') === 'success') {
-          const plan = params.get('plan') as 'monthly' | 'annual' | null;
+          const plan = params.get('plan') as 'monthly' | 'semester' | 'annual' | null;
           const studentId = params.get('student');
 
           if (plan && studentId && user.students?.some(s => s.id === studentId)) {
               const renews = new Date();
               if (plan === 'annual') renews.setFullYear(renews.getFullYear() + 1);
+              else if (plan === 'semester') renews.setMonth(renews.getMonth() + 5);
               else renews.setMonth(renews.getMonth() + 1);
 
               const updatedStudents = user.students.map(s =>
