@@ -307,6 +307,12 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
 
             await setDoc(doc(db, "users", user.uid), userProfile);
             clearPendingReferrer();
+            // Fire-and-forget: push the new contact to any configured webhooks (email/CRM
+            // tools) in near real time. The nightly reconciler catches it if this misses.
+            try {
+                const t = await user.getIdToken();
+                void fetch('/api/contacts/new', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ uid: user.uid }) });
+            } catch { /* non-blocking */ }
         }
     } catch (err: any) {
         const safeMessage = err.message || "An unknown error occurred";

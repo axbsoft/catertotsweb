@@ -596,6 +596,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       let cancelled = false;
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/integrations/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setIntegStatus(d); } catch { if (!cancelled) setIntegStatus(null); } })();
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/comms/config', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setCommsCfg(d); } catch { /* leave null */ } })();
+      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/webhooks', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setWebhooks(d.webhooks || []); } catch { /* leave */ } })();
       return () => { cancelled = true; };
   }, [activeTab]);
   const toggleComms = async (key: 'emailEnabled' | 'notificationsEnabled', next: boolean) => {
@@ -607,6 +608,49 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           if (d?.ok) setCommsCfg(d);
       } catch { /* keep previous state on failure */ }
       setCommsSaving(null);
+  };
+  // Outbound webhooks (Integrations → Webhooks).
+  type Webhook = { id: string; url: string; label?: string | null; events: string[]; active: boolean; secret?: string | null; lastStatus?: any; lastEvent?: string | null; lastDeliveryAt?: string | null; failureCount?: number; createdByName?: string | null };
+  const [webhooks, setWebhooks] = useState<Webhook[]>([]);
+  const [newWebhookUrl, setNewWebhookUrl] = useState('');
+  const [newWebhookLabel, setNewWebhookLabel] = useState('');
+  const [webhookBusy, setWebhookBusy] = useState<string | null>(null); // 'create' | id | 'test:<id>'
+  const [webhookMsg, setWebhookMsg] = useState<string | null>(null);
+  const [revealedSecrets, setRevealedSecrets] = useState<Record<string, boolean>>({});
+  const webhookFetch = async (method: string, payload?: any) => {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch(`/api/webhooks${method === 'DELETE' && payload?.id ? `?id=${encodeURIComponent(payload.id)}` : ''}`, {
+          method,
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          ...(payload && method !== 'DELETE' ? { body: JSON.stringify(payload) } : {}),
+      });
+      return r.json();
+  };
+  const createWebhook = async () => {
+      if (!/^https?:\/\/.+/i.test(newWebhookUrl.trim())) { setWebhookMsg('Enter a valid https:// URL.'); return; }
+      setWebhookBusy('create'); setWebhookMsg(null);
+      try {
+          const d = await webhookFetch('POST', { url: newWebhookUrl.trim(), label: newWebhookLabel.trim() || undefined });
+          if (d?.ok && d.webhook) { setWebhooks(w => [d.webhook, ...w]); setNewWebhookUrl(''); setNewWebhookLabel(''); setRevealedSecrets(s => ({ ...s, [d.webhook.id]: true })); }
+          else setWebhookMsg(d?.error || 'Could not create webhook.');
+      } catch { setWebhookMsg('Could not create webhook.'); }
+      setWebhookBusy(null);
+  };
+  const updateWebhook = async (id: string, patch: any) => {
+      setWebhookBusy(id);
+      try { const d = await webhookFetch('PATCH', { id, ...patch }); if (d?.ok && d.webhook) setWebhooks(w => w.map(x => x.id === id ? d.webhook : x)); } catch { /* noop */ }
+      setWebhookBusy(null);
+  };
+  const testWebhook = async (id: string) => {
+      setWebhookBusy(`test:${id}`); setWebhookMsg(null);
+      try { const d = await webhookFetch('POST', { id, test: true }); if (d?.ok && d.webhook) { setWebhooks(w => w.map(x => x.id === id ? d.webhook : x)); setWebhookMsg(`Test sent — endpoint replied ${d.webhook.lastStatus}.`); } else setWebhookMsg(d?.error || 'Test failed.'); } catch { setWebhookMsg('Test failed.'); }
+      setWebhookBusy(null);
+  };
+  const deleteWebhook = async (id: string) => {
+      if (!confirm('Delete this webhook? Deliveries to it will stop.')) return;
+      setWebhookBusy(id);
+      try { const d = await webhookFetch('DELETE', { id }); if (d?.ok) setWebhooks(w => w.filter(x => x.id !== id)); } catch { /* noop */ }
+      setWebhookBusy(null);
   };
   const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
@@ -4083,6 +4127,69 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         );
                     })()}
+
+                    {/* Webhooks — push new contacts to email/CRM tools */}
+                    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 className="font-black text-stone-800 flex items-center gap-2">🪝 Webhooks</h3>
+                                <p className="text-[13px] font-medium text-stone-500 mt-0.5">Get a POST whenever a new parent or school signs up — point it at Zapier/Make (or any URL) to auto-add contacts to Mailchimp, Brevo, a CRM, a sheet… Add as many endpoints as you need.</p>
+                            </div>
+                            <span className="text-[10px] font-black uppercase tracking-wide bg-stone-100 text-stone-400 px-2.5 py-1 rounded-lg shrink-0">{webhooks.length} endpoint{webhooks.length === 1 ? '' : 's'}</span>
+                        </div>
+
+                        {/* Add new */}
+                        <div className="mt-4 grid sm:grid-cols-[minmax(0,1fr)_10rem_auto] gap-2">
+                            <input value={newWebhookUrl} onChange={e => setNewWebhookUrl(e.target.value)} placeholder="https://hooks.zapier.com/…" className="bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-brand-green" />
+                            <input value={newWebhookLabel} onChange={e => setNewWebhookLabel(e.target.value)} placeholder="Label (optional)" className="bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-brand-green" />
+                            <button onClick={createWebhook} disabled={webhookBusy === 'create'} className="px-5 py-3 bg-brand-green text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 whitespace-nowrap">{webhookBusy === 'create' ? 'Adding…' : '+ Add'}</button>
+                        </div>
+                        {webhookMsg && <p className="text-[12px] font-bold text-stone-500 mt-2">{webhookMsg}</p>}
+
+                        {/* List */}
+                        <div className="mt-4 space-y-2.5">
+                            {webhooks.length === 0 ? (
+                                <p className="text-sm text-stone-400 font-medium text-center py-6">No webhooks yet. Add a URL above to start receiving new-contact events.</p>
+                            ) : webhooks.map(w => {
+                                const ok = typeof w.lastStatus === 'number' && w.lastStatus >= 200 && w.lastStatus < 300;
+                                const failed = (w.failureCount || 0) > 0;
+                                const revealed = !!revealedSecrets[w.id];
+                                return (
+                                    <div key={w.id} className={`rounded-2xl border p-4 ${w.active ? 'bg-stone-50 border-stone-100' : 'bg-stone-50/60 border-stone-100 opacity-70'}`}>
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    {w.label && <span className="font-black text-stone-800 text-sm">{w.label}</span>}
+                                                    <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${w.active ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-200 text-stone-500'}`}>{w.active ? 'Active' : 'Paused'}</span>
+                                                    {w.lastStatus != null && <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${ok ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>last: {String(w.lastStatus)}</span>}
+                                                </div>
+                                                <p className="text-[12px] font-mono text-stone-500 truncate mt-1">{w.url}</p>
+                                                <p className="text-[11px] font-bold text-stone-400 mt-1">
+                                                    {(w.events || []).join(', ') || 'all events'}
+                                                    {w.lastDeliveryAt && <> · last sent {new Date(w.lastDeliveryAt).toLocaleString()}</>}
+                                                    {failed && <span className="text-rose-500"> · {w.failureCount} failure{w.failureCount === 1 ? '' : 's'}</span>}
+                                                </p>
+                                                {w.secret && (
+                                                    <div className="flex items-center gap-2 mt-1.5">
+                                                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-wide">Signing secret</span>
+                                                        <code className="text-[11px] font-mono text-stone-500 bg-white border border-stone-200 rounded px-1.5 py-0.5">{revealed ? w.secret : '••••••••••••'}</code>
+                                                        <button onClick={() => setRevealedSecrets(s => ({ ...s, [w.id]: !revealed }))} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600">{revealed ? 'Hide' : 'Reveal'}</button>
+                                                        {revealed && <button onClick={() => navigator.clipboard?.writeText(w.secret || '')} className="text-[10px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">Copy</button>}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button onClick={() => testWebhook(w.id)} disabled={webhookBusy === `test:${w.id}`} title="Send a test ping" className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40">{webhookBusy === `test:${w.id}` ? '…' : 'Test'}</button>
+                                                <button onClick={() => updateWebhook(w.id, { active: !w.active })} disabled={webhookBusy === w.id} title={w.active ? 'Pause' : 'Resume'} className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 transition-colors disabled:opacity-40">{w.active ? 'Pause' : 'Resume'}</button>
+                                                <button onClick={() => deleteWebhook(w.id)} disabled={webhookBusy === w.id} title="Delete" className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-400 hover:text-brand-red hover:bg-rose-50 transition-colors disabled:opacity-40">Delete</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <p className="text-[11px] font-medium text-stone-400 mt-3">Each delivery is signed with <code className="font-mono">X-CaterTots-Signature</code> (HMAC-SHA256 of the body using the endpoint's secret). Payload includes <code className="font-mono">marketingOptIn</code> so you can respect opt-outs downstream.</p>
+                    </div>
 
                     {/* QuickBooks — the one with live actions */}
                     <QuickBooksPanel mode="manage" />
