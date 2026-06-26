@@ -58,6 +58,11 @@ interface Props {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
+  // Optional AI assist: when provided, an "AI" button appears in the toolbar. It runs
+  // against the editor's CURRENT content and replaces it with the result. 'draft' uses
+  // the typed brief; the other modes rewrite what's already in the editor.
+  aiRun?: (mode: 'draft' | 'improve' | 'shorten' | 'friendlier' | 'grammar', opts: { current: string; brief: string }) => Promise<{ subject?: string; body: string }>;
+  onAiSubject?: (subject: string) => void; // lets a generated draft also set the subject
 }
 
 const iconBtn = 'w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black text-stone-500 hover:bg-stone-100 transition-colors';
@@ -90,10 +95,14 @@ const ButtonIcon = (
   </svg>
 );
 
-const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
+const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, onAiSubject }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiBrief, setAiBrief] = useState('');
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiErr, setAiErr] = useState<string | null>(null);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -173,11 +182,31 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
     }
   }, [editor]);
 
+  // AI assist runs against the editor's CURRENT content (so it edits what's written),
+  // then replaces the content with the result.
+  const doAi = useCallback(async (mode: 'draft' | 'improve' | 'shorten' | 'friendlier' | 'grammar') => {
+    if (!aiRun || !editor) return;
+    if (mode === 'draft' && !aiBrief.trim()) { setAiErr('Tell the AI what to write.'); return; }
+    const current = editor.getText().trim() ? toEmailHtml(editor.getHTML()) : '';
+    if (mode !== 'draft' && !current) { setAiErr('Write a message first, then use AI to polish it.'); return; }
+    setAiBusy(mode); setAiErr(null);
+    try {
+      const res = await aiRun(mode, { current, brief: aiBrief });
+      if (res?.body) {
+        editor.commands.setContent(res.body);
+        onChange(editor.getText().trim() ? toEmailHtml(editor.getHTML()) : '');
+      }
+      if (res?.subject && onAiSubject) onAiSubject(res.subject);
+      setAiOpen(false); setAiBrief('');
+    } catch (e: any) { setAiErr(e?.message || 'AI request failed.'); }
+    finally { setAiBusy(null); }
+  }, [aiRun, editor, aiBrief, onChange, onAiSubject]);
+
   if (!editor) return null;
 
   return (
-    <div className="border border-stone-200 rounded-xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand-green">
-      <div className="flex items-center flex-wrap gap-0.5 px-2 py-1.5 border-b border-stone-100 bg-stone-50">
+    <div className="border border-stone-200 rounded-xl bg-white focus-within:ring-2 focus-within:ring-brand-green">
+      <div className="flex items-center flex-wrap gap-0.5 px-2 py-1.5 border-b border-stone-100 bg-stone-50 rounded-t-xl">
         <Btn active={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()} title="Bold">B</Btn>
         <Btn active={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()} title="Italic"><span className="italic font-serif">i</span></Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
@@ -195,6 +224,32 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
         <Btn onClick={addButton} title="CTA button">{ButtonIcon}</Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
         <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => insertToken('{firstName}')} title="Insert recipient's first name" className="px-2 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:bg-stone-100 transition-colors">+ First name</button>
+        {aiRun && (
+          <div className="relative ml-auto">
+            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setAiOpen(o => !o); setAiErr(null); }} title="AI assist" className={`flex items-center gap-1 px-2.5 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${aiOpen ? 'bg-brand-green text-white' : 'text-brand-green hover:bg-emerald-50'}`}>
+              <span>✨</span> AI
+            </button>
+            {aiOpen && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setAiOpen(false)} />
+                <div className="absolute right-0 top-full mt-2 w-72 max-w-[88vw] bg-white rounded-2xl shadow-xl border border-stone-100 z-30 p-3 space-y-2.5 text-left animate-in fade-in zoom-in-95 origin-top-right">
+                  <span className="block text-[11px] font-black uppercase tracking-widest text-stone-400">Write with AI</span>
+                  <textarea value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={3} placeholder="What should this email say? e.g. 'no lunch this Friday, back Monday'" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 text-sm font-medium text-stone-800 resize-none outline-none focus:ring-2 focus:ring-brand-green" />
+                  <button type="button" onClick={() => doAi('draft')} disabled={!!aiBusy} className="w-full py-2.5 bg-brand-green text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40">{aiBusy === 'draft' ? 'Writing…' : '✨ Write draft'}</button>
+                  <div className="pt-1.5 border-t border-stone-100">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Polish what's written</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([['improve', 'Improve'], ['shorten', 'Shorten'], ['friendlier', 'Friendlier'], ['grammar', 'Fix grammar']] as const).map(([m, label]) => (
+                        <button key={m} type="button" onClick={() => doAi(m)} disabled={!!aiBusy} className="py-2 bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-lg text-[11px] font-black text-stone-600 transition-colors disabled:opacity-40">{aiBusy === m ? '…' : label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {aiErr && <p className="text-[11px] font-bold text-brand-red">{aiErr}</p>}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) onPickImage(f); e.target.value = ''; }} />
       <EditorContent editor={editor} />
