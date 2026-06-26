@@ -203,6 +203,8 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, 
   }, [aiRun, editor, aiBrief, onChange, onAiSubject]);
 
   if (!editor) return null;
+  // Is there something written for the "edit my email" actions to work on?
+  const aiHasContent = !!editor.getText().trim();
 
   return (
     <div className="border border-stone-200 rounded-xl bg-white focus-within:ring-2 focus-within:ring-brand-green">
@@ -233,16 +235,24 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, 
               <>
                 <div className="fixed inset-0 z-20" onClick={() => setAiOpen(false)} />
                 <div className="absolute right-0 top-full mt-2 w-72 max-w-[88vw] bg-white rounded-2xl shadow-xl border border-stone-100 z-30 p-3 space-y-2.5 text-left animate-in fade-in zoom-in-95 origin-top-right">
-                  <span className="block text-[11px] font-black uppercase tracking-widest text-stone-400">Write with AI</span>
-                  <textarea value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={3} placeholder="What should this email say? e.g. 'no lunch this Friday, back Monday'" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 text-sm font-medium text-stone-800 resize-none outline-none focus:ring-2 focus:ring-brand-green" />
-                  <button type="button" onClick={() => doAi('draft')} disabled={!!aiBusy} className="w-full py-2.5 bg-brand-green text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40">{aiBusy === 'draft' ? 'Writing…' : '✨ Write draft'}</button>
-                  <div className="pt-1.5 border-t border-stone-100">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Polish what's written</p>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {([['improve', 'Improve'], ['shorten', 'Shorten'], ['friendlier', 'Friendlier'], ['grammar', 'Fix grammar']] as const).map(([m, label]) => (
-                        <button key={m} type="button" onClick={() => doAi(m)} disabled={!!aiBusy} className="py-2 bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-lg text-[11px] font-black text-stone-600 transition-colors disabled:opacity-40">{aiBusy === m ? '…' : label}</button>
-                      ))}
-                    </div>
+                  {/* Edit what's already in the editor — these read the email body and rewrite it, ignoring the box below. */}
+                  <div>
+                    <span className="block text-[11px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Edit your email</span>
+                    {aiHasContent ? (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {([['shorten', 'Shorten'], ['improve', 'Improve'], ['friendlier', 'Friendlier'], ['grammar', 'Fix grammar']] as const).map(([m, label]) => (
+                          <button key={m} type="button" onClick={() => doAi(m)} disabled={!!aiBusy} className="py-2 bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-lg text-[11px] font-black text-stone-600 transition-colors disabled:opacity-40">{aiBusy === m ? '…' : label}</button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] font-medium text-stone-400 bg-stone-50 rounded-xl px-3 py-2 leading-snug">Write a message first — then <b className="font-black text-stone-500">Shorten</b>, <b className="font-black text-stone-500">Improve</b>, <b className="font-black text-stone-500">Friendlier</b> and <b className="font-black text-stone-500">Fix grammar</b> will rewrite what's in the editor.</p>
+                    )}
+                  </div>
+                  {/* Generate a brand-new email from a one-line brief. */}
+                  <div className="pt-2.5 border-t border-stone-100 space-y-2">
+                    <span className="block text-[11px] font-black uppercase tracking-widest text-stone-400">Or write a new one</span>
+                    <textarea value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={2} placeholder="What should it say? e.g. 'no lunch this Friday, back Monday'" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 text-sm font-medium text-stone-800 resize-none outline-none focus:ring-2 focus:ring-brand-green" />
+                    <button type="button" onClick={() => doAi('draft')} disabled={!!aiBusy} className="w-full py-2.5 bg-brand-green text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40">{aiBusy === 'draft' ? 'Writing…' : '✨ Write draft'}</button>
                   </div>
                   {aiErr && <p className="text-[11px] font-bold text-brand-red">{aiErr}</p>}
                 </div>
