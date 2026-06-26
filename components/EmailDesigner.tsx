@@ -48,6 +48,7 @@ const EmailDesigner: React.FC<Props> = ({ projectId = 'catertots-email', identit
           style={{ height: '100%', width: '100%' }}
           options={{
             licenseKey: LICENSE,
+            theme: 'light', // email canvas reads better light (don't inherit the app's dark mode)
             project: { type: 'email', id: projectId },
             identity: { id: identityId },
             assets: { storageType: 'cloud' },
