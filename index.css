@@ -220,6 +220,8 @@ html.dark .bg-sky-50\/40, html.dark .bg-blue-50\/40, html.dark .bg-indigo-50\/40
   padding: 10px 18px; border-radius: 12px; margin: 4px 0; cursor: default;
 }
 .ct-rte hr { border: none; border-top: 1px solid #e7e5e4; margin: 16px 0; }
+.ct-rte img { max-width: 100%; height: auto; border-radius: 12px; }
+.ct-rte img.ProseMirror-selectednode { outline: 2px solid #2F8F4F; outline-offset: 2px; }
 .ct-rte.ProseMirror-focused { outline: none; }
 /* Placeholder shown on an empty editor. */
 .ct-rte p.is-editor-empty:first-child::before {

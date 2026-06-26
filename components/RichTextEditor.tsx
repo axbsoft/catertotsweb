@@ -1,17 +1,19 @@
 // Lightweight rich-text editor for the admin email blast composer. Built on
 // TipTap (no canvas, no licensing) and deliberately scoped to email-safe blocks:
-// bold/italic, H2/H3, bullet & numbered lists, a divider, links, a CTA button,
-// and {firstName} personalization tokens.
+// bold/italic, H2/H3, bullet & numbered lists, a divider, links, an image, a CTA
+// button, and {firstName} personalization tokens.
 //
 // onChange emits EMAIL-READY HTML — every block carries inline styles so it
 // renders consistently across mail clients. The string drops straight into the
 // CaterTots email shell (emailLayout's bodyHtml) on the server. An empty document
 // emits '' so the existing "Enter a message." validation keeps working.
-import React, { useCallback } from 'react';
+import React, { useCallback, useState, useRef } from 'react';
 import { useEditor, EditorContent, Editor, Node, mergeAttributes } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
+import Image from '@tiptap/extension-image';
+import { auth } from '../lib/firebase';
 
 // --- CTA button: an atomic, inline-styled <a> that survives serialization. -----
 const CtaButton = Node.create({
@@ -66,6 +68,9 @@ const Btn: React.FC<{ active?: boolean; onClick: () => void; title: string; chil
 );
 
 const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
+  const [uploading, setUploading] = useState(false);
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -77,6 +82,7 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
       }),
       Link.configure({ openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer' } }),
       Placeholder.configure({ placeholder: placeholder || 'Write your message…' }),
+      Image.configure({ HTMLAttributes: { style: 'max-width:100%;height:auto;border-radius:12px;display:block;margin:14px 0' } }),
       CtaButton,
     ],
     content: value || '',
@@ -113,6 +119,37 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
     editor?.chain().focus().insertContent(token).run();
   }, [editor]);
 
+  // Image → upload to Firebase Storage (public URL) so mail clients can fetch it.
+  // base64-inline images get stripped by most inboxes, so we never embed them.
+  const onPickImage = useCallback(async (file: File) => {
+    if (!editor || !file) return;
+    if (!file.type.startsWith('image/')) { setUploadErr('That file isn’t an image.'); return; }
+    if (file.size > 8 * 1024 * 1024) { setUploadErr('Image too large (max 8MB).'); return; }
+    setUploadErr(null);
+    setUploading(true);
+    try {
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error('read failed'));
+        r.readAsDataURL(file);
+      });
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/upload/image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ folder: 'email_images', dataUrl }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.url) { setUploadErr(d?.error || 'Upload failed.'); return; }
+      editor.chain().focus().setImage({ src: d.url, alt: file.name }).run();
+    } catch {
+      setUploadErr('Upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  }, [editor]);
+
   if (!editor) return null;
 
   return (
@@ -129,11 +166,16 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
         <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider"><span className="text-stone-400">—</span></Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
         <Btn active={editor.isActive('link')} onClick={setLink} title="Link"><span className="text-[13px]">🔗</span></Btn>
+        <Btn onClick={() => !uploading && fileInputRef.current?.click()} title="Insert image">
+          {uploading ? <span className="inline-block w-3.5 h-3.5 border-2 border-stone-300 border-t-brand-green rounded-full animate-spin" /> : <span className="text-[13px]">🖼️</span>}
+        </Btn>
         <Btn onClick={addButton} title="CTA button"><span className="text-[12px]">▭</span></Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
         <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => insertToken('{firstName}')} title="Insert recipient's first name" className="px-2 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:bg-stone-100 transition-colors">+ First name</button>
       </div>
+      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) onPickImage(f); e.target.value = ''; }} />
       <EditorContent editor={editor} />
+      {uploadErr && <p className="px-4 py-2 text-[12px] font-bold text-brand-red border-t border-stone-100">{uploadErr}</p>}
     </div>
   );
 };

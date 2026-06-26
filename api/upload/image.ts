@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
 const BUCKET = () => process.env.FIREBASE_STORAGE_BUCKET || "cater-tots.firebasestorage.app";
-const ALLOWED = new Set(["driver_receipts", "driver_pod", "agreement_logos", "misc"]);
+const ALLOWED = new Set(["driver_receipts", "driver_pod", "agreement_logos", "email_images", "misc"]);
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
