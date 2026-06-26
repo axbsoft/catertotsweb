@@ -178,8 +178,15 @@ async function deliver(ref: any, w: any, event: string, body: string): Promise<v
     await ref.update(patch).catch(() => {});
   };
 
+  // SSRF guard at DELIVERY time, not just registration: re-resolve the stored URL right
+  // before sending so a host that was public when registered can't be re-pointed (DNS
+  // rebinding) at 169.254.169.254 / loopback / an internal address. `redirect: "manual"`
+  // stops a 3xx from bouncing us to an internal target after the check.
+  const unsafe = await validateWebhookUrl(w.url);
+  if (unsafe) { await record(`blocked: ${unsafe}`.slice(0, 120), false); return; }
+
   try {
-    const r = await fetch(w.url, { method: "POST", headers, body, signal: AbortSignal.timeout(6000) });
+    const r = await fetch(w.url, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(6000) });
     await record(r.status, r.ok);
   } catch (e: any) {
     await record(String(e?.name === "TimeoutError" ? "timeout" : e?.message || "error").slice(0, 120), false);

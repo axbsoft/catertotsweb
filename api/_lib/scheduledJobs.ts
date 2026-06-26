@@ -448,6 +448,22 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
   return sent;
 }
 
+// Atomically claim a due "scheduled" doc by flipping it to "sending" inside a
+// transaction. Returns true only for the runner that won the compare-and-swap, so
+// two overlapping/retried crons can never both process (and double-send) the same doc.
+async function claimScheduledDoc(db: any, ref: any, nowIso: string): Promise<boolean> {
+  try {
+    let claimed = false;
+    await db.runTransaction(async (tx: any) => {
+      const fresh = await tx.get(ref);
+      if (!fresh.exists || String((fresh.data() as any).status) !== "scheduled") return;
+      tx.update(ref, { status: "sending", startedAt: nowIso });
+      claimed = true;
+    });
+    return claimed;
+  } catch { return false; }
+}
+
 // ── 4c) SCHEDULED EMAIL BLASTS ────────────────────────────────────────────────
 // Deliver any admin-scheduled email blasts whose send time has arrived. Single-field
 // status query + in-code time filter (no composite index). Timing precision is bounded
@@ -461,10 +477,8 @@ export async function runDueEmailBlasts(adminSdk: any): Promise<number> {
   for (const doc of snap.docs) {
     const c = doc.data() as any;
     if (String(c.sendAt || "") > nowIso) continue; // not due yet
-    // Claim it first so a retry/overlap can't double-send.
-    try {
-      await doc.ref.update({ status: "sending", startedAt: nowIso });
-    } catch { continue; }
+    // Atomically claim it so a retry/overlap can't double-send the whole audience.
+    if (!(await claimScheduledDoc(db, doc.ref, nowIso))) continue;
     try {
       const result = await deliverEmailBlast(adminSdk, {
         subject: c.subject, text: c.body, audience: c.audience, schoolIds: c.schoolIds || [],
@@ -494,6 +508,9 @@ export async function runDueCampaigns(adminSdk: any): Promise<number> {
   for (const doc of snap.docs) {
     const c = doc.data() as any;
     if (String(c.sendAt || "") > nowIso) continue; // not due yet
+    // Atomically claim before fanning out — runDueCampaigns is invoked by BOTH the
+    // daily and hourly crons, so without a claim an overlap double-sends to everyone.
+    if (!(await claimScheduledDoc(db, doc.ref, nowIso))) continue;
     try {
       const sent = await fanOutCampaign(adminSdk, {
         title: c.title, message: c.message, audience: c.audience, icon: c.icon,
