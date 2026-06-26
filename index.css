@@ -200,3 +200,32 @@ html.dark .bg-orange-50\/30, html.dark .bg-orange-50\/40, html.dark .bg-orange-5
 html.dark .bg-emerald-50\/30, html.dark .bg-emerald-50\/40, html.dark .bg-emerald-50\/60, html.dark .bg-lime-50\/40 { background-color: rgba(21,39,29,0.55) !important; }
 html.dark .bg-rose-50\/30, html.dark .bg-rose-50\/40, html.dark .bg-rose-50\/60, html.dark .bg-red-50\/30, html.dark .bg-pink-50\/30 { background-color: rgba(42,20,23,0.55) !important; }
 html.dark .bg-sky-50\/40, html.dark .bg-blue-50\/40, html.dark .bg-indigo-50\/40, html.dark .bg-purple-50\/40, html.dark .bg-violet-50\/40 { background-color: rgba(20,33,45,0.5) !important; }
+
+/* ---------------------------------------------------------------------------
+   Email-blast rich-text editor (TipTap). These styles only affect how the
+   editor LOOKS while composing — the email itself ships with inline styles
+   baked in by toEmailHtml(), so it never depends on this CSS.
+   --------------------------------------------------------------------------- */
+.ct-rte:focus { outline: none; }
+.ct-rte p { margin: 0 0 10px; font-size: 15px; }
+.ct-rte h2 { font-size: 20px; font-weight: 900; margin: 16px 0 6px; letter-spacing: -.01em; }
+.ct-rte h3 { font-size: 16px; font-weight: 800; margin: 14px 0 4px; }
+.ct-rte ul { list-style: disc; margin: 0 0 10px; padding-left: 22px; }
+.ct-rte ol { list-style: decimal; margin: 0 0 10px; padding-left: 22px; }
+.ct-rte li { margin: 0 0 3px; }
+.ct-rte a { color: #2F8F4F; text-decoration: underline; }
+.ct-rte a[data-cta] {
+  display: inline-block; background: #2F8F4F; color: #fff !important; text-decoration: none;
+  font-weight: 800; font-size: 12px; letter-spacing: .05em; text-transform: uppercase;
+  padding: 10px 18px; border-radius: 12px; margin: 4px 0; cursor: default;
+}
+.ct-rte hr { border: none; border-top: 1px solid #e7e5e4; margin: 16px 0; }
+.ct-rte.ProseMirror-focused { outline: none; }
+/* Placeholder shown on an empty editor. */
+.ct-rte p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left; height: 0; pointer-events: none;
+  color: #a8a29e; font-weight: 500;
+}
+html.dark .ct-rte { color: #e7e5e4; }
+html.dark .ct-rte hr { border-top-color: #2b3039; }

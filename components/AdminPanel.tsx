@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
@@ -11,6 +11,8 @@ import { marketingService } from '../services/marketingService';
 import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
+// Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
+const RichTextEditor = lazy(() => import('./RichTextEditor'));
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
 import TrackingMap from './TrackingMap';
@@ -823,6 +825,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
   const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  // Bumped to force the rich-text editor to remount (and clear) after a send.
+  const [emailComposerKey, setEmailComposerKey] = useState(0);
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -873,8 +877,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
-      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailBlastSendAt(''); }
-      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); }
+      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setEmailBlastSendAt(''); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
   };
@@ -6849,8 +6853,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
-                                <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· format it, add a button, or insert {'{firstName}'}</span></label>
+                                <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-stone-50 min-h-[200px] flex items-center justify-center text-sm font-bold text-stone-400">Loading editor…</div>}>
+                                    <RichTextEditor key={emailComposerKey} value={emailBlast.body} onChange={html => setEmailBlast(b => ({ ...b, body: html }))} placeholder="Hi {firstName}, a quick heads-up about lunch this week…" />
+                                </Suspense>
                             </div>
 
                             <div>

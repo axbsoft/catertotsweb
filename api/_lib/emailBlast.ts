@@ -6,11 +6,19 @@ import { unsubUrl } from "./unsub.js";
 
 const firstName = (n?: string) => (String(n || "").trim().split(/\s+/)[0] || "there");
 
-function renderBody(raw: string, u: any): string {
+// Render a blast body for one recipient. The admin composer emits rich HTML (from
+// the TipTap editor); older/plain bodies arrive as raw text. We detect which and
+// either pass the HTML through untouched or escape-and-linebreak the plain text.
+// Personalization tokens are always substituted (and the substituted value is
+// escaped for HTML bodies so a name can't inject markup).
+export function renderBlastBody(raw: string, name?: string): string {
+  const first = firstName(name);
+  const full = String(name || "there");
+  const isHtml = /^\s*<[a-z]/i.test(raw || ""); // editor output always starts with a tag
   const merged = String(raw || "")
-    .replace(/\{first_?name\}/gi, firstName(u.name))
-    .replace(/\{name\}/gi, String(u.name || "there"));
-  return escapeHtml(merged).replace(/\n/g, "<br>");
+    .replace(/\{first_?name\}/gi, isHtml ? escapeHtml(first) : first)
+    .replace(/\{name\}/gi, isHtml ? escapeHtml(full) : full);
+  return isHtml ? merged : escapeHtml(merged).replace(/\n/g, "<br>");
 }
 
 export interface BlastParams {
@@ -39,7 +47,7 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
     const unsubFooter = promotional
       ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e;text-align:center"><a href="${unsubUrl(u.id || p.sentByUid || "")}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
       : "";
-    return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${unsubFooter}` });
+    return emailLayout({ heading: subject, bodyHtml: `${renderBlastBody(text, u.name)}${unsubFooter}` });
   };
 
   let skippedOptOut = 0, skippedNoEmail = 0;

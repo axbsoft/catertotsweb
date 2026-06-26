@@ -7,10 +7,8 @@
 //     { subject, body, audience?, schoolIds?, userIds?, copyToSelf?, promotional?,
 //       test?, sendAt? }   // sendAt (ISO) in the future → scheduled instead of sent
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
-import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "../_lib/email.js";
-import { deliverEmailBlast } from "../_lib/emailBlast.js";
-
-const firstName = (n?: string) => (String(n || "").trim().split(/\s+/)[0] || "there");
+import { sendEmail, emailLayout, emailConfigured } from "../_lib/email.js";
+import { deliverEmailBlast, renderBlastBody } from "../_lib/emailBlast.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
@@ -44,8 +42,7 @@ export default async function handler(req: any, res: any) {
     // TEST mode: just send the caller a copy.
     if (body.test) {
       if (!caller.email) { res.status(400).json({ error: "Your account has no email on file." }); return; }
-      const merged = text.replace(/\{first_?name\}/gi, firstName(caller.name)).replace(/\{name\}/gi, String(caller.name || "there"));
-      const html = await emailLayout({ heading: subject, bodyHtml: escapeHtml(merged).replace(/\n/g, "<br>") });
+      const html = await emailLayout({ heading: subject, bodyHtml: renderBlastBody(text, caller.name) });
       const ok = await sendEmail({ to: caller.email, subject: `[Test] ${subject}`, html });
       res.status(ok ? 200 : 502).json({ ok, test: true, sent: ok ? 1 : 0 });
       return;
