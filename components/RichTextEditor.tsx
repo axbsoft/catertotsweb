@@ -67,6 +67,27 @@ const Btn: React.FC<{ active?: boolean; onClick: () => void; title: string; chil
   <button type="button" title={title} onMouseDown={e => e.preventDefault()} onClick={onClick} className={active ? activeBtn : iconBtn}>{children}</button>
 );
 
+// Inline toolbar icons — stroke uses currentColor so active/inactive coloring just works.
+const LinkIcon = (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+);
+const ImageIcon = (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <circle cx="9" cy="9" r="1.6" />
+    <path d="m21 15-3.6-3.6a2 2 0 0 0-2.8 0L5 21" />
+  </svg>
+);
+const ButtonIcon = (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2.5" y="8" width="19" height="8" rx="4" />
+    <path d="M8 12h8" />
+  </svg>
+);
+
 const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
@@ -165,11 +186,11 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder }) => {
         <Btn active={editor.isActive('orderedList')} onClick={() => editor.chain().focus().toggleOrderedList().run()} title="Numbered list"><span className="text-[11px]">1.</span></Btn>
         <Btn onClick={() => editor.chain().focus().setHorizontalRule().run()} title="Divider"><span className="text-stone-400">—</span></Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
-        <Btn active={editor.isActive('link')} onClick={setLink} title="Link"><span className="text-[13px]">🔗</span></Btn>
+        <Btn active={editor.isActive('link')} onClick={setLink} title="Link">{LinkIcon}</Btn>
         <Btn onClick={() => !uploading && fileInputRef.current?.click()} title="Insert image">
-          {uploading ? <span className="inline-block w-3.5 h-3.5 border-2 border-stone-300 border-t-brand-green rounded-full animate-spin" /> : <span className="text-[13px]">🖼️</span>}
+          {uploading ? <span className="inline-block w-3.5 h-3.5 border-2 border-stone-300 border-t-brand-green rounded-full animate-spin" /> : ImageIcon}
         </Btn>
-        <Btn onClick={addButton} title="CTA button"><span className="text-[12px]">▭</span></Btn>
+        <Btn onClick={addButton} title="CTA button">{ButtonIcon}</Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
         <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => insertToken('{firstName}')} title="Insert recipient's first name" className="px-2 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:bg-stone-100 transition-colors">+ First name</button>
       </div>
