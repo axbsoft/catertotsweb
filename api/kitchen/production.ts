@@ -38,10 +38,12 @@ export default async function handler(req: any, res: any) {
   try {
     const date = String(req.query?.date || "").match(/^\d{4}-\d{2}-\d{2}$/) ? String(req.query.date) : todayStr();
 
-    const [orderSnap, bulkSnap, usersSnap, menuSnap, statusSnap] = await Promise.all([
+    const [orderSnap, bulkSnap, schoolAdminSnap, menuSnap, statusSnap] = await Promise.all([
       db.collection("orders").where("date", "==", date).where("status", "==", "confirmed").get(),
       db.collection("bulk_orders").where("date", "==", date).where("status", "==", "confirmed").get(),
-      db.collection("users").get(),
+      // Only SCHOOL_ADMIN docs are needed (for school names) — not the entire users
+      // collection on every poll.
+      db.collection("users").where("role", "==", "SCHOOL_ADMIN").get(),
       db.collection("menu_items").get(),
       db.collection("production_status").doc(date).get(),
     ]);
@@ -60,12 +62,19 @@ export default async function handler(req: any, res: any) {
         prePacked: typeof m.prePacked === "boolean" ? m.prePacked : !COOKED_BY_DEFAULT.has(category),
       });
     });
-    const usersById = new Map<string, any>();
     const schoolNameById = new Map<string, string>();
-    usersSnap.forEach((d: any) => {
-      const u = d.data() || {}; usersById.set(d.id, u);
-      if (u.role === "SCHOOL_ADMIN") schoolNameById.set(d.id, u.schoolName || u.name || "School");
+    schoolAdminSnap.forEach((d: any) => {
+      const u = d.data() || {}; schoolNameById.set(d.id, u.schoolName || u.name || "School");
     });
+    // Allergy callouts need the PARENT doc for each of the day's parent orders — fetch
+    // just those by id (getAll) instead of scanning the whole users collection.
+    const usersById = new Map<string, any>();
+    const parentIds = new Set<string>();
+    orderSnap.forEach((d: any) => { const uid = (d.data() || {}).userId; if (uid) parentIds.add(String(uid)); });
+    if (parentIds.size) {
+      const parentSnaps = await db.getAll(...[...parentIds].map((id) => db.collection("users").doc(id)));
+      parentSnaps.forEach((s: any) => { if (s.exists) usersById.set(s.id, s.data() || {}); });
+    }
 
     type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean };
     const items = new Map<string, Tally>();

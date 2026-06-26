@@ -10,6 +10,9 @@
 //   • 100 pts = $1 of wallet credit; redeem in $1 steps, minimum $5.
 import { logTransaction } from "./ledger.js";
 import { createNotification } from "./notify.js";
+import { LOYALTY_REWARDS, type LoyaltyReward } from "../../shared/loyaltyCatalog.js";
+
+export { LOYALTY_REWARDS, type LoyaltyReward };
 
 export const POINTS_PER_MEAL = 10;
 export const POINTS_PER_DOLLAR = 100;     // redemption rate
@@ -98,28 +101,9 @@ export interface RedeemResult {
 }
 
 // --- REWARDS CATALOG ---------------------------------------------------------
-// Curated rewards a parent can "spend" points on. Each grants wallet credit equal to
-// `credit` (applied at the next checkout). Server-authoritative: the client only sends
-// a rewardId, so cost/credit can never be forged. credit === cost/100 (the 100pts=$1
-// rate), just framed as tangible items and with a lower entry point ($2) than the
-// generic $5 redemption.
-export interface LoyaltyReward {
-  id: string;
-  emoji: string;
-  label: string;
-  blurb: string;
-  cost: number;    // points
-  credit: number;  // dollars to the wallet
-}
-
-export const LOYALTY_REWARDS: LoyaltyReward[] = [
-  { id: "drink", emoji: "🥤", label: "Free drink",  blurb: "Milk, juice or water on us", cost: 200,  credit: 2 },
-  { id: "side",  emoji: "🥕", label: "Free side",   blurb: "Add a side to any lunch",    cost: 250,  credit: 2.5 },
-  { id: "treat", emoji: "🍪", label: "Sweet treat", blurb: "A cookie or birthday treat", cost: 300,  credit: 3 },
-  { id: "five",  emoji: "💵", label: "$5 off",      blurb: "$5 toward your next order",   cost: 500,  credit: 5 },
-  { id: "lunch", emoji: "🍱", label: "Free lunch",  blurb: "A full lunch, covered",      cost: 700,  credit: 7 },
-  { id: "ten",   emoji: "💎", label: "$10 off",     blurb: "$10 toward your next order",  cost: 1000, credit: 10 },
-];
+// Server-authoritative: the client only sends a rewardId, so cost/credit can never be
+// forged. The catalog itself lives in shared/loyaltyCatalog so client + server share one
+// source of truth (imported and re-exported above).
 
 // Redeem a catalog reward by id. Server-authoritative: looks up the reward's real
 // cost/credit, debits points and credits the wallet atomically, then logs + notifies.

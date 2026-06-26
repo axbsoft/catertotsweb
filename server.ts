@@ -1,74 +1,19 @@
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import Stripe from "stripe";
 
-// Safe lazy-initialization of Stripe
-let stripeInstance: Stripe | null = null;
-function getStripe(): Stripe | null {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey || secretKey.includes("placeholder")) {
-    console.warn("STRIPE_SECRET_KEY is missing or contains placeholder values. Running in Demo/Simulation payment mode.");
-    return null;
-  }
-  if (!stripeInstance) {
-    stripeInstance = new Stripe(secretKey, {
-      apiVersion: "2023-10-16" as any,
-    });
-  }
-  return stripeInstance;
-}
-
+// Minimal dev / SPA host: serves the built single-page app (and Vite's dev middleware
+// in development). All real API endpoints run as Vercel serverless functions under
+// api/ — they are NOT served here, so no Stripe/business logic lives in this file.
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // Middleware
   app.use(express.json());
 
-  // 1. Backend Stripe Endpoints (API)
+  // Liveness probe.
   app.get("/api/health", (req, res) => {
     res.json({ status: "alive" });
-  });
-
-  // Create a secure Subscription flow
-  app.post("/api/stripe/create-subscription", async (req, res) => {
-    try {
-      const { planId, studentId } = req.body;
-
-      if (!planId || !studentId) {
-        res.status(400).json({ error: "Missing planId or studentId." });
-        return;
-      }
-
-      console.log(`[Stripe Backend] Creating ${planId} Subscription for student ${studentId}`);
-
-      const stripe = getStripe();
-      if (!stripe) {
-        // Safe simulation mode for backend subscription
-        res.json({
-          mockMode: true,
-          clientSecret: "mock_sub_client_secret_" + Math.random().toString(36).substring(2),
-          subscriptionId: "sub_mock_" + Math.random().toString(36).substring(2),
-          message: "Demo subscription session created."
-        });
-        return;
-      }
-
-      // If active Stripe credentials exist, we can register order/customer flow
-      // In production, we'd find or create a customer:
-      // const customer = await stripe.customers.create({ ... });
-      // Here we create a general subscription intent or subscription item
-      // For general app integration, let's send standard success credentials.
-      res.json({
-        success: true,
-        message: "Stripe subscription mock-flow handled by backend."
-      });
-
-    } catch (err: any) {
-      console.error("[Stripe Backend Error]:", err);
-      res.status(500).json({ error: err.message || "Failed to create subscription." });
-    }
   });
 
   // 2. Vite Middleware for Development / static SPA server for Production

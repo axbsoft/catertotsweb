@@ -23,9 +23,15 @@ export default async function handler(req: any, res: any) {
     const from = String(req.query?.from || "").trim() || to;
     // Range on a single field (date) — no composite index needed.
     const snap = await db.collection("time_entries").where("date", ">=", from).where("date", "<=", to).get();
-    const usersSnap = await db.collection("users").get();
+    // Only the employees who actually appear in the range need a rate — fetch those by
+    // id (getAll) instead of scanning the entire users collection on every report load.
     const rateById = new Map<string, number>();
-    usersSnap.forEach((d: any) => { const u = d.data() || {}; rateById.set(d.id, Number(u.hourlyRate) || 0); });
+    const empIds = new Set<string>();
+    snap.forEach((d: any) => { const uid = (d.data() || {}).userId; if (uid) empIds.add(String(uid)); });
+    if (empIds.size) {
+      const userSnaps = await db.getAll(...[...empIds].map((id) => db.collection("users").doc(id)));
+      userSnaps.forEach((s: any) => { if (s.exists) rateById.set(s.id, Number((s.data() || {}).hourlyRate) || 0); });
+    }
 
     const entries = snap.docs.map((d: any) => {
       const t = d.data() || {};

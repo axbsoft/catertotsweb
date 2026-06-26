@@ -10,6 +10,15 @@
 //   POST /api/time/kiosk { action:'out',   code, number } (public) — end the shift
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { enforceRateLimit, clientIp } from "../_lib/rateLimit.js";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
+// Kiosk code is stored HASHED (sha256 + per-record salt), never plaintext.
+const hashCode = (code: string, salt: string) => createHash("sha256").update(`${salt}:${code}`).digest("hex");
+// Constant-time compare of two equal-length hex digests.
+const safeEqualHex = (a: string, b: string) => {
+  const ba = Buffer.from(a || "", "hex"), bb = Buffer.from(b || "", "hex");
+  return ba.length > 0 && ba.length === bb.length && timingSafeEqual(ba, bb);
+};
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
 function todayStr(): string {
@@ -34,7 +43,9 @@ export default async function handler(req: any, res: any) {
       if (!caller || !["ADMIN", "SUPER_ADMIN"].includes(String(caller.data.role))) { res.status(403).json({ error: "Admins only." }); return; }
       const code = String(body.code || "").trim();
       if (code.length < 4) { res.status(400).json({ error: "Use at least 4 characters." }); return; }
-      await cfgRef.set({ code, updatedAt: new Date().toISOString() }, { merge: true });
+      const codeSalt = randomBytes(12).toString("hex");
+      // Store the hash and clear any legacy plaintext `code`.
+      await cfgRef.set({ codeHash: hashCode(code, codeSalt), codeSalt, code: null, updatedAt: new Date().toISOString() }, { merge: true });
       res.status(200).json({ ok: true });
       return;
     }
@@ -43,11 +54,24 @@ export default async function handler(req: any, res: any) {
     // throttle by IP to blunt brute-forcing the code or enumerating clock PINs.
     if (await enforceRateLimit(res, adminSdk, `kiosk:${clientIp(req)}`, { limit: 12, windowSec: 60 })) return;
 
-    // Public actions need the kiosk code to match.
+    // Public actions need the kiosk code to match. Prefer the hashed form; fall back to
+    // a legacy plaintext `code` (and migrate it to a hash on first successful match).
     const cfg = await cfgRef.get();
-    const stored = cfg.exists ? String((cfg.data() as any).code || "") : "";
-    if (!stored) { res.status(200).json({ ok: false, error: "The kiosk isn't set up yet." }); return; }
-    if (String(body.code || "") !== stored) { res.status(200).json({ ok: false, error: "Wrong kiosk code." }); return; }
+    const cfgData = cfg.exists ? (cfg.data() as any) : {};
+    const supplied = String(body.code || "");
+    const hasHash = !!(cfgData.codeHash && cfgData.codeSalt);
+    const legacyPlain = !hasHash ? String(cfgData.code || "") : "";
+    if (!hasHash && !legacyPlain) { res.status(200).json({ ok: false, error: "The kiosk isn't set up yet." }); return; }
+    const codeOk = hasHash
+      ? safeEqualHex(hashCode(supplied, cfgData.codeSalt), cfgData.codeHash)
+      // Legacy plaintext: hash both sides so the compare is constant-time and length-safe.
+      : safeEqualHex(createHash("sha256").update(supplied).digest("hex"), createHash("sha256").update(legacyPlain).digest("hex"));
+    if (!codeOk) { res.status(200).json({ ok: false, error: "Wrong kiosk code." }); return; }
+    if (legacyPlain) {
+      // Opportunistically upgrade the stored plaintext to a salted hash.
+      const codeSalt = randomBytes(12).toString("hex");
+      await cfgRef.set({ codeHash: hashCode(legacyPlain, codeSalt), codeSalt, code: null }, { merge: true }).catch(() => {});
+    }
 
     if (action === "verify") { res.status(200).json({ ok: true }); return; }
 

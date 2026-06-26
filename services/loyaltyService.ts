@@ -2,26 +2,11 @@
 // this only exposes redemption, which the secure endpoint validates + applies. The
 // parent's points/credit refresh on their own via the live user-doc subscription.
 import { auth } from '../lib/firebase';
-
-// Rewards catalog — mirrors api/_lib/loyalty (the SERVER is authoritative on redeem;
-// this copy is only for display). Keep the two in sync.
-export interface LoyaltyReward {
-  id: string;
-  emoji: string;
-  label: string;
-  blurb: string;
-  cost: number;    // points
-  credit: number;  // dollars to the wallet
-}
-
-export const LOYALTY_REWARDS: LoyaltyReward[] = [
-  { id: 'drink', emoji: '🥤', label: 'Free drink',  blurb: 'Milk, juice or water on us', cost: 200,  credit: 2 },
-  { id: 'side',  emoji: '🥕', label: 'Free side',   blurb: 'Add a side to any lunch',    cost: 250,  credit: 2.5 },
-  { id: 'treat', emoji: '🍪', label: 'Sweet treat', blurb: 'A cookie or birthday treat', cost: 300,  credit: 3 },
-  { id: 'five',  emoji: '💵', label: '$5 off',      blurb: '$5 toward your next order',   cost: 500,  credit: 5 },
-  { id: 'lunch', emoji: '🍱', label: 'Free lunch',  blurb: 'A full lunch, covered',      cost: 700,  credit: 7 },
-  { id: 'ten',   emoji: '💎', label: '$10 off',     blurb: '$10 toward your next order',  cost: 1000, credit: 10 },
-];
+// Rewards catalog is shared with the server (api/_lib/loyalty) so display and the
+// authoritative redemption can't drift. Re-exported for existing consumers.
+import { LOYALTY_REWARDS } from '../shared/loyaltyCatalog';
+export { LOYALTY_REWARDS };
+export type { LoyaltyReward } from '../shared/loyaltyCatalog';
 
 export const CHEAPEST_REWARD = Math.min(...LOYALTY_REWARDS.map(r => r.cost));
 
