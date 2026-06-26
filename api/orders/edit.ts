@@ -9,7 +9,7 @@
 //   4. otherwise applies the new contents and refunds any difference to the wallet.
 // Returns { configured: false } when the server isn't set up yet.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
-import { computeOrderTotal } from "../_lib/pricing.js";
+import { priceEditedParentMeal, isMemberStudent } from "../_lib/orderPricing.js";
 import { logTransaction } from "../_lib/ledger.js";
 import { HttpError } from "../_lib/http.js";
 import { fireEvent, buildOrderPayload } from "../_lib/webhooks.js";
@@ -43,13 +43,17 @@ export default async function handler(req: any, res: any) {
     const db = adminSdk.firestore();
     const ref = db.collection("orders").doc(String(orderId));
 
-    // The order's school may be certified (e.g. Organic), which folds that standard's
-    // upgrade into every item's price. Read the order's school up front so the recomputed
-    // total matches what the parent was charged. (The transaction re-reads for authority.)
-    let preSchoolId: string | undefined;
-    try { const pre = await ref.get(); if (pre.exists) preSchoolId = (pre.data() as any).schoolId; } catch { /* ignore */ }
-
-    const newTotal = await computeOrderTotal({ entreeId, sideIds, drinkId, familyTrayId, portionSize, schoolId: preSchoolId });
+    // Reprice the edited meal exactly like confirm does — same membership coverage,
+    // folded school standards (e.g. Organic), and parent-chosen paid options — so a
+    // member is never wrongly charged for a covered meal and paid upgrades aren't
+    // silently dropped. Read the order (for its school/student/options) and the caller
+    // (for membership) up front; the transaction below re-reads for authority.
+    let preOrder: any = null;
+    try { const pre = await ref.get(); if (pre.exists) preOrder = pre.data(); } catch { /* ignore */ }
+    if (!preOrder) { res.status(404).json({ error: "Order not found." }); return; }
+    const callerSnap = await db.collection("users").doc(uid).get();
+    const isMember = isMemberStudent(callerSnap.exists ? callerSnap.data() : null, preOrder.studentId);
+    const { total: newTotal } = await priceEditedParentMeal(db, preOrder, { entreeId, sideIds, drinkId, familyTrayId, portionSize }, isMember);
 
     const userRef = db.collection("users").doc(uid);
     let editedOrder: any = null; // captured for the post-commit webhook

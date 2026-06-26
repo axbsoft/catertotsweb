@@ -686,7 +686,7 @@ const App: React.FC = () => {
   
   const handleConfirmBulkOrders = async (creditUsed?: number) => {
       if (!user) return;
-      const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
+      const pendingIds = bulkOrders.filter(o => o.schoolId === (user.schoolId || user.id) && o.status === 'pending').map(o => o.id);
 
       try {
           // Prefer the secure server credit-confirm (deducts the wallet server-side);
@@ -707,7 +707,7 @@ const App: React.FC = () => {
 
   const handleConfirmBulkOrdersByCheck = async (poNumber?: string): Promise<{ ok: boolean; error?: string }> => {
       if (!user) return { ok: false };
-      const pendingIds = bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').map(o => o.id);
+      const pendingIds = bulkOrders.filter(o => o.schoolId === (user.schoolId || user.id) && o.status === 'pending').map(o => o.id);
       if (pendingIds.length === 0) return { ok: false, error: 'No pending orders to place.' };
       const res = await orderService.confirmByCheck(pendingIds, poNumber);
       if (res.ok) setCurrentView('history');
@@ -809,7 +809,7 @@ const App: React.FC = () => {
   if (!user) return <AuthPage onLogin={() => {}} />;
 
   const cartCount = user.role === Role.SCHOOL_ADMIN 
-    ? bulkOrders.filter(o => o.schoolId === user.id && o.status === 'pending').length
+    ? bulkOrders.filter(o => o.schoolId === (user.schoolId || user.id) && o.status === 'pending').length
     : orders.filter(o => o.studentId && user.students?.some(s => s.id === o.studentId) && o.status === 'pending').length;
 
   return (

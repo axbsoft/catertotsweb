@@ -214,3 +214,36 @@ export async function priceParentOrder(
 
   return { total: Math.round(total * 100) / 100, covered, lineItems };
 }
+
+// Price an EDITED parent meal. The parent kept the same order (school, student,
+// membership coverage, paid options, birthday treat) but swapped the entrée /
+// sides / drink / tray / portion. Reprices through the SAME coverage + options
+// logic confirm uses, so the edit price (and the upgrade delta charged) can never
+// diverge from what the meal was originally priced at. Used by both the edit
+// endpoint and the post-payment apply step so they stay in lockstep.
+export async function priceEditedParentMeal(
+  db: any,
+  originalOrder: any,
+  newContents: { entreeId?: string; sideIds?: string[]; drinkId?: string; familyTrayId?: string; portionSize?: string },
+  isMember: boolean
+): Promise<{ total: number; covered: boolean; lineItems: PricedLineItem[] }> {
+  const pseudo = {
+    schoolId: originalOrder?.schoolId,
+    studentId: originalOrder?.studentId,
+    selectedOptions: originalOrder?.selectedOptions || {},
+    birthdayTreatId: originalOrder?.birthdayTreatId || null,
+    entreeId: newContents.entreeId || undefined,
+    sideIds: Array.isArray(newContents.sideIds) ? newContents.sideIds : [],
+    drinkId: newContents.drinkId || null,
+    familyTrayId: newContents.familyTrayId || null,
+    portionSize: newContents.portionSize === "Junior" ? "Junior" : newContents.portionSize === "Super" ? "Super" : "Regular",
+  };
+  return priceParentOrder(db, pseudo, isMember, { birthdayTreatComp: !!originalOrder?.birthdayTreatComped });
+}
+
+// True when the parent's user doc shows an active membership for the given student.
+export function isMemberStudent(callerData: any, studentId: any): boolean {
+  const students = (callerData?.students || []) as any[];
+  const s = students.find((st: any) => String(st.id) === String(studentId));
+  return s?.subscription?.status === "active";
+}

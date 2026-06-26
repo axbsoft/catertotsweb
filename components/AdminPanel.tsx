@@ -551,7 +551,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [showItemModal, setShowItemModal] = useState(false);
   const [wizardStep, setWizardStep] = useState(1); // 1 = Details, 2 = Pricing
   const stepAdvancedAtRef = useRef(0); // guards against an accidental save right after advancing a step
-  const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null); // Track item to delete
   const [templateName, setTemplateName] = useState('');
   const [templates, setTemplates] = useState<MenuTemplate[]>([]);
   
@@ -2367,13 +2366,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }, 3000);
   };
 
-  const handleDeleteConfirm = () => {
-      if (itemToDelete) {
-          onDeleteMenuItem(itemToDelete.id);
-          setItemToDelete(null);
-      }
-  };
-
   const handleSaveTemplateAction = async () => {
       const templateDays = plannerDays.map(day => {
           const dateStr = formatDateKey(day);
@@ -3594,7 +3586,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <td className="px-6 py-4"><div className="flex flex-wrap items-center gap-1.5"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${getItemColor(item.category)}`}>{item.category === 'family_tray' ? 'family tray' : item.category}</span>{item.isEmergency && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-rose-100 text-brand-red">🚨 Emergency</span>}{item.isBirthdayTreat && <span className="px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide bg-pink-100 text-pink-600">🎂 Birthday</span>}</div></td>
                                                     <td className="px-6 py-4"><span className="font-bold text-stone-800">${item.price.toFixed(2)}</span>{item.juniorPrice ? <span className="text-stone-400 text-xs ml-1">Jr ${item.juniorPrice.toFixed(2)}</span> : null}{item.superPrice ? <span className="text-stone-400 text-xs ml-1">Sup ${item.superPrice.toFixed(2)}</span> : null}</td>
                                                     <td className="px-6 py-4"><div className="flex flex-wrap gap-1">{item.tags.map(t => <span key={t} className="px-1.5 py-0.5 bg-stone-100 text-stone-500 rounded text-[9px] font-bold border border-stone-200">{t}</span>)}</div></td>
-                                                    <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-70 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} title="Edit" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { setItemToDelete(item); }} title="Delete" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
+                                                    <td className="px-6 py-4 text-right"><div className="flex items-center justify-end gap-2 opacity-70 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditModal(item)} title="Edit" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-600 hover:border-orange-200 hover:text-orange-600 shadow-sm transition-colors">✎</button><button onClick={() => { if (window.confirm(`Delete "${item.name}" from the database?\n\nThis cannot be undone.`)) onDeleteMenuItem(item.id); }} title="Delete" className="p-2 bg-white border border-stone-200 rounded-lg text-stone-400 hover:border-rose-200 hover:text-rose-500 shadow-sm transition-colors">✕</button></div></td>
                                                 </tr>
                                             ); })}
                                         </tbody>

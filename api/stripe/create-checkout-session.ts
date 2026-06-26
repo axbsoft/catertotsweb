@@ -141,8 +141,17 @@ export default async function handler(req: any, res: any) {
         }
         if (rebuilt.length > 0) effectiveLineItems = rebuilt;
       } catch (e) {
-        console.warn("Authoritative line-item rebuild failed; using client items:", e);
+        console.warn("Authoritative line-item rebuild failed:", e);
       }
+    }
+
+    // SECURITY: on the authoritative path (Admin SDK configured + orderIds supplied) we
+    // must NOT fall back to browser-supplied prices. If the rebuild produced nothing —
+    // the orders don't exist, aren't the caller's, or a read failed — effectiveLineItems
+    // is still the client array; reject rather than charge a client-controlled amount.
+    if (adminSdk && Array.isArray(orderIds) && orderIds.length > 0 && effectiveLineItems === lineItems) {
+      res.status(409).json({ error: "Could not verify your order. Please refresh and try again." });
+      return;
     }
 
     // One Stripe line item per order — these appear on the pay page and receipt.

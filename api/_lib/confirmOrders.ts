@@ -10,8 +10,7 @@
 // amount actually charged is verified to cover the order — the browser is never
 // trusted for money.
 import Stripe from "stripe";
-import { computeOrderTotal } from "./pricing.js";
-import { priceParentOrder, priceBulkOrder } from "./orderPricing.js";
+import { priceParentOrder, priceBulkOrder, priceEditedParentMeal, isMemberStudent } from "./orderPricing.js";
 import { resolveCouponDiscount } from "./coupon.js";
 import { logTransaction } from "./ledger.js";
 import { grantReferralReward } from "./referral.js";
@@ -44,12 +43,13 @@ type ConfirmParams =
 // Apply a staged paid-meal UPGRADE: the parent edited an already-paid meal and just
 // paid the difference. Repriced from the live menu — server-authoritative. Idempotent
 // (re-running just re-writes the same contents).
-async function applyEdit(db: any, uid: string, meta: Record<string, string>): Promise<ConfirmResult> {
+async function applyEdit(db: any, uid: string, meta: Record<string, string>, session: Stripe.Checkout.Session): Promise<ConfirmResult> {
   const ref = db.collection("orders").doc(String(meta.editOrderId));
   const snap = await ref.get();
   if (!snap.exists || (snap.data() as any).userId !== uid) {
     throw new ConfirmError(403, "Not your order.");
   }
+  const order = snap.data() as any;
   const sideIds = String(meta.edit_sideIds || "").split(",").map((s) => s.trim()).filter(Boolean);
   const contents = {
     entreeId: meta.edit_entreeId || undefined,
@@ -58,7 +58,19 @@ async function applyEdit(db: any, uid: string, meta: Record<string, string>): Pr
     familyTrayId: meta.edit_trayId || undefined,
     portionSize: (meta.edit_portion === "Junior" ? "Junior" : meta.edit_portion === "Super" ? "Super" : "Regular") as "Junior" | "Regular" | "Super",
   };
-  const newTotal = await computeOrderTotal(contents);
+  // Reprice with the SAME coverage/options logic as the edit endpoint (members, folded
+  // school standards, paid options) so the stored price is authoritative.
+  const callerSnap = await db.collection("users").doc(uid).get();
+  const isMember = isMemberStudent(callerSnap.exists ? callerSnap.data() : null, order.studentId);
+  const { total: newTotal } = await priceEditedParentMeal(db, order, contents, isMember);
+  // SECURITY: the edit-upgrade checkout charges a client-supplied line amount (it carries
+  // no orderIds, so the create-session rebuild is skipped). Verify the payment actually
+  // covered the price increase before applying it — otherwise a parent could upgrade a
+  // meal for ~$0. Idempotent: a second run sees totalPrice already == newTotal (delta 0).
+  const owedDeltaCents = Math.round((newTotal - (Number(order.totalPrice) || 0)) * 100);
+  if (owedDeltaCents > 0 && Number(session.amount_total || 0) + 1 < owedDeltaCents) {
+    throw new ConfirmError(402, "Payment does not cover the meal upgrade.");
+  }
   // Re-snapshot nutrition for the new contents (best-effort).
   let editSnapshot: Record<string, number> | undefined;
   try {
@@ -103,7 +115,7 @@ export async function confirmCheckout(
       throw new ConfirmError(402, "Payment not completed.");
     }
     const meta = (session.metadata || {}) as Record<string, string>;
-    if (meta.editOrderId) return applyEdit(db, uid, meta);
+    if (meta.editOrderId) return applyEdit(db, uid, meta, session);
 
     orderIds = String(meta.orderIds || "").split(",").map((s) => s.trim()).filter(Boolean);
     creditUsed = Math.max(0, Number(meta.creditUsed || 0));

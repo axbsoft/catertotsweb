@@ -2715,12 +2715,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-rose-400 font-bold text-xs">$</span>
                                       <input
                                           type="number"
+                                          min="0"
                                           placeholder="Other"
                                           value={customDonation}
                                           onChange={(e) => {
                                               const val = parseFloat(e.target.value);
                                               setCustomDonation(e.target.value);
-                                              setDonationAmount(isNaN(val) ? 0 : val);
+                                              setDonationAmount(isNaN(val) || val < 0 ? 0 : val);
                                           }}
                                           className={`w-20 pl-5 pr-2 py-1.5 rounded-lg font-bold text-xs outline-none border transition-all ${customDonation ? 'border-rose-500 text-rose-600 bg-white ring-1 ring-rose-100' : 'border-rose-200 text-rose-800 bg-white focus:border-rose-300'}`}
                                       />
