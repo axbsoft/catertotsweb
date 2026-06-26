@@ -37,12 +37,15 @@ export default async function handler(req: any, res: any) {
     const userIds: string[] = Array.isArray(body.userIds) ? body.userIds.map((s: any) => String(s)).filter(Boolean) : [];
     const promotional = !!body.promotional;
     const copyToSelf = !!body.copyToSelf;
+    const includeSignature = !!body.includeSignature;
     const sentByName = String(caller.name || caller.email || "Staff");
 
-    // TEST mode: just send the caller a copy.
+    // TEST mode: just send the caller a copy (with their own signature if opted in).
     if (body.test) {
       if (!caller.email) { res.status(400).json({ error: "Your account has no email on file." }); return; }
-      const html = await emailLayout({ heading: subject, bodyHtml: renderBlastBody(text, caller.name) });
+      const sig = includeSignature ? String(caller.emailSignature || "").trim() : "";
+      const sigBlock = sig ? `<div style="margin:22px 0 0;padding-top:16px;border-top:1px solid #eee;font-size:14px;color:#57534e;line-height:1.5">${sig}</div>` : "";
+      const html = await emailLayout({ heading: subject, bodyHtml: `${renderBlastBody(text, caller.name)}${sigBlock}` });
       const ok = await sendEmail({ to: caller.email, subject: `[Test] ${subject}`, html });
       res.status(ok ? 200 : 502).json({ ok, test: true, sent: ok ? 1 : 0 });
       return;
@@ -52,7 +55,7 @@ export default async function handler(req: any, res: any) {
     const sendAt = String(body.sendAt || "").trim();
     if (sendAt && Date.parse(sendAt) > Date.now()) {
       const ref = await db.collection("scheduled_email_blasts").add({
-        subject, body: text, audience, schoolIds, userIds, promotional, copyToSelf,
+        subject, body: text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature,
         senderEmail: caller.email || null, sentByUid: uid, sentByName,
         sendAt, status: "scheduled", createdAt: new Date().toISOString(),
       });
@@ -62,7 +65,7 @@ export default async function handler(req: any, res: any) {
 
     // Send now.
     const result = await deliverEmailBlast(adminSdk, {
-      subject, text, audience, schoolIds, userIds, promotional, copyToSelf,
+      subject, text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature,
       senderEmail: caller.email, sentByUid: uid, sentByName,
     });
     res.status(200).json({ ok: true, ...result });

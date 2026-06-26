@@ -833,6 +833,60 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEmailComposerKey(k => k + 1); // remount the editor so it loads the template body
     setShowEmailTemplates(false);
   };
+  // Per-staff email signature — appended to the bottom of emails THIS staff member sends.
+  const [emailSignature, setEmailSignature] = useState('');
+  const [emailSigEnabled, setEmailSigEnabled] = useState(false);
+  const [showSigEditor, setShowSigEditor] = useState(false);
+  const [sigBusy, setSigBusy] = useState(false);
+  const [sigMsg, setSigMsg] = useState<string | null>(null);
+  const [sigKey, setSigKey] = useState(0);
+  const [sigLoaded, setSigLoaded] = useState(false);
+  useEffect(() => {
+    if (marketingView !== 'email' || sigLoaded) return;
+    (async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        const r = await fetch('/api/marketing/signature', { headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+        const d = await r.json();
+        const sig = String(d?.signature || '');
+        setEmailSignature(sig);
+        setEmailSigEnabled(!!sig.trim()); // default on when they already have one
+        setSigKey(k => k + 1);
+      } catch { /* ignore */ } finally { setSigLoaded(true); }
+    })();
+  }, [marketingView, sigLoaded]);
+  const saveSignature = async () => {
+    setSigBusy(true); setSigMsg(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/marketing/signature', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ signature: emailSignature }) });
+      const d = await r.json();
+      if (r.ok && d?.ok) { setSigMsg('✓ Saved'); if (emailSignature.trim()) setEmailSigEnabled(true); }
+      else setSigMsg(d?.error || 'Could not save.');
+    } catch { setSigMsg('Could not save.'); } finally { setSigBusy(false); }
+  };
+  // Email-blast history — upcoming scheduled + recently sent, so the team doesn't
+  // send the same announcement twice.
+  const [blastScheduled, setBlastScheduled] = useState<any[]>([]);
+  const [blastRecent, setBlastRecent] = useState<any[]>([]);
+  const fetchBlastHistory = useCallback(async () => {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/marketing/blast-history', { headers: token ? { Authorization: `Bearer ${token}` } : undefined });
+      const d = await r.json();
+      if (d?.ok) { setBlastScheduled(d.scheduled || []); setBlastRecent(d.recent || []); }
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { if (marketingView === 'email') fetchBlastHistory(); }, [marketingView, fetchBlastHistory]);
+  const cancelScheduledBlast = async (id: string) => {
+    if (!window.confirm('Cancel this scheduled email?')) return;
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      await fetch('/api/marketing/blast-history', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ cancelId: id }) });
+      fetchBlastHistory();
+    } catch { /* ignore */ }
+  };
+  const audienceLabel = (a: string) => a === 'parent' ? 'Parents' : a === 'school' ? 'Schools' : 'Everyone';
   // AI assist (OpenAI) — draft from a brief, or polish the current message.
   const [showAiPanel, setShowAiPanel] = useState(false);
   const [aiBrief, setAiBrief] = useState('');
@@ -904,13 +958,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, includeSignature: emailSigEnabled, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
-      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setEmailBlastSendAt(''); }
-      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); }
+      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setEmailBlastSendAt(''); fetchBlastHistory(); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); fetchBlastHistory(); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
   };
@@ -6825,7 +6879,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* EMAIL BLAST — real email to a customer audience (announcements/operational) */}
                 {marketingView === 'email' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start max-w-7xl animate-in fade-in">
+                    <div className="max-w-7xl space-y-5 animate-in fade-in">
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">
                         {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
                             BELOW the audience/recipient column on mobile so Send stays last. */}
                         <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
@@ -6884,6 +6939,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <input type="checkbox" checked={emailBlastCopyMe} onChange={e => setEmailBlastCopyMe(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
                                 <span className="text-sm font-bold text-stone-600">Email a copy to me</span>
                             </label>
+
+                            {/* My signature — appended to the bottom of emails YOU send. */}
+                            <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3.5">
+                                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                                    <span className="min-w-0">
+                                        <span className="text-sm font-black text-stone-700">Add my signature</span>
+                                        <span className="block text-[12px] font-medium text-stone-500 mt-0.5">Appends your saved signature to the bottom of this email.</span>
+                                    </span>
+                                    <button type="button" onClick={() => setEmailSigEnabled(v => !v)} aria-label="Add my signature" className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${emailSigEnabled ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${emailSigEnabled ? 'translate-x-5' : ''}`} />
+                                    </button>
+                                </label>
+                                <button type="button" onClick={() => setShowSigEditor(s => !s)} className="mt-2 text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">{showSigEditor ? 'Close editor' : (emailSignature.trim() ? 'Edit signature' : 'Set up signature')}</button>
+                                {showSigEditor && (
+                                    <div className="mt-2.5 space-y-2">
+                                        <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[140px] flex items-center justify-center text-sm font-bold text-stone-400">Loading…</div>}>
+                                            <RichTextEditor key={`sig-${sigKey}`} value={emailSignature} onChange={setEmailSignature} placeholder={"Jane Doe\nKitchen Manager · CaterTots\njane@catertots.com"} />
+                                        </Suspense>
+                                        <div className="flex items-center gap-2">
+                                            <button onClick={saveSignature} disabled={sigBusy} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-40">{sigBusy ? 'Saving…' : 'Save signature'}</button>
+                                            {sigMsg && <span className={`text-[11px] font-bold ${sigMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{sigMsg}</span>}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* When to send — blank = send now */}
                             <div>
@@ -6999,6 +7079,44 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             </div>
                         </div>
+                    </div>
+                    {/* Scheduled & recently-sent blasts — so the team doesn't double-send. */}
+                    {(blastScheduled.length > 0 || blastRecent.length > 0) && (
+                        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                            {blastScheduled.length > 0 && (
+                                <div className="mb-5">
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3 flex items-center gap-2">⏰ Scheduled <span className="text-stone-300">{blastScheduled.length}</span></h3>
+                                    <div className="space-y-2">
+                                        {blastScheduled.map(s => (
+                                            <div key={s.id} className="flex items-center gap-3 bg-amber-50/60 border border-amber-100 rounded-2xl px-4 py-3">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-black text-stone-800 truncate">{s.subject}</p>
+                                                    <p className="text-[11px] font-bold text-stone-400">{s.sendAt ? new Date(s.sendAt).toLocaleString() : ''} · {audienceLabel(s.audience)}{s.schoolIds?.length ? ` · ${s.schoolIds.length} school${s.schoolIds.length === 1 ? '' : 's'}` : ''} · by {s.sentByName}</p>
+                                                </div>
+                                                <button onClick={() => cancelScheduledBlast(s.id)} className="shrink-0 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-400 hover:text-brand-red hover:border-rose-200 transition-colors">Cancel</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            {blastRecent.length > 0 && (
+                                <div>
+                                    <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide mb-3">Recently sent</h3>
+                                    <div className="divide-y divide-stone-50">
+                                        {blastRecent.map(s => (
+                                            <div key={s.id} className="flex items-center gap-3 py-2.5">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="text-sm font-bold text-stone-700 truncate">{s.subject}</p>
+                                                    <p className="text-[11px] font-medium text-stone-400">{s.sentAt ? new Date(s.sentAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''} · {audienceLabel(s.audience)} · {s.sent}/{s.recipients} sent{s.failed ? ` · ${s.failed} failed` : ''} · by {s.sentByName}</p>
+                                                </div>
+                                                {s.scheduled && <span className="shrink-0 text-[9px] font-black uppercase tracking-wide text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">Scheduled</span>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
                     </div>
                 )}
 

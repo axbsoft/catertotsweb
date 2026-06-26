@@ -29,6 +29,7 @@ export interface BlastParams {
   userIds?: string[];
   promotional?: boolean;
   copyToSelf?: boolean;
+  includeSignature?: boolean; // append the sender's saved email signature
   senderEmail?: string;
   sentByUid?: string;
   sentByName?: string;
@@ -43,11 +44,21 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
   const userIds = (p.userIds || []).map(String).filter(Boolean);
   const promotional = !!p.promotional;
 
+  // The sender's saved email signature (their own rich-editor HTML), appended to the
+  // bottom when they opted in. Fetched once from the sender's user doc.
+  let signatureHtml = "";
+  if (p.includeSignature && p.sentByUid) {
+    try { const s = await db.collection("users").doc(p.sentByUid).get(); if (s.exists) signatureHtml = String((s.data() as any).emailSignature || "").trim(); } catch { /* best effort */ }
+  }
+  const sigBlock = signatureHtml
+    ? `<div style="margin:22px 0 0;padding-top:16px;border-top:1px solid #eee;font-size:14px;color:#57534e;line-height:1.5">${signatureHtml}</div>`
+    : "";
+
   const buildHtml = (u: any) => {
     const unsubFooter = promotional
       ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e;text-align:center"><a href="${unsubUrl(u.id || p.sentByUid || "")}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
       : "";
-    return emailLayout({ heading: subject, bodyHtml: `${renderBlastBody(text, u.name)}${unsubFooter}` });
+    return emailLayout({ heading: subject, bodyHtml: `${renderBlastBody(text, u.name)}${sigBlock}${unsubFooter}` });
   };
 
   let skippedOptOut = 0, skippedNoEmail = 0;

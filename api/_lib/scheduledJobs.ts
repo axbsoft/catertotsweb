@@ -482,7 +482,7 @@ export async function runDueEmailBlasts(adminSdk: any): Promise<number> {
     try {
       const result = await deliverEmailBlast(adminSdk, {
         subject: c.subject, text: c.body, audience: c.audience, schoolIds: c.schoolIds || [],
-        userIds: c.userIds || [], promotional: !!c.promotional, copyToSelf: !!c.copyToSelf,
+        userIds: c.userIds || [], promotional: !!c.promotional, copyToSelf: !!c.copyToSelf, includeSignature: !!c.includeSignature,
         senderEmail: c.senderEmail || undefined, sentByUid: c.sentByUid, sentByName: c.sentByName,
         ...( { scheduled: true } as any ),
       });
