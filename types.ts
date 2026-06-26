@@ -375,6 +375,7 @@ export interface SchoolAgreementTerms {
   serviceMinimum: number;         // daily minimum meals (0 = none)
   terminationNoticeDays: number;  // default 60
   schoolLogoUrl?: string;         // the school's logo shown on the contract (the other party)
+  serviceEndDate?: string;        // YYYY-MM-DD — when the term ends, for renewal tracking
 }
 
 // A school's service agreement + its e-signature audit trail. Stored server-side

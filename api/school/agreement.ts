@@ -30,6 +30,7 @@ function cleanTerms(t: any) {
     serviceMinimum: Math.max(0, Number(t?.serviceMinimum) || 0),
     terminationNoticeDays: Math.max(0, Number(t?.terminationNoticeDays) || 60),
     schoolLogoUrl: String(t?.schoolLogoUrl || "").slice(0, 1000),
+    serviceEndDate: String(t?.serviceEndDate || "").slice(0, 40),
   };
 }
 
@@ -48,6 +49,21 @@ export default async function handler(req: any, res: any) {
     const ownSchoolId = String(caller.data.schoolId || caller.uid);
 
     if (req.method === "GET") {
+      // Staff: list every school's current agreement (for the renewals view).
+      if (isStaff && (req.query?.all === "1" || req.query?.all === "true")) {
+        const all = await db.collection("school_agreements").get();
+        const items = all.docs.map((d: any) => {
+          const a = d.data() || {};
+          return {
+            schoolId: d.id, status: a.status || "draft", version: a.version || "",
+            signerName: a.signerName || null, signedAt: a.signedAt || null,
+            servicePeriod: a.terms?.servicePeriod || "", serviceEndDate: a.terms?.serviceEndDate || "",
+            updatedAt: a.updatedAt || null,
+          };
+        });
+        res.status(200).json({ ok: true, items });
+        return;
+      }
       const schoolId = isStaff ? String(req.query?.schoolId || "").trim() : ownSchoolId;
       if (!schoolId) { res.status(400).json({ error: "Missing schoolId." }); return; }
       const ref = db.collection("school_agreements").doc(schoolId);

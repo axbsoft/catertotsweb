@@ -878,7 +878,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers' | 'timesheets'>('orders');
+  const [reportView, setReportView] = useState<'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers' | 'timesheets' | 'contracts'>('orders');
   const [driverDate, setDriverDate] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [tsFrom, setTsFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toLocaleDateString('en-CA'); });
   const [tsTo, setTsTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
@@ -1001,7 +1001,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // fund). Keep it pointed at a view that belongs to the current tab.
   useEffect(() => {
       const kitchenViews = ['orders', 'production', 'labels'];
-      const adminViews = ['finance', 'drivers', 'timesheets'];
+      const adminViews = ['finance', 'contracts', 'drivers', 'timesheets'];
       const reportsViews = ['support', 'feedback', 'fund'];
       if (activeTab === 'kitchen' && !kitchenViews.includes(reportView)) setReportView('orders');
       if (activeTab === 'admin' && !adminViews.includes(reportView)) setReportView('finance');
@@ -1053,6 +1053,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [agreementHistory, setAgreementHistory] = useState<SchoolAgreement[]>([]);
   const [agreementTerms, setAgreementTerms] = useState<SchoolAgreementTerms>(DEFAULT_AGREEMENT_TERMS);
   const [agreementBusy, setAgreementBusy] = useState(false);
+  // Contracts / renewals list (Accounting → Contracts).
+  const [contractsList, setContractsList] = useState<any[] | null>(null);
+  const loadContracts = useCallback(async () => {
+    setContractsList(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/school/agreement?all=1', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const d = await r.json();
+      setContractsList(d?.items || []);
+    } catch { setContractsList([]); }
+  }, []);
+  useEffect(() => { if (activeTab === 'admin' && reportView === 'contracts') loadContracts(); }, [activeTab, reportView, loadContracts]);
   const openAgreementAdmin = async (u: User) => {
       setAgreementSchool(u);
       setAgreementData(null);
@@ -5158,13 +5170,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 production: { label: 'Production', icon: sIcon('M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10') },
                 labels: { label: 'Labels', icon: sIcon('M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A1.99 1.99 0 013 9V4a1 1 0 011-1z') },
                 finance: { label: 'Finance', icon: sIcon('M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z') },
+                contracts: { label: 'Contracts', icon: sIcon('M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z') },
                 drivers: { label: 'Fleet costs', icon: sIcon('M9 17a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0z') },
                 timesheets: { label: 'Time', icon: sIcon('M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z') },
                 support: { label: 'Support', icon: sIcon('M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z') },
                 feedback: { label: 'Feedback', icon: sIcon('M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z') },
                 fund: { label: 'Fund', icon: sIcon('M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z') },
             };
-            const chips = activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : activeTab === 'admin' ? ['finance', 'drivers', 'timesheets'] : ['support', 'feedback', 'fund'];
+            const chips = activeTab === 'kitchen' ? ['orders', 'production', 'labels'] : activeTab === 'admin' ? ['finance', 'contracts', 'drivers', 'timesheets'] : ['support', 'feedback', 'fund'];
             const title = activeTab === 'kitchen' ? 'Kitchen' : activeTab === 'admin' ? 'Accounting' : 'Reports';
             return (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
@@ -5577,6 +5590,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         )}
 
                     </div>
+                    );
+                })()}
+
+                {/* CONTRACTS — every school's service agreement + renewal status */}
+                {reportView === 'contracts' && (() => {
+                    const schoolById = new Map(users.filter(u => u.role === Role.SCHOOL_ADMIN).map(u => [u.id, u]));
+                    const rows = (contractsList || []).map(c => {
+                        const end = c.serviceEndDate || '';
+                        const days = end ? Math.ceil((new Date(end + 'T12:00:00').getTime() - Date.now()) / 86400000) : null;
+                        return { ...c, school: schoolById.get(c.schoolId), days };
+                    }).sort((a, b) => {
+                        // soonest-to-expire first; unsigned/no-date last
+                        const ad = a.days == null ? Infinity : a.days, bd = b.days == null ? Infinity : b.days;
+                        return ad - bd;
+                    });
+                    const dueSoon = rows.filter(r => r.status === 'signed' && r.days != null && r.days <= 30).length;
+                    return (
+                        <div className="animate-in fade-in">
+                            <div className="flex items-center justify-between mb-5">
+                                <p className="text-sm font-medium text-stone-500">Every school's service agreement. {dueSoon > 0 ? <span className="font-black text-amber-600">{dueSoon} need renewing soon.</span> : 'All current.'}</p>
+                                <button onClick={loadContracts} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-900 transition-colors">↻ Refresh</button>
+                            </div>
+                            {contractsList === null ? (
+                                <p className="text-center text-stone-400 font-bold py-16">Loading…</p>
+                            ) : rows.length === 0 ? (
+                                <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200"><p className="text-stone-400 font-bold">No agreements yet.</p><p className="text-stone-300 text-xs font-medium mt-1">Set one up from a school's row → Service agreement.</p></div>
+                            ) : (
+                                <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
+                                    <table className="w-full text-left">
+                                        <thead className="bg-stone-50 text-stone-400 text-[10px] font-black uppercase tracking-widest">
+                                            <tr><th className="px-5 py-3">School</th><th className="px-5 py-3">Service period</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Expires</th><th className="px-5 py-3 text-right">Action</th></tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-stone-50">
+                                            {rows.map(r => {
+                                                const stBadge = r.status === 'signed' ? 'bg-emerald-100 text-emerald-700' : r.status === 'sent' ? 'bg-amber-100 text-amber-700' : 'bg-stone-100 text-stone-500';
+                                                const expCls = r.days == null ? 'text-stone-400' : r.days < 0 ? 'text-brand-red' : r.days <= 30 ? 'text-amber-600' : 'text-stone-600';
+                                                const expTxt = r.days == null ? '—' : `${new Date(r.serviceEndDate + 'T12:00:00').toLocaleDateString()} · ${r.days < 0 ? `expired ${-r.days}d` : `${r.days}d left`}`;
+                                                return (
+                                                    <tr key={r.schoolId} className="hover:bg-stone-50 transition-colors">
+                                                        <td className="px-5 py-3"><p className="font-bold text-stone-800 text-sm">{r.school?.schoolName || r.school?.name || r.schoolId}</p>{r.signerName && <p className="text-[10px] font-bold text-stone-400">signed by {r.signerName}{r.signedAt ? ` · ${new Date(r.signedAt).toLocaleDateString()}` : ''}</p>}</td>
+                                                        <td className="px-5 py-3 text-sm font-bold text-stone-600">{r.servicePeriod || '—'}</td>
+                                                        <td className="px-5 py-3"><span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${stBadge}`}>{r.status === 'signed' ? '✅ Signed' : r.status === 'sent' ? '✍️ Awaiting' : 'Draft'}</span></td>
+                                                        <td className={`px-5 py-3 text-sm font-bold ${expCls}`}>{expTxt}</td>
+                                                        <td className="px-5 py-3 text-right">{r.school && <button onClick={() => openAgreementAdmin(r.school)} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-900 hover:text-stone-900 transition-colors">{r.status === 'signed' ? 'Renew' : 'Open'}</button>}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
                     );
                 })()}
 
@@ -7689,6 +7754,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <p className="text-[11px] font-black uppercase tracking-widest text-emerald-700">✅ Signed</p>
                                     <p className="font-black text-stone-800 mt-0.5">{agreementData.signerName}{agreementData.signerTitle ? `, ${agreementData.signerTitle}` : ''}</p>
                                     <p className="text-[11px] text-stone-500">{agreementData.signedAt ? new Date(agreementData.signedAt).toLocaleString() : ''} · IP {agreementData.ip || '—'} · v{agreementData.version}</p>
+                                    {(() => {
+                                        const end = agreementData.terms?.serviceEndDate || agreementData.termsSnapshot?.serviceEndDate;
+                                        if (!end) return null;
+                                        const days = Math.ceil((new Date(end + 'T12:00:00').getTime() - Date.now()) / 86400000);
+                                        const cls = days < 0 ? 'text-brand-red' : days <= 30 ? 'text-amber-600' : 'text-stone-500';
+                                        return <p className={`text-[11px] font-bold mt-0.5 ${cls}`}>Expires {new Date(end + 'T12:00:00').toLocaleDateString()} · {days < 0 ? `expired ${-days}d ago — renew` : days <= 30 ? `renew in ${days}d` : `${days}d left`}</p>;
+                                    })()}
                                 </div>
                                 <button onClick={() => printAgreement(agreementData, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
                             </div>
@@ -7716,6 +7788,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service days</label><input value={agreementTerms.serviceDays} onChange={e => setAgreementTerms(t => ({ ...t, serviceDays: e.target.value }))} className={inputCls} /></div>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Daily service minimum</label><input type="number" min={0} value={agreementTerms.serviceMinimum} onChange={e => setAgreementTerms(t => ({ ...t, serviceMinimum: Number(e.target.value) }))} className={inputCls} /></div>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Termination notice (days)</label><input type="number" min={0} value={agreementTerms.terminationNoticeDays} onChange={e => setAgreementTerms(t => ({ ...t, terminationNoticeDays: Number(e.target.value) }))} className={inputCls} /></div>
+                            <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Service end date <span className="normal-case tracking-normal text-stone-300">· for renewal reminders</span></label><input type="date" value={agreementTerms.serviceEndDate || ''} onChange={e => setAgreementTerms(t => ({ ...t, serviceEndDate: e.target.value }))} className={inputCls} /></div>
                         </div>
 
                         {/* School logo (the other party's logo on the contract) */}

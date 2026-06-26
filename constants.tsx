@@ -137,6 +137,7 @@ export const DEFAULT_AGREEMENT_TERMS: SchoolAgreementTerms = {
   serviceMinimum: 0,
   terminationNoticeDays: 60,
   schoolLogoUrl: '',
+  serviceEndDate: '',
 };
 
 // The fixed clauses of the agreement, with the admin-set terms interpolated. Shared by
