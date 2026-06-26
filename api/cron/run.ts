@@ -6,6 +6,7 @@
 // var the endpoint still runs — set CRON_SECRET in production to lock it down.
 import { getAdmin } from "../_lib/firebaseAdmin.js";
 import { runOrderReminders, runLastCallNudge, runPostMealFeedback, runWinBack, runNutritionRecap, runDueCampaigns, runRecurringEmails } from "../_lib/scheduledJobs.js";
+import { runMonthlySchoolCharges } from "../_lib/schoolAutoCharge.js";
 
 export default async function handler(req: any, res: any) {
   // Fail closed: a secret is REQUIRED. If CRON_SECRET isn't set, refuse to run so
@@ -30,6 +31,7 @@ export default async function handler(req: any, res: any) {
 
   const TZ = process.env.APP_TZ || "America/New_York";
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" }).format(new Date());
+  const dayOfMonth = Number(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, day: "2-digit" }).format(new Date()));
 
   const out: Record<string, number | string> = {};
   try { out.campaigns = await runDueCampaigns(adminSdk); } catch (e: any) { out.campaigns = `err: ${e?.message}`; }
@@ -40,6 +42,8 @@ export default async function handler(req: any, res: any) {
   // Weekly: win-back on Mondays, nutrition recap on Sundays.
   if (weekday === "Mon") { try { out.winback = await runWinBack(adminSdk); } catch (e: any) { out.winback = `err: ${e?.message}`; } }
   if (weekday === "Sun") { try { out.recap = await runNutritionRecap(adminSdk); } catch (e: any) { out.recap = `err: ${e?.message}`; } }
+  // Month-end auto-charge for card-on-file schools — runs on the 1st (bills last month).
+  if (dayOfMonth === 1) { try { out.schoolCharges = await runMonthlySchoolCharges(adminSdk); } catch (e: any) { out.schoolCharges = `err: ${e?.message}`; } }
 
   res.status(200).json({ ok: true, weekday, ...out });
 }

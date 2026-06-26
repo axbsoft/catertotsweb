@@ -145,6 +145,12 @@ export interface User {
   // Invoicing (hosted invoice + PDF + paid_out_of_band) instead of our homegrown flow.
   useStripeInvoicing?: boolean;
   stripeCustomerId?: string; // cached Stripe Customer for this school (invoicing/subscriptions)
+  // Card on file → auto-charge at month end. Set up via /api/school/card-on-file.
+  cardOnFile?: boolean;            // a usable card is saved on the school's Stripe customer
+  cardBrand?: string;              // e.g. "visa" (display only)
+  cardLast4?: string;              // last 4 (display only)
+  defaultPaymentMethodId?: string; // Stripe pm_… charged at month end
+  autoChargeMonthly?: boolean;     // opt-in: charge the saved card for the month's orders
   // How a school pays at checkout (set by CaterTots admin). 'bank' = ACH only (cheap, ~$5
   // cap — forced for schools we want on bank), 'card' = card only, 'both'/undefined = offer
   // both and let them choose. Honored by create-checkout-session for bulk orders.

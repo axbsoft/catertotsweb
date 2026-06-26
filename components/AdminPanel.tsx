@@ -3211,11 +3211,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [billingSchool, setBillingSchool] = useState<User | null>(null);
   const [billingSel, setBillingSel] = useState<'card' | 'bank' | 'both'>('both');
   const [billingAllowCheck, setBillingAllowCheck] = useState(false);
-  const openBillingModal = (u: User) => { setBillingSel((u.billingMethod as any) || 'both'); setBillingAllowCheck(!!u.allowCheck); setBillingSchool(u); };
+  const [billingAutoCharge, setBillingAutoCharge] = useState(false);
+  const [cardInfo, setCardInfo] = useState<{ cardOnFile?: boolean; cardBrand?: string; cardLast4?: string } | null>(null);
+  const [cardBusy, setCardBusy] = useState<string | null>(null);
+  const [cardMsg, setCardMsg] = useState<string | null>(null);
+  const openBillingModal = (u: User) => { setBillingSel((u.billingMethod as any) || 'both'); setBillingAllowCheck(!!u.allowCheck); setBillingAutoCharge(!!u.autoChargeMonthly); setCardInfo({ cardOnFile: u.cardOnFile, cardBrand: u.cardBrand, cardLast4: u.cardLast4 }); setCardMsg(null); setBillingSchool(u); };
+  const cardFetch = async (action: string) => { const t = await auth.currentUser?.getIdToken(); const r = await fetch('/api/school/card-on-file', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ action, schoolId: billingSchool?.id }) }); return r.json(); };
+  const getCardLink = async () => { setCardBusy('link'); setCardMsg(null); try { const d = await cardFetch('setup-link'); if (d?.url) { window.open(d.url, '_blank'); setCardMsg('Opened a secure card-entry page. After the school saves a card there, click “Refresh card”.'); } else setCardMsg(d?.error || 'Could not create a setup link.'); } catch { setCardMsg('Could not create a setup link.'); } setCardBusy(null); };
+  const syncCard = async () => { setCardBusy('sync'); setCardMsg(null); try { const d = await cardFetch('sync'); if (d?.ok) { setCardInfo({ cardOnFile: d.cardOnFile, cardBrand: d.brand, cardLast4: d.last4 }); setCardMsg(d.cardOnFile ? '✓ Card on file.' : 'No card saved yet.'); if (!d.cardOnFile) setBillingAutoCharge(false); } else setCardMsg(d?.error || 'Refresh failed.'); } catch { setCardMsg('Refresh failed.'); } setCardBusy(null); };
+  const removeCard = async () => { if (!confirm('Remove the saved card and stop auto-charging?')) return; setCardBusy('remove'); setCardMsg(null); try { await cardFetch('remove'); setCardInfo({ cardOnFile: false }); setBillingAutoCharge(false); setCardMsg('Card removed.'); } catch { setCardMsg('Remove failed.'); } setCardBusy(null); };
   const saveBilling = async () => {
       if (!billingSchool) return;
       try {
-          await updateDoc(doc(db, 'users', billingSchool.id), { billingMethod: billingSel, allowCheck: billingAllowCheck });
+          await updateDoc(doc(db, 'users', billingSchool.id), { billingMethod: billingSel, allowCheck: billingAllowCheck, autoChargeMonthly: billingAutoCharge && !!cardInfo?.cardOnFile });
           setBillingSchool(null);
       } catch (e) { console.error('Save billing method failed', e); alert('Failed to save the billing method.'); }
   };
@@ -8771,6 +8779,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${billingAllowCheck ? 'translate-x-5' : ''}`} />
                             </button>
                         </label>
+
+                        {/* Card on file → auto-charge at month end */}
+                        <div className="rounded-2xl border border-stone-100 bg-stone-50 p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="font-black text-stone-800">💳 Card on file</p>
+                                    <p className="text-[11px] font-medium text-stone-400">{cardInfo?.cardOnFile ? `${(cardInfo.cardBrand || 'card').toUpperCase()} •••• ${cardInfo.cardLast4 || '••••'} saved` : 'No card saved yet'}</p>
+                                </div>
+                                {cardInfo?.cardOnFile && <span className="shrink-0 text-[10px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-lg">On file ✓</span>}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" onClick={getCardLink} disabled={!!cardBusy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">{cardBusy === 'link' ? '…' : (cardInfo?.cardOnFile ? 'Replace card' : 'Get card link')}</button>
+                                <button type="button" onClick={syncCard} disabled={!!cardBusy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors disabled:opacity-40">{cardBusy === 'sync' ? '…' : '↻ Refresh card'}</button>
+                                {cardInfo?.cardOnFile && <button type="button" onClick={removeCard} disabled={!!cardBusy} className="px-3 py-2 bg-white border border-stone-200 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red hover:border-rose-200 transition-colors disabled:opacity-40">Remove</button>}
+                            </div>
+                            <label className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-all ${!cardInfo?.cardOnFile ? 'border-stone-100 bg-white opacity-50 cursor-not-allowed' : billingAutoCharge ? 'border-emerald-400 bg-emerald-50 cursor-pointer' : 'border-stone-100 bg-white hover:border-stone-200 cursor-pointer'}`}>
+                                <span className="min-w-0">
+                                    <span className="font-black text-stone-800">Auto-charge monthly</span>
+                                    <span className="block text-[11px] font-medium text-stone-400">On the 1st, charge this card for the prior month's confirmed orders</span>
+                                </span>
+                                <button type="button" disabled={!cardInfo?.cardOnFile} onClick={() => setBillingAutoCharge(v => !v)} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 disabled:opacity-50 ${billingAutoCharge && cardInfo?.cardOnFile ? 'bg-emerald-500' : 'bg-stone-300'}`}>
+                                    <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${billingAutoCharge && cardInfo?.cardOnFile ? 'translate-x-5' : ''}`} />
+                                </button>
+                            </label>
+                            {cardMsg && <p className={`text-[11px] font-bold ${cardMsg.startsWith('✓') ? 'text-emerald-600' : 'text-stone-500'}`}>{cardMsg}</p>}
+                        </div>
                     </div>
                     <div className="px-7 py-5 border-t border-stone-100 flex gap-3">
                         <button onClick={() => setBillingSchool(null)} className="flex-1 py-3 bg-stone-100 hover:bg-stone-200 text-stone-600 font-black rounded-xl uppercase text-xs tracking-widest transition-colors">Cancel</button>
