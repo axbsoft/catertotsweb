@@ -95,7 +95,7 @@ const App: React.FC = () => {
   // (dashboard/reports/customers/marketing) even on first load (adminView defaults to
   // 'dashboard'). Allowed: kitchen, menu, my-time.
   useEffect(() => {
-      if (user?.role === Role.STAFF && !['kitchen', 'mytime'].includes(adminView)) {
+      if (user?.role === Role.STAFF && !['kitchen', 'mytime', 'guide'].includes(adminView)) {
           setAdminView('kitchen');
       }
   }, [user?.role, adminView]);

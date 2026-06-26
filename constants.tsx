@@ -324,6 +324,40 @@ export const STARTER_HELP_ARTICLES: HelpArticle[] = [
     id: 'school-menu-standards', title: 'Menu & meal standards', category: 'Ordering', emoji: '🛡️', order: 5, audience: 'school', published: true,
     body: `Your menu reflects what's available for your school, including any certifications we hold for you (e.g. Halal, Organic) shown right on your portal.\n\nHave specific dietary or allergen needs for your program? Message us and we'll set them up.`,
   },
+
+  // ===== STAFF / INTERNAL TEAM GUIDES (audience: 'staff' — internal only) =====
+  {
+    id: 'staff-welcome', title: 'Welcome to the team', category: 'Getting started', emoji: '👋', order: 1, audience: 'staff', published: true,
+    body: `This is your internal Staff Guide — quick how-tos for the day-to-day.\n\n- Kitchen staff: see the Kitchen & Production board sections.\n- Drivers: see the Delivery section.\n- Everyone: clock in/out from the time kiosk or My Time.\n\nIf something isn't covered here, ask your manager — and tell us so we can add it.`,
+  },
+  {
+    id: 'staff-clock', title: 'Clocking in & out', category: 'Time clock', emoji: '⏰', order: 1, audience: 'staff', published: true,
+    body: `Two ways to clock your shift:\n\n- Front-desk kiosk: open the shared tablet, enter the kiosk code once to unlock it, then type your personal number to clock in, start/end a break, or clock out.\n- My Time: signed-in staff can clock in/out and see today's hours from the "My Time" tab.\n\nAlways clock out at the end of your shift so your hours are recorded correctly. If you forget, tell a manager — they can fix the entry.`,
+  },
+  {
+    id: 'staff-kitchen-board', title: 'Using the Kitchen Display', category: 'Kitchen', emoji: '🍳', order: 1, audience: 'staff', published: true,
+    body: `The Kitchen Display (wall tablet) shows the day's confirmed meals to cook and pack.\n\n- It's PIN-gated — enter the kitchen PIN to open it.\n- Items are grouped by what's cooked vs. grab-and-pack, with per-portion counts (Junior / Regular / Super).\n- Tap an item to mark its prep status (to-do → in progress → done).\n- The board refreshes on its own every few seconds.`,
+  },
+  {
+    id: 'staff-allergy', title: 'Handling allergy-flagged orders', category: 'Kitchen', emoji: '🥜', order: 2, audience: 'staff', published: true,
+    body: `Allergy-safe meals appear in their own callout on the production board with the child's name and allergens.\n\n- Prep these separately to avoid cross-contact.\n- Strict-mode children must get an exact safe meal — when in doubt, hold the order and flag a manager.\n- Never substitute an ingredient on an allergy order without checking.`,
+  },
+  {
+    id: 'staff-production-counts', title: 'Reading production counts & par levels', category: 'Kitchen', emoji: '📊', order: 3, audience: 'staff', published: true,
+    body: `Each item on the board shows how many to make, broken down by portion size, plus any recipe notes and par level set in Admin → Menu.\n\n- Cook to the totals shown; the counts already account for both parent and school orders.\n- If you're running low on an ingredient, tell a manager early so we can adjust or sub before service.`,
+  },
+  {
+    id: 'staff-delivery', title: 'Running a delivery & marking it complete', category: 'Delivery', emoji: '🚚', order: 1, audience: 'staff', published: true,
+    body: `Drivers: your stops for the day are in the Driver portal.\n\n- Work your route in order; each stop shows the school and how many meals.\n- After you hand off a delivery, mark it complete in the app so the school and office see it as delivered.\n- Take a proof-of-delivery photo when asked.\n- Clock your driving time the same as any shift.`,
+  },
+  {
+    id: 'staff-expenses', title: 'Logging fuel & vehicle expenses', category: 'Delivery', emoji: '🧾', order: 2, audience: 'staff', published: true,
+    body: `Keep receipts for anything you pay for on the road.\n\n- Add the expense in the Driver portal and attach a photo of the receipt.\n- Pick the right category (fuel, maintenance, supplies).\n- Submit it the same day so reimbursement isn't delayed.`,
+  },
+  {
+    id: 'staff-help', title: 'Who to ask for help', category: 'General', emoji: '💬', order: 1, audience: 'staff', published: true,
+    body: `Stuck or something's wrong?\n\n- Operational questions (orders, prep, deliveries): ask your shift manager.\n- App or device not working: tell a manager so we can sort it out or escalate.\n- Safety or an allergy concern: stop and flag it immediately — don't guess.`,
+  },
 ];
 
 // Sum the price deltas for an item's selected upgrade options.

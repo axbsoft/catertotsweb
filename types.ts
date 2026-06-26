@@ -9,7 +9,7 @@ export enum Role {
 }
 
 export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition' | 'help';
-export type AdminTab = 'dashboard' | 'kitchen' | 'drivers' | 'menu' | 'leads' | 'customers' | 'administration' | 'reports' | 'marketing' | 'support' | 'mytime' | 'integrations' | 'admin';
+export type AdminTab = 'dashboard' | 'kitchen' | 'drivers' | 'menu' | 'leads' | 'customers' | 'administration' | 'reports' | 'marketing' | 'support' | 'mytime' | 'integrations' | 'admin' | 'guide';
 export type PortionSize = 'Regular' | 'Junior' | 'Super';
 export type MealRating = 'liked' | 'neutral' | 'disliked';
 
@@ -461,7 +461,7 @@ export interface HelpArticle {
   emoji?: string;          // small leading icon
   body: string;            // plain text / lightweight markdown (paragraphs + - bullets)
   videoUrl?: string;       // optional embedded tutorial (YouTube/Loom)
-  audience?: 'parent' | 'school' | 'all';
+  audience?: 'parent' | 'school' | 'staff' | 'all'; // 'staff' = internal team guide (not customer-facing)
   order?: number;          // sort within a category
   published?: boolean;     // unpublished drafts are admin-only
   helpfulYes?: number;     // "did this help?" 👍 tally

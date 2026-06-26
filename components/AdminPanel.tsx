@@ -15,6 +15,7 @@ import OrderBuilder from './OrderBuilder';
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
 import SchoolTeam from './SchoolTeam';
 import HelpArticlesAdmin from './HelpArticlesAdmin';
+import HelpCenter from './HelpCenter';
 import TrackingMap from './TrackingMap';
 import { AgreementContract, printAgreement } from './SchoolAgreement';
 import { Conversation, ChatMessage, ChatNote, CannedReply, SupportConfig, subscribeAllConversations, subscribeMessages, sendStaffMessage, markStaffRead, setConversationStatus, hasUnreadForStaff, uploadChatImage, subscribeCannedReplies, addCannedReply, deleteCannedReply, editMessage, subscribeNotes, addNote, deleteNote, toggleReaction, setTyping, isTyping, setSnooze, ensureConversation, subscribeSupportConfig, saveSupportConfig } from '../services/chatService';
@@ -6467,6 +6468,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
         })()}
 
+        {/* STAFF GUIDE — internal how-tos for the team (read-only reader; admins author via Marketing → Help Center → Team) */}
+        {activeTab === 'guide' && (
+            <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
+                <HelpCenter audience="staff" />
+            </div>
+        )}
+
         {activeTab === 'marketing' && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
@@ -6782,7 +6790,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* EMAIL BLAST — real email to a customer audience (announcements/operational) */}
                 {marketingView === 'email' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start max-w-5xl animate-in fade-in">
+                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start max-w-7xl animate-in fade-in">
                         {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
                             BELOW the audience/recipient column on mobile so Send stays last. */}
                         <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">

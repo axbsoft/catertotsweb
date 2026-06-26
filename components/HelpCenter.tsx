@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { HelpArticle } from '../types';
 import { STARTER_HELP_ARTICLES } from '../constants';
+import { auth } from '../lib/firebase';
 
 interface HelpCenterProps {
-  audience?: 'parent' | 'school';
+  audience?: 'parent' | 'school' | 'staff'; // 'staff' = internal team guide (authenticated)
   onBack?: () => void;
   onContactSupport?: () => void;
 }
@@ -23,12 +24,20 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/help/articles')
-      .then(r => r.json())
-      .then(d => { if (!cancelled) setRemote(Array.isArray(d?.articles) ? d.articles : []); })
-      .catch(() => { if (!cancelled) setRemote([]); });
+    (async () => {
+      try {
+        // The internal staff guide is fetched authenticated (internal roles only); the
+        // customer help center stays public.
+        const isStaff = audience === 'staff';
+        const url = isStaff ? '/api/help/articles?audience=staff' : '/api/help/articles';
+        const token = isStaff ? await auth.currentUser?.getIdToken() : null;
+        const r = await fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+        const d = await r.json();
+        if (!cancelled) setRemote(Array.isArray(d?.articles) ? d.articles : []);
+      } catch { if (!cancelled) setRemote([]); }
+    })();
     return () => { cancelled = true; };
-  }, []);
+  }, [audience]);
 
   // Real (server) articles back the feedback widget; starter fallbacks aren't in the DB.
   const usingFallback = !(remote && remote.filter(a => a.published).length > 0);
@@ -53,7 +62,8 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
       : STARTER_HELP_ARTICLES;
     const q = search.trim().toLowerCase();
     return source
-      .filter(a => !a.audience || a.audience === 'all' || a.audience === audience)
+      // Staff sees ONLY internal guides; customers see their audience + 'all' (never 'staff').
+      .filter(a => audience === 'staff' ? a.audience === 'staff' : (!a.audience || a.audience === 'all' || a.audience === audience))
       .filter(a => !q || a.title.toLowerCase().includes(q) || a.body.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
       .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   }, [remote, search, audience]);
@@ -86,8 +96,8 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
           </button>
         )}
         <div>
-          <h1 className="text-2xl font-black text-stone-800 font-display">Help & tutorials</h1>
-          <p className="text-stone-500 font-medium text-sm">Quick answers for ordering, payments, and your account.</p>
+          <h1 className="text-2xl font-black text-stone-800 font-display">{audience === 'staff' ? 'Staff guide' : 'Help & tutorials'}</h1>
+          <p className="text-stone-500 font-medium text-sm">{audience === 'staff' ? 'How-tos for kitchen, delivery & day-to-day operations.' : 'Quick answers for ordering, payments, and your account.'}</p>
         </div>
       </div>
 
@@ -163,8 +173,8 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
 
       <div className="mt-8 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-100 rounded-[2rem] p-6 flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <p className="font-black text-stone-800">Still stuck?</p>
-          <p className="text-sm text-stone-500 font-medium">Message our team — we usually reply the same day.</p>
+          <p className="font-black text-stone-800">{audience === 'staff' ? "Can't find what you need?" : 'Still stuck?'}</p>
+          <p className="text-sm text-stone-500 font-medium">{audience === 'staff' ? 'Ask your shift manager — and tell us so we can add it to the guide.' : 'Message our team — we usually reply the same day.'}</p>
         </div>
         {onContactSupport && (
           <button onClick={onContactSupport} className="shrink-0 px-5 py-3 rounded-xl bg-stone-900 hover:bg-black text-white text-[11px] font-black uppercase tracking-widest transition-colors">💬 Contact support</button>

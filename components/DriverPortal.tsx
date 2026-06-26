@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { User, DeliveryRun } from '../types';
 import logo from '../src/assets/images/Webp.svg';
+import HelpCenter from './HelpCenter';
 
 // Read a File as a base64 data URL (for the server upload endpoint).
 const fileToDataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -15,6 +16,7 @@ const localDate = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, d
 
 const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
   const [tab, setTab] = useState<'home' | 'run' | 'expenses' | 'shifts'>('home');
+  const [showHelp, setShowHelp] = useState(false);
   const [run, setRun] = useState<DeliveryRun & { deliveredCount?: number; stopCount?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -66,12 +68,23 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
 
   return (
     <div className="max-w-xl mx-auto px-4 pb-24 pt-2 animate-in fade-in">
+      {/* Internal staff guide — full-screen overlay opened from the header. */}
+      {showHelp && (
+        <div className="fixed inset-0 z-[200] bg-[#FFFCF4] overflow-y-auto p-4">
+          <div className="max-w-xl mx-auto pt-2">
+            <HelpCenter audience="staff" onBack={() => setShowHelp(false)} />
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-3 mb-5">
         <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain" referrerPolicy="no-referrer" />
         <div>
           <h1 className="text-xl font-black text-stone-800 font-display leading-none">Hi {user.name?.split(' ')[0] || 'Driver'} 👋</h1>
           <p className="text-xs font-bold text-stone-400">{new Date(date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</p>
         </div>
+        <button onClick={() => setShowHelp(true)} title="Staff guide" aria-label="Staff guide" className="ml-auto w-10 h-10 rounded-full bg-white border border-stone-100 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-green hover:border-emerald-100 transition-colors shrink-0">
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        </button>
       </div>
 
       <div className="inline-flex bg-stone-100 rounded-2xl p-1 mb-5 w-full">

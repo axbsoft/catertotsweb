@@ -6,7 +6,8 @@
 //   POST /api/help/articles            → { action: 'create'|'update'|'delete', id?, data? } (staff)
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
-const STAFF = ["ADMIN", "SUPER_ADMIN", "STAFF"];
+const STAFF = ["ADMIN", "SUPER_ADMIN", "STAFF"];          // can author articles
+const INTERNAL = ["ADMIN", "SUPER_ADMIN", "STAFF", "DRIVER"]; // can READ the internal staff guide
 
 function clean(d: any) {
   return {
@@ -15,7 +16,7 @@ function clean(d: any) {
     emoji: String(d?.emoji || "").slice(0, 8),
     body: String(d?.body || ""),
     videoUrl: String(d?.videoUrl || "").trim(),
-    audience: ["parent", "school", "all"].includes(d?.audience) ? d.audience : "parent",
+    audience: ["parent", "school", "staff", "all"].includes(d?.audience) ? d.audience : "parent",
     order: Number(d?.order) || 0,
     published: !!d?.published,
     updatedAt: new Date().toISOString(),
@@ -29,13 +30,36 @@ export default async function handler(req: any, res: any) {
 
   try {
     if (req.method === "GET") {
-      let staff = false;
-      try { const c = await getCaller(req); staff = !!c && STAFF.includes(String(c.data.role)); } catch { /* anonymous */ }
-      const scopeAll = String(req.query?.scope || "") === "all" && staff;
+      let role = "";
+      try { const c = await getCaller(req); role = c ? String(c.data.role) : ""; } catch { /* anonymous */ }
+      const isEditor = STAFF.includes(role);
+      const isInternal = INTERNAL.includes(role);
+      const scopeAll = String(req.query?.scope || "") === "all" && isEditor;
+      const audienceParam = String(req.query?.audience || "");
+
       const snap = await db.collection("help_articles").get();
       let articles = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-      if (!scopeAll) articles = articles.filter((a: any) => a.published);
-      res.setHeader("Cache-Control", scopeAll ? "no-store" : "s-maxage=30, stale-while-revalidate=60");
+
+      // Editor view: everything (incl. drafts, every audience) for the admin authoring UI.
+      if (scopeAll) {
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json({ ok: true, articles });
+        return;
+      }
+
+      // Internal staff guide: published 'staff' articles, readable ONLY by internal roles
+      // (staff/drivers/admins) — never exposed in the public customer feed below.
+      if (audienceParam === "staff") {
+        if (!isInternal) { res.status(403).json({ error: "Staff only." }); return; }
+        articles = articles.filter((a: any) => a.published && a.audience === "staff");
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json({ ok: true, articles });
+        return;
+      }
+
+      // Public customer feed: published, and never the internal staff guides.
+      articles = articles.filter((a: any) => a.published && a.audience !== "staff");
+      res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
       res.status(200).json({ ok: true, articles });
       return;
     }

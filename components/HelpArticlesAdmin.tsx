@@ -6,14 +6,14 @@ import { STARTER_HELP_ARTICLES } from '../constants';
 // Admin editor for the in-app Help Center. Reads/writes through /api/help/articles
 // (Admin SDK) so it works without deploying client Firestore rules. A one-click
 // "import starters" seeds the built-in set so there's content to edit from day one.
-const blank = (audience: 'parent' | 'school' | 'all' = 'parent'): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience, order: 1, published: true, videoUrl: '' });
+const blank = (audience: 'parent' | 'school' | 'staff' | 'all' = 'parent'): Partial<HelpArticle> => ({ title: '', category: 'Getting started', emoji: '📄', body: '', audience, order: 1, published: true, videoUrl: '' });
 
 const HelpArticlesAdmin: React.FC = () => {
   const [articles, setArticles] = useState<HelpArticle[]>([]);
   const [editing, setEditing] = useState<Partial<HelpArticle> | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'parent' | 'school' | 'all'>('parent');
+  const [tab, setTab] = useState<'parent' | 'school' | 'staff' | 'all'>('parent');
 
   const authedFetch = useCallback(async (url: string, init?: RequestInit) => {
     const token = await auth.currentUser?.getIdToken();
@@ -71,7 +71,7 @@ const HelpArticlesAdmin: React.FC = () => {
     finally { setBusy(false); }
   };
 
-  const count = (aud: 'parent' | 'school' | 'all') => articles.filter(a => (a.audience || 'parent') === aud).length;
+  const count = (aud: 'parent' | 'school' | 'staff' | 'all') => articles.filter(a => (a.audience || 'parent') === aud).length;
   const visible = articles.filter(a => (a.audience || 'parent') === tab);
   const sorted = [...visible].sort((a, b) => (a.category || '').localeCompare(b.category || '') || (a.order ?? 99) - (b.order ?? 99));
 
@@ -106,7 +106,7 @@ const HelpArticlesAdmin: React.FC = () => {
       }
     } finally { setBusy(false); await load(); }
   };
-  const tabBtn = (k: 'parent' | 'school' | 'all', label: string) => (
+  const tabBtn = (k: 'parent' | 'school' | 'staff' | 'all', label: string) => (
     <button onClick={() => setTab(k)} className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${tab === k ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label} <span className="text-stone-300">{count(k)}</span></button>
   );
 
@@ -127,6 +127,7 @@ const HelpArticlesAdmin: React.FC = () => {
       <div className="inline-flex bg-stone-100 rounded-2xl p-1 mb-4">
         {tabBtn('parent', '👪 Parents')}
         {tabBtn('school', '🏫 Schools')}
+        {tabBtn('staff', '🧑‍🍳 Team')}
         {tabBtn('all', '🌐 Everyone')}
       </div>
 
@@ -178,6 +179,7 @@ const HelpArticlesAdmin: React.FC = () => {
                 <select value={editing.audience || 'parent'} onChange={e => setEditing({ ...editing, audience: e.target.value as any })} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-orange-200">
                   <option value="parent">Parents</option>
                   <option value="school">Schools</option>
+                  <option value="staff">Team (internal)</option>
                   <option value="all">Everyone</option>
                 </select>
               </div>
