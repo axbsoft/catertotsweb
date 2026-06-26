@@ -184,7 +184,37 @@ const AutomatedEmailsPanel: React.FC = () => {
   const previewCustom = async () => { setCbusy('preview'); setCmsg(null); try { const r = await caFetch({ method: 'POST', body: JSON.stringify({ preview: true, subject: editing.subject, body: editing.body }) }); const d = await r.json(); setCmsg(d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.')); } catch { setCmsg('Preview failed.'); } setCbusy(null); };
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const freqLabel = (e: any) => `${e.frequency === 'daily' ? 'Daily' : e.frequency === 'monthly' ? `Monthly · day ${e.dayOfMonth ?? 1}` : `Weekly · ${DOW[e.weekday ?? 0]}`} · ${hourLabel(e.hour)} PT`;
+  const schedLabel = (sc: any) => !sc ? '' : sc.frequency === 'daily' ? 'Daily' : sc.frequency === 'monthly' ? `Monthly · day ${sc.dayOfMonth ?? 1}` : `Weekly · ${DOW[sc.weekday ?? 5]}`;
   const audLabel = (a: string) => a === 'parent' ? 'Parents' : a === 'school' ? 'Schools' : a === 'leads' ? 'Leads' : 'Everyone';
+  // Which built-in template card is expanded for editing (null = show the grid).
+  const [openTpl, setOpenTpl] = useState<string | null>(null);
+  // Live email branding (logo, colors, footer) — so previews match the real emails.
+  const [branding, setBranding] = useState<any | null>(null);
+  useEffect(() => { (async () => { try { const t = await auth.currentUser?.getIdToken(); const r = await fetch('/api/email/branding', { headers: t ? { Authorization: `Bearer ${t}` } : {} }); const d = await r.json(); if (d?.branding) setBranding(d.branding); } catch { /* defaults below */ } })(); }, []);
+  const brand = {
+    brandColor: branding?.brandColor || '#2F8F4F', pageBg: branding?.pageBg || '#FFFCF4',
+    logoUrl: branding?.logoUrl || '', brandName: branding?.brandName || '🍎 CaterTots',
+    footerText: branding?.footerText || 'Healthy school lunches, sorted.', footerLinkText: branding?.footerLinkText || 'catertots.com',
+  };
+  // Branding-accurate email preview shell (matches the 🎨 Email branding preview).
+  const EmailPreview: React.FC<{ subject?: string; bodyHtml?: string }> = ({ subject, bodyHtml }) => (
+    <div className="rounded-2xl overflow-hidden border border-stone-100 shadow-sm" style={{ background: brand.pageBg }}>
+      <div className="p-3">
+        <div className="bg-white rounded-xl overflow-hidden border border-stone-100">
+          <div className="px-4 py-3" style={{ background: brand.brandColor }}>
+            {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-6 max-h-6 object-contain" /> : <span className="text-white font-black text-sm">{brand.brandName}</span>}
+          </div>
+          <div className="p-4">
+            <p className="font-black text-stone-800 text-base break-words">{subject || <span className="text-stone-300">Your subject…</span>}</p>
+            {bodyHtml && bodyHtml.trim()
+              ? <div className="ct-rte prose-sm max-w-none mt-2 text-stone-600 text-sm leading-relaxed break-words" dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+              : <p className="text-stone-300 text-sm mt-2">Start typing your message…</p>}
+            <p className="text-[10px] text-stone-300 mt-4 pt-3 border-t border-stone-100">{brand.footerText} · <span style={{ color: brand.brandColor }}>{brand.footerLinkText}</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
   return (
@@ -193,59 +223,93 @@ const AutomatedEmailsPanel: React.FC = () => {
         <h3 className="font-black text-stone-800 flex items-center gap-2">📧 Automated emails</h3>
         <p className="text-[13px] font-medium text-stone-500 mt-0.5">Reword the recurring emails the app sends on its own. Leave a field blank to keep the built-in default. Changes go live within ~30 seconds. Use the placeholders shown — they're filled in automatically per recipient.</p>
       </div>
-      {tpls.map(t => (
-        <div key={t.id} className={`bg-white rounded-[2rem] border p-6 shadow-sm space-y-3 ${scheds[t.id]?.enabled === false ? 'border-stone-200 opacity-75' : 'border-stone-100'}`}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h4 className="font-black text-stone-800">{t.name}</h4>
-              <p className="text-[12px] font-medium text-stone-500 mt-0.5">{t.desc}</p>
-              {t.vars?.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-1.5">Placeholders: {t.vars.map((v: string) => <code key={v} className="bg-stone-100 text-stone-600 rounded px-1.5 py-0.5 mr-1 font-mono text-[11px]">{v}</code>)}</p>}
-            </div>
-            {/* On/off — paused emails never send */}
-            <div className="flex flex-col items-end gap-1 shrink-0">
-              <button type="button" onClick={() => setSched(t.id, 'enabled', !(scheds[t.id]?.enabled !== false))} aria-label="Toggle this email on or off" className={`relative w-11 h-6 rounded-full transition-colors ${scheds[t.id]?.enabled !== false ? 'bg-brand-green' : 'bg-stone-300'}`}>
-                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${scheds[t.id]?.enabled !== false ? 'translate-x-5' : ''}`} />
-              </button>
-              <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{scheds[t.id]?.enabled !== false ? 'On' : 'Paused'}</span>
-            </div>
-          </div>
-          {/* When it sends */}
-          <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3 flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
-            <select value={scheds[t.id]?.frequency || 'daily'} onChange={e => setSched(t.id, 'frequency', e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-            {scheds[t.id]?.frequency === 'weekly' && (
-              <><span className="text-[12px] font-bold text-stone-400">on</span>
-              <select value={scheds[t.id]?.weekday ?? 5} onChange={e => setSched(t.id, 'weekday', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
-              </select></>
-            )}
-            {scheds[t.id]?.frequency === 'monthly' && (
-              <><span className="text-[12px] font-bold text-stone-400">on day</span>
-              <select value={scheds[t.id]?.dayOfMonth ?? 1} onChange={e => setSched(t.id, 'dayOfMonth', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
-              </select></>
-            )}
-          </div>
-          {t.fields.map((f: any) => (
-            <div key={f.key}>
-              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">{f.label}{!f.overridden && <span className="ml-1 normal-case tracking-normal text-stone-300">· using default</span>}</label>
-              {f.multiline
-                ? <textarea value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} rows={2} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-medium text-stone-800 resize-y outline-none focus:ring-2 focus:ring-brand-green" />
-                : <input value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />}
-            </div>
-          ))}
-          {msg[t.id] && <p className={`text-sm font-bold ${msg[t.id].startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{msg[t.id]}</p>}
-          <div className="flex gap-2 pt-1">
-            <button onClick={() => reset(t.id)} disabled={!!busy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 transition-colors disabled:opacity-40">{busy === `${t.id}:reset` ? '…' : 'Reset'}</button>
-            <button onClick={() => preview(t.id)} disabled={!!busy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:preview` ? 'Sending…' : 'Preview to me'}</button>
-            <button onClick={() => save(t.id)} disabled={!!busy} className="flex-1 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:save` ? 'Saving…' : 'Save'}</button>
-          </div>
+      {/* Built-in system emails — a card each; click to open its editor */}
+      {!openTpl && (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {tpls.map(t => {
+            const sc = scheds[t.id] || {};
+            const on = sc.enabled !== false;
+            return (
+              <div key={t.id} onClick={() => setOpenTpl(t.id)} className={`group relative rounded-2xl border p-4 transition-all cursor-pointer hover:shadow-md hover:border-brand-green/40 ${on ? 'border-stone-100 bg-white' : 'border-stone-200 bg-stone-50/60 opacity-80'}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-black text-stone-800 text-sm truncate pr-1">{t.name}</p>
+                  <button type="button" onClick={e => { e.stopPropagation(); setSched(t.id, 'enabled', !on); }} title={on ? 'On — turn off' : 'Paused — turn on'} className={`relative w-9 h-5 rounded-full shrink-0 transition-colors ${on ? 'bg-brand-green' : 'bg-stone-300'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-4' : ''}`} /></button>
+                </div>
+                <p className="text-[12px] font-medium text-stone-500 mt-1 line-clamp-2">{t.desc}</p>
+                <p className="text-[11px] font-bold text-stone-400 mt-2">{schedLabel(sc)} · system</p>
+              </div>
+            );
+          })}
         </div>
-      ))}
+      )}
+
+      {/* Built-in editor — copy + schedule + a branding-accurate live preview */}
+      {openTpl && (() => {
+        const t = tpls.find((x: any) => x.id === openTpl);
+        if (!t) return null;
+        const fieldVal = (k: string) => (vals[t.id]?.[k] ?? '') || (t.fields.find((f: any) => f.key === k)?.default || '');
+        const sample = (s: string) => String(s || '').replace(/\{day\}/g, 'Friday').replace(/\{meals\}/g, 'Mac & Cheese, Milk').replace(/\{weekStart\}/g, 'Jun 22');
+        const previewBody = `<p>${sample(fieldVal('intro'))}</p><p style="color:#a8a29e;font-size:13px">— the lunch details appear here —</p><p style="color:#a8a29e;font-size:13px">${sample(fieldVal('footer'))}</p>`;
+        const on = scheds[t.id]?.enabled !== false;
+        return (
+          <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <button onClick={() => setOpenTpl(null)} className="text-[11px] font-black uppercase tracking-wide text-stone-500 hover:text-stone-800">← All automated emails</button>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{on ? 'On' : 'Paused'}</span>
+                <button type="button" onClick={() => setSched(t.id, 'enabled', !on)} className={`relative w-11 h-6 rounded-full transition-colors ${on ? 'bg-brand-green' : 'bg-stone-300'}`}><span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''}`} /></button>
+              </div>
+            </div>
+            <div className="grid lg:grid-cols-2 gap-5">
+              <div className="space-y-3 min-w-0">
+                <div>
+                  <h4 className="font-black text-stone-800">{t.name}</h4>
+                  <p className="text-[12px] font-medium text-stone-500 mt-0.5">{t.desc}</p>
+                  {t.vars?.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-1.5">Placeholders: {t.vars.map((v: string) => <code key={v} className="bg-stone-100 text-stone-600 rounded px-1.5 py-0.5 mr-1 font-mono text-[11px]">{v}</code>)}</p>}
+                </div>
+                <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
+                  <select value={scheds[t.id]?.frequency || 'daily'} onChange={e => setSched(t.id, 'frequency', e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                  {scheds[t.id]?.frequency === 'weekly' && (
+                    <><span className="text-[12px] font-bold text-stone-400">on</span>
+                    <select value={scheds[t.id]?.weekday ?? 5} onChange={e => setSched(t.id, 'weekday', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                      {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
+                    </select></>
+                  )}
+                  {scheds[t.id]?.frequency === 'monthly' && (
+                    <><span className="text-[12px] font-bold text-stone-400">on day</span>
+                    <select value={scheds[t.id]?.dayOfMonth ?? 1} onChange={e => setSched(t.id, 'dayOfMonth', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                      {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                    </select></>
+                  )}
+                </div>
+                {t.fields.map((f: any) => (
+                  <div key={f.key}>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">{f.label}{!f.overridden && <span className="ml-1 normal-case tracking-normal text-stone-300">· using default</span>}</label>
+                    {f.multiline
+                      ? <textarea value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} rows={2} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-medium text-stone-800 resize-y outline-none focus:ring-2 focus:ring-brand-green" />
+                      : <input value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />}
+                  </div>
+                ))}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Live preview</p>
+                <div className="lg:sticky lg:top-2"><EmailPreview subject={fieldVal('heading')} bodyHtml={previewBody} /></div>
+              </div>
+            </div>
+            {msg[t.id] && <p className={`text-sm font-bold mt-3 ${msg[t.id].startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{msg[t.id]}</p>}
+            <div className="flex gap-2 mt-3 pt-3 border-t border-stone-100">
+              <button onClick={() => reset(t.id)} disabled={!!busy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 transition-colors disabled:opacity-40">{busy === `${t.id}:reset` ? '…' : 'Reset'}</button>
+              <button onClick={() => preview(t.id)} disabled={!!busy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:preview` ? 'Sending…' : 'Email me a test'}</button>
+              <button onClick={() => save(t.id)} disabled={!!busy} className="flex-1 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:save` ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Custom recurring emails you create ───────────────────────────────── */}
       <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
@@ -324,16 +388,7 @@ const AutomatedEmailsPanel: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Live preview</p>
                 <div className="lg:sticky lg:top-2">
-                  <div className="rounded-xl overflow-hidden border border-stone-200 bg-white shadow-sm">
-                    <div className="px-4 py-3 bg-brand-green"><span className="text-white font-black text-sm">🍎 CaterTots</span></div>
-                    <div className="p-4">
-                      <p className="font-black text-stone-800 text-base break-words">{editing.subject || <span className="text-stone-300">Your subject…</span>}</p>
-                      {previewBody.trim()
-                        ? <div className="ct-rte prose-sm max-w-none mt-2 text-stone-600 text-sm leading-relaxed break-words" dangerouslySetInnerHTML={{ __html: previewBody }} />
-                        : <p className="text-stone-300 text-sm mt-2">Start typing your message…</p>}
-                      <p className="text-[10px] text-stone-300 mt-4 pt-3 border-t border-stone-100">Healthy school lunches, sorted. · catertots.com</p>
-                    </div>
-                  </div>
+                  <EmailPreview subject={editing.subject} bodyHtml={previewBody} />
                   <p className="text-[11px] font-medium text-stone-400 mt-2">{audLabel(editing.audience)} · {freqLabel(editing)}. {'{firstName}'} shows the recipient's name (previewed as “Yaz”).</p>
                 </div>
               </div>
@@ -1281,6 +1336,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         const sig = String(d?.signature || '');
         setEmailSignature(sig);
         setEmailSigEnabled(!!sig.trim()); // default on when they already have one
+        // Complex (table/image/styled) signatures must stay in HTML mode — the
+        // rich-text Editor can't represent them and would flatten the layout.
+        if (/<(table|img)\b|style\s*=/i.test(sig)) setSigHtmlMode(true);
         setSigKey(k => k + 1);
       } catch { /* ignore */ } finally { setSigLoaded(true); }
     })();
@@ -7550,12 +7608,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                                 <input ref={sigFileRef} type="file" accept=".html,.htm,text/html" className="hidden" onChange={e => { onSigFile(e.target.files?.[0]); e.target.value = ''; }} />
                                                 <textarea value={emailSignature} onChange={e => setEmailSignature(e.target.value)} onPaste={onSigPaste} rows={6} placeholder="Paste your signature HTML here — or copy your signature from Gmail/Outlook and paste it; the formatting is kept." className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-mono text-[12px] text-stone-700 resize-y outline-none focus:ring-2 focus:ring-brand-green leading-snug" />
-                                                <p className="text-[11px] font-medium text-stone-400">Upload an exported .html signature, or paste a copied one to keep its exact formatting. The Editor tab may simplify pasted designs.</p>
+                                                {/* Faithful preview — renders the raw HTML exactly as it'll appear in emails. */}
+                                                {emailSignature.trim() && (
+                                                    <div>
+                                                        <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1">Preview</p>
+                                                        <div className="bg-white border border-stone-200 rounded-xl p-3 overflow-x-auto" dangerouslySetInnerHTML={{ __html: emailSignature }} />
+                                                    </div>
+                                                )}
+                                                <p className="text-[11px] font-medium text-stone-400">Upload an exported .html signature, or paste a copied one to keep its exact formatting. (The Editor tab is for simple typed signatures — it flattens pasted designs, so keep complex ones here in HTML.)</p>
                                             </>
                                         ) : (
+                                            <>
                                             <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[140px] flex items-center justify-center text-sm font-bold text-stone-400">Loading…</div>}>
                                                 <RichTextEditor key={`sig-${sigKey}`} value={emailSignature} onChange={setEmailSignature} placeholder={"Jane Doe\nKitchen Manager · CaterTots\njane@catertots.com"} />
                                             </Suspense>
+                                            <p className="text-[11px] font-medium text-stone-400">Typing a simple signature here is fine. Pasting a designed signature (logo, social icons, columns)? Use the <b className="font-black text-stone-500">HTML</b> tab so the layout is kept.</p>
+                                            </>
                                         )}
                                         <div className="flex items-center gap-2">
                                             <button onClick={saveSignature} disabled={sigBusy} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-40">{sigBusy ? 'Saving…' : 'Save signature'}</button>
