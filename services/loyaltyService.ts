@@ -3,9 +3,6 @@
 // parent's points/credit refresh on their own via the live user-doc subscription.
 import { auth } from '../lib/firebase';
 
-export const POINTS_PER_DOLLAR = 100;   // 100 pts = $1 (must match api/_lib/loyalty)
-export const MIN_REDEEM_POINTS = 500;   // generic points→credit floor ($5)
-
 // Rewards catalog — mirrors api/_lib/loyalty (the SERVER is authoritative on redeem;
 // this copy is only for display). Keep the two in sync.
 export interface LoyaltyReward {
@@ -55,5 +52,4 @@ const callRedeem = async (body: Record<string, unknown>): Promise<RedeemResult> 
   }
 };
 
-export const redeemPoints = (points: number): Promise<RedeemResult> => callRedeem({ points });
 export const redeemReward = (rewardId: string): Promise<RedeemResult> => callRedeem({ rewardId });

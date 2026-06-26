@@ -112,7 +112,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const handleRemoveCoupon = () => { setAppliedCoupon(null); setCouponInput(''); setCouponError(''); };
 
   // Menu View State
-  const [menuViewMonth, setMenuViewMonth] = useState(new Date());
   const [viewItemDetails, setViewItemDetails] = useState<MenuItem | null>(null);
 
   // History View State
@@ -131,13 +130,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [editYearEnd, setEditYearEnd] = useState('');
   // Live availability of the parent access code (must be unique across schools).
   const [codeStatus, setCodeStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
-  // Contact = the person who manages this school account (separate from the school itself).
-  const [editContactName, setEditContactName] = useState('');
-  const [editContactPhone, setEditContactPhone] = useState('');
-  const [editContactAddress, setEditContactAddress] = useState('');
-  const [editContactCity, setEditContactCity] = useState('');
-  const [editContactState, setEditContactState] = useState('');
-  const [editContactZip, setEditContactZip] = useState('');
 
   // First-run onboarding (until the school year is set, we can't tell when they're on break).
   const needsOnboarding = !user.schoolYearStart;
@@ -246,12 +238,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           setEditSchoolAddress(assignedSchool.address);
           setEditSchoolPhone(assignedSchool.phone || '');
           setEditSchoolCode(assignedSchool.code);
-          setEditContactName(user.name || '');
-          setEditContactPhone(user.phone || '');
-          setEditContactAddress(user.address || '');
-          setEditContactCity(user.city || '');
-          setEditContactState(user.state || '');
-          setEditContactZip(user.zip || '');
           setEditYearStart(user.schoolYearStart ? user.schoolYearStart.slice(0, 10) : '');
           setEditYearEnd(user.schoolYearEnd ? user.schoolYearEnd.slice(0, 10) : '');
       }
@@ -388,11 +374,6 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
           ...(editYearEnd ? { schoolYearEnd: new Date(editYearEnd + 'T23:59:59').toISOString() } : {}),
       });
       setShowSchoolModal(false);
-  };
-
-  const copyToClipboard = () => {
-      navigator.clipboard.writeText(assignedSchool.code);
-      alert(`Copied ${assignedSchool.code} to clipboard!`);
   };
 
   const getDailyMenuIds = (dateStr: string) => {

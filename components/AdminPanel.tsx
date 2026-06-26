@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
-import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
+import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -802,7 +802,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setDishRatingFilter('all');
       setSelectedDish(item);
   };
-  const [activityFilter, setActivityFilter] = useState<'orders' | 'credit' | 'menu'>('orders');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   // --- ORDERS REPORT (Plan-B label printing / big order database) ---
@@ -1721,15 +1720,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return { problems, checkedKids: relevantKids.length };
   }, [menuContext, users, menuSchedule, menuItems, plannerDays]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, setContent: (val: string) => void) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-          if (evt.target?.result) setContent(evt.target.result as string);
-      };
-      reader.readAsText(file);
-  };
 
   const downloadTemplate = (type: 'menu') => {
       let headers = '';
@@ -2975,31 +2965,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
   };
 
-  const processCsv = () => {
-      const lines = csvText.split('\n');
-      let count = 0;
-      lines.forEach((line, index) => {
-          if (!line.trim() || index === 0 && line.toLowerCase().includes('name')) return;
-          const cols = line.split(',');
-          if (cols.length >= 3) {
-              const newItem: MenuItem = {
-                  id: Math.random().toString(36).substr(2, 9),
-                  name: cols[0].trim(),
-                  category: (cols[1].trim() as any) || 'entree',
-                  price: parseFloat(cols[2]) || 0,
-                  description: cols[3]?.trim() || '',
-                  tags: cols[4] ? cols[4].split('|').map(t => t.trim()) : [],
-                  image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
-                  nutrition: { calories: 0, protein: '0g', carbs: '0g', fat: '0g', allergens: [] }
-              };
-              onAddMenuItem(newItem);
-              count++;
-          }
-      });
-      alert(`Imported ${count} menu items successfully.`);
-      setShowImportModal(false);
-      setCsvText('');
-  };
 
   const renderTemplateLibrary = () => (
       <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col p-8 relative">

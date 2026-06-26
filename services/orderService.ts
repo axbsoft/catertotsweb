@@ -1,6 +1,6 @@
 
 import { db, auth } from '../lib/firebase';
-import { setDoc, updateDoc, doc, getDoc, collection, writeBatch } from 'firebase/firestore';
+import { setDoc, updateDoc, doc, getDoc, writeBatch } from 'firebase/firestore';
 import { OrderDetail, User, MenuItem, BulkOrder, PortionSize } from '../types';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { getRefundRate, slugifyOption } from '../constants';

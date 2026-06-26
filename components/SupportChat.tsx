@@ -42,8 +42,6 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [sending, setSending] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const panelRef = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastTypeRef = useRef(0);
@@ -156,7 +154,6 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   return (
     <>
       <button
-        ref={btnRef}
         onClick={toggle}
         title="Chat with us"
         aria-label="Chat with support"
@@ -177,7 +174,6 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
       {loaded && createPortal(
         <div className={`fixed inset-0 z-[2000] pointer-events-none ${open ? 'block' : 'hidden'}`}>
           <div
-            ref={panelRef}
             className="pointer-events-auto absolute inset-0 sm:inset-y-4 sm:right-4 sm:left-auto sm:w-[384px] sm:max-w-[92vw] bg-[#FFFCF4] dark:bg-stone-800 sm:rounded-[1.75rem] shadow-2xl ring-1 ring-black/5 overflow-hidden flex flex-col animate-in fade-in sm:slide-in-from-right-6 duration-200"
           >
             {/* Header — branded */}

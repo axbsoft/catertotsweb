@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { auth, db } from '../lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
-import { doc, setDoc, collection, getDocs, query, limit } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { Role } from '../types';
 import { getPendingReferrer, clearPendingReferrer } from '../services/referralService';
 import { validateSchoolCode } from '../services/schoolService';

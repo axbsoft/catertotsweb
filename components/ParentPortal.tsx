@@ -374,8 +374,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // one menu here means every price, picker, total and label below reflects it automatically.
   const menuItems = useMemo(() => foldStandardsIntoMenu(rawMenuItems, activeSchoolDiet), [rawMenuItems, activeSchoolDiet]);
 
-  // NEW: Detail View State
-  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'VEGETARIAN' | 'GLUTEN_FREE'>('ALL');
   // Customizer: dietary filter chips + which same-school siblings to also order for.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);
   // Acknowledgment that a parent has seen an allergen warning (non-strict children).
@@ -927,7 +925,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
         } else {
             setMealSelection({ entreeId: null, sideIds: [], drinkId: null, familyTrayId: null, birthdayTreatId: null, notes: '', portionSize: activeStudent.portionSize, selectedOptions: {} });
         }
-        setCategoryFilter('ALL');
         setDietaryFilter([]);
         setCoOrderIds([]);
         setCoDropdownOpen(false);

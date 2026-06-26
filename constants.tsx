@@ -355,10 +355,6 @@ export const includedStandardOptions = (item?: MenuItem | null, schoolStandards:
     return (item?.options || []).filter(o => stds.includes(o.id));
 };
 
-// Total $ a school's certification folds into an item's base price.
-export const includedStandardDelta = (item?: MenuItem | null, schoolStandards: string[] = []) =>
-    includedStandardOptions(item, schoolStandards).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
-
 // Produce the menu a CERTIFIED school actually sees: for every item that offers the
 // school's standard as an upgrade, fold that upgrade's price into the base (every portion)
 // and drop it as a toggle — because the whole menu already meets the standard. Items with
@@ -623,11 +619,6 @@ export const isSchoolOnBreak = (start?: string, end?: string, now: Date = new Da
     if (isNaN(s) || isNaN(e)) return false;
     return t < s || t > e;
 };
-
-export const MOCK_STUDENTS: Student[] = [
-  { id: 'st1', name: 'Emma Johnson', schoolId: '1', grade: '2nd', allergies: ['Peanuts'], strictMode: true, portionSize: 'Junior', birthday: '2018-01-20', subscription: undefined },
-  { id: 'st2', name: 'Liam Johnson', schoolId: '1', grade: 'Kinder', allergies: [], strictMode: false, portionSize: 'Junior', birthday: '2020-05-15', subscription: undefined },
-];
 
 // Helper to assign realistic images based on keywords
 const getFoodImage = (name: string, category: string): string => {

@@ -31,52 +31,6 @@ async function startServer() {
     res.json({ status: "alive" });
   });
 
-  // Create a secure PaymentIntent for an order checkout
-  app.post("/api/stripe/create-payment-intent", async (req, res) => {
-    try {
-      const { amount, orderIds } = req.body;
-      
-      if (!amount || typeof amount !== 'number' || amount <= 0) {
-        res.status(400).json({ error: "Invalid amount specified." });
-        return;
-      }
-
-      console.log(`[Stripe Backend] Requesting PaymentIntent for $${amount.toFixed(2)} [Orders: ${orderIds?.join(", ") || "none"}]`);
-
-      const stripe = getStripe();
-      if (!stripe) {
-        // Safe simulation mode if API keys are missing/mock
-        res.json({
-          mockMode: true,
-          clientSecret: "mock_client_secret_" + Math.random().toString(36).substring(2),
-          message: "Demo Stripe PaymentIntent created successfully."
-        });
-        return;
-      }
-
-      // We convert amount to cents for Stripe
-      const amountInCents = Math.round(amount * 100);
-
-      const paymentIntent = await stripe.paymentIntents.create({
-        amount: amountInCents,
-        currency: "usd",
-        metadata: {
-          orderIds: orderIds ? orderIds.join(",") : "",
-        },
-        payment_method_types: ["card"],
-      });
-
-      res.json({
-        clientSecret: paymentIntent.client_secret,
-        message: "STripe PaymentIntent created."
-      });
-
-    } catch (err: any) {
-      console.error("[Stripe Backend Error]:", err);
-      res.status(500).json({ error: err.message || "Failed to create PaymentIntent." });
-    }
-  });
-
   // Create a secure Subscription flow
   app.post("/api/stripe/create-subscription", async (req, res) => {
     try {

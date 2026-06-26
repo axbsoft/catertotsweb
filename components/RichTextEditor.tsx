@@ -8,7 +8,7 @@
 // CaterTots email shell (emailLayout's bodyHtml) on the server. An empty document
 // emits '' so the existing "Enter a message." validation keeps working.
 import React, { useCallback, useState, useRef } from 'react';
-import { useEditor, EditorContent, Editor, Node, mergeAttributes } from '@tiptap/react';
+import { useEditor, EditorContent, Node, mergeAttributes } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
