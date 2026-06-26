@@ -10,6 +10,12 @@ import { enforceRateLimit, clientIp } from "./_lib/rateLimit.js";
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export default async function handler(req: any, res: any) {
+  // Public form — allow it to be posted from any site (e.g. the WordPress marketing
+  // site). Handle the CORS preflight before anything else.
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") { res.status(204).end(); return; }
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
   const body = parseBody(req);
 

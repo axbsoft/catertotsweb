@@ -219,12 +219,17 @@ const AutomatedEmailsPanel: React.FC = () => {
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
-        <h3 className="font-black text-stone-800 flex items-center gap-2">📧 Automated emails</h3>
-        <p className="text-[13px] font-medium text-stone-500 mt-0.5">Reword the recurring emails the app sends on its own. Leave a field blank to keep the built-in default. Changes go live within ~30 seconds. Use the placeholders shown — they're filled in automatically per recipient.</p>
-      </div>
-      {/* Built-in system emails — a card each; click to open its editor */}
-      {!openTpl && (
+      {!openTpl && !editing && (
+        <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-black text-stone-800 flex items-center gap-2">📧 Automated emails</h3>
+            <p className="text-[13px] font-medium text-stone-500 mt-0.5">Emails the app sends on a schedule — the built-in ones plus any you create. Click a card to edit it. Use <code className="bg-stone-100 text-stone-600 rounded px-1 font-mono text-[11px]">{'{firstName}'}</code> to personalize. Changes go live within ~30 seconds.</p>
+          </div>
+          <button onClick={() => { setEditing({ ...BLANK }); setCmsg(null); }} className="shrink-0 px-4 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors">+ New</button>
+        </div>
+      )}
+      {/* One unified grid — built-in system emails + your own; click a card to edit */}
+      {!openTpl && !editing && (
         <div className="grid sm:grid-cols-2 gap-3">
           {tpls.map(t => {
             const sc = scheds[t.id] || {};
@@ -240,6 +245,18 @@ const AutomatedEmailsPanel: React.FC = () => {
               </div>
             );
           })}
+          {customs.map(e => (
+            <div key={e.id} className={`group relative rounded-2xl border p-4 transition-all cursor-pointer hover:shadow-md hover:border-brand-green/40 ${e.enabled === false ? 'border-stone-200 bg-stone-50/60 opacity-80' : 'border-stone-100 bg-white'}`} onClick={() => { setEditing({ ...BLANK, ...e }); setCmsg(null); }}>
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-black text-stone-800 text-sm truncate pr-1">{e.name || e.subject || 'Untitled'}</p>
+                <button onClick={ev => { ev.stopPropagation(); toggleCustom(e); }} title={e.enabled === false ? 'Paused — turn on' : 'On — turn off'} className={`relative w-9 h-5 rounded-full shrink-0 transition-colors ${e.enabled === false ? 'bg-stone-300' : 'bg-brand-green'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${e.enabled === false ? '' : 'translate-x-4'}`} /></button>
+              </div>
+              <p className="text-[12px] font-medium text-stone-500 truncate mt-1">{e.subject || '—'}</p>
+              <p className="text-[11px] font-bold text-stone-400 mt-2">{freqLabel(e)}</p>
+              <p className="text-[11px] font-bold text-stone-400">{audLabel(e.audience)}{e.lastSentAt ? ` · last sent ${new Date(e.lastSentAt).toLocaleDateString()}` : ''}</p>
+              <button onClick={ev => { ev.stopPropagation(); deleteCustom(e.id); }} title="Delete" className="absolute bottom-3 right-3 text-stone-300 hover:text-brand-red opacity-0 group-hover:opacity-100 transition-opacity text-sm font-black">✕</button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -311,18 +328,8 @@ const AutomatedEmailsPanel: React.FC = () => {
         );
       })()}
 
-      {/* ── Custom recurring emails you create ───────────────────────────────── */}
-      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="font-black text-stone-800 flex items-center gap-2">✨ Your automated emails</h3>
-            <p className="text-[13px] font-medium text-stone-500 mt-0.5">Compose your own email once and have it sent automatically on a schedule. Use <code className="bg-stone-100 text-stone-600 rounded px-1 font-mono text-[11px]">{'{firstName}'}</code> to personalize.</p>
-          </div>
-          {!editing && <button onClick={() => { setEditing({ ...BLANK }); setCmsg(null); }} className="shrink-0 px-4 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors">+ New</button>}
-        </div>
-
-        {/* Editor — form on the left, live preview on the right */}
-        {editing && (() => {
+      {/* Editor for a custom automated email (opened from a card or “+ New”) */}
+      {editing && (() => {
           const previewBody = String(editing.body || '').replace(/\{first_?name\}/gi, 'Yaz');
           return (
           <div className="rounded-2xl border border-brand-green/30 bg-emerald-50/30 p-4">
@@ -403,26 +410,6 @@ const AutomatedEmailsPanel: React.FC = () => {
           </div>
           );
         })()}
-
-        {/* Card grid — click a card to edit it */}
-        {!editing && (customs.length === 0
-          ? <p className="text-sm text-stone-400 font-medium text-center py-6">No automated emails yet. Create one with “+ New”.</p>
-          : <div className="grid sm:grid-cols-2 gap-3">
-              {customs.map(e => (
-                <div key={e.id} className={`group relative rounded-2xl border p-4 transition-all cursor-pointer hover:shadow-md hover:border-brand-green/40 ${e.enabled === false ? 'border-stone-200 bg-stone-50/60 opacity-80' : 'border-stone-100 bg-white'}`} onClick={() => { setEditing({ ...BLANK, ...e }); setCmsg(null); }}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-black text-stone-800 text-sm truncate pr-1">{e.name || e.subject || 'Untitled'}</p>
-                    <button onClick={ev => { ev.stopPropagation(); toggleCustom(e); }} title={e.enabled === false ? 'Paused — turn on' : 'On — turn off'} className={`relative w-9 h-5 rounded-full shrink-0 transition-colors ${e.enabled === false ? 'bg-stone-300' : 'bg-brand-green'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${e.enabled === false ? '' : 'translate-x-4'}`} /></button>
-                  </div>
-                  <p className="text-[12px] font-medium text-stone-500 truncate mt-1">{e.subject || '—'}</p>
-                  <p className="text-[11px] font-bold text-stone-400 mt-2">{freqLabel(e)}</p>
-                  <p className="text-[11px] font-bold text-stone-400">{audLabel(e.audience)}{e.lastSentAt ? ` · last sent ${new Date(e.lastSentAt).toLocaleDateString()}` : ''}</p>
-                  <button onClick={ev => { ev.stopPropagation(); deleteCustom(e.id); }} title="Delete" className="absolute bottom-3 right-3 text-stone-300 hover:text-brand-red opacity-0 group-hover:opacity-100 transition-opacity text-sm font-black">✕</button>
-                </div>
-              ))}
-            </div>
-        )}
-      </div>
     </div>
   );
 };
@@ -995,6 +982,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const setLeadStatus = async (key: string, status: string) => {
       setLeadsData(prev => prev ? { demand: prev.demand.map(g => g.key === key ? { ...g, status } : g), inquiries: prev.inquiries.map(i => i.key === key ? { ...i, status } : i) } : prev);
       try { const t = await auth.currentUser?.getIdToken(); await fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ key, status }) }); } catch { /* best-effort */ }
+  };
+  const deleteLead = async (key: string, label?: string) => {
+      if (!window.confirm(`Delete this lead${label ? ` (${label})` : ''}? This can't be undone.`)) return;
+      setLeadsData(prev => prev ? { demand: prev.demand.filter(g => g.key !== key), inquiries: prev.inquiries.filter(i => i.key !== key) } : prev);
+      try { const t = await auth.currentUser?.getIdToken(); await fetch('/api/leads', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ delete: key }) }); } catch { /* best-effort */ }
   };
   const [integStatus, setIntegStatus] = useState<any | null>(null);
   const [integDetail, setIntegDetail] = useState<string | null>(null); // which integration is open (grid → detail)
@@ -4581,6 +4573,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         <span className="w-20 text-right text-[12px] font-bold text-stone-500 hidden sm:block">{g.estStudents > 0 ? `~${g.estStudents}` : '—'}</span>
                                                         <span className="w-16 text-right text-[12px] font-bold text-emerald-600 hidden sm:block">{joined || '—'}</span>
                                                         <span className="w-24 flex justify-center" onClick={e => e.stopPropagation()}><StatusSelect k={g.key} value={g.status} /></span>
+                                                        <button type="button" onClick={e => { e.stopPropagation(); deleteLead(g.key, g.schoolName); }} title="Delete this lead" aria-label="Delete this lead" className="shrink-0 p-1.5 rounded-lg text-stone-300 hover:text-brand-red hover:bg-rose-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
                                                     </div>
                                                     {open && (
                                                         <div className="px-4 pb-3 pt-1 bg-stone-50/40 flex flex-wrap gap-1.5">
@@ -4619,6 +4612,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </button>
                                             )}
                                             <span className="shrink-0"><StatusSelect k={l.key} value={l.status} /></span>
+                                            <button type="button" onClick={() => deleteLead(l.key, l.school || l.name)} title="Delete this lead" aria-label="Delete this lead" className="shrink-0 p-1.5 rounded-lg text-stone-300 hover:text-brand-red hover:bg-rose-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
                                         </div>
                                     ))}
                                 </div>

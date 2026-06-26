@@ -22,6 +22,26 @@ export default async function handler(req: any, res: any) {
   try {
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+
+      // Delete a lead. inquiry:<id> → one sales-page lead. school:<norm> → a whole
+      // demand group (all the parent waitlist requests for that school).
+      const del = String(body.delete || "").trim();
+      if (del) {
+        if (del.startsWith("inquiry:")) {
+          await db.collection("school_leads").doc(del.slice("inquiry:".length)).delete().catch(() => {});
+        } else if (del.startsWith("school:")) {
+          const reqs = await db.collection("school_requests").get();
+          const batch = db.batch();
+          reqs.forEach((d: any) => { const r = d.data() || {}; if (`school:${r.schoolNameNorm || norm(r.schoolName)}` === del) batch.delete(d.ref); });
+          await batch.commit().catch(() => {});
+        } else if (del.startsWith("request:")) {
+          await db.collection("school_requests").doc(del.slice("request:".length)).delete().catch(() => {});
+        } else { res.status(400).json({ error: "Unknown lead key." }); return; }
+        await db.collection("lead_status").doc(del).delete().catch(() => {});
+        res.status(200).json({ ok: true });
+        return;
+      }
+
       const key = String(body.key || "").trim();
       const status = String(body.status || "").trim();
       if (!key || !STATUSES.includes(status)) { res.status(400).json({ error: "Provide a lead key and a valid status." }); return; }
