@@ -965,6 +965,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ mode, brief: opts.brief, current: opts.current, subject: emailBlast.subject }),
     });
+    // A non-JSON response means the endpoint isn't deployed (Vercel serves an HTML 404),
+    // so surface that clearly instead of a raw "Unexpected token '<'" parse error.
+    if (!(r.headers.get('content-type') || '').includes('application/json')) {
+      throw new Error(r.status === 404
+        ? 'AI endpoint not found on this deployment yet. If you just deployed, wait for it to finish and refresh.'
+        : `AI request failed (HTTP ${r.status}). The server may still be deploying.`);
+    }
     const d = await r.json();
     if (d?.configured === false) throw new Error('AI isn’t set up on the server yet (add OPENAI_API_KEY).');
     if (!r.ok || !d.ok) throw new Error(d?.error || 'AI request failed.');
