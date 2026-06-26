@@ -51,7 +51,7 @@ function parseAddress(s: string): { name: string; address: string } {
   return { name: "", address: String(s || "").trim() };
 }
 
-export async function sendEmail(opts: { to: string | string[]; subject: string; html: string; text?: string; replyTo?: string }): Promise<boolean> {
+export async function sendEmail(opts: { to: string | string[]; cc?: string | string[]; subject: string; html: string; text?: string; replyTo?: string }): Promise<boolean> {
   try {
     const from = process.env.EMAIL_FROM;
     let token = String(process.env.ZEPTOMAIL_TOKEN || "").trim();
@@ -60,6 +60,7 @@ export async function sendEmail(opts: { to: string | string[]; subject: string; 
     if (!(await emailsEnabled())) { console.warn("sendEmail: blocked by comms kill switch"); return false; }
     const to = (Array.isArray(opts.to) ? opts.to : [opts.to]).filter(Boolean);
     if (to.length === 0) return false;
+    const cc = (Array.isArray(opts.cc) ? opts.cc : opts.cc ? [opts.cc] : []).filter(Boolean);
 
     // Token may be stored with or without the "Zoho-enczapikey " prefix.
     if (!/^zoho-enczapikey/i.test(token)) token = `Zoho-enczapikey ${token}`;
@@ -69,6 +70,7 @@ export async function sendEmail(opts: { to: string | string[]; subject: string; 
     const body: any = {
       from: { address: f.address, name: f.name || "CaterTots" },
       to: to.map((a) => ({ email_address: { address: a } })),
+      ...(cc.length ? { cc: cc.map((a) => ({ email_address: { address: a } })) } : {}),
       subject: opts.subject,
       htmlbody: opts.html,
       ...(opts.text ? { textbody: opts.text } : {}),

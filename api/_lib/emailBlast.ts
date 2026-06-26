@@ -31,6 +31,7 @@ export interface BlastParams {
   copyToSelf?: boolean;
   includeSignature?: boolean; // append the sender's saved email signature
   directEmails?: { email: string; name?: string }[]; // explicit one-off targets (a single customer/lead)
+  cc?: { email: string; name?: string }[]; // manual carbon-copies — get one shared copy of the message
   senderEmail?: string;
   sentByUid?: string;
   sentByName?: string;
@@ -112,6 +113,13 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
       const html = await buildHtml(u);
       return sendEmail({ to: u.email, subject, html }).then((ok) => { ok ? sent++ : failed++; }).catch(() => { failed++; });
     }));
+  }
+
+  // Manual carbon-copies (from the composer's Cc field): the To recipients above each
+  // got their own personalized email, so the Cc people get a single shared copy.
+  const ccList = (p.cc || []).map((c: any) => String(c?.email || "").trim()).filter(Boolean);
+  if (ccList.length > 0) {
+    await sendEmail({ to: ccList, subject, html: await buildHtml({ id: p.sentByUid }) }).catch(() => {});
   }
 
   if (p.copyToSelf && p.senderEmail) {

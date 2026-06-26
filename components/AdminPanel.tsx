@@ -823,11 +823,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
   const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
-  // One-off target set by a mail icon on a customer/lead row — emails just this person.
-  const [directRecipient, setDirectRecipient] = useState<{ email: string; name?: string } | null>(null);
+  // Manual recipients — typed into the To/Cc fields, or added via a mail icon on a
+  // customer/lead row. When any exist, these become the exact recipients (To each get
+  // their own personalized email; Cc get one shared copy) and the audience is bypassed.
+  const [manualTo, setManualTo] = useState<{ email: string; name?: string }[]>([]);
+  const [manualCc, setManualCc] = useState<{ email: string; name?: string }[]>([]);
+  const [toInput, setToInput] = useState('');
+  const [ccInput, setCcInput] = useState('');
+  const [showCc, setShowCc] = useState(false);
+  const hasManualRecipients = manualTo.length > 0 || manualCc.length > 0;
+  const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
+  // Accept either "name@x.com" or "Jane Doe <name@x.com>".
+  const parseRecipient = (raw: string): { email: string; name?: string } | null => {
+    const s = String(raw || '').trim().replace(/[,;]+$/, '').trim();
+    if (!s) return null;
+    const m = s.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+    const email = (m ? m[2] : s).trim();
+    const name = m ? m[1].replace(/^"|"$/g, '').trim() : '';
+    if (!isValidEmail(email)) return null;
+    return { email, name: name || undefined };
+  };
+  const addRecipient = (which: 'to' | 'cc', raw: string): boolean => {
+    const r = parseRecipient(raw);
+    if (!r) return false;
+    const setter = which === 'to' ? setManualTo : setManualCc;
+    setter(prev => prev.some(p => p.email.toLowerCase() === r.email.toLowerCase()) ? prev : [...prev, r]);
+    return true;
+  };
+  const removeRecipient = (which: 'to' | 'cc', email: string) => {
+    const setter = which === 'to' ? setManualTo : setManualCc;
+    setter(prev => prev.filter(p => p.email.toLowerCase() !== email.toLowerCase()));
+  };
   const composeEmailTo = (email: string, name?: string) => {
     if (!email) return;
-    setDirectRecipient({ email, name });
+    setManualTo(prev => prev.some(p => p.email.toLowerCase() === email.toLowerCase()) ? prev : [...prev, { email, name }]);
     setMarketingView('email');
     onSetActiveTab?.('marketing');
   };
@@ -870,6 +899,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const onSigPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const html = e.clipboardData.getData('text/html');
     if (html && html.trim()) { e.preventDefault(); setEmailSignature(sanitizeSigHtml(html)); }
+  };
+  // Upload an exported signature (.html) — read it, sanitize, drop it into the HTML box.
+  const sigFileRef = useRef<HTMLInputElement>(null);
+  const onSigFile = (file?: File | null) => {
+    if (!file) return;
+    if (!/\.html?$/i.test(file.name) && file.type !== 'text/html') { setSigMsg('Choose an .html file.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setEmailSignature(sanitizeSigHtml(String(reader.result || ''))); setSigHtmlMode(true); setSigMsg('✓ HTML loaded — review below, then Save signature.'); };
+    reader.onerror = () => setSigMsg('Couldn’t read that file.');
+    reader.readAsText(file);
   };
   useEffect(() => {
     if (marketingView !== 'email' || sigLoaded) return;
@@ -938,8 +977,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [emailPickPeople, setEmailPickPeople] = useState(false);             // narrow to specific people
   const [emailDeselected, setEmailDeselected] = useState<Set<string>>(new Set()); // ids unchecked in the picker
   const [emailPeopleSearch, setEmailPeopleSearch] = useState('');
-  // Everyone the current audience + school filter matches (and who has an email).
+  // Distinct lead emails (parent waitlist + school enquiries) for the "Leads" audience.
+  const leadEmails = useMemo(() => {
+    if (!leadsData) return [] as { email: string; name?: string }[];
+    const map = new Map<string, string>();
+    (leadsData.demand || []).forEach((g: any) => (g.parents || []).forEach((p: any) => { if (p.email) map.set(String(p.email).toLowerCase(), p.name || ''); }));
+    (leadsData.inquiries || []).forEach((i: any) => { if (i.email) map.set(String(i.email).toLowerCase(), i.name || ''); });
+    return Array.from(map, ([email, name]) => ({ email, name }));
+  }, [leadsData]);
+  // Everyone the current audience + school filter matches (and who has an email). For the
+  // Leads audience the candidates are the lead emails (no user docs), shaped like users so
+  // the people-picker below can reuse the same UI — their "id" IS their email.
   const emailBlastCandidates = useMemo(() => {
+    if (emailBlast.audience === 'leads') return leadEmails.map(l => ({ id: l.email, name: l.name, email: l.email, role: 'LEAD' } as any));
     const set = new Set(emailBlast.schoolIds);
     return users.filter(u => {
       const role = String(u.role);
@@ -953,20 +1003,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!u.email) return false;
       return true;
     });
-  }, [users, emailBlast.audience, emailBlast.schoolIds]);
+  }, [users, emailBlast.audience, emailBlast.schoolIds, leadEmails]);
   // Actual recipients = candidates minus anyone unchecked in the picker.
   const emailBlastRecipientList = useMemo(
     () => emailPickPeople ? emailBlastCandidates.filter(u => !emailDeselected.has(u.id)) : emailBlastCandidates,
     [emailBlastCandidates, emailPickPeople, emailDeselected]
   );
-  // Distinct lead emails (parent waitlist + school enquiries) for the "Leads" audience.
-  const leadEmails = useMemo(() => {
-    if (!leadsData) return [] as { email: string; name?: string }[];
-    const map = new Map<string, string>();
-    (leadsData.demand || []).forEach((g: any) => (g.parents || []).forEach((p: any) => { if (p.email) map.set(String(p.email).toLowerCase(), p.name || ''); }));
-    (leadsData.inquiries || []).forEach((i: any) => { if (i.email) map.set(String(i.email).toLowerCase(), i.name || ''); });
-    return Array.from(map, ([email, name]) => ({ email, name }));
-  }, [leadsData]);
   // Load leads when the Leads audience is chosen in the composer (count + server resolve).
   useEffect(() => {
     if (marketingView !== 'email' || emailBlast.audience !== 'leads' || leadsData || leadsLoading) return;
@@ -975,31 +1017,52 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       try { const t = await auth.currentUser?.getIdToken(); const r = await fetch('/api/leads', { headers: t ? { Authorization: `Bearer ${t}` } : {} }); const d = await r.json(); if (d?.ok) setLeadsData({ demand: d.demand || [], inquiries: d.inquiries || [] }); } catch { /* ignore */ } finally { setLeadsLoading(false); }
     })();
   }, [marketingView, emailBlast.audience, leadsData, leadsLoading]);
-  const emailBlastRecipients = directRecipient ? 1 : (emailBlast.audience === 'leads' ? leadEmails.length : emailBlastRecipientList.length);
+  const emailBlastRecipients = hasManualRecipients ? manualTo.length : emailBlastRecipientList.length;
+  const resetComposer = () => {
+    setEmailBlast(b => ({ ...b, subject: '', body: '' }));
+    setEmailComposerKey(k => k + 1);
+    setManualTo([]); setManualCc([]); setToInput(''); setCcInput(''); setShowCc(false);
+  };
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
     if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
-    if (!test && emailBlastRecipients === 0) { setEmailBlastMsg('No recipients selected.'); return; }
+    // Commit anything still half-typed in the To/Cc boxes so a click on Send doesn't drop it.
+    let toList = manualTo, ccList = manualCc;
+    const pt = parseRecipient(toInput); if (pt && !toList.some(p => p.email.toLowerCase() === pt.email.toLowerCase())) { toList = [...toList, pt]; setManualTo(toList); setToInput(''); }
+    const pc = parseRecipient(ccInput); if (pc && !ccList.some(p => p.email.toLowerCase() === pc.email.toLowerCase())) { ccList = [...ccList, pc]; setManualCc(ccList); setCcInput(''); }
+    const manualMode = toList.length > 0 || ccList.length > 0;
+    if (manualMode && toList.length === 0) { setEmailBlastMsg('Add at least one “To” recipient.'); return; }
+    const recipientCount = manualMode ? toList.length : emailBlastRecipientList.length;
+    if (!test && recipientCount === 0) { setEmailBlastMsg('No recipients selected.'); return; }
     const scheduling = !test && !!emailBlastSendAt;
-    if (!test && !confirm(scheduling ? `Schedule this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'} for ${new Date(emailBlastSendAt).toLocaleString()}?` : `Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
+    if (!test && !confirm(scheduling ? `Schedule this email to ${recipientCount} recipient${recipientCount === 1 ? '' : 's'}${ccList.length ? ` (+${ccList.length} cc)` : ''} for ${new Date(emailBlastSendAt).toLocaleString()}?` : `Send this email to ${recipientCount} recipient${recipientCount === 1 ? '' : 's'}${ccList.length ? ` (+${ccList.length} cc)` : ''}? This sends immediately.`)) return;
     setEmailBlastBusy(test ? 'test' : 'send');
     setEmailBlastMsg(null);
     try {
       const token = await auth.currentUser?.getIdToken();
-      // When the user narrowed to specific people, send an explicit id list; otherwise
-      // let the server resolve the whole audience.
-      const userIds = (!directRecipient && emailBlast.audience !== 'leads' && emailPickPeople) ? emailBlastRecipientList.map(u => u.id) : undefined;
-      const directEmails = directRecipient ? [directRecipient] : undefined;
+      // Manual To/Cc → explicit recipients. Otherwise: a narrowed people-picker sends an
+      // explicit list (lead emails for the Leads audience, user ids for everyone else),
+      // and a wide-open audience lets the server resolve the whole list.
+      let userIds: string[] | undefined;
+      let directEmails: { email: string; name?: string }[] | undefined;
+      let cc: { email: string; name?: string }[] | undefined;
+      if (manualMode) {
+        directEmails = toList;
+        if (ccList.length) cc = ccList;
+      } else if (emailPickPeople) {
+        if (emailBlast.audience === 'leads') directEmails = emailBlastRecipientList.map(u => ({ email: u.email, name: u.name }));
+        else userIds = emailBlastRecipientList.map(u => u.id);
+      }
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, directEmails, copyToSelf: emailBlastCopyMe, includeSignature: emailSigEnabled, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, directEmails, cc, copyToSelf: emailBlastCopyMe, includeSignature: emailSigEnabled, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
-      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setEmailBlastSendAt(''); fetchBlastHistory(); }
-      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setDirectRecipient(null); fetchBlastHistory(); }
+      else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${recipientCount} recipient${recipientCount === 1 ? '' : 's'}.`); resetComposer(); setEmailBlastSendAt(''); fetchBlastHistory(); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); resetComposer(); fetchBlastHistory(); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
   };
@@ -6926,16 +6989,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
                             BELOW the audience/recipient column on mobile so Send stays last. */}
                         <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
-                                    <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
-                                </div>
-                                {/* Canned email templates — open the card manager (use / add / edit / delete). */}
-                                <button onClick={() => setShowEmailTemplates(true)} className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors bg-stone-100 text-stone-600 hover:bg-stone-200">
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
-                                    Templates
-                                </button>
+                            <div>
+                                <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
                             </div>
 
                             <div>
@@ -6943,10 +6998,54 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <input value={emailBlast.subject} onChange={e => setEmailBlast(b => ({ ...b, subject: e.target.value }))} placeholder="No school lunch this Friday" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
                             </div>
 
+                            {/* To / Cc — type recipients directly (for staff who'd rather not use the
+                                audience list), or they fill in from the ✉ icons on Customers / Leads. */}
+                            <div>
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">To <span className="normal-case tracking-normal text-stone-300">· type an email, or use the ✉ icons on Customers / Leads</span></label>
+                                    {!showCc && <button type="button" onClick={() => setShowCc(true)} className="text-[10px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">+ Cc</button>}
+                                </div>
+                                <div className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-2.5 flex flex-wrap items-center gap-1.5 focus-within:ring-2 focus-within:ring-brand-green">
+                                    {manualTo.map(r => (
+                                        <span key={r.email} title={r.email} className="inline-flex items-center gap-1 bg-white border border-stone-200 rounded-lg pl-2 pr-1 py-1 text-[12px] font-bold text-stone-700 max-w-full">
+                                            <span className="truncate">{r.name || r.email}</span>
+                                            <button type="button" onClick={() => removeRecipient('to', r.email)} aria-label={`Remove ${r.email}`} className="text-stone-300 hover:text-brand-red px-0.5 leading-none text-base">×</button>
+                                        </span>
+                                    ))}
+                                    <input value={toInput} onChange={e => setToInput(e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); if (addRecipient('to', toInput)) setToInput(''); } else if (e.key === 'Backspace' && !toInput && manualTo.length) { removeRecipient('to', manualTo[manualTo.length - 1].email); } }}
+                                        onBlur={() => { if (toInput.trim() && addRecipient('to', toInput)) setToInput(''); }}
+                                        placeholder={manualTo.length ? 'Add another…' : 'name@example.com'} className="flex-1 min-w-[140px] bg-transparent py-1 px-1 text-sm font-bold text-stone-800 outline-none" />
+                                </div>
+                                {toInput && !parseRecipient(toInput) && <p className="text-[11px] font-bold text-brand-red mt-1">Enter a valid email like name@example.com</p>}
+                                {showCc && (
+                                    <div className="mt-2">
+                                        <div className="flex items-center justify-between mb-1.5">
+                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Cc <span className="normal-case tracking-normal text-stone-300">· they get one shared copy</span></label>
+                                            <button type="button" onClick={() => { setShowCc(false); setManualCc([]); setCcInput(''); }} className="text-[10px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red">Remove Cc</button>
+                                        </div>
+                                        <div className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-2.5 flex flex-wrap items-center gap-1.5 focus-within:ring-2 focus-within:ring-brand-green">
+                                            {manualCc.map(r => (
+                                                <span key={r.email} title={r.email} className="inline-flex items-center gap-1 bg-white border border-stone-200 rounded-lg pl-2 pr-1 py-1 text-[12px] font-bold text-stone-700 max-w-full">
+                                                    <span className="truncate">{r.name || r.email}</span>
+                                                    <button type="button" onClick={() => removeRecipient('cc', r.email)} aria-label={`Remove ${r.email}`} className="text-stone-300 hover:text-brand-red px-0.5 leading-none text-base">×</button>
+                                                </span>
+                                            ))}
+                                            <input value={ccInput} onChange={e => setCcInput(e.target.value)}
+                                                onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); if (addRecipient('cc', ccInput)) setCcInput(''); } else if (e.key === 'Backspace' && !ccInput && manualCc.length) { removeRecipient('cc', manualCc[manualCc.length - 1].email); } }}
+                                                onBlur={() => { if (ccInput.trim() && addRecipient('cc', ccInput)) setCcInput(''); }}
+                                                placeholder="cc@example.com" className="flex-1 min-w-[140px] bg-transparent py-1 px-1 text-sm font-bold text-stone-800 outline-none" />
+                                        </div>
+                                        {ccInput && !parseRecipient(ccInput) && <p className="text-[11px] font-bold text-brand-red mt-1">Enter a valid email like name@example.com</p>}
+                                    </div>
+                                )}
+                                {hasManualRecipients && <p className="text-[11px] font-medium text-stone-400 mt-1.5">Sending to the people above — the audience list on the right is ignored. Clear To/Cc to email a whole audience instead.</p>}
+                            </div>
+
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· format it, add a button, or insert {'{firstName}'}</span></label>
                                 <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-stone-50 min-h-[200px] flex items-center justify-center text-sm font-bold text-stone-400">Loading editor…</div>}>
-                                    <RichTextEditor key={emailComposerKey} value={emailBlast.body} onChange={html => setEmailBlast(b => ({ ...b, body: html }))} placeholder="Hi {firstName}, a quick heads-up about lunch this week…" aiRun={aiRun} onAiSubject={(s) => setEmailBlast(b => ({ ...b, subject: s }))} />
+                                    <RichTextEditor key={emailComposerKey} value={emailBlast.body} onChange={html => setEmailBlast(b => ({ ...b, body: html }))} placeholder="Hi {firstName}, a quick heads-up about lunch this week…" aiRun={aiRun} onAiSubject={(s) => setEmailBlast(b => ({ ...b, subject: s }))} onTemplates={() => setShowEmailTemplates(true)} />
                                 </Suspense>
                             </div>
 
@@ -6975,8 +7074,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                         {sigHtmlMode ? (
                                             <>
+                                                <div className="flex items-center gap-2">
+                                                    <button type="button" onClick={() => sigFileRef.current?.click()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">
+                                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12L8 8m4-4l4 4" /></svg>
+                                                        Upload .html
+                                                    </button>
+                                                    <span className="text-[11px] font-medium text-stone-400">or paste below</span>
+                                                </div>
+                                                <input ref={sigFileRef} type="file" accept=".html,.htm,text/html" className="hidden" onChange={e => { onSigFile(e.target.files?.[0]); e.target.value = ''; }} />
                                                 <textarea value={emailSignature} onChange={e => setEmailSignature(e.target.value)} onPaste={onSigPaste} rows={6} placeholder="Paste your signature HTML here — or copy your signature from Gmail/Outlook and paste it; the formatting is kept." className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-mono text-[12px] text-stone-700 resize-y outline-none focus:ring-2 focus:ring-brand-green leading-snug" />
-                                                <p className="text-[11px] font-medium text-stone-400">Paste a copied signature to keep its exact formatting. The Editor tab may simplify pasted designs.</p>
+                                                <p className="text-[11px] font-medium text-stone-400">Upload an exported .html signature, or paste a copied one to keep its exact formatting. The Editor tab may simplify pasted designs.</p>
                                             </>
                                         ) : (
                                             <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[140px] flex items-center justify-center text-sm font-bold text-stone-400">Loading…</div>}>
@@ -7022,18 +7129,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}{emailPickPeople ? ' selected' : ''}</p>
                             </div>
 
-                            {/* One-off target chosen from a customer/lead row. */}
-                            {directRecipient && (
+                            {/* Manual To/Cc set above — those are the recipients; audience is bypassed. */}
+                            {hasManualRecipients && (
                                 <div className="bg-white rounded-[2rem] border border-brand-green/30 p-5 shadow-sm">
-                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5">Emailing</p>
-                                    <p className="text-sm font-black text-stone-800 truncate">{directRecipient.name || directRecipient.email}</p>
-                                    <p className="text-[11px] font-bold text-stone-400 truncate">{directRecipient.email}</p>
-                                    <button onClick={() => setDirectRecipient(null)} className="mt-3 text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">← Choose an audience instead</button>
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5">Emailing your To list</p>
+                                    <p className="text-sm font-bold text-stone-600">{manualTo.length} recipient{manualTo.length === 1 ? '' : 's'}{manualCc.length ? ` · ${manualCc.length} cc` : ''}, set above the message.</p>
+                                    <button onClick={() => { setManualTo([]); setManualCc([]); setToInput(''); setCcInput(''); setShowCc(false); }} className="mt-3 text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">← Email an audience instead</button>
                                 </div>
                             )}
 
                             {/* Who gets it — audience, school targeting & specific people */}
-                            {!directRecipient && (
+                            {!hasManualRecipients && (
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm space-y-4">
                                 <h4 className="text-sm font-black text-stone-700 font-display">Who gets it</h4>
 
@@ -7074,13 +7180,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </div>
                                 )}
 
-                                {/* Choose specific people — narrow the audience down to individuals (not for leads) */}
-                                {emailBlast.audience !== 'leads' && (
+                                {/* Choose specific people — narrow the audience (incl. leads) down to individuals */}
                                 <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3.5">
                                     <label className="flex items-center justify-between gap-3 cursor-pointer">
                                         <span className="min-w-0">
-                                            <span className="text-sm font-black text-stone-700">Choose specific people</span>
-                                            <span className="block text-[12px] font-medium text-stone-500 mt-0.5">Off = email the whole {emailBlast.audience === 'school' ? 'school list' : 'audience'} above. On = pick exactly who gets it.</span>
+                                            <span className="text-sm font-black text-stone-700">Choose specific {emailBlast.audience === 'leads' ? 'leads' : 'people'}</span>
+                                            <span className="block text-[12px] font-medium text-stone-500 mt-0.5">Off = email the whole {emailBlast.audience === 'school' ? 'school list' : emailBlast.audience === 'leads' ? 'leads list' : 'audience'} above. On = pick exactly who gets it.</span>
                                         </span>
                                         <button type="button" onClick={() => setEmailPickPeople(v => !v)} aria-label="Choose specific people" className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${emailPickPeople ? 'bg-brand-green' : 'bg-stone-300'}`}>
                                             <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${emailPickPeople ? 'translate-x-5' : ''}`} />
@@ -7116,7 +7221,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     )}
                                 </div>
-                                )}
                             </div>
                             )}
                         </div>

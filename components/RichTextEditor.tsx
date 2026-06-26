@@ -63,6 +63,7 @@ interface Props {
   // the typed brief; the other modes rewrite what's already in the editor.
   aiRun?: (mode: 'draft' | 'improve' | 'shorten' | 'friendlier' | 'grammar', opts: { current: string; brief: string }) => Promise<{ subject?: string; body: string }>;
   onAiSubject?: (subject: string) => void; // lets a generated draft also set the subject
+  onTemplates?: () => void; // when provided, a "Templates" button appears next to AI
 }
 
 const iconBtn = 'w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black text-stone-500 hover:bg-stone-100 transition-colors';
@@ -95,7 +96,7 @@ const ButtonIcon = (
   </svg>
 );
 
-const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, onAiSubject }) => {
+const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, onAiSubject, onTemplates }) => {
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -226,8 +227,15 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, 
         <Btn onClick={addButton} title="CTA button">{ButtonIcon}</Btn>
         <span className="w-px h-5 bg-stone-200 mx-1" />
         <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => insertToken('{firstName}')} title="Insert recipient's first name" className="px-2 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:bg-stone-100 transition-colors">+ First name</button>
+        <div className="ml-auto flex items-center gap-1">
+        {onTemplates && (
+          <button type="button" onMouseDown={e => e.preventDefault()} onClick={onTemplates} title="Email templates" className="flex items-center gap-1 px-2.5 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-500 hover:bg-stone-100 transition-colors">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+            <span className="hidden sm:inline">Templates</span>
+          </button>
+        )}
         {aiRun && (
-          <div className="relative ml-auto">
+          <div className="relative">
             <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setAiOpen(o => !o); setAiErr(null); }} title="AI assist" className={`flex items-center gap-1 px-2.5 h-8 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${aiOpen ? 'bg-brand-green text-white' : 'text-brand-green hover:bg-emerald-50'}`}>
               <span>✨</span> AI
             </button>
@@ -260,6 +268,7 @@ const RichTextEditor: React.FC<Props> = ({ value, onChange, placeholder, aiRun, 
             )}
           </div>
         )}
+        </div>
       </div>
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) onPickImage(f); e.target.value = ''; }} />
       <EditorContent editor={editor} />
