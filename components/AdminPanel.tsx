@@ -140,6 +140,28 @@ const EmailBrandingPanel: React.FC = () => {
 
 // Automated-email copy editor (Admin / Super Admin) — reword the recurring emails
 // the app sends on its own (daily lunch, weekly summary). Backed by /api/email/copy.
+// Branding-accurate email preview shell (matches the 🎨 Email branding preview).
+// Module-level so it isn't recreated each render — otherwise the live preview (and its
+// logo image) would remount on every keystroke.
+const EmailPreviewShell: React.FC<{ brand: any; subject?: string; bodyHtml?: string }> = ({ brand, subject, bodyHtml }) => (
+  <div className="rounded-2xl overflow-hidden border border-stone-100 shadow-sm" style={{ background: brand.pageBg }}>
+    <div className="p-3">
+      <div className="bg-white rounded-xl overflow-hidden border border-stone-100">
+        <div className="px-4 py-3" style={{ background: brand.brandColor }}>
+          {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-6 max-h-6 object-contain" /> : <span className="text-white font-black text-sm">{brand.brandName}</span>}
+        </div>
+        <div className="p-4">
+          <p className="font-black text-stone-800 text-base break-words">{subject || <span className="text-stone-300">Your subject…</span>}</p>
+          {bodyHtml && bodyHtml.trim()
+            ? <div className="ct-rte prose-sm max-w-none mt-2 text-stone-600 text-sm leading-relaxed break-words" dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+            : <p className="text-stone-300 text-sm mt-2">Start typing your message…</p>}
+          <p className="text-[10px] text-stone-300 mt-4 pt-3 border-t border-stone-100">{brand.footerText} · <span style={{ color: brand.brandColor }}>{brand.footerLinkText}</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 const AutomatedEmailsPanel: React.FC = () => {
   const [tpls, setTpls] = useState<any[] | null>(null);
   const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
@@ -196,26 +218,6 @@ const AutomatedEmailsPanel: React.FC = () => {
     logoUrl: branding?.logoUrl || '', brandName: branding?.brandName || '🍎 CaterTots',
     footerText: branding?.footerText || 'Healthy school lunches, sorted.', footerLinkText: branding?.footerLinkText || 'catertots.com',
   };
-  // Branding-accurate email preview shell (matches the 🎨 Email branding preview).
-  const EmailPreview: React.FC<{ subject?: string; bodyHtml?: string }> = ({ subject, bodyHtml }) => (
-    <div className="rounded-2xl overflow-hidden border border-stone-100 shadow-sm" style={{ background: brand.pageBg }}>
-      <div className="p-3">
-        <div className="bg-white rounded-xl overflow-hidden border border-stone-100">
-          <div className="px-4 py-3" style={{ background: brand.brandColor }}>
-            {brand.logoUrl ? <img src={brand.logoUrl} alt="" className="h-6 max-h-6 object-contain" /> : <span className="text-white font-black text-sm">{brand.brandName}</span>}
-          </div>
-          <div className="p-4">
-            <p className="font-black text-stone-800 text-base break-words">{subject || <span className="text-stone-300">Your subject…</span>}</p>
-            {bodyHtml && bodyHtml.trim()
-              ? <div className="ct-rte prose-sm max-w-none mt-2 text-stone-600 text-sm leading-relaxed break-words" dangerouslySetInnerHTML={{ __html: bodyHtml }} />
-              : <p className="text-stone-300 text-sm mt-2">Start typing your message…</p>}
-            <p className="text-[10px] text-stone-300 mt-4 pt-3 border-t border-stone-100">{brand.footerText} · <span style={{ color: brand.brandColor }}>{brand.footerLinkText}</span></p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
   return (
     <div className="space-y-5">
@@ -320,7 +322,7 @@ const AutomatedEmailsPanel: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Live preview</p>
-                <div className="lg:sticky lg:top-2"><EmailPreview subject={fieldVal('heading')} bodyHtml={previewBody} /></div>
+                <div className="lg:sticky lg:top-2"><EmailPreviewShell brand={brand} subject={fieldVal('heading')} bodyHtml={previewBody} /></div>
               </div>
             </div>
             {msg[t.id] && <p className={`text-sm font-bold mt-3 ${msg[t.id].startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{msg[t.id]}</p>}
@@ -400,7 +402,7 @@ const AutomatedEmailsPanel: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Live preview</p>
                 <div className="lg:sticky lg:top-2">
-                  <EmailPreview subject={editing.subject} bodyHtml={previewBody} />
+                  <EmailPreviewShell brand={brand} subject={editing.subject} bodyHtml={previewBody} />
                   <p className="text-[11px] font-medium text-stone-400 mt-2">{audLabel(editing.audience)} · {freqLabel(editing)}. {'{firstName}'} shows the recipient's name (previewed as “Yaz”).</p>
                 </div>
               </div>

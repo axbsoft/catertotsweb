@@ -291,7 +291,10 @@ const Layout: React.FC<LayoutProps> = ({
         ...allAdminTabs.filter(tab => tab.id === 'drivers' && tab.roles.includes(userRole)).map(toNav),
       ]
     : [];
-  const activeAdminLabel = adminNav.find(i => i.active)?.label || 'Dashboard';
+  // Views reachable outside the sidebar (e.g. the guide opens from the account menu,
+  // support from the inbox button) still get a proper top-bar title.
+  const offNavLabels: Record<string, string> = { guide: 'Staff guide', support: 'Support' };
+  const activeAdminLabel = adminNav.find(i => i.active)?.label || offNavLabels[currentAdminView as string] || 'Dashboard';
   // Preserve declaration order, but cluster items under their group header.
   const adminNavGroups: { group: string; items: AdminNavItem[] }[] = [];
   adminNav.forEach(item => {
