@@ -1065,6 +1065,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     } catch { setContractsList([]); }
   }, []);
   useEffect(() => { if (activeTab === 'admin' && reportView === 'contracts') loadContracts(); }, [activeTab, reportView, loadContracts]);
+  // Customer 360 drawer — click a customer's name to see their info in one place.
+  const [customerDrawer, setCustomerDrawer] = useState<User | null>(null);
+  const [drawerTab, setDrawerTab] = useState<'overview' | 'orders' | 'contracts' | 'invoices'>('overview');
+  const [drawerAgreement, setDrawerAgreement] = useState<any | null>(null);
+  const openCustomer = async (u: User) => {
+    setCustomerDrawer(u); setDrawerTab('overview'); setDrawerAgreement(null);
+    if (u.role === Role.SCHOOL_ADMIN) {
+      try { const t = await auth.currentUser?.getIdToken(); const r = await fetch(`/api/school/agreement?schoolId=${encodeURIComponent(u.id)}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} }); const d = await r.json(); setDrawerAgreement(d?.agreement || null); } catch { /* ignore */ }
+    }
+  };
   const openAgreementAdmin = async (u: User) => {
       setAgreementSchool(u);
       setAgreementData(null);
@@ -3514,7 +3524,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const selectable = isSupportAdmin && u.id !== currentUser?.id;
     const checked = selectedUserIds.has(u.id);
     return (
-    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end items-center gap-1">{(u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && u.email && (<button onClick={() => composeEmailTo(u.email!, u.name)} title="Email this customer" className="p-2 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></button>)}{(() => {
+    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5"><button onClick={() => openCustomer(u)} title="View profile" className="hover:text-brand-green hover:underline decoration-dotted underline-offset-2 transition-colors text-left">{u.name || 'Unknown'}</button>{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end items-center gap-1">{(u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && u.email && (<button onClick={() => composeEmailTo(u.email!, u.name)} title="Email this customer" className="p-2 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></button>)}{(() => {
                         const acts: RowAction[] = [];
                         if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         const isCustomer = u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN;
@@ -7721,6 +7731,104 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
             </div>
         )}
+
+        {/* Customer 360 drawer — orders, contracts, invoices in one place */}
+        {customerDrawer && (() => {
+            const u = customerDrawer;
+            const isSchool = u.role === Role.SCHOOL_ADMIN;
+            const myOrders = (isSchool ? (bulkOrders || []).filter(o => o.schoolId === u.id) : (orders || []).filter(o => o.userId === u.id))
+                .slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 25);
+            const invoices = isSchool ? (bulkOrders || []).filter(o => o.schoolId === u.id && (o.paymentStatus === 'invoiced' || o.paymentStatus === 'paid')).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))) : [];
+            const outstanding = invoices.filter(o => o.paymentStatus === 'invoiced').reduce((s, o) => s + (o.totalPrice || 0), 0);
+            const tabs: ('overview' | 'orders' | 'contracts' | 'invoices')[] = isSchool ? ['overview', 'orders', 'contracts', 'invoices'] : ['overview', 'orders'];
+            const end = drawerAgreement?.terms?.serviceEndDate || drawerAgreement?.termsSnapshot?.serviceEndDate;
+            const endDays = end ? Math.ceil((new Date(end + 'T12:00:00').getTime() - Date.now()) / 86400000) : null;
+            const fmtD = (d?: string) => d ? new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+            const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => <div className="flex justify-between gap-3 py-1.5 border-b border-stone-50 last:border-0"><span className="text-[12px] font-bold text-stone-400">{k}</span><span className="text-[13px] font-bold text-stone-700 text-right">{v}</span></div>;
+            return (
+                <div className="fixed inset-0 z-[115] flex justify-end bg-stone-900/40 backdrop-blur-sm animate-in fade-in" onClick={() => setCustomerDrawer(null)}>
+                    <div className="w-full max-w-md h-full bg-white shadow-2xl border-l border-stone-100 flex flex-col animate-in slide-in-from-right" onClick={e => e.stopPropagation()}>
+                        <div className="px-6 py-5 border-b border-stone-100 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap"><h3 className="font-black text-stone-800 text-lg font-display truncate">{isSchool ? (u.schoolName || u.name) : u.name}</h3><span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></div>
+                                <p className="text-[12px] font-medium text-stone-400 truncate">{u.email || 'No email'}{u.phone ? ` · ${u.phone}` : ''}</p>
+                            </div>
+                            <button onClick={() => setCustomerDrawer(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center shrink-0">✕</button>
+                        </div>
+                        <div className="px-6 py-3 border-b border-stone-50 flex flex-wrap gap-2">
+                            {u.email && <button onClick={() => { composeEmailTo(u.email!, u.name); setCustomerDrawer(null); }} className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors">✉ Email</button>}
+                            <button onClick={() => onImpersonate(u.id)} className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors">View as →</button>
+                            {isSchool && <button onClick={() => { setCustomerDrawer(null); openBillingModal(u); }} className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors">Billing</button>}
+                        </div>
+                        <div className="px-6 pt-3 flex gap-1 border-b border-stone-100">
+                            {tabs.map(t => <button key={t} onClick={() => setDrawerTab(t)} className={`px-3 py-2 text-[11px] font-black uppercase tracking-wide transition-colors ${drawerTab === t ? 'text-stone-800 border-b-2 border-brand-green' : 'text-stone-400 hover:text-stone-600'}`}>{t}</button>)}
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                            {drawerTab === 'overview' && (
+                                <div className="bg-stone-50 rounded-2xl p-4">
+                                    {isSchool ? (<>
+                                        <Row k="School code" v={u.schoolCode || '—'} />
+                                        <Row k="Billing method" v={(u.billingMethod || 'both')} />
+                                        <Row k="Pay by check" v={u.allowCheck ? 'Allowed' : 'No'} />
+                                        {(u.dietaryCertifications || []).length > 0 && <Row k="Certifications" v={u.dietaryCertifications!.join(' · ')} />}
+                                        <Row k="Outstanding" v={<span className={outstanding > 0 ? 'text-brand-red' : 'text-emerald-600'}>${outstanding.toFixed(2)}</span>} />
+                                        <Row k="Agreement" v={drawerAgreement ? (drawerAgreement.status === 'signed' ? '✅ Signed' : drawerAgreement.status === 'sent' ? '✍️ Awaiting' : 'Draft') : '—'} />
+                                    </>) : (<>
+                                        <Row k="Credit balance" v={`$${(u.creditBalance || 0).toFixed(2)}`} />
+                                        <Row k="Students" v={(u.students || []).length} />
+                                        {(u.students || []).map(s => <Row key={s.id} k={s.name || 'Student'} v={`${s.grade ?? ''}${s.subscription?.status === 'active' ? ' · ★ Club' : ''}`} />)}
+                                    </>)}
+                                </div>
+                            )}
+                            {drawerTab === 'orders' && (
+                                myOrders.length === 0 ? <p className="text-sm text-stone-400 font-medium text-center py-10">No orders yet.</p> :
+                                <div className="divide-y divide-stone-50">
+                                    {myOrders.map((o: any) => (
+                                        <div key={o.id} className="flex items-center justify-between gap-3 py-2.5">
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-stone-800 truncate">{isSchool ? `${(o.items || []).reduce((s: number, it: any) => s + (Number(it.quantity) || 0), 0)} meals` : (o.entreeName || 'Meal')}{o.invoiceNumber ? <span className="text-stone-400"> · {o.invoiceNumber}</span> : ''}</p>
+                                                <p className="text-[11px] font-bold text-stone-400">{fmtD(o.date)} · <span className={o.status === 'cancelled' ? 'text-rose-500' : o.status === 'confirmed' || o.status === 'delivered' ? 'text-emerald-600' : 'text-amber-600'}>{o.status}</span>{o.paymentStatus ? ` · ${o.paymentStatus}` : ''}</p>
+                                            </div>
+                                            <span className="font-black text-stone-800 text-sm shrink-0">${(o.totalPrice || 0).toFixed(2)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            {drawerTab === 'contracts' && isSchool && (
+                                <div className="space-y-3">
+                                    {drawerAgreement ? (
+                                        <div className="bg-stone-50 rounded-2xl p-4">
+                                            <Row k="Status" v={drawerAgreement.status === 'signed' ? '✅ Signed' : drawerAgreement.status === 'sent' ? '✍️ Awaiting signature' : 'Draft'} />
+                                            <Row k="Service period" v={drawerAgreement.terms?.servicePeriod || '—'} />
+                                            {drawerAgreement.signerName && <Row k="Signed by" v={`${drawerAgreement.signerName}${drawerAgreement.signedAt ? ` · ${fmtD(drawerAgreement.signedAt)}` : ''}`} />}
+                                            {end && <Row k="Expires" v={<span className={endDays != null && endDays < 0 ? 'text-brand-red' : endDays != null && endDays <= 30 ? 'text-amber-600' : 'text-stone-700'}>{fmtD(end)}{endDays != null ? ` · ${endDays < 0 ? `expired ${-endDays}d` : `${endDays}d left`}` : ''}</span>} />}
+                                        </div>
+                                    ) : <p className="text-sm text-stone-400 font-medium text-center py-6">No agreement yet.</p>}
+                                    <button onClick={() => { setCustomerDrawer(null); openAgreementAdmin(u); }} className="w-full py-3 bg-stone-900 hover:bg-black text-white rounded-2xl text-[11px] font-black uppercase tracking-widest transition-colors">{drawerAgreement?.status === 'signed' ? 'Renew / view agreement' : 'Set up agreement'}</button>
+                                </div>
+                            )}
+                            {drawerTab === 'invoices' && isSchool && (
+                                invoices.length === 0 ? <p className="text-sm text-stone-400 font-medium text-center py-10">No invoices yet.</p> :
+                                <div className="divide-y divide-stone-50">
+                                    {invoices.map((o: any) => (
+                                        <div key={o.id} className="flex items-center justify-between gap-3 py-2.5">
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-stone-800 truncate">{o.invoiceNumber || o.stripeInvoiceNumber || fmtD(o.date)}</p>
+                                                <p className="text-[11px] font-bold text-stone-400">{fmtD(o.date)}{o.dueDate ? ` · due ${fmtD(o.dueDate)}` : ''}</p>
+                                            </div>
+                                            <div className="text-right shrink-0">
+                                                <span className="font-black text-stone-800 text-sm">${(o.totalPrice || 0).toFixed(2)}</span>
+                                                <p className={`text-[10px] font-black uppercase tracking-wide ${o.paymentStatus === 'paid' ? 'text-emerald-600' : 'text-amber-600'}`}>{o.paymentStatus}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        })()}
 
         {/* School team management (CaterTots admin) */}
         {teamSchoolId && (
