@@ -64,7 +64,9 @@ const iconBtn = 'w-8 h-8 rounded-lg flex items-center justify-center text-sm fon
 const activeBtn = 'w-8 h-8 rounded-lg flex items-center justify-center text-sm font-black bg-brand-green/10 text-brand-green';
 
 const Btn: React.FC<{ active?: boolean; onClick: () => void; title: string; children: React.ReactNode }> = ({ active, onClick, title, children }) => (
-  <button type="button" title={title} onMouseDown={e => e.preventDefault()} onClick={onClick} className={active ? activeBtn : iconBtn}>{children}</button>
+  // aria-label mirrors title so icon-only buttons (whose SVGs are aria-hidden) still
+  // have a guaranteed accessible name for screen readers.
+  <button type="button" title={title} aria-label={title} onMouseDown={e => e.preventDefault()} onClick={onClick} className={active ? activeBtn : iconBtn}>{children}</button>
 );
 
 // Inline toolbar icons — stroke uses currentColor so active/inactive coloring just works.

@@ -6783,7 +6783,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {/* EMAIL BLAST — real email to a customer audience (announcements/operational) */}
                 {marketingView === 'email' && (
                     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start max-w-5xl animate-in fade-in">
-                        <div className="min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
+                        {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
+                            BELOW the audience/recipient column on mobile so Send stays last. */}
+                        <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
                             <div>
                                 <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
                                 <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
@@ -6800,7 +6802,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <RichTextEditor key={emailComposerKey} value={emailBlast.body} onChange={html => setEmailBlast(b => ({ ...b, body: html }))} placeholder="Hi {firstName}, a quick heads-up about lunch this week…" />
                                 </Suspense>
                             </div>
-
 
                             <label className="flex items-center gap-2.5 cursor-pointer">
                                 <input type="checkbox" checked={emailBlastCopyMe} onChange={e => setEmailBlastCopyMe(e.target.checked)} className="w-4 h-4 rounded accent-brand-green" />
@@ -6829,8 +6830,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
 
-                        {/* Side rail — recipient count + audience targeting */}
-                        <div className="min-w-0 space-y-4">
+                        {/* Side rail — recipient count + audience targeting. On mobile this
+                            column sits ABOVE the compose card so the Send button stays last. */}
+                        <div className="order-1 lg:order-2 min-w-0 space-y-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm text-center">
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Will reach</p>
                                 <p className="text-4xl font-black font-display text-stone-800 mt-1">{emailBlastRecipients}</p>
