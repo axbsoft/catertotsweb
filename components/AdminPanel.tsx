@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
-import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
+import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS, EMAIL_BLAST_TEMPLATES, EmailBlastTemplate } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -824,6 +824,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
   // Bumped to force the rich-text editor to remount (and clear) after a send.
   const [emailComposerKey, setEmailComposerKey] = useState(0);
+  const [showEmailTemplates, setShowEmailTemplates] = useState(false);
+  // Pre-fill the composer from a starter template (overwrites — confirm if there's content).
+  const applyEmailTemplate = (t: EmailBlastTemplate) => {
+    if ((emailBlast.subject.trim() || emailBlast.body.trim()) && !window.confirm('Replace the current subject and message with this template?')) return;
+    setEmailBlast(b => ({ ...b, subject: t.subject, body: t.body }));
+    setEmailComposerKey(k => k + 1); // remount the editor so it loads the template body
+    setShowEmailTemplates(false);
+  };
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -6794,9 +6802,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
                             BELOW the audience/recipient column on mobile so Send stays last. */}
                         <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
-                            <div>
-                                <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
-                                <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
+                                    <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
+                                </div>
+                                {/* Canned email templates — pre-fill the subject + message, then edit. */}
+                                <div className="relative shrink-0">
+                                    <button onClick={() => setShowEmailTemplates(s => !s)} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${showEmailTemplates ? 'bg-brand-green text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}>
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                                        Templates
+                                    </button>
+                                    {showEmailTemplates && (
+                                        <>
+                                            <div className="fixed inset-0 z-20" onClick={() => setShowEmailTemplates(false)} />
+                                            <div className="absolute right-0 top-full mt-2 w-80 max-w-[88vw] bg-white rounded-2xl shadow-xl border border-stone-100 z-30 max-h-96 overflow-y-auto p-2 animate-in fade-in zoom-in-95 origin-top-right">
+                                                <div className="px-3 py-2 sticky top-0 bg-white border-b border-stone-100"><span className="text-[11px] font-black uppercase tracking-widest text-stone-400">Email templates</span></div>
+                                                <div className="p-1 space-y-1.5 mt-1">
+                                                    {EMAIL_BLAST_TEMPLATES.map(t => (
+                                                        <button key={t.id} onClick={() => applyEmailTemplate(t)} className="w-full text-left bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-xl p-3 transition-colors flex items-start gap-2.5">
+                                                            <span className="text-lg shrink-0">{t.emoji}</span>
+                                                            <span className="min-w-0">
+                                                                <span className="block text-sm font-black text-stone-700">{t.name}</span>
+                                                                <span className="block text-[11px] text-stone-400 font-medium truncate">{t.subject}</span>
+                                                            </span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
                             </div>
 
                             <div>

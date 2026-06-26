@@ -360,6 +360,41 @@ export const STARTER_HELP_ARTICLES: HelpArticle[] = [
   },
 ];
 
+// Starter email-blast templates — pick one to pre-fill the composer (subject + body).
+// Body is lightweight semantic HTML (the rich-text editor parses it on load); {firstName}
+// personalizes per recipient. Staff edit freely after inserting.
+export interface EmailBlastTemplate { id: string; name: string; emoji: string; subject: string; body: string; }
+export const EMAIL_BLAST_TEMPLATES: EmailBlastTemplate[] = [
+  {
+    id: 'no-lunch-friday', emoji: '🚫', name: 'No lunch this Friday', subject: 'No school lunch this Friday',
+    body: `<p>Hi {firstName},</p><p>A quick heads-up: there's <strong>no school lunch service this Friday</strong>. The menu is back to normal on Monday.</p><p>Thanks for understanding,<br>The CaterTots team</p>`,
+  },
+  {
+    id: 'holiday-break', emoji: '🎄', name: 'Holiday break schedule', subject: 'Lunch schedule over the break',
+    body: `<p>Hi {firstName},</p><p>Here's our lunch schedule for the upcoming break:</p><ul><li>Last day of service: <strong>[date]</strong></li><li>We're closed: <strong>[dates]</strong></li><li>Service resumes: <strong>[date]</strong></li></ul><p>Orders for the week we return are open now. Have a wonderful break!</p><p>— The CaterTots team</p>`,
+  },
+  {
+    id: 'new-menu', emoji: '🍎', name: 'New menu this week', subject: 'Fresh new meals on the menu this week',
+    body: `<p>Hi {firstName},</p><p>We've added some delicious new options to the menu this week — get them on the schedule before they fill up.</p><p>Open the app to browse and order this week's lunches.</p><p>Hungry yet? 🍽️<br>The CaterTots team</p>`,
+  },
+  {
+    id: 'order-reminder', emoji: '⏰', name: 'Order deadline reminder', subject: 'Last chance to order next week\'s lunches',
+    body: `<p>Hi {firstName},</p><p>Just a friendly reminder that ordering for <strong>next week closes soon</strong>. Lock in your child's lunches so they don't miss a day.</p><p>It only takes a minute in the app.</p><p>Thanks,<br>The CaterTots team</p>`,
+  },
+  {
+    id: 'allergy-form', emoji: '🥜', name: 'Allergy form / policy update', subject: 'Please review your child\'s allergy info',
+    body: `<p>Hi {firstName},</p><p>Keeping every child safe is our top priority. Please take a moment to review and update your child's allergy information in the app under their profile.</p><p>If anything has changed, update it before your next order so our kitchen prepares the right safe meal.</p><p>Thank you,<br>The CaterTots team</p>`,
+  },
+  {
+    id: 'wallet-topup', emoji: '👛', name: 'Wallet / payment reminder', subject: 'Top up your lunch wallet',
+    body: `<p>Hi {firstName},</p><p>Your lunch wallet is running low. Top up in a few taps so your child's orders go through without a hitch.</p><p>Open the app and tap your wallet to add credit.</p><p>Thanks,<br>The CaterTots team</p>`,
+  },
+  {
+    id: 'welcome', emoji: '👋', name: 'Welcome new family', subject: 'Welcome to CaterTots! 🎉',
+    body: `<p>Hi {firstName},</p><p>Welcome to CaterTots — we're so glad you're here! Here's how to get started:</p><ul><li>Add your child and their school.</li><li>Browse the menu and place your first order.</li><li>Set any allergies so we prepare safe meals.</li></ul><p>Questions? Just reply to this email — we're happy to help.</p><p>Welcome aboard,<br>The CaterTots team</p>`,
+  },
+];
+
 // Sum the price deltas for an item's selected upgrade options.
 export const itemOptionsDelta = (item?: MenuItem | null, selectedIds: string[] = []): number =>
     (item?.options || []).filter(o => selectedIds.includes(o.id)).reduce((s, o) => s + (Number(o.priceDelta) || 0), 0);
