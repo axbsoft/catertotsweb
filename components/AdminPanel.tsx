@@ -1,7 +1,6 @@
 
-import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
-const EmailDesigner = lazy(() => import('./EmailDesigner'));
 import { formatDateKey, SCHOOLS, MOCK_STUDENTS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
@@ -35,87 +34,6 @@ const downloadCsv = (filename: string, rows: (string | number | null)[][]) => {
 // QuickBooks Online panel for the Timesheets report: connect/disconnect, map
 // team members to QBO employees, and push the selected range's shifts as
 // TimeActivity records. All gated behind server config (configured:false → hint).
-// Email branding editor (Super Admin) — controls the look of every transactional email.
-const EmailBrandingPanel: React.FC = () => {
-  const [b, setB] = useState<any | null>(null);
-  const [busy, setBusy] = useState<null | 'save' | 'preview'>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const authedFetch = async (init?: RequestInit) => {
-    const token = await auth.currentUser?.getIdToken();
-    return fetch('/api/email/branding', { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
-  };
-  useEffect(() => { (async () => { try { const r = await authedFetch(); const d = await r.json(); if (d?.branding) setB(d.branding); } catch { /* leave */ } })(); }, []);
-  const set = (k: string, v: string) => setB((p: any) => ({ ...p, [k]: v }));
-  const save = async () => { setBusy('save'); setMsg(null); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify(b) }); const d = await r.json(); if (d?.ok) { setB(d.branding); setMsg('✓ Saved — all emails now use this.'); } else setMsg(d?.error || 'Save failed.'); } catch { setMsg('Save failed.'); } setBusy(null); };
-  const preview = async () => { setBusy('preview'); setMsg(null); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ ...b, preview: true }) }); const d = await r.json(); setMsg(d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.')); } catch { setMsg('Preview failed.'); } setBusy(null); };
-  if (!b) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
-  const fields: { k: string; label: string; placeholder: string; type?: string }[] = [
-    { k: 'logoUrl', label: 'Logo URL', placeholder: 'https://…/logo.png (leave blank for text wordmark)' },
-    { k: 'brandName', label: 'Wordmark text', placeholder: '🍎 CaterTots (shown when no logo)' },
-    { k: 'footerText', label: 'Footer text', placeholder: 'Healthy school lunches, sorted.' },
-    { k: 'footerLinkText', label: 'Footer link text', placeholder: 'catertots.com' },
-    { k: 'footerLinkUrl', label: 'Footer link URL', placeholder: 'https://catertots.com' },
-    { k: 'fromName', label: 'From name', placeholder: 'CaterTots (shown as the sender name)' },
-    { k: 'replyTo', label: 'Reply-to email', placeholder: 'hello@catertots.com' },
-  ];
-  return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_18rem] gap-5 items-start">
-      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
-        <div>
-          <h3 className="font-black text-stone-800 flex items-center gap-2">🎨 Email branding</h3>
-          <p className="text-[13px] font-medium text-stone-500 mt-0.5">Controls the look of <b>every</b> transactional email — receipts, reminders, digests, blasts and more. Changes apply within ~30 seconds.</p>
-        </div>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <div>
-            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Brand color</label>
-            <div className="flex items-center gap-2">
-              <input type="color" value={b.brandColor || '#2F8F4F'} onChange={e => set('brandColor', e.target.value)} className="w-10 h-10 rounded-lg border border-stone-200 bg-white cursor-pointer p-0.5" />
-              <input value={b.brandColor || ''} onChange={e => set('brandColor', e.target.value)} placeholder="#2F8F4F" className="flex-1 bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-mono text-sm text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
-            </div>
-          </div>
-          <div>
-            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Page background</label>
-            <div className="flex items-center gap-2">
-              <input type="color" value={b.pageBg || '#FFFCF4'} onChange={e => set('pageBg', e.target.value)} className="w-10 h-10 rounded-lg border border-stone-200 bg-white cursor-pointer p-0.5" />
-              <input value={b.pageBg || ''} onChange={e => set('pageBg', e.target.value)} placeholder="#FFFCF4" className="flex-1 bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-mono text-sm text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
-            </div>
-          </div>
-        </div>
-        {fields.map(f => (
-          <div key={f.k}>
-            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">{f.label}</label>
-            <input value={b[f.k] || ''} onChange={e => set(f.k, e.target.value)} placeholder={f.placeholder} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-sm text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
-          </div>
-        ))}
-        {msg && <p className={`text-sm font-bold ${msg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{msg}</p>}
-        <div className="flex gap-2">
-          <button onClick={preview} disabled={!!busy} className="px-4 py-3 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-2xl font-black uppercase text-[11px] tracking-widest transition-colors disabled:opacity-40">{busy === 'preview' ? 'Sending…' : 'Send preview to me'}</button>
-          <button onClick={save} disabled={!!busy} className="flex-1 py-3 bg-brand-green hover:bg-brand-greenDark text-white rounded-2xl font-black uppercase text-[11px] tracking-widest transition-colors disabled:opacity-40">{busy === 'save' ? 'Saving…' : 'Save branding'}</button>
-        </div>
-      </div>
-      {/* Live preview */}
-      <div className="lg:sticky lg:top-6">
-        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Preview</p>
-        <div className="rounded-2xl overflow-hidden border border-stone-100 shadow-sm" style={{ background: b.pageBg || '#FFFCF4' }}>
-          <div className="p-3">
-            <div className="bg-white rounded-xl overflow-hidden border border-stone-100">
-              <div className="px-4 py-3" style={{ background: b.brandColor || '#2F8F4F' }}>
-                {b.logoUrl ? <img src={b.logoUrl} alt="" className="h-6" /> : <span className="text-white font-black text-sm">{b.brandName || '🍎 CaterTots'}</span>}
-              </div>
-              <div className="p-4">
-                <p className="font-black text-stone-800 text-sm">Order confirmed 🎉</p>
-                <p className="text-[11px] text-stone-500 mt-1 leading-snug">Your lunches are confirmed and on the schedule.</p>
-                <span className="inline-block mt-3 px-3 py-1.5 rounded-lg text-white text-[9px] font-black uppercase tracking-wide" style={{ background: b.brandColor || '#2F8F4F' }}>View your orders</span>
-                <p className="text-[9px] text-stone-300 mt-3 pt-2 border-t border-stone-100">{b.footerText || 'Healthy school lunches, sorted.'} · <span style={{ color: b.brandColor || '#2F8F4F' }}>{b.footerLinkText || 'catertots.com'}</span></p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const QuickBooksPanel: React.FC<{ mode?: 'manage' | 'sync'; from?: string; to?: string; onGoIntegrations?: () => void }> = ({ mode = 'manage', from, to, onGoIntegrations }) => {
   const [status, setStatus] = useState<any | null>(null);
   const [map, setMap] = useState<{ qboEmployees: any[]; team: any[] } | null>(null);
@@ -904,8 +822,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // --- MARKETING TAB STATE ---
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
-  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[]; html?: string }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
-  const [showEmailDesigner, setShowEmailDesigner] = useState(false);
+  const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -937,7 +854,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const emailBlastRecipients = emailBlastRecipientList.length;
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
-    if (!emailBlast.body.trim() && !emailBlast.html) { setEmailBlastMsg('Write a message or design one.'); return; }
+    if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
     if (!test && emailBlastRecipients === 0) { setEmailBlastMsg('No recipients selected.'); return; }
     const scheduling = !test && !!emailBlastSendAt;
     if (!test && !confirm(scheduling ? `Schedule this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'} for ${new Date(emailBlastSendAt).toLocaleString()}?` : `Send this email to ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}? This sends immediately.`)) return;
@@ -951,7 +868,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, html: emailBlast.html, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
@@ -4307,7 +4224,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const pill = (tone: string) => (({ ok: 'bg-emerald-50 text-emerald-600', warn: 'bg-amber-50 text-amber-600', off: 'bg-stone-100 text-stone-400', neutral: 'bg-sky-50 text-sky-600' } as any)[tone] || 'bg-stone-100 text-stone-400');
             const BRAND: Record<string, { bg: string; mark: string; white?: boolean }> = {
                 quickbooks: { bg: 'bg-[#2CA01C]', mark: 'qb', white: true },
-                'email-branding': { bg: 'bg-stone-100', mark: '🎨' },
                 webhooks: { bg: 'bg-stone-100', mark: '🪝' },
                 payments: { bg: 'bg-[#635BFF]', mark: 'S', white: true },
                 email: { bg: 'bg-stone-100', mark: '✉️' },
@@ -4322,7 +4238,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const INTEGRATIONS: { id: string; name: string; desc: string; kind: 'panel' | 'info' | 'external'; href?: string }[] = [
                 { id: 'quickbooks', name: 'QuickBooks', desc: 'Sync staff timesheets to QuickBooks Online.', kind: 'panel' },
                 { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
-                { id: 'email-branding', name: 'Email branding', desc: 'Logo, colors & footer for every email you send.', kind: 'panel' },
                 { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
                 { id: 'email', name: 'Email', desc: 'Transactional & blast email (ZeptoMail).', kind: 'info' },
                 { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', kind: 'info' },
@@ -4333,7 +4248,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 switch (id) {
                     case 'quickbooks': return s?.quickbooks?.connected ? { label: 'Connected', tone: 'ok' } : { label: 'Not connected', tone: 'off' };
                     case 'webhooks': return webhooks.length ? { label: `${webhooks.length} endpoint${webhooks.length === 1 ? '' : 's'}`, tone: 'ok' } : { label: 'None yet', tone: 'off' };
-                    case 'email-branding': return { label: 'Customize', tone: 'neutral' };
                     case 'payments': return s?.stripe?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'email': return s?.email?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'gps': return s?.tuqiang?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
@@ -4535,9 +4449,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {/* QuickBooks — detail view (the one with live actions) */}
                     {integDetail === 'quickbooks' && <QuickBooksPanel mode="manage" />}
-
-                    {/* Email branding — detail view */}
-                    {integDetail === 'email-branding' && <EmailBrandingPanel />}
 
                     {/* Info-only integrations (env-keyed services) — detail view */}
                     {openCfg && openCfg.kind === 'info' && (() => {
@@ -6938,30 +6849,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
 
                             <div>
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
-                                    {!emailBlast.html && <button onClick={() => setShowEmailDesigner(true)} className="text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">🎨 Design with builder</button>}
-                                </div>
-                                {emailBlast.html ? (
-                                    <div className="rounded-xl border-2 border-brand-green/30 bg-emerald-50/50 p-4 flex items-center justify-between gap-3">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                            <span className="text-xl">🎨</span>
-                                            <div className="min-w-0"><p className="font-black text-stone-800 text-sm">Designed email attached</p><p className="text-[11px] font-medium text-stone-500">Built with the visual editor. {'{firstName}'} still personalizes it.</p></div>
-                                        </div>
-                                        <div className="flex gap-2 shrink-0">
-                                            <button onClick={() => setShowEmailDesigner(true)} className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-600 hover:bg-stone-100">Edit</button>
-                                            <button onClick={() => setEmailBlast(b => ({ ...b, html: undefined }))} className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-stone-200 text-stone-400 hover:text-brand-red">Remove</button>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
-                                )}
+                                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Message <span className="normal-case tracking-normal text-stone-300">· use {'{firstName}'} to personalize</span></label>
+                                <textarea value={emailBlast.body} onChange={e => setEmailBlast(b => ({ ...b, body: e.target.value }))} rows={9} placeholder={"Hi {firstName},\n\nA quick heads-up: there's no school lunch service this Friday — the menu's back to normal on Monday.\n\nThanks,\nThe CaterTots team"} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-800 outline-none focus:ring-2 focus:ring-brand-green resize-none leading-relaxed" />
                             </div>
-                            {showEmailDesigner && (
-                                <Suspense fallback={<div className="fixed inset-0 z-[200] bg-stone-900/60 flex items-center justify-center text-white font-bold">Loading designer…</div>}>
-                                    <EmailDesigner identityId={auth.currentUser?.uid || 'staff'} onUse={(html) => { setEmailBlast(b => ({ ...b, html })); setShowEmailDesigner(false); }} onClose={() => setShowEmailDesigner(false)} />
-                                </Suspense>
-                            )}
 
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5 block">Audience</label>

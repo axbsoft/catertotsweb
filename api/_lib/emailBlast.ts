@@ -1,7 +1,7 @@
 // Shared email-blast delivery — used by the immediate endpoint AND the scheduled
 // runner so both behave identically. Resolves the audience, sends one individual
 // email per recipient, and logs the run. Best-effort; never throws past the caller.
-import { sendEmail, emailLayout, escapeHtml, getEmailBranding } from "./email.js";
+import { sendEmail, emailLayout, escapeHtml } from "./email.js";
 import { unsubUrl } from "./unsub.js";
 
 const firstName = (n?: string) => (String(n || "").trim().split(/\s+/)[0] || "there");
@@ -16,7 +16,6 @@ function renderBody(raw: string, u: any): string {
 export interface BlastParams {
   subject: string;
   text: string;
-  html?: string;          // designed HTML (from the visual builder) — used as-is when set
   audience?: string;
   schoolIds?: string[];
   userIds?: string[];
@@ -36,22 +35,11 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
   const userIds = (p.userIds || []).map(String).filter(Boolean);
   const promotional = !!p.promotional;
 
-  const branding = await getEmailBranding();
-  const merge = (raw: string, u: any) => String(raw || "")
-    .replace(/\{first_?name\}/gi, firstName(u.name))
-    .replace(/\{name\}/gi, String(u.name || "there"));
   const buildHtml = (u: any) => {
     const unsubFooter = promotional
       ? `<p style="margin:18px 0 0;font-size:12px;color:#a8a29e;text-align:center"><a href="${unsubUrl(u.id || p.sentByUid || "")}" style="color:#a8a29e;text-decoration:underline">Unsubscribe from promotional emails</a>.</p>`
       : "";
-    // Designed (visual-builder) email: use the HTML as-is, only running merge fields and
-    // appending the unsubscribe footer for promos.
-    if (p.html) {
-      const merged = merge(p.html, u);
-      if (!unsubFooter) return merged;
-      return /<\/body>/i.test(merged) ? merged.replace(/<\/body>/i, `${unsubFooter}</body>`) : `${merged}${unsubFooter}`;
-    }
-    return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${unsubFooter}`, branding });
+    return emailLayout({ heading: subject, bodyHtml: `${renderBody(text, u)}${unsubFooter}` });
   };
 
   let skippedOptOut = 0, skippedNoEmail = 0;
