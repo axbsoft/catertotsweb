@@ -522,7 +522,12 @@ export async function runDueEmailBlasts(adminSdk: any): Promise<number> {
 export async function runRecurringEmails(adminSdk: any): Promise<number> {
   if (!emailConfigured()) return 0;
   const db = adminSdk.firestore();
-  const today = dateStrInTz(new Date());
+  // Custom recurring emails are scheduled in Pacific time (the staff-facing tz).
+  const PT = "America/Los_Angeles";
+  const pd = new Intl.DateTimeFormat("en-CA", { timeZone: PT, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const today = `${pd.find(p => p.type === "year")?.value}-${pd.find(p => p.type === "month")?.value}-${pd.find(p => p.type === "day")?.value}`;
+  let hourNow = parseInt(new Intl.DateTimeFormat("en-US", { timeZone: PT, hour: "2-digit", hour12: false }).format(new Date()), 10);
+  if (hourNow === 24) hourNow = 0;
   const cb = calBits(today);
   let sent = 0;
   const snap = await db.collection("automated_emails").where("enabled", "==", true).get();
@@ -535,6 +540,7 @@ export async function runRecurringEmails(adminSdk: any): Promise<number> {
       dayOfMonth: typeof a.dayOfMonth === "number" ? a.dayOfMonth : 1,
     };
     if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) continue;
+    if (hourNow !== (typeof a.hour === "number" ? a.hour : 9)) continue; // wait for the chosen hour
     if (a.lastRunPeriod === today) continue;
     if (!String(a.subject || "").trim() || !String(a.body || "").trim()) continue;
 

@@ -62,6 +62,7 @@ export default async function handler(req: any, res: any) {
         frequency: FREQ.includes(body.frequency) ? body.frequency : "weekly",
         weekday: Math.max(0, Math.min(6, parseInt(body.weekday, 10) || 0)),
         dayOfMonth: Math.max(1, Math.min(28, parseInt(body.dayOfMonth, 10) || 1)),
+        hour: Math.max(0, Math.min(23, body.hour == null ? 9 : (parseInt(body.hour, 10) || 0))), // 0–23, Pacific
         audience: AUD.includes(body.audience) ? body.audience : "all",
         schoolIds: Array.isArray(body.schoolIds) ? body.schoolIds.map((s: any) => String(s)) : [],
         subject: String(body.subject || "").slice(0, 300).trim(),

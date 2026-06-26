@@ -2,7 +2,7 @@
 // campaigns) when their time arrives — runs hourly so scheduling is accurate to the hour.
 // Security: same CRON_SECRET gate as the other cron jobs (Bearer header or ?key=).
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { runDueEmailBlasts, runDueCampaigns } from "../_lib/scheduledJobs.js";
+import { runDueEmailBlasts, runDueCampaigns, runRecurringEmails } from "../_lib/scheduledJobs.js";
 
 export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET;
@@ -16,6 +16,7 @@ export default async function handler(req: any, res: any) {
 
   const out: Record<string, number | string> = {};
   try { out.emailBlasts = await runDueEmailBlasts(adminSdk); } catch (e: any) { out.emailBlasts = `err: ${e?.message}`; }
+  try { out.recurringEmails = await runRecurringEmails(adminSdk); } catch (e: any) { out.recurringEmails = `err: ${e?.message}`; }
   try { out.campaigns = await runDueCampaigns(adminSdk); } catch (e: any) { out.campaigns = `err: ${e?.message}`; }
   res.status(200).json({ ok: true, ...out });
 }

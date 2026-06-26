@@ -169,7 +169,9 @@ const AutomatedEmailsPanel: React.FC = () => {
   };
   const loadCustoms = async () => { try { const r = await caFetch(); const d = await r.json(); if (d?.items) setCustoms(d.items); } catch { /* leave */ } };
   useEffect(() => { loadCustoms(); }, []);
-  const BLANK = { name: '', subject: '', body: '', audience: 'all', frequency: 'weekly', weekday: 1, dayOfMonth: 1, enabled: true, promotional: false };
+  const BLANK = { name: '', subject: '', body: '', audience: 'all', frequency: 'weekly', weekday: 1, dayOfMonth: 1, hour: 9, enabled: true, promotional: false };
+  const HOURS = Array.from({ length: 24 }, (_, h) => ({ h, label: `${((h + 11) % 12) + 1}:00 ${h < 12 ? 'AM' : 'PM'}` }));
+  const hourLabel = (h: any) => HOURS[typeof h === 'number' ? h : 9]?.label || '9:00 AM';
   const editField = (k: string, v: any) => setEditing((s: any) => ({ ...s, [k]: v }));
   const saveCustom = async () => {
     if (!editing.subject?.trim() || !editing.body?.trim()) { setCmsg('Add a subject and a message.'); return; }
@@ -181,7 +183,7 @@ const AutomatedEmailsPanel: React.FC = () => {
   const toggleCustom = async (e: any) => { try { await caFetch({ method: 'POST', body: JSON.stringify({ ...e, enabled: !e.enabled }) }); loadCustoms(); } catch { /* ignore */ } };
   const previewCustom = async () => { setCbusy('preview'); setCmsg(null); try { const r = await caFetch({ method: 'POST', body: JSON.stringify({ preview: true, subject: editing.subject, body: editing.body }) }); const d = await r.json(); setCmsg(d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.')); } catch { setCmsg('Preview failed.'); } setCbusy(null); };
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const freqLabel = (e: any) => e.frequency === 'daily' ? 'Daily' : e.frequency === 'monthly' ? `Monthly · day ${e.dayOfMonth ?? 1}` : `Weekly · ${DOW[e.weekday ?? 0]}`;
+  const freqLabel = (e: any) => `${e.frequency === 'daily' ? 'Daily' : e.frequency === 'monthly' ? `Monthly · day ${e.dayOfMonth ?? 1}` : `Weekly · ${DOW[e.weekday ?? 0]}`} · ${hourLabel(e.hour)} PT`;
   const audLabel = (a: string) => a === 'parent' ? 'Parents' : a === 'school' ? 'Schools' : a === 'leads' ? 'Leads' : 'Everyone';
 
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
@@ -255,80 +257,112 @@ const AutomatedEmailsPanel: React.FC = () => {
           {!editing && <button onClick={() => { setEditing({ ...BLANK }); setCmsg(null); }} className="shrink-0 px-4 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors">+ New</button>}
         </div>
 
-        {/* Editor */}
-        {editing && (
-          <div className="rounded-2xl border border-brand-green/30 bg-emerald-50/30 p-4 space-y-3">
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Name <span className="normal-case tracking-normal text-stone-300">· internal</span></label>
-                <input value={editing.name} onChange={e => editField('name', e.target.value)} placeholder="e.g. Monday menu highlights" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+        {/* Editor — form on the left, live preview on the right */}
+        {editing && (() => {
+          const previewBody = String(editing.body || '').replace(/\{first_?name\}/gi, 'Yaz');
+          return (
+          <div className="rounded-2xl border border-brand-green/30 bg-emerald-50/30 p-4">
+            <div className="grid lg:grid-cols-2 gap-5">
+              {/* LEFT — inputs */}
+              <div className="space-y-3 min-w-0">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Name <span className="normal-case tracking-normal text-stone-300">· internal</span></label>
+                    <input value={editing.name} onChange={e => editField('name', e.target.value)} placeholder="e.g. Monday menu highlights" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Audience</label>
+                    <select value={editing.audience} onChange={e => editField('audience', e.target.value)} className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                      <option value="all">Everyone (parents &amp; schools)</option>
+                      <option value="parent">Parents only</option>
+                      <option value="school">Schools only</option>
+                      <option value="leads">Leads (waitlist &amp; enquiries)</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Subject</label>
+                  <input value={editing.subject} onChange={e => editField('subject', e.target.value)} placeholder="What's the email about?" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Message</label>
+                  <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[160px] flex items-center justify-center text-sm font-bold text-stone-400">Loading editor…</div>}>
+                    <RichTextEditor key={editing.id || 'new'} value={editing.body} onChange={(html: string) => editField('body', html)} placeholder="Hi {firstName}, …" />
+                  </Suspense>
+                </div>
+                <div className="rounded-2xl border border-stone-100 bg-white p-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
+                  <select value={editing.frequency} onChange={e => editField('frequency', e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                  {editing.frequency === 'weekly' && (
+                    <><span className="text-[12px] font-bold text-stone-400">on</span>
+                    <select value={editing.weekday} onChange={e => editField('weekday', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                      {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
+                    </select></>
+                  )}
+                  {editing.frequency === 'monthly' && (
+                    <><span className="text-[12px] font-bold text-stone-400">on day</span>
+                    <select value={editing.dayOfMonth} onChange={e => editField('dayOfMonth', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                      {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                    </select></>
+                  )}
+                  <span className="text-[12px] font-bold text-stone-400">at</span>
+                  <select value={editing.hour ?? 9} onChange={e => editField('hour', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                    {HOURS.map(h => <option key={h.h} value={h.h}>{h.label}</option>)}
+                  </select>
+                  <span className="text-[11px] font-black uppercase tracking-wide text-stone-400">PST</span>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={editing.enabled !== false} onChange={e => editField('enabled', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Active</span></label>
+                  <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!editing.promotional} onChange={e => editField('promotional', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Promotional <span className="font-medium text-stone-400">(adds an unsubscribe link)</span></span></label>
+                </div>
               </div>
-              <div>
-                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Audience</label>
-                <select value={editing.audience} onChange={e => editField('audience', e.target.value)} className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                  <option value="all">Everyone (parents &amp; schools)</option>
-                  <option value="parent">Parents only</option>
-                  <option value="school">Schools only</option>
-                  <option value="leads">Leads (waitlist &amp; enquiries)</option>
-                </select>
+              {/* RIGHT — live preview */}
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Live preview</p>
+                <div className="lg:sticky lg:top-2">
+                  <div className="rounded-xl overflow-hidden border border-stone-200 bg-white shadow-sm">
+                    <div className="px-4 py-3 bg-brand-green"><span className="text-white font-black text-sm">🍎 CaterTots</span></div>
+                    <div className="p-4">
+                      <p className="font-black text-stone-800 text-base break-words">{editing.subject || <span className="text-stone-300">Your subject…</span>}</p>
+                      {previewBody.trim()
+                        ? <div className="ct-rte prose-sm max-w-none mt-2 text-stone-600 text-sm leading-relaxed break-words" dangerouslySetInnerHTML={{ __html: previewBody }} />
+                        : <p className="text-stone-300 text-sm mt-2">Start typing your message…</p>}
+                      <p className="text-[10px] text-stone-300 mt-4 pt-3 border-t border-stone-100">Healthy school lunches, sorted. · catertots.com</p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] font-medium text-stone-400 mt-2">{audLabel(editing.audience)} · {freqLabel(editing)}. {'{firstName}'} shows the recipient's name (previewed as “Yaz”).</p>
+                </div>
               </div>
             </div>
-            <div>
-              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Subject</label>
-              <input value={editing.subject} onChange={e => editField('subject', e.target.value)} placeholder="What's the email about?" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
-            </div>
-            <div>
-              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Message</label>
-              <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[160px] flex items-center justify-center text-sm font-bold text-stone-400">Loading editor…</div>}>
-                <RichTextEditor key={editing.id || 'new'} value={editing.body} onChange={(html: string) => editField('body', html)} placeholder="Hi {firstName}, …" />
-              </Suspense>
-            </div>
-            <div className="rounded-2xl border border-stone-100 bg-white p-3 flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
-              <select value={editing.frequency} onChange={e => editField('frequency', e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
-              {editing.frequency === 'weekly' && (
-                <><span className="text-[12px] font-bold text-stone-400">on</span>
-                <select value={editing.weekday} onChange={e => editField('weekday', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                  {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
-                </select></>
-              )}
-              {editing.frequency === 'monthly' && (
-                <><span className="text-[12px] font-bold text-stone-400">on day</span>
-                <select value={editing.dayOfMonth} onChange={e => editField('dayOfMonth', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
-                </select></>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-4">
-              <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={editing.enabled !== false} onChange={e => editField('enabled', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Active</span></label>
-              <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!editing.promotional} onChange={e => editField('promotional', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Promotional <span className="font-medium text-stone-400">(adds an unsubscribe link)</span></span></label>
-            </div>
-            {cmsg && <p className={`text-sm font-bold ${cmsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{cmsg}</p>}
-            <div className="flex gap-2">
+            {cmsg && <p className={`text-sm font-bold mt-3 ${cmsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{cmsg}</p>}
+            <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-emerald-100">
               <button onClick={() => { setEditing(null); setCmsg(null); }} disabled={!!cbusy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 border border-stone-200 transition-colors disabled:opacity-40">Cancel</button>
-              <button onClick={previewCustom} disabled={!!cbusy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{cbusy === 'preview' ? 'Sending…' : 'Preview to me'}</button>
+              {editing.id && <button onClick={async () => { await deleteCustom(editing.id); setEditing(null); }} disabled={!!cbusy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 hover:border-rose-200 transition-colors disabled:opacity-40">Delete</button>}
+              <button onClick={previewCustom} disabled={!!cbusy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{cbusy === 'preview' ? 'Sending…' : 'Email me a test'}</button>
               <button onClick={saveCustom} disabled={!!cbusy} className="flex-1 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{cbusy === 'save' ? 'Saving…' : 'Save'}</button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
-        {/* List */}
+        {/* Card grid — click a card to edit it */}
         {!editing && (customs.length === 0
           ? <p className="text-sm text-stone-400 font-medium text-center py-6">No automated emails yet. Create one with “+ New”.</p>
-          : <div className="space-y-2">
+          : <div className="grid sm:grid-cols-2 gap-3">
               {customs.map(e => (
-                <div key={e.id} className={`flex items-center gap-3 rounded-2xl border p-3.5 ${e.enabled === false ? 'border-stone-200 opacity-70' : 'border-stone-100'}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-black text-stone-800 text-sm truncate">{e.name || e.subject}</p>
-                    <p className="text-[11px] font-bold text-stone-400 truncate">{freqLabel(e)} · {audLabel(e.audience)}{e.lastSentAt ? ` · last sent ${new Date(e.lastSentAt).toLocaleDateString()}` : ''}</p>
+                <div key={e.id} className={`group relative rounded-2xl border p-4 transition-all cursor-pointer hover:shadow-md hover:border-brand-green/40 ${e.enabled === false ? 'border-stone-200 bg-stone-50/60 opacity-80' : 'border-stone-100 bg-white'}`} onClick={() => { setEditing({ ...BLANK, ...e }); setCmsg(null); }}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-black text-stone-800 text-sm truncate pr-1">{e.name || e.subject || 'Untitled'}</p>
+                    <button onClick={ev => { ev.stopPropagation(); toggleCustom(e); }} title={e.enabled === false ? 'Paused — turn on' : 'On — turn off'} className={`relative w-9 h-5 rounded-full shrink-0 transition-colors ${e.enabled === false ? 'bg-stone-300' : 'bg-brand-green'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${e.enabled === false ? '' : 'translate-x-4'}`} /></button>
                   </div>
-                  <button onClick={() => toggleCustom(e)} title={e.enabled === false ? 'Paused — turn on' : 'On — turn off'} className={`relative w-10 h-5 rounded-full shrink-0 transition-colors ${e.enabled === false ? 'bg-stone-300' : 'bg-brand-green'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${e.enabled === false ? '' : 'translate-x-5'}`} /></button>
-                  <button onClick={() => { setEditing({ ...BLANK, ...e }); setCmsg(null); }} className="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 border border-stone-200 hover:border-stone-900 hover:text-stone-900 transition-colors">Edit</button>
-                  <button onClick={() => deleteCustom(e.id)} title="Delete" className="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 hover:border-rose-200 transition-colors">✕</button>
+                  <p className="text-[12px] font-medium text-stone-500 truncate mt-1">{e.subject || '—'}</p>
+                  <p className="text-[11px] font-bold text-stone-400 mt-2">{freqLabel(e)}</p>
+                  <p className="text-[11px] font-bold text-stone-400">{audLabel(e.audience)}{e.lastSentAt ? ` · last sent ${new Date(e.lastSentAt).toLocaleDateString()}` : ''}</p>
+                  <button onClick={ev => { ev.stopPropagation(); deleteCustom(e.id); }} title="Delete" className="absolute bottom-3 right-3 text-stone-300 hover:text-brand-red opacity-0 group-hover:opacity-100 transition-opacity text-sm font-black">✕</button>
                 </div>
               ))}
             </div>
@@ -7733,7 +7767,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* Automated emails (copy + schedule) — opened from the blast composer */}
         {showAutomatedModal && (
             <div className="fixed inset-0 z-[110] flex items-start justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in overflow-y-auto" onClick={() => setShowAutomatedModal(false)}>
-                <div className="relative w-full max-w-3xl my-8 bg-stone-50 rounded-[2rem] shadow-2xl border border-stone-100 p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                <div className="relative w-full max-w-5xl my-8 bg-stone-50 rounded-[2rem] shadow-2xl border border-stone-100 p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
                     <button onClick={() => setShowAutomatedModal(false)} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors z-10">✕</button>
                     <AutomatedEmailsPanel />
                 </div>
