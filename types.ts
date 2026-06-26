@@ -469,6 +469,7 @@ export interface HelpArticle {
   body: string;            // plain text / lightweight markdown (paragraphs + - bullets)
   videoUrl?: string;       // optional embedded tutorial (YouTube/Loom)
   audience?: 'parent' | 'school' | 'staff' | 'all'; // 'staff' = internal team guide (not customer-facing)
+  team?: 'staff' | 'kitchen' | 'driver' | 'all';    // which team this staff guide is for ('all' = everyone)
   order?: number;          // sort within a category
   published?: boolean;     // unpublished drafts are admin-only
   helpfulYes?: number;     // "did this help?" 👍 tally

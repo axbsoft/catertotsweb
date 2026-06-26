@@ -5,6 +5,7 @@ import { auth } from '../lib/firebase';
 
 interface HelpCenterProps {
   audience?: 'parent' | 'school' | 'staff'; // 'staff' = internal team guide (authenticated)
+  team?: 'staff' | 'kitchen' | 'driver' | 'all'; // default team tab for the staff guide
   onBack?: () => void;
   onContactSupport?: () => void;
 }
@@ -14,9 +15,10 @@ interface HelpCenterProps {
 // back to the built-in STARTER_HELP_ARTICLES so the page is never blank. Search +
 // category grouping + one-tap expand. Kept deliberately lightweight — parents skim
 // this on a phone.
-const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, onContactSupport }) => {
+const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', team, onBack, onContactSupport }) => {
   const [remote, setRemote] = useState<HelpArticle[] | null>(null);
   const [search, setSearch] = useState('');
+  const [teamTab, setTeamTab] = useState<string>(team && team !== 'all' ? team : 'all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [voted, setVoted] = useState<Record<string, 'up' | 'down'>>(() => {
     try { return JSON.parse(localStorage.getItem('ct_help_votes') || '{}'); } catch { return {}; }
@@ -64,9 +66,12 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
     return source
       // Staff sees ONLY internal guides; customers see their audience + 'all' (never 'staff').
       .filter(a => audience === 'staff' ? a.audience === 'staff' : (!a.audience || a.audience === 'all' || a.audience === audience))
+      // Staff guide: filter to the selected team ('all' tab shows everything; a team tab
+      // shows that team's guides plus any marked for all teams).
+      .filter(a => audience !== 'staff' || teamTab === 'all' || (a.team || 'all') === 'all' || a.team === teamTab)
       .filter(a => !q || a.title.toLowerCase().includes(q) || a.body.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
       .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-  }, [remote, search, audience]);
+  }, [remote, search, audience, teamTab]);
 
   // Turn a normal YouTube/Loom share link into an embeddable URL (a raw watch?v=
   // or youtu.be link won't load in an iframe).
@@ -100,6 +105,15 @@ const HelpCenter: React.FC<HelpCenterProps> = ({ audience = 'parent', onBack, on
           <p className="text-stone-500 font-medium text-sm">{audience === 'staff' ? 'How-tos for kitchen, delivery & day-to-day operations.' : 'Quick answers for ordering, payments, and your account.'}</p>
         </div>
       </div>
+
+      {/* Team tabs — staff guide is split by team (Staff / Kitchen / Drivers). */}
+      {audience === 'staff' && (
+        <div className="flex p-1 bg-stone-100 rounded-2xl mb-4 w-fit max-w-full overflow-x-auto">
+          {([['all', 'All'], ['staff', 'Staff'], ['kitchen', 'Kitchen'], ['driver', 'Drivers']] as const).map(([id, label]) => (
+            <button key={id} onClick={() => setTeamTab(id)} className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap ${teamTab === id ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>{label}</button>
+          ))}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <svg className="w-5 h-5 text-stone-300 absolute left-4 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" /></svg>

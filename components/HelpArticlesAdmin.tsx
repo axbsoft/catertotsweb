@@ -182,6 +182,14 @@ const HelpArticlesAdmin: React.FC = () => {
                   <option value="staff">Team (internal)</option>
                   <option value="all">Everyone</option>
                 </select>
+                {editing.audience === 'staff' && (
+                  <select value={editing.team || 'all'} onChange={e => setEditing({ ...editing, team: e.target.value as any })} title="Which team this guide is for" className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-orange-200">
+                    <option value="all">All teams</option>
+                    <option value="staff">Staff</option>
+                    <option value="kitchen">Kitchen</option>
+                    <option value="driver">Drivers</option>
+                  </select>
+                )}
               </div>
               <textarea value={editing.body || ''} onChange={e => setEditing({ ...editing, body: e.target.value })} placeholder="Body — plain text. Start a line with - for a bullet." rows={8} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-medium text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200 resize-y" />
               <input value={editing.videoUrl || ''} onChange={e => setEditing({ ...editing, videoUrl: e.target.value })} placeholder="Optional video embed URL (YouTube/Loom)" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-orange-200" />

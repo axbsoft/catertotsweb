@@ -17,6 +17,7 @@ function clean(d: any) {
     body: String(d?.body || ""),
     videoUrl: String(d?.videoUrl || "").trim(),
     audience: ["parent", "school", "staff", "all"].includes(d?.audience) ? d.audience : "parent",
+    team: ["staff", "kitchen", "driver", "all"].includes(d?.team) ? d.team : "all",
     order: Number(d?.order) || 0,
     published: !!d?.published,
     updatedAt: new Date().toISOString(),

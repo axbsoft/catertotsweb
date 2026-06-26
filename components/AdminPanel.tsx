@@ -4518,8 +4518,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 space-y-6 pb-20">
                     <div>
-                        <h1 className="text-3xl font-black text-stone-800 font-display">Leads</h1>
-                        <p className="text-stone-500 font-medium text-sm mt-1">Schools and parents who aren't customers yet. They move to Customers automatically once they sign up.</p>
+                        <p className="text-stone-500 font-medium text-sm">Schools and parents who aren't customers yet. They move to Customers automatically once they sign up.</p>
                     </div>
 
                     {leadsLoading && !leadsData ? (
@@ -4746,7 +4745,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const todayLive = (myClock?.todayMins || 0) + openSinceMins;
             return (
                 <div className="h-full animate-in fade-in slide-in-from-bottom-4 max-w-2xl mx-auto">
-                    <h1 className="text-3xl font-black text-stone-800 font-display mb-2">My time</h1>
                     <p className="text-stone-500 font-medium text-sm mb-5">Clock in and out at the front-desk time-clock tablet using your number. Your hours show here.</p>
 
                     {/* Live clock status */}
@@ -5080,8 +5078,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
                     <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
                         <div>
-                            <h1 className="text-3xl font-black text-stone-800 font-display">Drivers</h1>
-                            <p className="text-stone-500 font-medium text-sm mt-1">Live fleet status, routes and runs for the day.</p>
+                            <p className="text-stone-500 font-medium text-sm">Live fleet status, routes and runs for the day.</p>
                         </div>
                         <div className="flex items-end gap-2">
                             <button onClick={() => setShowTrackingMap(v => !v)} className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${showTrackingMap ? 'bg-stone-900 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'}`}>🛰️ {showTrackingMap ? 'Hide map' : 'Live map'}</button>
@@ -5285,8 +5282,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const title = activeTab === 'kitchen' ? 'Kitchen' : activeTab === 'admin' ? 'Accounting' : 'Reports';
             return (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
-                <div className="flex justify-between items-center mb-8">
-                    <h1 className="text-3xl font-black text-stone-800 font-display">{title}</h1>
+                <div className="flex justify-end items-center mb-8">
                     <div className="flex p-1 bg-stone-100 rounded-2xl">
                         {chips.map(view => (
                             <button
@@ -6825,8 +6821,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const isMember = !!su?.students?.some(s => s.subscription?.status === 'active');
             return (
             <div className="h-[calc(100vh-13rem)] min-h-[440px] flex flex-col animate-in fade-in slide-in-from-bottom-4">
-                <div className="flex justify-between items-center mb-6">
-                    <h1 className="text-3xl font-black text-stone-800 font-display">Support</h1>
+                <div className="flex justify-end items-center mb-6">
                     <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-stone-400">{conversations.length} conversation{conversations.length !== 1 ? 's' : ''}</span>
                         {isSupportAdmin && (
@@ -7184,10 +7179,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {activeTab === 'marketing' && (
             <div className="h-full flex flex-col animate-in fade-in slide-in-from-bottom-4">
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-8">
-                    <div>
-                        <h1 className="text-3xl font-black text-stone-800 font-display">Marketing</h1>
-                    </div>
+                <div className="flex flex-col sm:flex-row sm:justify-end sm:items-center gap-4 mb-8">
                     <div className="flex p-1 bg-stone-100 rounded-2xl max-w-full overflow-x-auto">
                         {([
                             { id: 'coupons', label: 'Promo Codes', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h2m0-14h6a2 2 0 012 2v10a2 2 0 01-2 2H9m0-14v14m0-9h.01M9 13h.01" /> },

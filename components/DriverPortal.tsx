@@ -72,7 +72,7 @@ const DriverPortal: React.FC<{ user: User }> = ({ user }) => {
       {showHelp && (
         <div className="fixed inset-0 z-[200] bg-[#FFFCF4] overflow-y-auto p-4">
           <div className="max-w-xl mx-auto pt-2">
-            <HelpCenter audience="staff" onBack={() => setShowHelp(false)} />
+            <HelpCenter audience="staff" team="driver" onBack={() => setShowHelp(false)} />
           </div>
         </div>
       )}
