@@ -832,6 +832,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEmailComposerKey(k => k + 1); // remount the editor so it loads the template body
     setShowEmailTemplates(false);
   };
+  // AI assist (OpenAI) — draft from a brief, or polish the current message.
+  const [showAiPanel, setShowAiPanel] = useState(false);
+  const [aiBrief, setAiBrief] = useState('');
+  const [aiBusy, setAiBusy] = useState<null | 'draft' | 'improve' | 'shorten' | 'friendlier' | 'grammar'>(null);
+  const [aiErr, setAiErr] = useState<string | null>(null);
+  const runAi = async (mode: 'draft' | 'improve' | 'shorten' | 'friendlier' | 'grammar') => {
+    if (mode === 'draft' && !aiBrief.trim()) { setAiErr('Tell the AI what to write.'); return; }
+    if (mode !== 'draft' && !emailBlast.body.trim()) { setAiErr('Write or pick a message first.'); return; }
+    setAiBusy(mode); setAiErr(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/marketing/ai-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ mode, brief: aiBrief, current: emailBlast.body, subject: emailBlast.subject }),
+      });
+      const d = await r.json();
+      if (d?.configured === false) { setAiErr('AI isn’t set up on the server yet (add OPENAI_API_KEY).'); return; }
+      if (!r.ok || !d.ok) { setAiErr(d?.error || 'AI request failed.'); return; }
+      setEmailBlast(b => ({ ...b, subject: d.subject || b.subject, body: d.body }));
+      setEmailComposerKey(k => k + 1);
+      setShowAiPanel(false);
+      setAiBrief('');
+    } catch { setAiErr('AI request failed.'); }
+    finally { setAiBusy(null); }
+  };
   const [emailBlastCopyMe, setEmailBlastCopyMe] = useState(false);
   const [emailBlastBusy, setEmailBlastBusy] = useState<null | 'send' | 'test'>(null);
   const [emailBlastMsg, setEmailBlastMsg] = useState<string | null>(null);
@@ -6807,9 +6833,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
                                     <p className="text-sm text-stone-500 font-medium mt-0.5">Email your customers an announcement — e.g. "No lunch this Friday" or "New allergy form." Pick a whole audience, a school, or narrow it down to one specific person.</p>
                                 </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                {/* AI assist (OpenAI) — draft from a brief or polish the current message. */}
+                                <div className="relative">
+                                    <button onClick={() => { setShowAiPanel(s => !s); setShowEmailTemplates(false); setAiErr(null); }} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${showAiPanel ? 'bg-brand-green text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}>
+                                        <span>✨</span> AI
+                                    </button>
+                                    {showAiPanel && (
+                                        <>
+                                            <div className="fixed inset-0 z-20" onClick={() => setShowAiPanel(false)} />
+                                            <div className="absolute right-0 top-full mt-2 w-80 max-w-[88vw] bg-white rounded-2xl shadow-xl border border-stone-100 z-30 p-3 animate-in fade-in zoom-in-95 origin-top-right space-y-2.5">
+                                                <span className="block text-[11px] font-black uppercase tracking-widest text-stone-400">Write with AI</span>
+                                                <textarea value={aiBrief} onChange={e => setAiBrief(e.target.value)} rows={3} placeholder="What should this email say? e.g. 'no lunch this Friday, back Monday, mention the new menu'" className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 text-sm font-medium text-stone-800 resize-none outline-none focus:ring-2 focus:ring-brand-green" />
+                                                <button onClick={() => runAi('draft')} disabled={!!aiBusy} className="w-full py-2.5 bg-brand-green text-white rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40">{aiBusy === 'draft' ? 'Writing…' : '✨ Write draft'}</button>
+                                                <div className="pt-1.5 border-t border-stone-100">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-1.5">Or polish the current message</p>
+                                                    <div className="grid grid-cols-2 gap-1.5">
+                                                        {([['improve', 'Improve'], ['shorten', 'Shorten'], ['friendlier', 'Friendlier'], ['grammar', 'Fix grammar']] as const).map(([m, label]) => (
+                                                            <button key={m} onClick={() => runAi(m)} disabled={!!aiBusy} className="py-2 bg-stone-50 hover:bg-emerald-50 border border-stone-100 hover:border-emerald-200 rounded-lg text-[11px] font-black text-stone-600 transition-colors disabled:opacity-40">{aiBusy === m ? '…' : label}</button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                {aiErr && <p className="text-[11px] font-bold text-brand-red">{aiErr}</p>}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
                                 {/* Canned email templates — pre-fill the subject + message, then edit. */}
-                                <div className="relative shrink-0">
-                                    <button onClick={() => setShowEmailTemplates(s => !s)} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${showEmailTemplates ? 'bg-brand-green text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}>
+                                <div className="relative">
+                                    <button onClick={() => { setShowEmailTemplates(s => !s); setShowAiPanel(false); }} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${showEmailTemplates ? 'bg-brand-green text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}>
                                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
                                         Templates
                                     </button>
@@ -6832,6 +6884,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             </div>
                                         </>
                                     )}
+                                </div>
                                 </div>
                             </div>
 
