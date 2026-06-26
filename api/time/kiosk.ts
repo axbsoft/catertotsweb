@@ -9,6 +9,7 @@
 //   POST /api/time/kiosk { action:'break', code, number } (public) — start / end a break
 //   POST /api/time/kiosk { action:'out',   code, number } (public) — end the shift
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
+import { enforceRateLimit, clientIp } from "../_lib/rateLimit.js";
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
 function todayStr(): string {
@@ -37,6 +38,10 @@ export default async function handler(req: any, res: any) {
       res.status(200).json({ ok: true });
       return;
     }
+
+    // Public actions are gated only by the shared kiosk code + a personal number, so
+    // throttle by IP to blunt brute-forcing the code or enumerating clock PINs.
+    if (await enforceRateLimit(res, adminSdk, `kiosk:${clientIp(req)}`, { limit: 12, windowSec: 60 })) return;
 
     // Public actions need the kiosk code to match.
     const cfg = await cfgRef.get();

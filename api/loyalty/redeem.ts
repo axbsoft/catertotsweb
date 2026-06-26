@@ -4,6 +4,7 @@
 // never trusted from the client — only the stored balance is spent.
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { redeemLoyaltyPoints, redeemReward } from "../_lib/loyalty.js";
+import { enforceRateLimit } from "../_lib/rateLimit.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
@@ -23,6 +24,8 @@ export default async function handler(req: any, res: any) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
+    // Each redeem runs a transaction + ledger + notification write; throttle abuse.
+    if (await enforceRateLimit(res, adminSdk, `loyalty-redeem:${uid}`, { limit: 10, windowSec: 60 })) return;
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     // Catalog reward (free drink, $5 off, …) — server looks up the real cost/credit.
     if (body.rewardId) {

@@ -5,6 +5,7 @@
 //
 //   POST /api/auth/staff-signup { code, name, email, password, role: 'STAFF'|'DRIVER' }
 import { getAdmin, parseBody } from "../_lib/firebaseAdmin.js";
+import { enforceRateLimit, clientIp } from "../_lib/rateLimit.js";
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
@@ -15,6 +16,10 @@ export default async function handler(req: any, res: any) {
   if (!expected) { res.status(200).json({ configured: false, error: "Staff signup isn't enabled." }); return; }
 
   try {
+    // The signup code is a single shared secret — throttle by IP so it can't be
+    // brute-forced into creating privileged STAFF/DRIVER accounts.
+    if (await enforceRateLimit(res, adminSdk, `staff-signup:${clientIp(req)}`, { limit: 5, windowSec: 600 })) return;
+
     const body = parseBody(req);
     if (String(body.code || "") !== expected) { res.status(403).json({ error: "Invalid or missing signup code." }); return; }
 

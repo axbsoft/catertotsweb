@@ -14,10 +14,12 @@ export default async function handler(req: any, res: any) {
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
 
-    // Prefer the verified caller; fall back to the posted id only if the Admin SDK
-    // isn't configured (testing posture).
+    // Prefer the verified caller; fall back to the posted id ONLY when the Admin SDK
+    // isn't configured (testing posture). With it configured, a failed token must not
+    // fall back to a client-supplied id — otherwise credit could be steered to any
+    // account (the webhook credits exactly metadata.uid).
     let uid = await verifyCaller(req);
-    if (!uid) uid = String(body.userId || "");
+    if (!uid && !getAdmin()) uid = String(body.userId || "");
     if (!uid) { res.status(401).json({ error: "Unauthorized" }); return; }
 
     const base = Math.round(Math.min(MAX_TOPUP, Math.max(MIN_TOPUP, Number(body.amount) || 0)) * 100) / 100;

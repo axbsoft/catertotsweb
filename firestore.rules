@@ -261,7 +261,10 @@ service cloud.firestore {
     // them to send pushes and prunes dead ones. A user only ever writes their own.
     match /push_tokens/{id} {
       allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isStaff());
-      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      // On update, also require the EXISTING doc to belong to the caller, so a user
+      // can't clobber someone else's token doc by re-stamping it with their own uid.
+      allow update: if isSignedIn() && request.resource.data.userId == request.auth.uid && resource.data.userId == request.auth.uid;
       allow delete: if isSignedIn() && resource != null && (resource.data.userId == request.auth.uid || isStaff());
     }
 

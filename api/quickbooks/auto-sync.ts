@@ -14,9 +14,13 @@ function dayStr(offsetDays = 0): string {
 }
 
 export default async function handler(req: any, res: any) {
-  // Only let Vercel Cron (or a holder of CRON_SECRET) trigger this.
+  // Fail closed, mirroring the other cron endpoints: a secret is REQUIRED so an
+  // anonymous caller can't trigger QuickBooks pushes / token refresh when CRON_SECRET
+  // is unset.
   const secret = process.env.CRON_SECRET;
-  if (secret && req.headers?.authorization !== `Bearer ${secret}`) { res.status(401).json({ error: "Unauthorized" }); return; }
+  if (!secret) { res.status(503).json({ error: "CRON_SECRET is not configured." }); return; }
+  const auth = req.headers?.authorization || req.headers?.Authorization || "";
+  if (auth !== `Bearer ${secret}` && (req.query?.key || "") !== secret) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   if (!quickbooksConfigured()) { res.status(200).json({ ok: true, skipped: "not_configured" }); return; }
   const cfg = await getQuickbooksConfig();
