@@ -514,6 +514,60 @@ export async function runDueEmailBlasts(adminSdk: any): Promise<number> {
   return count;
 }
 
+// ── 4d) RECURRING AUTOMATED EMAILS ────────────────────────────────────────────
+// Admin-created emails that go out on a daily / weekly / monthly cadence (collection
+// `automated_emails`). Delivered through the shared blast pipeline, so they resolve
+// audiences and land in the blast history like any other send. Deduped per day via a
+// transactional claim on lastRunPeriod, so overlapping crons never double-send.
+export async function runRecurringEmails(adminSdk: any): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const cb = calBits(today);
+  let sent = 0;
+  const snap = await db.collection("automated_emails").where("enabled", "==", true).get();
+  for (const doc of snap.docs) {
+    const a = doc.data() as any;
+    const sched = {
+      enabled: true,
+      frequency: (a.frequency || "daily") as "daily" | "weekly" | "monthly",
+      weekday: typeof a.weekday === "number" ? a.weekday : 1,
+      dayOfMonth: typeof a.dayOfMonth === "number" ? a.dayOfMonth : 1,
+    };
+    if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) continue;
+    if (a.lastRunPeriod === today) continue;
+    if (!String(a.subject || "").trim() || !String(a.body || "").trim()) continue;
+
+    // Claim for today (CAS on lastRunPeriod) so two overlapping runs can't both send.
+    let claimed = false;
+    try {
+      await db.runTransaction(async (tx: any) => {
+        const f = await tx.get(doc.ref);
+        if (!f.exists) return;
+        const d = f.data() as any;
+        if (d.enabled === false || d.lastRunPeriod === today) return;
+        tx.update(doc.ref, { lastRunPeriod: today, lastStartedAt: new Date().toISOString() });
+        claimed = true;
+      });
+    } catch { claimed = false; }
+    if (!claimed) continue;
+
+    try {
+      const result = await deliverEmailBlast(adminSdk, {
+        subject: a.subject, text: a.body, audience: a.audience || "all", schoolIds: a.schoolIds || [],
+        promotional: !!a.promotional, sentByUid: a.createdByUid, sentByName: a.createdByName || "Automated",
+        ...( { scheduled: true } as any ),
+      });
+      await doc.ref.update({ lastSentAt: new Date().toISOString(), lastSent: result.sent, lastFailed: result.failed }).catch(() => {});
+      sent += result.sent;
+    } catch (e: any) {
+      console.error("recurring email failed:", doc.id, e);
+      await doc.ref.update({ lastError: String(e?.message || e) }).catch(() => {});
+    }
+  }
+  return sent;
+}
+
 // ── 5) SCHEDULED CAMPAIGNS ────────────────────────────────────────────────────
 // Send any admin-scheduled campaigns whose time has arrived. Single-field query
 // (status) + in-code time filter avoids a composite index. Timing precision is

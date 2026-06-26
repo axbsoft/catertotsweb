@@ -157,6 +157,33 @@ const AutomatedEmailsPanel: React.FC = () => {
   const save = async (id: string) => { setBusy(`${id}:save`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, values: vals[id], schedule: scheds[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Saved — live within ~30s.' : (d?.error || 'Save failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Save failed.' })); } setBusy(null); };
   const reset = async (id: string) => { if (!confirm('Reset this email to the default wording?')) return; setBusy(`${id}:reset`); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, reset: true }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Reset to default.' : (d?.error || 'Reset failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Reset failed.' })); } setBusy(null); };
   const preview = async (id: string) => { setBusy(`${id}:preview`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, preview: true, values: vals[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.') })); } catch { setMsg(m => ({ ...m, [id]: 'Preview failed.' })); } setBusy(null); };
+
+  // ── Custom recurring emails (admin-created; /api/marketing/automated-emails) ──
+  const [customs, setCustoms] = useState<any[]>([]);
+  const [editing, setEditing] = useState<any | null>(null); // form model; null = closed
+  const [cbusy, setCbusy] = useState<string | null>(null);
+  const [cmsg, setCmsg] = useState<string | null>(null);
+  const caFetch = async (init?: RequestInit) => {
+    const token = await auth.currentUser?.getIdToken();
+    return fetch('/api/marketing/automated-emails', { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
+  };
+  const loadCustoms = async () => { try { const r = await caFetch(); const d = await r.json(); if (d?.items) setCustoms(d.items); } catch { /* leave */ } };
+  useEffect(() => { loadCustoms(); }, []);
+  const BLANK = { name: '', subject: '', body: '', audience: 'all', frequency: 'weekly', weekday: 1, dayOfMonth: 1, enabled: true, promotional: false };
+  const editField = (k: string, v: any) => setEditing((s: any) => ({ ...s, [k]: v }));
+  const saveCustom = async () => {
+    if (!editing.subject?.trim() || !editing.body?.trim()) { setCmsg('Add a subject and a message.'); return; }
+    setCbusy('save'); setCmsg(null);
+    try { const r = await caFetch({ method: 'POST', body: JSON.stringify(editing) }); const d = await r.json(); if (d?.ok) { setEditing(null); loadCustoms(); } else setCmsg(d?.error || 'Save failed.'); } catch { setCmsg('Save failed.'); }
+    setCbusy(null);
+  };
+  const deleteCustom = async (id: string) => { if (!confirm('Delete this automated email?')) return; try { await caFetch({ method: 'POST', body: JSON.stringify({ delete: id }) }); loadCustoms(); } catch { /* ignore */ } };
+  const toggleCustom = async (e: any) => { try { await caFetch({ method: 'POST', body: JSON.stringify({ ...e, enabled: !e.enabled }) }); loadCustoms(); } catch { /* ignore */ } };
+  const previewCustom = async () => { setCbusy('preview'); setCmsg(null); try { const r = await caFetch({ method: 'POST', body: JSON.stringify({ preview: true, subject: editing.subject, body: editing.body }) }); const d = await r.json(); setCmsg(d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.')); } catch { setCmsg('Preview failed.'); } setCbusy(null); };
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const freqLabel = (e: any) => e.frequency === 'daily' ? 'Daily' : e.frequency === 'monthly' ? `Monthly · day ${e.dayOfMonth ?? 1}` : `Weekly · ${DOW[e.weekday ?? 0]}`;
+  const audLabel = (a: string) => a === 'parent' ? 'Parents' : a === 'school' ? 'Schools' : a === 'leads' ? 'Leads' : 'Everyone';
+
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
   return (
     <div className="space-y-5">
@@ -217,6 +244,96 @@ const AutomatedEmailsPanel: React.FC = () => {
           </div>
         </div>
       ))}
+
+      {/* ── Custom recurring emails you create ───────────────────────────────── */}
+      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-black text-stone-800 flex items-center gap-2">✨ Your automated emails</h3>
+            <p className="text-[13px] font-medium text-stone-500 mt-0.5">Compose your own email once and have it sent automatically on a schedule. Use <code className="bg-stone-100 text-stone-600 rounded px-1 font-mono text-[11px]">{'{firstName}'}</code> to personalize.</p>
+          </div>
+          {!editing && <button onClick={() => { setEditing({ ...BLANK }); setCmsg(null); }} className="shrink-0 px-4 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors">+ New</button>}
+        </div>
+
+        {/* Editor */}
+        {editing && (
+          <div className="rounded-2xl border border-brand-green/30 bg-emerald-50/30 p-4 space-y-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Name <span className="normal-case tracking-normal text-stone-300">· internal</span></label>
+                <input value={editing.name} onChange={e => editField('name', e.target.value)} placeholder="e.g. Monday menu highlights" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Audience</label>
+                <select value={editing.audience} onChange={e => editField('audience', e.target.value)} className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                  <option value="all">Everyone (parents &amp; schools)</option>
+                  <option value="parent">Parents only</option>
+                  <option value="school">Schools only</option>
+                  <option value="leads">Leads (waitlist &amp; enquiries)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Subject</label>
+              <input value={editing.subject} onChange={e => editField('subject', e.target.value)} placeholder="What's the email about?" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
+            </div>
+            <div>
+              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">Message</label>
+              <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[160px] flex items-center justify-center text-sm font-bold text-stone-400">Loading editor…</div>}>
+                <RichTextEditor key={editing.id || 'new'} value={editing.body} onChange={(html: string) => editField('body', html)} placeholder="Hi {firstName}, …" />
+              </Suspense>
+            </div>
+            <div className="rounded-2xl border border-stone-100 bg-white p-3 flex flex-wrap items-center gap-2">
+              <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
+              <select value={editing.frequency} onChange={e => editField('frequency', e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+              {editing.frequency === 'weekly' && (
+                <><span className="text-[12px] font-bold text-stone-400">on</span>
+                <select value={editing.weekday} onChange={e => editField('weekday', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                  {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
+                </select></>
+              )}
+              {editing.frequency === 'monthly' && (
+                <><span className="text-[12px] font-bold text-stone-400">on day</span>
+                <select value={editing.dayOfMonth} onChange={e => editField('dayOfMonth', parseInt(e.target.value, 10))} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                </select></>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={editing.enabled !== false} onChange={e => editField('enabled', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Active</span></label>
+              <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!editing.promotional} onChange={e => editField('promotional', e.target.checked)} className="w-4 h-4 rounded accent-brand-green" /><span className="text-sm font-bold text-stone-600">Promotional <span className="font-medium text-stone-400">(adds an unsubscribe link)</span></span></label>
+            </div>
+            {cmsg && <p className={`text-sm font-bold ${cmsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{cmsg}</p>}
+            <div className="flex gap-2">
+              <button onClick={() => { setEditing(null); setCmsg(null); }} disabled={!!cbusy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-stone-600 border border-stone-200 transition-colors disabled:opacity-40">Cancel</button>
+              <button onClick={previewCustom} disabled={!!cbusy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{cbusy === 'preview' ? 'Sending…' : 'Preview to me'}</button>
+              <button onClick={saveCustom} disabled={!!cbusy} className="flex-1 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{cbusy === 'save' ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        )}
+
+        {/* List */}
+        {!editing && (customs.length === 0
+          ? <p className="text-sm text-stone-400 font-medium text-center py-6">No automated emails yet. Create one with “+ New”.</p>
+          : <div className="space-y-2">
+              {customs.map(e => (
+                <div key={e.id} className={`flex items-center gap-3 rounded-2xl border p-3.5 ${e.enabled === false ? 'border-stone-200 opacity-70' : 'border-stone-100'}`}>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-black text-stone-800 text-sm truncate">{e.name || e.subject}</p>
+                    <p className="text-[11px] font-bold text-stone-400 truncate">{freqLabel(e)} · {audLabel(e.audience)}{e.lastSentAt ? ` · last sent ${new Date(e.lastSentAt).toLocaleDateString()}` : ''}</p>
+                  </div>
+                  <button onClick={() => toggleCustom(e)} title={e.enabled === false ? 'Paused — turn on' : 'On — turn off'} className={`relative w-10 h-5 rounded-full shrink-0 transition-colors ${e.enabled === false ? 'bg-stone-300' : 'bg-brand-green'}`}><span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${e.enabled === false ? '' : 'translate-x-5'}`} /></button>
+                  <button onClick={() => { setEditing({ ...BLANK, ...e }); setCmsg(null); }} className="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 border border-stone-200 hover:border-stone-900 hover:text-stone-900 transition-colors">Edit</button>
+                  <button onClick={() => deleteCustom(e.id)} title="Delete" className="shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 hover:border-rose-200 transition-colors">✕</button>
+                </div>
+              ))}
+            </div>
+        )}
+      </div>
     </div>
   );
 };
