@@ -14,6 +14,12 @@ function calBits(dateStr: string): { dow: number; dom: number; lastDom: number }
   return { dow: d.getUTCDay(), dom: d.getUTCDate(), lastDom };
 }
 
+// Current hour (0–23) in Pacific time — the staff-facing schedule timezone.
+function pacificHourNow(): number {
+  const h = parseInt(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "2-digit", hour12: false }).format(new Date()), 10);
+  return h === 24 ? 0 : h;
+}
+
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
 
@@ -338,6 +344,7 @@ export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"):
   const sched = await getSchedule(schedId);
   const cb = calBits(today);
   if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) return 0;
+  if (pacificHourNow() !== sched.hour) return 0; // wait for the admin-set send time (PT)
   const target = when === "evening" ? addDays(today, 1) : today;
   const prefKey = when === "evening" ? "dailyEvening" : "dailyMorning";
   const stampKey = when === "evening" ? "lastDailyEveningDate" : "lastDailyMorningDate";
@@ -400,6 +407,7 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
   const sched = await getSchedule("weekly_summary");
   const cb = calBits(today);
   if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) return 0;
+  if (pacificHourNow() !== sched.hour) return 0; // wait for the admin-set send time (PT)
 
   // Next week = the upcoming Mon…Fri. Find next Monday from today.
   const todayW = weekdayOf(today);
@@ -538,6 +546,7 @@ export async function runRecurringEmails(adminSdk: any): Promise<number> {
       frequency: (a.frequency || "daily") as "daily" | "weekly" | "monthly",
       weekday: typeof a.weekday === "number" ? a.weekday : 1,
       dayOfMonth: typeof a.dayOfMonth === "number" ? a.dayOfMonth : 1,
+      hour: typeof a.hour === "number" ? a.hour : 9,
     };
     if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) continue;
     if (hourNow !== (typeof a.hour === "number" ? a.hour : 9)) continue; // wait for the chosen hour

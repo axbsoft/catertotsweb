@@ -78,11 +78,11 @@ export const COPY_DEMO_VARS: Record<string, string> = {
 
 // When each automated email goes out. weekday: 0=Sun…6=Sat (for 'weekly');
 // dayOfMonth: 1–28 (for 'monthly'). The built-in defaults preserve current behavior.
-export interface CopySchedule { enabled: boolean; frequency: "daily" | "weekly" | "monthly"; weekday: number; dayOfMonth: number; }
+export interface CopySchedule { enabled: boolean; frequency: "daily" | "weekly" | "monthly"; weekday: number; dayOfMonth: number; hour: number; }
 export const SCHEDULE_DEFAULTS: Record<string, CopySchedule> = {
-  daily_morning: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1 },
-  daily_evening: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1 },
-  weekly_summary: { enabled: true, frequency: "weekly", weekday: 5, dayOfMonth: 1 }, // Friday
+  daily_morning: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1, hour: 7 },   // 7am PT
+  daily_evening: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1, hour: 15 },  // 3pm PT
+  weekly_summary: { enabled: true, frequency: "weekly", weekday: 5, dayOfMonth: 1, hour: 13 }, // Fri 1pm PT
 };
 
 const TTL = 30_000;
@@ -110,7 +110,7 @@ export async function getEmailCopyOverrides(): Promise<Record<string, Record<str
 
 // A template's effective schedule (saved override merged over the built-in default).
 export async function getSchedule(id: string): Promise<CopySchedule> {
-  const base = SCHEDULE_DEFAULTS[id] || { enabled: true, frequency: "daily" as const, weekday: 1, dayOfMonth: 1 };
+  const base = SCHEDULE_DEFAULTS[id] || { enabled: true, frequency: "daily" as const, weekday: 1, dayOfMonth: 1, hour: 9 };
   const ov = (await loadConfig()).schedules[id] || {};
   const frequency = (["daily", "weekly", "monthly"] as const).includes(ov.frequency as any) ? (ov.frequency as any) : base.frequency;
   return {
@@ -118,6 +118,7 @@ export async function getSchedule(id: string): Promise<CopySchedule> {
     frequency,
     weekday: typeof ov.weekday === "number" ? ov.weekday : base.weekday,
     dayOfMonth: typeof ov.dayOfMonth === "number" ? ov.dayOfMonth : base.dayOfMonth,
+    hour: typeof ov.hour === "number" ? ov.hour : base.hour,
   };
 }
 export function invalidateEmailCopy(): void { cache = null; }

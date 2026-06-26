@@ -184,7 +184,7 @@ const AutomatedEmailsPanel: React.FC = () => {
   const previewCustom = async () => { setCbusy('preview'); setCmsg(null); try { const r = await caFetch({ method: 'POST', body: JSON.stringify({ preview: true, subject: editing.subject, body: editing.body }) }); const d = await r.json(); setCmsg(d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.')); } catch { setCmsg('Preview failed.'); } setCbusy(null); };
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const freqLabel = (e: any) => `${e.frequency === 'daily' ? 'Daily' : e.frequency === 'monthly' ? `Monthly · day ${e.dayOfMonth ?? 1}` : `Weekly · ${DOW[e.weekday ?? 0]}`} · ${hourLabel(e.hour)} PT`;
-  const schedLabel = (sc: any) => !sc ? '' : sc.frequency === 'daily' ? 'Daily' : sc.frequency === 'monthly' ? `Monthly · day ${sc.dayOfMonth ?? 1}` : `Weekly · ${DOW[sc.weekday ?? 5]}`;
+  const schedLabel = (sc: any) => !sc ? '' : `${sc.frequency === 'daily' ? 'Daily' : sc.frequency === 'monthly' ? `Monthly · day ${sc.dayOfMonth ?? 1}` : `Weekly · ${DOW[sc.weekday ?? 5]}`} · ${hourLabel(sc.hour)} PT`;
   const audLabel = (a: string) => a === 'parent' ? 'Parents' : a === 'school' ? 'Schools' : a === 'leads' ? 'Leads' : 'Everyone';
   // Which built-in template card is expanded for editing (null = show the grid).
   const [openTpl, setOpenTpl] = useState<string | null>(null);
@@ -303,6 +303,11 @@ const AutomatedEmailsPanel: React.FC = () => {
                       {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
                     </select></>
                   )}
+                  <span className="text-[12px] font-bold text-stone-400">at</span>
+                  <select value={scheds[t.id]?.hour ?? 9} onChange={e => setSched(t.id, 'hour', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                    {HOURS.map(h => <option key={h.h} value={h.h}>{h.label}</option>)}
+                  </select>
+                  <span className="text-[11px] font-black uppercase tracking-wide text-stone-400">PST</span>
                 </div>
                 {t.fields.map((f: any) => (
                   <div key={f.key}>

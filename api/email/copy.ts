@@ -92,6 +92,7 @@ export default async function handler(req: any, res: any) {
             frequency: ["daily", "weekly", "monthly"].includes(sc.frequency) ? sc.frequency : "daily",
             weekday: Math.max(0, Math.min(6, parseInt(sc.weekday, 10) || 0)),
             dayOfMonth: Math.max(1, Math.min(28, parseInt(sc.dayOfMonth, 10) || 1)),
+            hour: Math.max(0, Math.min(23, sc.hour == null ? 9 : (parseInt(sc.hour, 10) || 0))),
           };
         }
       }
