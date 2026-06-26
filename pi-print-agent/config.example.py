@@ -35,6 +35,19 @@ DRY_RUN = True
 
 POLL_SECONDS = 5          # sweep the queue this often (the realtime listener
                           # catches most jobs instantly; this is the safety net)
-MAX_ATTEMPTS = 3          # give up on a job after this many failed prints
+MAX_ATTEMPTS = 3          # give up on a job after this many genuine print failures
+RETRY_DELAY_SECONDS = 20  # wait this long between retries. "Printer not ready" cases
+                          # (out of labels, cover open, unplugged) keep retrying on
+                          # this interval WITHOUT counting toward MAX_ATTEMPTS, so a
+                          # job resumes on its own once you load a fresh roll.
 OUT_DIR = os.path.join(os.path.dirname(__file__), "out")
 LOGO_PATH = os.path.join(os.path.dirname(__file__), "logo.png")  # optional
+
+# --- Out-of-labels / error alerts (optional) -------------------------------
+# Ping the app when the printer needs attention so staff get an email even if no
+# one is watching the Kitchen screen. Leave both blank to disable (the Kitchen
+# dashboard still shows an in-app banner regardless).
+#   ALERT_URL    = your deployed app + /api/print/alert
+#   ALERT_SECRET = must match the PRINT_ALERT_SECRET env var set in Vercel
+ALERT_URL = ""            # e.g. "https://app.catertots.com/api/print/alert"
+ALERT_SECRET = ""         # must match PRINT_ALERT_SECRET in Vercel

@@ -1119,7 +1119,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, []);
 
   // Label print queue (Kitchen → Labels): live view of jobs heading to the Pi.
-  type PrintJob = { id: string; status?: string; batch?: string; deliveryDate?: string; schoolName?: string; labels?: any[]; copies?: number; createdAt?: string; printedAt?: string; error?: string; attempts?: number };
+  type PrintJob = { id: string; status?: string; batch?: string; deliveryDate?: string; schoolName?: string; labels?: any[]; copies?: number; createdAt?: string; printedAt?: string; error?: string; attempts?: number; needsAttention?: boolean; pausedReason?: string };
   const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
   const [reprintingId, setReprintingId] = useState<string | null>(null);
   useEffect(() => {
@@ -5923,8 +5923,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const labelBadge = (r: OrderRow) => {
                         if (!r.labelQueuedAt) return { txt: 'Not queued', cls: 'bg-stone-100 text-stone-400', emoji: '—', title: 'No label has been queued for this order yet.' };
                         const st = (r.labelJobId && jobStatusById[r.labelJobId]) || 'queued';
+                        const jobForRow = r.labelJobId ? jobById[r.labelJobId] : null;
                         if (st === 'printed') return { txt: 'Printed', cls: 'bg-emerald-100 text-emerald-700', emoji: '✅', title: 'Label printed successfully.' };
-                        if (st === 'error') { const err = (r.labelJobId && jobById[r.labelJobId]?.error) || 'Print failed — check the printer.'; return { txt: 'Error', cls: 'bg-rose-100 text-brand-red', emoji: '⚠️', title: err }; }
+                        if (jobForRow?.needsAttention && st !== 'error') return { txt: 'Out of labels', cls: 'bg-amber-100 text-amber-700', emoji: '🏷️', title: 'Printer is out of labels — load a new roll and it resumes automatically.' };
+                        if (st === 'error') { const err = jobForRow?.error || 'Print failed — check the printer.'; return { txt: 'Error', cls: 'bg-rose-100 text-brand-red', emoji: '⚠️', title: err }; }
                         if (st === 'printing') return { txt: 'Printing', cls: 'bg-sky-100 text-sky-700', emoji: '🖨', title: 'Printing now…' };
                         return { txt: 'Queued', cls: 'bg-amber-100 text-amber-700', emoji: '⏳', title: 'Waiting in the print queue.' };
                     };
@@ -6099,6 +6101,34 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         </div>
 
+                        {(() => {
+                            const pausedJobs = printJobs.filter(j => j.needsAttention && (j.status || 'queued') !== 'printed' && (j.status || 'queued') !== 'error');
+                            const erroredJobs = printJobs.filter(j => (j.status || 'queued') === 'error');
+                            if (!pausedJobs.length && !erroredJobs.length) return null;
+                            return (
+                                <div className="mb-5 space-y-2">
+                                    {pausedJobs.length > 0 && (
+                                        <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4">
+                                            <span className="text-2xl leading-none">🏷️</span>
+                                            <div className="min-w-0">
+                                                <p className="font-black text-amber-800 text-sm">Printer needs attention — out of labels</p>
+                                                <p className="text-[13px] font-medium text-amber-700 mt-0.5">{pausedJobs.length} job{pausedJobs.length === 1 ? '' : 's'} waiting{(() => { const names = pausedJobs.map(j => j.schoolName).filter(Boolean).slice(0, 3).join(', '); return names ? ` (${names}${pausedJobs.length > 3 ? '…' : ''})` : ''; })()}. Load a new label roll — printing resumes automatically within ~30s, no reprint needed.</p>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {erroredJobs.length > 0 && (
+                                        <div className="flex items-start gap-3 bg-rose-50 border border-rose-200 rounded-2xl px-5 py-4">
+                                            <span className="text-2xl leading-none">⚠️</span>
+                                            <div className="min-w-0">
+                                                <p className="font-black text-brand-red text-sm">{erroredJobs.length} print job{erroredJobs.length === 1 ? '' : 's'} failed</p>
+                                                <p className="text-[13px] font-medium text-rose-700 mt-0.5">Check the printer (labels, cover, USB cable), then use ↻ Reprint below.{erroredJobs[0]?.error ? ` Most recent: ${erroredJobs[0].error}` : ''}</p>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
+
                         {printJobs.length === 0 ? (
                             <div className="py-16 text-center bg-stone-50 rounded-[2rem] border-2 border-dashed border-stone-200">
                                 <p className="text-stone-400 font-bold">No print jobs yet.</p>
@@ -6113,16 +6143,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <tbody className="divide-y divide-stone-50">
                                         {printJobs.map(job => {
                                             const status = job.status || 'queued';
+                                            const paused = !!job.needsAttention && status !== 'printed' && status !== 'error';
                                             const count = (job.labels || []).filter((l: any) => l && l.kind !== 'school_header').length || (job.labels || []).length;
-                                            const badge = status === 'printed' ? 'bg-emerald-100 text-emerald-700' : status === 'error' ? 'bg-rose-100 text-brand-red' : status === 'printing' ? 'bg-sky-100 text-sky-700' : 'bg-stone-100 text-stone-500';
-                                            const emoji = status === 'printed' ? '✅' : status === 'error' ? '⚠️' : status === 'printing' ? '🖨' : '⏳';
+                                            const badge = paused ? 'bg-amber-100 text-amber-700' : status === 'printed' ? 'bg-emerald-100 text-emerald-700' : status === 'error' ? 'bg-rose-100 text-brand-red' : status === 'printing' ? 'bg-sky-100 text-sky-700' : 'bg-stone-100 text-stone-500';
+                                            const emoji = paused ? '🏷️' : status === 'printed' ? '✅' : status === 'error' ? '⚠️' : status === 'printing' ? '🖨' : '⏳';
+                                            const statusLabel = paused ? 'out of labels' : status;
                                             const when = job.printedAt || job.createdAt;
                                             return (
                                                 <tr key={job.id} className="hover:bg-stone-50 transition-colors">
                                                     <td className="px-5 py-3"><p className="font-bold text-stone-800 text-sm">{job.schoolName || '—'}</p>{job.batch && <p className="text-[10px] font-black uppercase tracking-wide text-stone-400">{job.batch === 'preorder' ? 'Day-before' : job.batch === 'morning' ? 'Morning' : job.batch === 'emergency' ? '🚨 Emergency' : job.batch}</p>}</td>
                                                     <td className="px-5 py-3 text-sm font-bold text-stone-600">{job.deliveryDate ? new Date(job.deliveryDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—'}</td>
                                                     <td className="px-5 py-3 font-black text-stone-800">{count}</td>
-                                                    <td className="px-5 py-3"><span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${badge}`}>{emoji} {status}</span>{status === 'error' && job.error && <p className="text-[10px] text-brand-red font-medium mt-1 max-w-[200px] truncate" title={job.error}>{job.error}</p>}</td>
+                                                    <td className="px-5 py-3"><span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide ${badge}`}>{emoji} {statusLabel}</span>{paused ? <p className="text-[10px] text-amber-700 font-medium mt-1">Waiting for a new label roll…</p> : status === 'error' && job.error && <p className="text-[10px] text-brand-red font-medium mt-1 max-w-[200px] truncate" title={job.error}>{job.error}</p>}</td>
                                                     <td className="px-5 py-3 text-xs font-medium text-stone-400">{when ? new Date(when).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'}</td>
                                                     <td className="px-5 py-3 text-right"><button onClick={() => handleReprint(job)} disabled={reprintingId === job.id} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-900 hover:text-stone-900 transition-colors disabled:opacity-40">{reprintingId === job.id ? '…' : '↻ Reprint'}</button></td>
                                                 </tr>

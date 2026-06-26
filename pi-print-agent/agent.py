@@ -15,9 +15,11 @@
 import os
 import sys
 import time
+import json
 import signal
 import threading
-from datetime import datetime, timezone
+import urllib.request
+from datetime import datetime, timezone, timedelta
 
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -32,6 +34,53 @@ _stop = threading.Event()
 
 def log(*a):
     print(datetime.now().strftime("%H:%M:%S"), *a, flush=True)
+
+
+def iso_now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def iso_in(seconds):
+    return (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
+
+
+# Errors that mean "the printer just needs a human" (out of labels, cover open, or
+# unplugged) rather than a real fault. These should NOT burn the job's retry budget —
+# we pause and keep retrying so printing resumes by itself once the roll is reloaded.
+_NOT_READY_HINTS = (
+    "no media", "media", "no paper", "out of paper", "end of paper", "cover",
+    "could not open", "no such file", "no such device", "not found", "cannot find",
+    "no printer", "device", "errno", "permission denied", "broken pipe",
+)
+
+
+def is_not_ready(err_text):
+    m = str(err_text).lower()
+    return any(h in m for h in _NOT_READY_HINTS)
+
+
+def notify_attention(data, job_id, reason):
+    """Best-effort ping to the app so staff get an email even if nobody's watching
+    the Kitchen screen. No-op unless ALERT_URL + ALERT_SECRET are set in config."""
+    url = getattr(config, "ALERT_URL", "") or ""
+    secret = getattr(config, "ALERT_SECRET", "") or ""
+    if not url or not secret:
+        return
+    try:
+        payload = json.dumps({
+            "jobId": job_id,
+            "schoolName": data.get("schoolName") or "",
+            "deliveryDate": data.get("deliveryDate") or "",
+            "reason": reason,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url, data=payload, method="POST",
+            headers={"Content-Type": "application/json", "x-print-secret": secret},
+        )
+        urllib.request.urlopen(req, timeout=10).read()
+        log("alert sent for", job_id, "-", reason)
+    except Exception as e:  # noqa: BLE001
+        log("alert failed for", job_id, "-", repr(e))
 
 
 def init_db():
@@ -141,20 +190,51 @@ def handle_job(db, doc_ref, data):
         images = [label_render.render(ld) for ld in label_list if ld]
         for _ in range(max(1, copies)):
             print_images(images, job_id)
+        # Success — clear any prior pause/error bookkeeping so the strip shows clean.
         doc_ref.update({
             "status": "printed",
-            "printedAt": datetime.now(timezone.utc).isoformat(),
+            "printedAt": iso_now(),
             "error": firestore.DELETE_FIELD,
+            "needsAttention": firestore.DELETE_FIELD,
+            "pausedReason": firestore.DELETE_FIELD,
+            "nextRetryAt": firestore.DELETE_FIELD,
         })
     except Exception as e:  # noqa: BLE001
+        retry_delay = int(getattr(config, "RETRY_DELAY_SECONDS", 20) or 20)
+        if is_not_ready(e):
+            # Printer just needs a human (out of labels, cover open, unplugged). DON'T
+            # spend an attempt — pause and retry after a delay so it auto-resumes once
+            # the roll is reloaded. Alert staff only on the first detection.
+            already = bool(data.get("needsAttention"))
+            log("PRINTER NOT READY for", job_id, "-", repr(e), "(paused, auto-retry)")
+            doc_ref.update({
+                "status": "queued",      # stays queued so the periodic sweep retries it
+                "needsAttention": True,
+                "pausedReason": "out_of_labels",
+                "pausedAt": iso_now(),
+                "nextRetryAt": iso_in(retry_delay),
+                "error": str(e),
+            })
+            if not already:
+                notify_attention(data, job_id, "out_of_labels")
+            return
+        # A genuine print failure — count it, and back off between attempts so the
+        # realtime listener can't burn all retries in a tight loop.
         attempts = int(data.get("attempts", 0)) + 1
         failed = attempts >= config.MAX_ATTEMPTS
         log("ERROR printing", job_id, "-", repr(e), "(attempt", attempts, ")")
-        doc_ref.update({
+        update = {
             "status": "error" if failed else "queued",
             "attempts": attempts,
             "error": str(e),
-        })
+        }
+        if failed:
+            update["nextRetryAt"] = firestore.DELETE_FIELD
+        else:
+            update["nextRetryAt"] = iso_in(retry_delay)
+        doc_ref.update(update)
+        if failed:
+            notify_attention(data, job_id, "print_error")
 
 
 def process_queued(db):
@@ -166,8 +246,12 @@ def process_queued(db):
                        .where(filter=FieldFilter("status", "==", "queued"))
                        .limit(25)
                        .stream())
-        snaps.sort(key=lambda s: (s.to_dict() or {}).get("createdAt", ""))
-        for snap in snaps:
+        # Skip jobs that are backing off (paused for labels, or between retries) until
+        # their nextRetryAt passes — ISO-8601 UTC strings compare correctly as text.
+        now = iso_now()
+        ready = [s for s in snaps if ((s.to_dict() or {}).get("nextRetryAt") or "") <= now]
+        ready.sort(key=lambda s: (s.to_dict() or {}).get("createdAt", ""))
+        for snap in ready:
             if _stop.is_set():
                 return
             doc_ref = db.collection("print_jobs").document(snap.id)

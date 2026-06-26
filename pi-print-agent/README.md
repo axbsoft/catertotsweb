@@ -111,6 +111,9 @@ journalctl -u catertots-print -f      # watch the logs
   "copies": 1,
   "printerTarget": null,       // set only if you run multiple printers
   "attempts": 0,
+  "needsAttention": false,     // true while paused (out of labels / cover open)
+  "pausedReason": null,        // "out_of_labels" while paused
+  "nextRetryAt": null,         // ISO time; the agent waits until this to retry
   "createdAt": "2026-06-21T09:00:00Z",
   "label": {
     "deliveryDateLabel": "Mon, Jun 22",
@@ -127,3 +130,35 @@ journalctl -u catertots-print -f      # watch the logs
 
 The app side (cron batch + emergency webhook) that creates these jobs is **Stage 2** —
 wired once a test label from Stage 1 looks right.
+
+---
+
+## What happens if the printer runs out of labels
+
+The agent tells "needs a human" conditions (out of labels, cover open, USB unplugged)
+apart from real faults:
+
+- **Out of labels / cover open / unplugged** → the job is **paused**, not failed. It
+  keeps retrying every `RETRY_DELAY_SECONDS` **without** using up `MAX_ATTEMPTS`, so the
+  moment you load a fresh roll the strip **prints itself** (within ~`RETRY_DELAY_SECONDS`).
+  No reprint needed. The job shows `needsAttention: true` and surfaces as **"Out of
+  labels"** on the Kitchen → Label print queue screen.
+- **A genuine print error** → counts toward `MAX_ATTEMPTS` (with a delay between tries);
+  after that it lands in `error` and waits for a manual **↻ Reprint**.
+
+A job is one school's whole strip, so a reload/reprint reprints the **entire** strip —
+discard the partial first strip and keep the full one.
+
+### Optional: email alert when it needs attention
+
+So staff get pinged without watching the screen, set these in `config.py`:
+
+```python
+ALERT_URL    = "https://app.catertots.com/api/print/alert"
+ALERT_SECRET = "<same value as PRINT_ALERT_SECRET in Vercel>"
+```
+
+and add `PRINT_ALERT_SECRET` (any long random string) to the app's Vercel env vars.
+The agent then POSTs once per incident and the app emails the admins. Leave both blank
+to disable — the in-app Kitchen banner shows regardless. (Email also requires the app's
+ZeptoMail vars to be configured.)
