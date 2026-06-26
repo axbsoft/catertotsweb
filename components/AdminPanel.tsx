@@ -143,16 +143,18 @@ const EmailBrandingPanel: React.FC = () => {
 const AutomatedEmailsPanel: React.FC = () => {
   const [tpls, setTpls] = useState<any[] | null>(null);
   const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
+  const [scheds, setScheds] = useState<Record<string, any>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Record<string, string>>({});
   const authedFetch = async (init?: RequestInit) => {
     const token = await auth.currentUser?.getIdToken();
     return fetch('/api/email/copy', { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
   };
-  const load = async () => { try { const r = await authedFetch(); const d = await r.json(); if (d?.templates) { setTpls(d.templates); const v: any = {}; d.templates.forEach((t: any) => { v[t.id] = {}; t.fields.forEach((f: any) => { v[t.id][f.key] = f.value; }); }); setVals(v); } } catch { /* leave */ } };
+  const load = async () => { try { const r = await authedFetch(); const d = await r.json(); if (d?.templates) { setTpls(d.templates); const v: any = {}, sc: any = {}; d.templates.forEach((t: any) => { v[t.id] = {}; t.fields.forEach((f: any) => { v[t.id][f.key] = f.value; }); sc[t.id] = t.schedule || { enabled: true, frequency: 'daily', weekday: 5, dayOfMonth: 1 }; }); setVals(v); setScheds(sc); } } catch { /* leave */ } };
   useEffect(() => { load(); }, []);
   const setField = (id: string, k: string, val: string) => setVals(p => ({ ...p, [id]: { ...p[id], [k]: val } }));
-  const save = async (id: string) => { setBusy(`${id}:save`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, values: vals[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Saved — live within ~30s.' : (d?.error || 'Save failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Save failed.' })); } setBusy(null); };
+  const setSched = (id: string, k: string, val: any) => setScheds(p => ({ ...p, [id]: { ...p[id], [k]: val } }));
+  const save = async (id: string) => { setBusy(`${id}:save`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, values: vals[id], schedule: scheds[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Saved — live within ~30s.' : (d?.error || 'Save failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Save failed.' })); } setBusy(null); };
   const reset = async (id: string) => { if (!confirm('Reset this email to the default wording?')) return; setBusy(`${id}:reset`); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, reset: true }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Reset to default.' : (d?.error || 'Reset failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Reset failed.' })); } setBusy(null); };
   const preview = async (id: string) => { setBusy(`${id}:preview`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, preview: true, values: vals[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.') })); } catch { setMsg(m => ({ ...m, [id]: 'Preview failed.' })); } setBusy(null); };
   if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
@@ -163,11 +165,41 @@ const AutomatedEmailsPanel: React.FC = () => {
         <p className="text-[13px] font-medium text-stone-500 mt-0.5">Reword the recurring emails the app sends on its own. Leave a field blank to keep the built-in default. Changes go live within ~30 seconds. Use the placeholders shown — they're filled in automatically per recipient.</p>
       </div>
       {tpls.map(t => (
-        <div key={t.id} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-3">
-          <div>
-            <h4 className="font-black text-stone-800">{t.name}</h4>
-            <p className="text-[12px] font-medium text-stone-500 mt-0.5">{t.desc}</p>
-            {t.vars?.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-1.5">Placeholders: {t.vars.map((v: string) => <code key={v} className="bg-stone-100 text-stone-600 rounded px-1.5 py-0.5 mr-1 font-mono text-[11px]">{v}</code>)}</p>}
+        <div key={t.id} className={`bg-white rounded-[2rem] border p-6 shadow-sm space-y-3 ${scheds[t.id]?.enabled === false ? 'border-stone-200 opacity-75' : 'border-stone-100'}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="font-black text-stone-800">{t.name}</h4>
+              <p className="text-[12px] font-medium text-stone-500 mt-0.5">{t.desc}</p>
+              {t.vars?.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-1.5">Placeholders: {t.vars.map((v: string) => <code key={v} className="bg-stone-100 text-stone-600 rounded px-1.5 py-0.5 mr-1 font-mono text-[11px]">{v}</code>)}</p>}
+            </div>
+            {/* On/off — paused emails never send */}
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <button type="button" onClick={() => setSched(t.id, 'enabled', !(scheds[t.id]?.enabled !== false))} aria-label="Toggle this email on or off" className={`relative w-11 h-6 rounded-full transition-colors ${scheds[t.id]?.enabled !== false ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${scheds[t.id]?.enabled !== false ? 'translate-x-5' : ''}`} />
+              </button>
+              <span className="text-[10px] font-black uppercase tracking-wide text-stone-400">{scheds[t.id]?.enabled !== false ? 'On' : 'Paused'}</span>
+            </div>
+          </div>
+          {/* When it sends */}
+          <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Sends</span>
+            <select value={scheds[t.id]?.frequency || 'daily'} onChange={e => setSched(t.id, 'frequency', e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            {scheds[t.id]?.frequency === 'weekly' && (
+              <><span className="text-[12px] font-bold text-stone-400">on</span>
+              <select value={scheds[t.id]?.weekday ?? 5} onChange={e => setSched(t.id, 'weekday', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => <option key={i} value={i}>{d}</option>)}
+              </select></>
+            )}
+            {scheds[t.id]?.frequency === 'monthly' && (
+              <><span className="text-[12px] font-bold text-stone-400">on day</span>
+              <select value={scheds[t.id]?.dayOfMonth ?? 1} onChange={e => setSched(t.id, 'dayOfMonth', parseInt(e.target.value, 10))} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2.5 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green">
+                {Array.from({ length: 28 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+              </select></>
+            )}
           </div>
           {t.fields.map((f: any) => (
             <div key={f.key}>
@@ -1017,6 +1049,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Bumped to force the rich-text editor to remount (and clear) after a send.
   const [emailComposerKey, setEmailComposerKey] = useState(0);
   const [showEmailTemplates, setShowEmailTemplates] = useState(false);
+  const [showBrandingModal, setShowBrandingModal] = useState(false);   // email branding editor (in the blast view)
+  const [showAutomatedModal, setShowAutomatedModal] = useState(false); // automated-email cards (in the blast view)
   // Load a template's subject + body into the composer (overwrites — confirm if there's content).
   const applyEmailContent = (subject: string, body: string) => {
     if ((emailBlast.subject.trim() || emailBlast.body.trim()) && !window.confirm('Replace the current subject and message with this template?')) return;
@@ -4526,8 +4560,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const pill = (tone: string) => (({ ok: 'bg-emerald-50 text-emerald-600', warn: 'bg-amber-50 text-amber-600', off: 'bg-stone-100 text-stone-400', neutral: 'bg-sky-50 text-sky-600' } as any)[tone] || 'bg-stone-100 text-stone-400');
             const BRAND: Record<string, { bg: string; mark: string; white?: boolean }> = {
                 quickbooks: { bg: 'bg-[#2CA01C]', mark: 'qb', white: true },
-                'email-branding': { bg: 'bg-stone-100', mark: '🎨' },
-                'automated-emails': { bg: 'bg-stone-100', mark: '📧' },
                 webhooks: { bg: 'bg-stone-100', mark: '🪝' },
                 payments: { bg: 'bg-[#635BFF]', mark: 'S', white: true },
                 email: { bg: 'bg-stone-100', mark: '✉️' },
@@ -4542,8 +4574,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const INTEGRATIONS: { id: string; name: string; desc: string; kind: 'panel' | 'info' | 'external'; href?: string }[] = [
                 { id: 'quickbooks', name: 'QuickBooks', desc: 'Sync staff timesheets to QuickBooks Online.', kind: 'panel' },
                 { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
-                { id: 'email-branding', name: 'Email branding', desc: 'Logo, colors & footer for every email you send.', kind: 'panel' },
-                { id: 'automated-emails', name: 'Automated emails', desc: 'Reword the daily lunch & weekly summary emails.', kind: 'panel' },
                 { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
                 { id: 'email', name: 'Email', desc: 'Transactional & blast email (ZeptoMail).', kind: 'info' },
                 { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', kind: 'info' },
@@ -4554,8 +4584,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 switch (id) {
                     case 'quickbooks': return s?.quickbooks?.connected ? { label: 'Connected', tone: 'ok' } : { label: 'Not connected', tone: 'off' };
                     case 'webhooks': return webhooks.length ? { label: `${webhooks.length} endpoint${webhooks.length === 1 ? '' : 's'}`, tone: 'ok' } : { label: 'None yet', tone: 'off' };
-                    case 'email-branding': return { label: 'Customize', tone: 'neutral' };
-                    case 'automated-emails': return { label: 'Edit copy', tone: 'neutral' };
                     case 'payments': return s?.stripe?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'email': return s?.email?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'gps': return s?.tuqiang?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
@@ -4757,12 +4785,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {/* QuickBooks — detail view (the one with live actions) */}
                     {integDetail === 'quickbooks' && <QuickBooksPanel mode="manage" />}
-
-                    {/* Email branding — detail view */}
-                    {integDetail === 'email-branding' && <EmailBrandingPanel />}
-
-                    {/* Automated emails — detail view */}
-                    {integDetail === 'automated-emails' && <AutomatedEmailsPanel />}
 
                     {/* Info-only integrations (env-keyed services) — detail view */}
                     {openCfg && openCfg.kind === 'info' && (() => {
@@ -7194,11 +7216,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         {/* order-* keeps the compose+Send card on the LEFT at lg, but stacks it
                             BELOW the audience/recipient column on mobile so Send stays last. */}
                         <div className="order-2 lg:order-1 min-w-0 bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-4">
-                            <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center justify-between gap-3 flex-wrap">
                                 <h3 className="font-black text-stone-800 text-lg font-display">Send an email</h3>
-                                {currentUser?.role === Role.SUPER_ADMIN && (
-                                    <button type="button" onClick={() => { onSetActiveTab?.('integrations'); setIntegDetail('email-branding'); }} title="Logo, colors & footer for every email" className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">🎨 Branding</button>
-                                )}
+                                <div className="flex items-center gap-2">
+                                    <button type="button" onClick={() => setShowAutomatedModal(true)} title="Daily lunch & weekly summary emails — copy and schedule" className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">📧 Automated</button>
+                                    {currentUser?.role === Role.SUPER_ADMIN && (
+                                        <button type="button" onClick={() => setShowBrandingModal(true)} title="Logo, colors & footer for every email" className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors">🎨 Branding</button>
+                                    )}
+                                </div>
                             </div>
 
                             <div>
@@ -7493,6 +7518,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onClose={() => setShowEmailTemplates(false)}
                 />
             </Suspense>
+        )}
+
+        {/* Email branding — opened from the blast composer */}
+        {showBrandingModal && (
+            <div className="fixed inset-0 z-[110] flex items-start justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in overflow-y-auto" onClick={() => setShowBrandingModal(false)}>
+                <div className="relative w-full max-w-4xl my-8 bg-stone-50 rounded-[2rem] shadow-2xl border border-stone-100 p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <button onClick={() => setShowBrandingModal(false)} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors z-10">✕</button>
+                    <EmailBrandingPanel />
+                </div>
+            </div>
+        )}
+
+        {/* Automated emails (copy + schedule) — opened from the blast composer */}
+        {showAutomatedModal && (
+            <div className="fixed inset-0 z-[110] flex items-start justify-center p-4 bg-stone-900/50 backdrop-blur-sm animate-in fade-in overflow-y-auto" onClick={() => setShowAutomatedModal(false)}>
+                <div className="relative w-full max-w-3xl my-8 bg-stone-50 rounded-[2rem] shadow-2xl border border-stone-100 p-6 animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+                    <button onClick={() => setShowAutomatedModal(false)} className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors z-10">✕</button>
+                    <AutomatedEmailsPanel />
+                </div>
+            </div>
         )}
 
         {/* School team management (CaterTots admin) */}

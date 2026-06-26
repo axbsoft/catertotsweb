@@ -5,7 +5,14 @@ import { createNotification } from "./notify.js";
 import { fanOutCampaign, postCampaignBanner } from "./marketing.js";
 import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "./email.js";
 import { deliverEmailBlast } from "./emailBlast.js";
-import { resolveCopy, fillCopy } from "./emailCopy.js";
+import { resolveCopy, fillCopy, getSchedule, isScheduleDueToday } from "./emailCopy.js";
+
+// Calendar facts for a "YYYY-MM-DD" string, used to gate weekly/monthly schedules.
+function calBits(dateStr: string): { dow: number; dom: number; lastDom: number } {
+  const d = new Date(dateStr + "T12:00:00Z");
+  const lastDom = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  return { dow: d.getUTCDay(), dom: d.getUTCDate(), lastDom };
+}
 
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -326,6 +333,11 @@ export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"):
   if (!emailConfigured()) return 0;
   const db = adminSdk.firestore();
   const today = dateStrInTz(new Date());
+  // Respect the admin-set schedule (on/off + daily/weekly/monthly) for this email.
+  const schedId = when === "evening" ? "daily_evening" : "daily_morning";
+  const sched = await getSchedule(schedId);
+  const cb = calBits(today);
+  if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) return 0;
   const target = when === "evening" ? addDays(today, 1) : today;
   const prefKey = when === "evening" ? "dailyEvening" : "dailyMorning";
   const stampKey = when === "evening" ? "lastDailyEveningDate" : "lastDailyMorningDate";
@@ -382,6 +394,12 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
   if (!emailConfigured()) return 0;
   const db = adminSdk.firestore();
   const today = dateStrInTz(new Date());
+
+  // Respect the admin-set schedule (on/off + daily/weekly/monthly). The cron now runs
+  // daily; by default this only proceeds on Fridays (the built-in weekly default).
+  const sched = await getSchedule("weekly_summary");
+  const cb = calBits(today);
+  if (!isScheduleDueToday(sched, cb.dow, cb.dom, cb.lastDom)) return 0;
 
   // Next week = the upcoming Mon…Fri. Find next Monday from today.
   const todayW = weekdayOf(today);

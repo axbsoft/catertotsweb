@@ -10,7 +10,7 @@ import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
 import { emailLayout, sendEmail, emailConfigured } from "../_lib/email.js";
 import {
   EMAIL_COPY_TEMPLATES, COPY_FIELDS, COPY_FIELD_LABELS, COPY_FIELD_MULTILINE,
-  COPY_DEMO_VARS, getEmailCopyOverrides, invalidateEmailCopy, resolveCopy, fillCopy,
+  COPY_DEMO_VARS, getEmailCopyOverrides, getSchedule, invalidateEmailCopy, resolveCopy, fillCopy,
 } from "../_lib/emailCopy.js";
 
 const ALLOWED = ["ADMIN", "SUPER_ADMIN"];
@@ -27,15 +27,16 @@ export default async function handler(req: any, res: any) {
   try {
     if (req.method === "GET") {
       const overrides = await getEmailCopyOverrides();
-      const templates = EMAIL_COPY_TEMPLATES.map((t) => ({
+      const templates = await Promise.all(EMAIL_COPY_TEMPLATES.map(async (t) => ({
         id: t.id, name: t.name, desc: t.desc, vars: t.vars,
+        schedule: await getSchedule(t.id),
         fields: COPY_FIELDS.map((k) => ({
           key: k, label: COPY_FIELD_LABELS[k], multiline: !!COPY_FIELD_MULTILINE[k],
           value: (overrides[t.id]?.[k] ?? "").toString(),
           default: t.defaults[k] || "",
           overridden: typeof overrides[t.id]?.[k] === "string" && overrides[t.id][k].trim() !== "",
         })),
-      }));
+      })));
       res.status(200).json({ ok: true, templates });
       return;
     }
@@ -66,21 +67,35 @@ export default async function handler(req: any, res: any) {
         return;
       }
 
-      // Load the whole doc, replace just this template's override map, write it back.
+      // Load the whole doc, update this template's copy &/or schedule, write it back.
       const snap = await ref.get();
-      const all = (snap.exists ? (snap.data() as any).templates : null) || {};
+      const data: any = snap.exists ? snap.data() : {};
+      const templates = data.templates || {};
+      const schedules = data.schedules || {};
       if (body.reset) {
-        delete all[id];
+        delete templates[id];
+        delete schedules[id];
       } else {
-        const values = body.values || {};
-        const clean: Record<string, string> = {};
-        for (const k of COPY_FIELDS) {
-          const v = values[k];
-          if (typeof v === "string" && v.trim() !== "") clean[k] = v.slice(0, 2000);
+        if (body.values) {
+          const values = body.values || {};
+          const clean: Record<string, string> = {};
+          for (const k of COPY_FIELDS) {
+            const v = values[k];
+            if (typeof v === "string" && v.trim() !== "") clean[k] = v.slice(0, 2000);
+          }
+          if (Object.keys(clean).length) templates[id] = clean; else delete templates[id];
         }
-        if (Object.keys(clean).length) all[id] = clean; else delete all[id];
+        if (body.schedule) {
+          const sc = body.schedule || {};
+          schedules[id] = {
+            enabled: !!sc.enabled,
+            frequency: ["daily", "weekly", "monthly"].includes(sc.frequency) ? sc.frequency : "daily",
+            weekday: Math.max(0, Math.min(6, parseInt(sc.weekday, 10) || 0)),
+            dayOfMonth: Math.max(1, Math.min(28, parseInt(sc.dayOfMonth, 10) || 1)),
+          };
+        }
       }
-      await ref.set({ templates: all, updatedAt: new Date().toISOString(), updatedByName: String(caller.data.name || caller.data.email || "Admin") });
+      await ref.set({ templates, schedules, updatedAt: new Date().toISOString(), updatedByName: String(caller.data.name || caller.data.email || "Admin") });
       invalidateEmailCopy();
       res.status(200).json({ ok: true });
       return;

@@ -76,24 +76,59 @@ export const COPY_DEMO_VARS: Record<string, string> = {
   weekStart: "Jun 22",
 };
 
-const TTL = 30_000;
-let cache: { at: number; val: Record<string, Record<string, string>> } | null = null;
+// When each automated email goes out. weekday: 0=Sun…6=Sat (for 'weekly');
+// dayOfMonth: 1–28 (for 'monthly'). The built-in defaults preserve current behavior.
+export interface CopySchedule { enabled: boolean; frequency: "daily" | "weekly" | "monthly"; weekday: number; dayOfMonth: number; }
+export const SCHEDULE_DEFAULTS: Record<string, CopySchedule> = {
+  daily_morning: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1 },
+  daily_evening: { enabled: true, frequency: "daily", weekday: 1, dayOfMonth: 1 },
+  weekly_summary: { enabled: true, frequency: "weekly", weekday: 5, dayOfMonth: 1 }, // Friday
+};
 
-// All saved overrides keyed by template id (only the fields staff actually changed).
-export async function getEmailCopyOverrides(): Promise<Record<string, Record<string, string>>> {
-  if (cache && Date.now() - cache.at < TTL) return cache.val;
-  let val: Record<string, Record<string, string>> = {};
+const TTL = 30_000;
+let cache: { at: number; templates: Record<string, Record<string, string>>; schedules: Record<string, Partial<CopySchedule>> } | null = null;
+
+async function loadConfig() {
+  if (cache && Date.now() - cache.at < TTL) return cache;
+  let templates: Record<string, Record<string, string>> = {};
+  let schedules: Record<string, Partial<CopySchedule>> = {};
   try {
     const sdk = getAdmin();
     if (sdk) {
       const doc = await sdk.firestore().collection("app_config").doc("email_copy").get();
-      if (doc.exists) val = ((doc.data() as any).templates as any) || {};
+      if (doc.exists) { const d = doc.data() as any; templates = d.templates || {}; schedules = d.schedules || {}; }
     }
-  } catch { val = {}; }
-  cache = { at: Date.now(), val };
-  return val;
+  } catch { templates = {}; schedules = {}; }
+  cache = { at: Date.now(), templates, schedules };
+  return cache;
+}
+
+// All saved copy overrides keyed by template id (only the fields staff changed).
+export async function getEmailCopyOverrides(): Promise<Record<string, Record<string, string>>> {
+  return (await loadConfig()).templates;
+}
+
+// A template's effective schedule (saved override merged over the built-in default).
+export async function getSchedule(id: string): Promise<CopySchedule> {
+  const base = SCHEDULE_DEFAULTS[id] || { enabled: true, frequency: "daily" as const, weekday: 1, dayOfMonth: 1 };
+  const ov = (await loadConfig()).schedules[id] || {};
+  const frequency = (["daily", "weekly", "monthly"] as const).includes(ov.frequency as any) ? (ov.frequency as any) : base.frequency;
+  return {
+    enabled: typeof ov.enabled === "boolean" ? ov.enabled : base.enabled,
+    frequency,
+    weekday: typeof ov.weekday === "number" ? ov.weekday : base.weekday,
+    dayOfMonth: typeof ov.dayOfMonth === "number" ? ov.dayOfMonth : base.dayOfMonth,
+  };
 }
 export function invalidateEmailCopy(): void { cache = null; }
+
+// Should a scheduled email run on this date, given its cadence? (disabled → never)
+export function isScheduleDueToday(s: CopySchedule, weekdayToday: number, domToday: number, lastDomOfMonth: number): boolean {
+  if (!s.enabled) return false;
+  if (s.frequency === "weekly") return weekdayToday === s.weekday;
+  if (s.frequency === "monthly") return domToday === Math.min(s.dayOfMonth, lastDomOfMonth);
+  return true; // daily
+}
 
 // A template's effective fields: saved override (if non-empty) else the default.
 export async function resolveCopy(id: string): Promise<Record<string, string>> {
