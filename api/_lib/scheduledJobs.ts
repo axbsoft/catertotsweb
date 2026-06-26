@@ -5,6 +5,7 @@ import { createNotification } from "./notify.js";
 import { fanOutCampaign, postCampaignBanner } from "./marketing.js";
 import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "./email.js";
 import { deliverEmailBlast } from "./emailBlast.js";
+import { resolveCopy, fillCopy } from "./emailCopy.js";
 
 // ── date helpers ────────────────────────────────────────────────────────────
 const TZ = () => process.env.APP_TZ || "America/New_York";
@@ -341,6 +342,7 @@ export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"):
   if (Object.keys(byUser).length === 0) return 0;
 
   const dayLabel = longDay(target);
+  const copy = await resolveCopy(when === "evening" ? "daily_evening" : "daily_morning");
   let sent = 0;
   for (const [uid, orders] of Object.entries(byUser)) {
     const snapU = await db.collection("users").doc(uid).get();
@@ -355,20 +357,16 @@ export async function runDailyLunch(adminSdk: any, when: "evening" | "morning"):
       .map((o) => `<tr><td style="padding:6px 0;font-weight:800;color:#292524">${escapeHtml(names[String(o.studentId)] || "Your child")}</td>` +
         `<td style="padding:6px 0;text-align:right;color:#57534e">${escapeHtml(mealName(o))}</td></tr>`)
       .join("");
-    const heading = when === "evening" ? `Tomorrow's lunch is set 🍱` : `Today's lunch 🍱`;
-    const intro =
-      when === "evening"
-        ? `Here's what's packed for ${escapeHtml(dayLabel)}:`
-        : `Have a great ${escapeHtml(dayLabel)} — here's today's lunch:`;
+    const vars = { day: dayLabel, meals: orders.map(mealName).join(", ") };
     const html = await emailLayout({
-      heading,
+      heading: fillCopy(copy.heading, vars),
       bodyHtml:
-        `<p style="margin:0 0 12px">${intro}</p>` +
+        `<p style="margin:0 0 12px">${fillCopy(copy.intro, vars, { html: true })}</p>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f0efe9;border-bottom:1px solid #f0efe9">${rows}</table>` +
-        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">You're getting this because daily lunch emails are on. Manage these in your account settings.</p>`,
-      cta: { label: "View in app", url: "https://catertots.com/?tab=history" },
+        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">${fillCopy(copy.footer, vars, { html: true })}</p>`,
+      cta: { label: fillCopy(copy.ctaLabel, vars), url: "https://catertots.com/?tab=history" },
     });
-    const ok = await sendEmail({ to: u.email, subject: `${when === "evening" ? "Tomorrow" : "Today"}: ${orders.map(mealName).join(", ")}`, html });
+    const ok = await sendEmail({ to: u.email, subject: fillCopy(copy.subject, vars), html });
     if (ok) {
       await snapU.ref.update({ [stampKey]: target }).catch(() => {});
       sent++;
@@ -411,6 +409,7 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
   if (Object.keys(byUser).length === 0) return 0;
 
   const weekStartLabel = shortDay(menuDays[0]);
+  const copy = await resolveCopy("weekly_summary");
   let sent = 0;
   for (const [uid, byDate] of Object.entries(byUser)) {
     const snapU = await db.collection("users").doc(uid).get();
@@ -431,15 +430,16 @@ export async function runWeeklySummary(adminSdk: any): Promise<number> {
           `<td style="padding:8px 0;color:#57534e">${cell}</td></tr>`;
       })
       .join("");
+    const vars = { weekStart: weekStartLabel };
     const html = await emailLayout({
-      heading: `Next week's lunches 🗓️`,
+      heading: fillCopy(copy.heading, vars),
       bodyHtml:
-        `<p style="margin:0 0 12px">Here's your plan for the week of ${escapeHtml(weekStartLabel)}. Anything marked “No order yet” can still be added before the cutoff.</p>` +
+        `<p style="margin:0 0 12px">${fillCopy(copy.intro, vars, { html: true })}</p>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f0efe9">${rows}</table>` +
-        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">You're getting this weekly summary because it's on in your settings.</p>`,
-      cta: { label: "Plan the week", url: "https://catertots.com/?tab=planner" },
+        `<p style="margin:14px 0 0;font-size:13px;color:#a8a29e">${fillCopy(copy.footer, vars, { html: true })}</p>`,
+      cta: { label: fillCopy(copy.ctaLabel, vars), url: "https://catertots.com/?tab=planner" },
     });
-    const ok = await sendEmail({ to: u.email, subject: `Next week's lunches — week of ${weekStartLabel}`, html });
+    const ok = await sendEmail({ to: u.email, subject: fillCopy(copy.subject, vars), html });
     if (ok) {
       await snapU.ref.update({ lastWeeklySummaryWeek: monday }).catch(() => {});
       sent++;

@@ -138,6 +138,57 @@ const EmailBrandingPanel: React.FC = () => {
   );
 };
 
+// Automated-email copy editor (Admin / Super Admin) — reword the recurring emails
+// the app sends on its own (daily lunch, weekly summary). Backed by /api/email/copy.
+const AutomatedEmailsPanel: React.FC = () => {
+  const [tpls, setTpls] = useState<any[] | null>(null);
+  const [vals, setVals] = useState<Record<string, Record<string, string>>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Record<string, string>>({});
+  const authedFetch = async (init?: RequestInit) => {
+    const token = await auth.currentUser?.getIdToken();
+    return fetch('/api/email/copy', { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
+  };
+  const load = async () => { try { const r = await authedFetch(); const d = await r.json(); if (d?.templates) { setTpls(d.templates); const v: any = {}; d.templates.forEach((t: any) => { v[t.id] = {}; t.fields.forEach((f: any) => { v[t.id][f.key] = f.value; }); }); setVals(v); } } catch { /* leave */ } };
+  useEffect(() => { load(); }, []);
+  const setField = (id: string, k: string, val: string) => setVals(p => ({ ...p, [id]: { ...p[id], [k]: val } }));
+  const save = async (id: string) => { setBusy(`${id}:save`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, values: vals[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Saved — live within ~30s.' : (d?.error || 'Save failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Save failed.' })); } setBusy(null); };
+  const reset = async (id: string) => { if (!confirm('Reset this email to the default wording?')) return; setBusy(`${id}:reset`); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, reset: true }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Reset to default.' : (d?.error || 'Reset failed.') })); if (d?.ok) load(); } catch { setMsg(m => ({ ...m, [id]: 'Reset failed.' })); } setBusy(null); };
+  const preview = async (id: string) => { setBusy(`${id}:preview`); setMsg(m => ({ ...m, [id]: '' })); try { const r = await authedFetch({ method: 'POST', body: JSON.stringify({ id, preview: true, values: vals[id] }) }); const d = await r.json(); setMsg(m => ({ ...m, [id]: d?.ok ? '✓ Preview sent to your email.' : (d?.error || 'Preview failed.') })); } catch { setMsg(m => ({ ...m, [id]: 'Preview failed.' })); } setBusy(null); };
+  if (!tpls) return <p className="text-center text-stone-400 font-bold py-10">Loading…</p>;
+  return (
+    <div className="space-y-5">
+      <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+        <h3 className="font-black text-stone-800 flex items-center gap-2">📧 Automated emails</h3>
+        <p className="text-[13px] font-medium text-stone-500 mt-0.5">Reword the recurring emails the app sends on its own. Leave a field blank to keep the built-in default. Changes go live within ~30 seconds. Use the placeholders shown — they're filled in automatically per recipient.</p>
+      </div>
+      {tpls.map(t => (
+        <div key={t.id} className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm space-y-3">
+          <div>
+            <h4 className="font-black text-stone-800">{t.name}</h4>
+            <p className="text-[12px] font-medium text-stone-500 mt-0.5">{t.desc}</p>
+            {t.vars?.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-1.5">Placeholders: {t.vars.map((v: string) => <code key={v} className="bg-stone-100 text-stone-600 rounded px-1.5 py-0.5 mr-1 font-mono text-[11px]">{v}</code>)}</p>}
+          </div>
+          {t.fields.map((f: any) => (
+            <div key={f.key}>
+              <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1 block">{f.label}{!f.overridden && <span className="ml-1 normal-case tracking-normal text-stone-300">· using default</span>}</label>
+              {f.multiline
+                ? <textarea value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} rows={2} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-medium text-stone-800 resize-y outline-none focus:ring-2 focus:ring-brand-green" />
+                : <input value={vals[t.id]?.[f.key] ?? ''} onChange={e => setField(t.id, f.key, e.target.value)} placeholder={f.default} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 text-sm font-bold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />}
+            </div>
+          ))}
+          {msg[t.id] && <p className={`text-sm font-bold ${msg[t.id].startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{msg[t.id]}</p>}
+          <div className="flex gap-2 pt-1">
+            <button onClick={() => reset(t.id)} disabled={!!busy} className="px-3 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide text-stone-400 hover:text-brand-red border border-stone-200 transition-colors disabled:opacity-40">{busy === `${t.id}:reset` ? '…' : 'Reset'}</button>
+            <button onClick={() => preview(t.id)} disabled={!!busy} className="px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:preview` ? 'Sending…' : 'Preview to me'}</button>
+            <button onClick={() => save(t.id)} disabled={!!busy} className="flex-1 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors disabled:opacity-40">{busy === `${t.id}:save` ? 'Saving…' : 'Save'}</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 // QuickBooks Online panel for the Timesheets report: connect/disconnect, map
 // team members to QBO employees, and push the selected range's shifts as
 // TimeActivity records. All gated behind server config (configured:false → hint).
@@ -4476,6 +4527,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const BRAND: Record<string, { bg: string; mark: string; white?: boolean }> = {
                 quickbooks: { bg: 'bg-[#2CA01C]', mark: 'qb', white: true },
                 'email-branding': { bg: 'bg-stone-100', mark: '🎨' },
+                'automated-emails': { bg: 'bg-stone-100', mark: '📧' },
                 webhooks: { bg: 'bg-stone-100', mark: '🪝' },
                 payments: { bg: 'bg-[#635BFF]', mark: 'S', white: true },
                 email: { bg: 'bg-stone-100', mark: '✉️' },
@@ -4491,6 +4543,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 { id: 'quickbooks', name: 'QuickBooks', desc: 'Sync staff timesheets to QuickBooks Online.', kind: 'panel' },
                 { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
                 { id: 'email-branding', name: 'Email branding', desc: 'Logo, colors & footer for every email you send.', kind: 'panel' },
+                { id: 'automated-emails', name: 'Automated emails', desc: 'Reword the daily lunch & weekly summary emails.', kind: 'panel' },
                 { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
                 { id: 'email', name: 'Email', desc: 'Transactional & blast email (ZeptoMail).', kind: 'info' },
                 { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', kind: 'info' },
@@ -4502,6 +4555,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     case 'quickbooks': return s?.quickbooks?.connected ? { label: 'Connected', tone: 'ok' } : { label: 'Not connected', tone: 'off' };
                     case 'webhooks': return webhooks.length ? { label: `${webhooks.length} endpoint${webhooks.length === 1 ? '' : 's'}`, tone: 'ok' } : { label: 'None yet', tone: 'off' };
                     case 'email-branding': return { label: 'Customize', tone: 'neutral' };
+                    case 'automated-emails': return { label: 'Edit copy', tone: 'neutral' };
                     case 'payments': return s?.stripe?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'email': return s?.email?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
                     case 'gps': return s?.tuqiang?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
@@ -4706,6 +4760,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {/* Email branding — detail view */}
                     {integDetail === 'email-branding' && <EmailBrandingPanel />}
+
+                    {/* Automated emails — detail view */}
+                    {integDetail === 'automated-emails' && <AutomatedEmailsPanel />}
 
                     {/* Info-only integrations (env-keyed services) — detail view */}
                     {openCfg && openCfg.kind === 'info' && (() => {
