@@ -11,6 +11,8 @@ export default async function handler(_req: any, res: any) {
     await stripe.balance.retrieve();
     res.status(200).json({ ok: true, service: "payments", configured: true, time: new Date().toISOString() });
   } catch (e: any) {
-    res.status(503).json({ ok: false, service: "payments", configured: true, error: String(e?.message || e) });
+    // Public endpoint — log the Stripe error, don't expose it to callers.
+    console.error("health/payments: stripe ping failed:", e?.message || e);
+    res.status(503).json({ ok: false, service: "payments", configured: true });
   }
 }

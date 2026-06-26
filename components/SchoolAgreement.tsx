@@ -55,7 +55,9 @@ export const AgreementContract: React.FC<{ terms: SchoolAgreementTerms; schoolNa
 // Opens a printable copy of the (signed) agreement in a new window.
 export function printAgreement(agreement: SchoolAgreement, schoolName: string) {
   const t = agreement.termsSnapshot || agreement.terms;
-  const esc = (s: string) => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+  // Escapes for BOTH text and double-quoted attribute contexts (logo URLs are injected
+  // into src="…"), so a stray quote can't break out and inject markup.
+  const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
   const rows = (t.priceLines || []).map(l => `<tr><td>${esc(l.item)}</td><td>${esc(l.portion)}</td><td>${esc(l.price)}</td><td>${esc(l.offeredTo)}</td></tr>`).join('');
   const clauses = buildAgreementClauses(t).map(c => `<h4>${esc(c.h)}</h4><p>${esc(c.p)}</p>`).join('');
   const sig = agreement.status === 'signed'

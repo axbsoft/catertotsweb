@@ -5,7 +5,6 @@
 //   dbOk: a tiny Firestore read succeeded
 export default async function handler(_req: any, res: any) {
   let adminConfigured = false;
-  let adminError: string | null = null;
   let dbOk: boolean | null = null;
   try {
     const { getAdmin } = await import("../_lib/firebaseAdmin.js");
@@ -13,12 +12,13 @@ export default async function handler(_req: any, res: any) {
     adminConfigured = !!a;
     if (a) {
       try { await a.firestore().collection("app_config").limit(1).get(); dbOk = true; }
-      catch (e: any) { dbOk = false; adminError = String(e?.message || e); }
+      // This endpoint is public — log the detail server-side, never echo it.
+      catch (e: any) { dbOk = false; console.error("health: firestore read failed:", e?.message || e); }
     }
   } catch (e: any) {
-    adminError = String(e?.message || e);
+    console.error("health: admin load failed:", e?.message || e);
   }
   // Healthy unless the DB is configured but unreachable (a genuine outage).
   const healthy = adminConfigured ? dbOk !== false : true;
-  res.status(healthy ? 200 : 503).json({ ok: healthy, adminConfigured, dbOk, adminError, time: new Date().toISOString() });
+  res.status(healthy ? 200 : 503).json({ ok: healthy, adminConfigured, dbOk, time: new Date().toISOString() });
 }

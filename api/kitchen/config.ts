@@ -7,11 +7,19 @@
 // The PIN is stored HASHED (sha256 + per-record salt) in Firestore app_config/kitchen,
 // never in plaintext. production.ts checks against this doc first, then falls back to
 // the KITCHEN_PIN env var for backwards compatibility.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 
 export function hashPin(pin: string, salt: string): string {
   return createHash("sha256").update(`${salt}:${pin}`).digest("hex");
+}
+
+// Constant-time compare of two equal-length hex digests (avoids a timing side-channel
+// on the PIN). Unequal lengths can't match, so return false without leaking via timing.
+function timingSafeEqualHex(a: string, b: string): boolean {
+  const ba = Buffer.from(String(a || ""), "hex");
+  const bb = Buffer.from(String(b || ""), "hex");
+  return ba.length > 0 && ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
 // Verify a kitchen PIN against the stored hash (Firestore app_config/kitchen),
@@ -29,13 +37,17 @@ export async function verifyKitchenPin(db: any, pin: string): Promise<"unconfigu
 
   if (stored.pinHash && stored.salt) {
     if (!supplied) return "invalid";
-    return hashPin(supplied, stored.salt) === stored.pinHash ? "ok" : "invalid";
+    return timingSafeEqualHex(hashPin(supplied, stored.salt), stored.pinHash) ? "ok" : "invalid";
   }
 
   const envPin = String(process.env.KITCHEN_PIN || "").trim();
   if (!envPin) return "unconfigured";
   if (!supplied) return "invalid";
-  return supplied === envPin ? "ok" : "invalid";
+  // Hash both sides so the constant-time compare runs on equal-length digests and
+  // doesn't leak the env PIN's length.
+  const sa = createHash("sha256").update(supplied).digest();
+  const sb = createHash("sha256").update(envPin).digest();
+  return timingSafeEqual(sa, sb) ? "ok" : "invalid";
 }
 
 export default async function handler(req: any, res: any) {

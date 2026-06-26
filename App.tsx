@@ -741,10 +741,6 @@ const App: React.FC = () => {
       );
   };
 
-  const handleIssueCredit = (studentId: string, amount: number) => {
-      console.log(`Issued $${amount} to student ${studentId}`);
-  };
-
   // --- MARKETING (coupons + announcements) ---
   const handleSaveCoupon = async (coupon: Coupon) => {
       try { await marketingService.saveCoupon(coupon); }
@@ -928,7 +924,6 @@ const App: React.FC = () => {
                     onDeleteMenuItem={handleDeleteMenuItem}
                     onUpdateSchedule={handleUpdateSchedule}
                     activeTab={adminView}
-                    onIssueCredit={handleIssueCredit}
                     onImpersonate={handleImpersonate}
                     onNeedOrdersSince={(d) => setOrdersSince(prev => (d && d < prev ? d : prev))}
                     onSetActiveTab={setAdminView}

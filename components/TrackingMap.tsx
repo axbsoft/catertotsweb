@@ -63,8 +63,11 @@ const TrackingMap: React.FC = () => {
     title: dev.name,
   }), []);
 
+  // Device fields come from the external (Tuqiang) tracking API, so escape any string
+  // we drop into this raw HTML set via InfoWindow.setContent.
+  const escHtml = (s: any) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
   const popupHtml = (dev: any) =>
-    `<div style="font-family:system-ui;min-width:140px"><b>${dev.name}</b><br>${dev.online ? 'Online' : 'Offline'} · ${Math.round(dev.speed)} km/h${dev.battery != null ? ` · 🔋${dev.battery}%` : ''}<br><span style="color:#888">${dev.lastPosTime || ''}</span></div>`;
+    `<div style="font-family:system-ui;min-width:140px"><b>${escHtml(dev.name)}</b><br>${dev.online ? 'Online' : 'Offline'} · ${Math.round(dev.speed)} km/h${dev.battery != null ? ` · 🔋${escHtml(dev.battery)}%` : ''}<br><span style="color:#888">${escHtml(dev.lastPosTime || '')}</span></div>`;
 
   const refresh = useCallback(async () => {
     try {

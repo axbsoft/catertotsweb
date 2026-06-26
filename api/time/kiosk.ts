@@ -110,6 +110,15 @@ export default async function handler(req: any, res: any) {
           const gross = Math.max(0, Math.round((now - new Date((e.data() as any).clockInAt).getTime()) / 60000));
           mins = Math.max(0, gross - breakMins);
           await eRef.update({ clockOutAt: nowIso, durationMins: mins, breakMins });
+        } else if (open.clockInAt) {
+          // The referenced entry vanished — reconstruct a closed shift from the open
+          // pointer so the worked time isn't silently lost.
+          const gross = Math.max(0, Math.round((now - new Date(open.clockInAt).getTime()) / 60000));
+          mins = Math.max(0, gross - breakMins);
+          await db.collection("time_entries").add({
+            userId: uid, userName: name, role: u.role || "", date: todayStr(),
+            clockInAt: open.clockInAt, clockOutAt: nowIso, durationMins: mins, breakMins, reconstructed: true, createdAt: nowIso, source: "kiosk",
+          });
         }
         await openRef.delete();
         res.status(200).json({ ok: true, action: "out", name, mins, breakMins });

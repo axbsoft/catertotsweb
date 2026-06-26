@@ -370,6 +370,11 @@ const cancelOrder = async (orderId: string, user: User | null, clientOrder?: Ord
                 });
             } catch (e) {
                 console.warn("Manual refund blocked by rules");
+                // The wallet credit didn't apply — correct the order record and report
+                // no refund so the caller can't tell the parent they got credit they
+                // never received. The cancellation itself still stands.
+                try { await updateDoc(orderRef, { refundAmount: 0, refundFailed: true }); } catch { /* best effort */ }
+                return 0;
             }
         }
         return refund;

@@ -464,7 +464,6 @@ interface AdminPanelProps {
   onDeleteMenuItem: (id: string) => void;
   onUpdateSchedule: (date: string, items: string[]) => void;
   activeTab: AdminTab;
-  onIssueCredit: (studentId: string, amount: number, reason: string) => void;
   onImpersonate: (userId: string) => void;
   onSetActiveTab?: (tab: AdminTab) => void;
   coupons?: Coupon[];
@@ -516,7 +515,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onDeleteMenuItem,
   onUpdateSchedule,
   activeTab,
-  onIssueCredit,
   onImpersonate,
   onSetActiveTab,
   coupons = [],
@@ -575,7 +573,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Reports State
   const [reportStartDate, setReportStartDate] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]);
   const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reportView, setReportView] = useState<'activity' | 'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers' | 'timesheets'>('orders');
+  const [reportView, setReportView] = useState<'feedback' | 'production' | 'orders' | 'support' | 'fund' | 'labels' | 'finance' | 'drivers' | 'timesheets'>('orders');
   const [driverDate, setDriverDate] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [tsFrom, setTsFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 13); return d.toLocaleDateString('en-CA'); });
   const [tsTo, setTsTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
@@ -2124,6 +2122,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       return next;
   });
 
+  // Only topItems is consumed (the dashboard "popular items" strip). The old
+  // revenue/orders/chart fields were leftovers from a removed Activity report.
   const reportData = useMemo(() => {
       const start = new Date(reportStartDate);
       const end = new Date(reportEndDate);
@@ -2134,26 +2134,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           return d >= start && d <= end && o.status !== 'cancelled';
       });
 
-      const totalRevenue = filteredOrders.reduce((acc, o) => acc + o.totalPrice, 0);
-      const totalOrders = filteredOrders.length;
-      
-      const dailyMap: Record<string, number> = {};
-      filteredOrders.forEach(o => {
-          dailyMap[o.date] = (dailyMap[o.date] || 0) + o.totalPrice;
-      });
-      
-      const chartData = Object.entries(dailyMap)
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([date, amount]) => ({
-              date: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-              amount
-          }));
-
       const itemCounts: Record<string, number> = {};
       filteredOrders.forEach(o => {
           if (o.entreeId) itemCounts[o.entreeId] = (itemCounts[o.entreeId] || 0) + 1;
       });
-      
+
       const topItems = Object.entries(itemCounts)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 5)
@@ -2162,7 +2147,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               return { name: item?.name || 'Unknown', count, category: item?.category };
           });
 
-      return { totalRevenue, totalOrders, chartData, topItems };
+      return { topItems };
   }, [orders, reportStartDate, reportEndDate, menuItems]);
 
   const feedbackData = useMemo(() => {

@@ -70,12 +70,21 @@ export default async function handler(req: any, res: any) {
         const openSnap = await openRef.get();
         if (!openSnap.exists) { res.status(200).json({ ok: true, already: true }); return; }
         const eid = (openSnap.data() as any).entryId;
+        const openClockIn = (openSnap.data() as any).clockInAt;
         const eRef = db.collection("time_entries").doc(eid);
         const e = await eRef.get();
         if (e.exists) {
           const inAt = new Date((e.data() as any).clockInAt).getTime();
           const mins = Math.max(0, Math.round((Date.now() - inAt) / 60000));
           await eRef.update({ clockOutAt: nowIso, durationMins: mins });
+        } else if (openClockIn) {
+          // The referenced entry vanished — reconstruct a closed shift from the open
+          // pointer so the worked time isn't silently lost.
+          const mins = Math.max(0, Math.round((Date.now() - new Date(openClockIn).getTime()) / 60000));
+          await db.collection("time_entries").add({
+            userId: caller.uid, userName: caller.data.name || "Staff", role, date: todayStr(),
+            clockInAt: openClockIn, clockOutAt: nowIso, durationMins: mins, reconstructed: true, createdAt: nowIso,
+          });
         }
         await openRef.delete();
         res.status(200).json({ ok: true });

@@ -118,9 +118,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   const [schoolSearching, setSchoolSearching] = useState(false);
   const [selectedSchool, setSelectedSchool] = useState<{ id: string; name: string } | null>(null);
   const [reqSchoolCity, setReqSchoolCity] = useState('');
-  const [reqSchoolState, setReqSchoolState] = useState('');
   const [reqSchoolWebsite, setReqSchoolWebsite] = useState('');
-  const [reqEstStudents, setReqEstStudents] = useState('');
   const [reqBusy, setReqBusy] = useState(false);
   const [reqError, setReqError] = useState('');
   const [reqDone, setReqDone] = useState<{ school: string; waiting: number } | null>(null);
@@ -152,7 +150,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     try {
       const r = await fetch('/api/schools/request', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parentName: `${firstName} ${lastName}`.trim(), parentEmail: email.trim(), parentPhone: phone, schoolName: school, schoolCity: reqSchoolCity, schoolState: reqSchoolState, schoolWebsite: reqSchoolWebsite, estStudents: reqEstStudents }),
+        body: JSON.stringify({ parentName: `${firstName} ${lastName}`.trim(), parentEmail: email.trim(), parentPhone: phone, schoolName: school, schoolCity: reqSchoolCity, schoolWebsite: reqSchoolWebsite }),
       });
       const d = await r.json();
       if (!r.ok) setReqError(d?.error || 'Could not submit. Please try again.');

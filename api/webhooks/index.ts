@@ -35,9 +35,11 @@ export default async function handler(req: any, res: any) {
   if (String(caller.data.role) !== "SUPER_ADMIN") { res.status(403).json({ error: "Super Admin only." }); return; }
 
   const col = adminSdk.firestore().collection("webhooks");
-  const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
 
   try {
+    // Parse inside try so a malformed JSON body returns the handler's 500 rather than
+    // escaping as an unhandled rejection.
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     if (req.method === "GET") {
       const snap = await col.orderBy("createdAt", "desc").get().catch(async () => col.get());
       res.status(200).json({ ok: true, events: WEBHOOK_EVENTS, webhooks: snap.docs.map((d: any) => shape(d.id, d.data())) });
