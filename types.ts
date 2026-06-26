@@ -304,7 +304,7 @@ export interface MenuTemplate {
 }
 
 // Who a coupon / announcement is shown to.
-export type MarketingAudience = 'all' | 'parent' | 'school';
+export type MarketingAudience = 'all' | 'parent' | 'school' | 'leads';
 
 // A promo code parents can enter at checkout (e.g. JULY4 for 5% off).
 // The doc id is the uppercased code so lookups are a single getDoc.

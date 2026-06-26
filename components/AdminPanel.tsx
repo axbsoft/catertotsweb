@@ -823,6 +823,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
   const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
+  // One-off target set by a mail icon on a customer/lead row — emails just this person.
+  const [directRecipient, setDirectRecipient] = useState<{ email: string; name?: string } | null>(null);
+  const composeEmailTo = (email: string, name?: string) => {
+    if (!email) return;
+    setDirectRecipient({ email, name });
+    setMarketingView('email');
+    onSetActiveTab?.('marketing');
+  };
   // Bumped to force the rich-text editor to remount (and clear) after a send.
   const [emailComposerKey, setEmailComposerKey] = useState(0);
   const [showEmailTemplates, setShowEmailTemplates] = useState(false);
@@ -841,6 +849,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [sigMsg, setSigMsg] = useState<string | null>(null);
   const [sigKey, setSigKey] = useState(0);
   const [sigLoaded, setSigLoaded] = useState(false);
+  const [sigHtmlMode, setSigHtmlMode] = useState(false); // raw-HTML mode for pasted signatures
+  // Clean pasted signature HTML: pull out the <body> if a full doc was copied, drop
+  // head/scripts/styles/event-handlers so it renders safely in the email.
+  const sanitizeSigHtml = (raw: string): string => {
+    let s = String(raw || '');
+    const m = s.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+    if (m) s = m[1];
+    return s
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\/?(script|style|head|meta|link|title|html|body|o:p)[^>]*>/gi, '')
+      .replace(/\son\w+\s*=\s*"[^"]*"/gi, '')
+      .replace(/\son\w+\s*=\s*'[^']*'/gi, '')
+      .replace(/\son\w+\s*=\s*[^\s>]+/gi, '')
+      .replace(/javascript:/gi, '')
+      .trim();
+  };
+  // When pasting into the HTML box, prefer the clipboard's rich text/html (so copying a
+  // rendered signature from Gmail/Outlook keeps its formatting) over the plain text.
+  const onSigPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const html = e.clipboardData.getData('text/html');
+    if (html && html.trim()) { e.preventDefault(); setEmailSignature(sanitizeSigHtml(html)); }
+  };
   useEffect(() => {
     if (marketingView !== 'email' || sigLoaded) return;
     (async () => {
@@ -929,7 +959,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     () => emailPickPeople ? emailBlastCandidates.filter(u => !emailDeselected.has(u.id)) : emailBlastCandidates,
     [emailBlastCandidates, emailPickPeople, emailDeselected]
   );
-  const emailBlastRecipients = emailBlastRecipientList.length;
+  // Distinct lead emails (parent waitlist + school enquiries) for the "Leads" audience.
+  const leadEmails = useMemo(() => {
+    if (!leadsData) return [] as { email: string; name?: string }[];
+    const map = new Map<string, string>();
+    (leadsData.demand || []).forEach((g: any) => (g.parents || []).forEach((p: any) => { if (p.email) map.set(String(p.email).toLowerCase(), p.name || ''); }));
+    (leadsData.inquiries || []).forEach((i: any) => { if (i.email) map.set(String(i.email).toLowerCase(), i.name || ''); });
+    return Array.from(map, ([email, name]) => ({ email, name }));
+  }, [leadsData]);
+  // Load leads when the Leads audience is chosen in the composer (count + server resolve).
+  useEffect(() => {
+    if (marketingView !== 'email' || emailBlast.audience !== 'leads' || leadsData || leadsLoading) return;
+    setLeadsLoading(true);
+    (async () => {
+      try { const t = await auth.currentUser?.getIdToken(); const r = await fetch('/api/leads', { headers: t ? { Authorization: `Bearer ${t}` } : {} }); const d = await r.json(); if (d?.ok) setLeadsData({ demand: d.demand || [], inquiries: d.inquiries || [] }); } catch { /* ignore */ } finally { setLeadsLoading(false); }
+    })();
+  }, [marketingView, emailBlast.audience, leadsData, leadsLoading]);
+  const emailBlastRecipients = directRecipient ? 1 : (emailBlast.audience === 'leads' ? leadEmails.length : emailBlastRecipientList.length);
   const sendEmailBlast = async (test: boolean) => {
     if (!emailBlast.subject.trim()) { setEmailBlastMsg('Enter a subject.'); return; }
     if (!emailBlast.body.trim()) { setEmailBlastMsg('Enter a message.'); return; }
@@ -942,17 +988,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const token = await auth.currentUser?.getIdToken();
       // When the user narrowed to specific people, send an explicit id list; otherwise
       // let the server resolve the whole audience.
-      const userIds = emailPickPeople ? emailBlastRecipientList.map(u => u.id) : undefined;
+      const userIds = (!directRecipient && emailBlast.audience !== 'leads' && emailPickPeople) ? emailBlastRecipientList.map(u => u.id) : undefined;
+      const directEmails = directRecipient ? [directRecipient] : undefined;
       const r = await fetch('/api/marketing/email-blast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, copyToSelf: emailBlastCopyMe, includeSignature: emailSigEnabled, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
+        body: JSON.stringify({ subject: emailBlast.subject, body: emailBlast.body, audience: emailBlast.audience, schoolIds: emailBlast.schoolIds, userIds, directEmails, copyToSelf: emailBlastCopyMe, includeSignature: emailSigEnabled, test, sendAt: scheduling ? new Date(emailBlastSendAt).toISOString() : undefined }),
       });
       const d = await r.json();
       if (!r.ok) { setEmailBlastMsg(d?.error || 'Send failed.'); }
       else if (test) { setEmailBlastMsg('✓ Test email sent to you.'); }
       else if (d.scheduled) { setEmailBlastMsg(`⏰ Scheduled for ${new Date(d.sendAt).toLocaleString()} · ${emailBlastRecipients} recipient${emailBlastRecipients === 1 ? '' : 's'}.`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setEmailBlastSendAt(''); fetchBlastHistory(); }
-      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); fetchBlastHistory(); }
+      else { setEmailBlastMsg(`✓ Sent to ${d.sent} of ${d.total}.${d.failed ? ` ${d.failed} failed.` : ''}`); setEmailBlast(b => ({ ...b, subject: '', body: '' })); setEmailComposerKey(k => k + 1); setDirectRecipient(null); fetchBlastHistory(); }
     } catch { setEmailBlastMsg('Send failed.'); }
     setEmailBlastBusy(null);
   };
@@ -3080,7 +3127,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const selectable = isSupportAdmin && u.id !== currentUser?.id;
     const checked = selectedUserIds.has(u.id);
     return (
-    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end">{(() => {
+    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5">{u.name || 'Unknown'}{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end items-center gap-1">{(u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && u.email && (<button onClick={() => composeEmailTo(u.email!, u.name)} title="Email this customer" className="p-2 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></button>)}{(() => {
                         const acts: RowAction[] = [];
                         if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         const isCustomer = u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN;
@@ -4042,7 +4089,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         <div className="px-4 pb-3 pt-1 bg-stone-50/40 flex flex-wrap gap-1.5">
                                                             {g.parents.map((p: any, i: number) => {
                                                                 const isJoined = customerEmails.has(String(p.email || '').toLowerCase());
-                                                                return <a key={i} href={`mailto:${p.email}`} title={p.phone || ''} className={`text-[11px] font-bold px-2 py-1 rounded-lg ${isJoined ? 'bg-emerald-50 text-emerald-600' : 'bg-white border border-stone-100 text-stone-500 hover:bg-stone-100'}`}>{p.name || p.email}{isJoined ? ' ✓' : ''}</a>;
+                                                                return p.email
+                                                                    ? <button key={i} type="button" onClick={() => composeEmailTo(p.email, p.name)} title={`Email ${p.name || p.email}${p.phone ? ` · ${p.phone}` : ''}`} className={`text-[11px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 ${isJoined ? 'bg-emerald-50 text-emerald-600' : 'bg-white border border-stone-100 text-stone-500 hover:bg-emerald-50 hover:text-brand-green'}`}><svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>{p.name || p.email}{isJoined ? ' ✓' : ''}</button>
+                                                                    : <span key={i} className="text-[11px] font-bold px-2 py-1 rounded-lg bg-white border border-stone-100 text-stone-400">{p.name || 'No email'}</span>;
                                                             })}
                                                         </div>
                                                     )}
@@ -4067,6 +4116,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             <a href={`mailto:${l.email}`} className="text-[12px] text-stone-400 hover:text-brand-green truncate hidden sm:block w-48">{l.email}</a>
                                             <span className="text-[12px] text-stone-400 w-20 hidden md:block">{l.phone || '—'}</span>
                                             <span className="text-[12px] text-stone-400 w-20 hidden md:block">{l.createdAt ? new Date(l.createdAt).toLocaleDateString() : ''}</span>
+                                            {l.email && (
+                                                <button type="button" onClick={() => composeEmailTo(l.email, l.school || l.name)} title="Email this lead" aria-label="Email this lead" className="shrink-0 p-1.5 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
+                                                </button>
+                                            )}
                                             <span className="shrink-0"><StatusSelect k={l.key} value={l.status} /></span>
                                         </div>
                                     ))}
@@ -6915,9 +6969,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <button type="button" onClick={() => setShowSigEditor(s => !s)} className="mt-2 text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">{showSigEditor ? 'Close editor' : (emailSignature.trim() ? 'Edit signature' : 'Set up signature')}</button>
                                 {showSigEditor && (
                                     <div className="mt-2.5 space-y-2">
-                                        <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[140px] flex items-center justify-center text-sm font-bold text-stone-400">Loading…</div>}>
-                                            <RichTextEditor key={`sig-${sigKey}`} value={emailSignature} onChange={setEmailSignature} placeholder={"Jane Doe\nKitchen Manager · CaterTots\njane@catertots.com"} />
-                                        </Suspense>
+                                        <div className="inline-flex bg-stone-100 rounded-lg p-0.5 text-[10px] font-black uppercase tracking-wide">
+                                            <button type="button" onClick={() => { setSigHtmlMode(false); setSigKey(k => k + 1); }} className={`px-2.5 py-1 rounded-md transition-colors ${!sigHtmlMode ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Editor</button>
+                                            <button type="button" onClick={() => setSigHtmlMode(true)} className={`px-2.5 py-1 rounded-md transition-colors ${sigHtmlMode ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>HTML</button>
+                                        </div>
+                                        {sigHtmlMode ? (
+                                            <>
+                                                <textarea value={emailSignature} onChange={e => setEmailSignature(e.target.value)} onPaste={onSigPaste} rows={6} placeholder="Paste your signature HTML here — or copy your signature from Gmail/Outlook and paste it; the formatting is kept." className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-mono text-[12px] text-stone-700 resize-y outline-none focus:ring-2 focus:ring-brand-green leading-snug" />
+                                                <p className="text-[11px] font-medium text-stone-400">Paste a copied signature to keep its exact formatting. The Editor tab may simplify pasted designs.</p>
+                                            </>
+                                        ) : (
+                                            <Suspense fallback={<div className="border border-stone-200 rounded-xl bg-white min-h-[140px] flex items-center justify-center text-sm font-bold text-stone-400">Loading…</div>}>
+                                                <RichTextEditor key={`sig-${sigKey}`} value={emailSignature} onChange={setEmailSignature} placeholder={"Jane Doe\nKitchen Manager · CaterTots\njane@catertots.com"} />
+                                            </Suspense>
+                                        )}
                                         <div className="flex items-center gap-2">
                                             <button onClick={saveSignature} disabled={sigBusy} className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-40">{sigBusy ? 'Saving…' : 'Save signature'}</button>
                                             {sigMsg && <span className={`text-[11px] font-bold ${sigMsg.startsWith('✓') ? 'text-emerald-600' : 'text-brand-red'}`}>{sigMsg}</span>}
@@ -6957,7 +7022,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <p className="text-[11px] font-bold text-stone-400 mt-0.5">recipient{emailBlastRecipients === 1 ? '' : 's'}{emailPickPeople ? ' selected' : ''}</p>
                             </div>
 
+                            {/* One-off target chosen from a customer/lead row. */}
+                            {directRecipient && (
+                                <div className="bg-white rounded-[2rem] border border-brand-green/30 p-5 shadow-sm">
+                                    <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-1.5">Emailing</p>
+                                    <p className="text-sm font-black text-stone-800 truncate">{directRecipient.name || directRecipient.email}</p>
+                                    <p className="text-[11px] font-bold text-stone-400 truncate">{directRecipient.email}</p>
+                                    <button onClick={() => setDirectRecipient(null)} className="mt-3 text-[11px] font-black uppercase tracking-wide text-brand-green hover:text-brand-greenDark">← Choose an audience instead</button>
+                                </div>
+                            )}
+
                             {/* Who gets it — audience, school targeting & specific people */}
+                            {!directRecipient && (
                             <div className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm space-y-4">
                                 <h4 className="text-sm font-black text-stone-700 font-display">Who gets it</h4>
 
@@ -6967,11 +7043,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         <option value="all">Everyone (parents &amp; schools)</option>
                                         <option value="parent">Parents only</option>
                                         <option value="school">Schools only</option>
+                                        <option value="leads">Leads (waitlist &amp; enquiries)</option>
                                     </select>
                                 </div>
 
                                 {/* Per-school targeting (leave empty = all schools) */}
-                                {emailBlast.audience !== 'school' && schools.length > 0 && (
+                                {emailBlast.audience !== 'school' && emailBlast.audience !== 'leads' && schools.length > 0 && (
                                     <div>
                                         <div className="flex items-center justify-between mb-1.5">
                                             <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Schools <span className="normal-case tracking-normal text-stone-300">· empty = all</span></label>
@@ -6997,7 +7074,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </div>
                                 )}
 
-                                {/* Choose specific people — narrow the audience down to individuals */}
+                                {/* Choose specific people — narrow the audience down to individuals (not for leads) */}
+                                {emailBlast.audience !== 'leads' && (
                                 <div className="rounded-2xl border border-stone-100 bg-stone-50 p-3.5">
                                     <label className="flex items-center justify-between gap-3 cursor-pointer">
                                         <span className="min-w-0">
@@ -7038,7 +7116,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     )}
                                 </div>
+                                )}
                             </div>
+                            )}
                         </div>
                     </div>
                     {/* Scheduled & recently-sent blasts — so the team doesn't double-send. */}

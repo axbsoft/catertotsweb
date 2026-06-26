@@ -30,6 +30,7 @@ export interface BlastParams {
   promotional?: boolean;
   copyToSelf?: boolean;
   includeSignature?: boolean; // append the sender's saved email signature
+  directEmails?: { email: string; name?: string }[]; // explicit one-off targets (a single customer/lead)
   senderEmail?: string;
   sentByUid?: string;
   sentByName?: string;
@@ -63,8 +64,13 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
 
   let skippedOptOut = 0, skippedNoEmail = 0;
   const recipients: any[] = [];
+  const directEmails = (p.directEmails || []).filter((d: any) => d && d.email);
 
-  if (userIds.length > 0) {
+  if (directEmails.length > 0) {
+    // Explicit one-off targets (e.g. emailing a single customer/lead from a row icon).
+    const seen = new Set<string>();
+    directEmails.forEach((d: any) => { const email = String(d.email).trim(); const key = email.toLowerCase(); if (!email || seen.has(key)) return; seen.add(key); recipients.push({ email, name: d.name || "there" }); });
+  } else if (userIds.length > 0) {
     for (let i = 0; i < userIds.length; i += 10) {
       const snap = await db.collection("users").where("__name__", "in", userIds.slice(i, i + 10)).get();
       snap.forEach((d: any) => {
@@ -74,6 +80,16 @@ export async function deliverEmailBlast(adminSdk: any, p: BlastParams) {
         recipients.push(u);
       });
     }
+  } else if (audience === "leads") {
+    // Prospects: parent waitlist requests + school sales enquiries (not signed-up users).
+    const [reqSnap, leadSnap] = await Promise.all([
+      db.collection("school_requests").get(),
+      db.collection("school_leads").get(),
+    ]);
+    const seen = new Set<string>();
+    const addLead = (email: any, name: any) => { const e = String(email || "").trim(); if (!e) { skippedNoEmail++; return; } const key = e.toLowerCase(); if (seen.has(key)) return; seen.add(key); recipients.push({ email: e, name: name || "there" }); };
+    reqSnap.forEach((d: any) => { const x = d.data() || {}; addLead(x.parentEmail, x.parentName); });
+    leadSnap.forEach((d: any) => { const x = d.data() || {}; addLead(x.email, x.name); });
   } else {
     const roles = audience === "parent" ? ["PARENT"] : audience === "school" ? ["SCHOOL_ADMIN"] : ["PARENT", "SCHOOL_ADMIN"];
     const snap = await db.collection("users").where("role", "in", roles).get();

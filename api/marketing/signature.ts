@@ -8,6 +8,18 @@ import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 
 const STAFF = ["ADMIN", "SUPER_ADMIN", "STAFF"];
 
+// Signatures can be pasted HTML from other apps — strip anything unsafe before storing.
+function sanitize(html: string): string {
+  return String(html || "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<\/?(script|style|head|meta|link|title|html|body|o:p)[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+    .replace(/\son\w+\s*=\s*[^\s>]+/gi, "")
+    .replace(/javascript:/gi, "")
+    .trim();
+}
+
 export default async function handler(req: any, res: any) {
   const adminSdk = getAdmin();
   if (!adminSdk) { res.status(200).json({ configured: false, signature: "" }); return; }
@@ -26,7 +38,7 @@ export default async function handler(req: any, res: any) {
     }
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
-      const signature = String(body.signature || "").slice(0, 5000);
+      const signature = sanitize(String(body.signature || "").slice(0, 20000));
       await db.collection("users").doc(uid).set({ emailSignature: signature }, { merge: true });
       res.status(200).json({ ok: true });
       return;

@@ -38,6 +38,9 @@ export default async function handler(req: any, res: any) {
     const promotional = !!body.promotional;
     const copyToSelf = !!body.copyToSelf;
     const includeSignature = !!body.includeSignature;
+    const directEmails: { email: string; name?: string }[] = Array.isArray(body.directEmails)
+      ? body.directEmails.map((d: any) => ({ email: String(d?.email || "").trim(), name: String(d?.name || "") })).filter((d: any) => d.email)
+      : [];
     const sentByName = String(caller.name || caller.email || "Staff");
 
     // TEST mode: just send the caller a copy (with their own signature if opted in).
@@ -55,7 +58,7 @@ export default async function handler(req: any, res: any) {
     const sendAt = String(body.sendAt || "").trim();
     if (sendAt && Date.parse(sendAt) > Date.now()) {
       const ref = await db.collection("scheduled_email_blasts").add({
-        subject, body: text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature,
+        subject, body: text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature, directEmails,
         senderEmail: caller.email || null, sentByUid: uid, sentByName,
         sendAt, status: "scheduled", createdAt: new Date().toISOString(),
       });
@@ -65,7 +68,7 @@ export default async function handler(req: any, res: any) {
 
     // Send now.
     const result = await deliverEmailBlast(adminSdk, {
-      subject, text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature,
+      subject, text, audience, schoolIds, userIds, promotional, copyToSelf, includeSignature, directEmails,
       senderEmail: caller.email, sentByUid: uid, sentByName,
     });
     res.status(200).json({ ok: true, ...result });
