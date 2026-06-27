@@ -924,6 +924,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [showPdfImport, setShowPdfImport] = useState(false);
   const [showPhotoUpload, setShowPhotoUpload] = useState(false);
+  const [showImportChooser, setShowImportChooser] = useState(false); // pick PDF/photo vs CSV
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
@@ -3648,8 +3649,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           juniorPrice: editingItem.juniorPrice == null || Number.isNaN(Number(editingItem.juniorPrice)) ? null : Number(editingItem.juniorPrice),
           superPrice: editingItem.superPrice == null || Number.isNaN(Number(editingItem.superPrice)) ? null : Number(editingItem.superPrice),
           // Kitchen-only aids (cook plan). Trim notes; coerce par to a positive int or drop it.
-          kitchenNotes: (editingItem.kitchenNotes || '').trim() || undefined,
-          parLevel: editingItem.parLevel != null && Number(editingItem.parLevel) > 0 ? Math.round(Number(editingItem.parLevel)) : undefined,
+          // Non-cooked categories (drinks/sides/snacks/condiments) are always pre-packed and
+          // carry no cook notes/par; cooked items keep whatever was set.
+          kitchenNotes: ['entree', 'family_tray'].includes(editingItem.category || '') ? ((editingItem.kitchenNotes || '').trim() || undefined) : undefined,
+          parLevel: ['entree', 'family_tray'].includes(editingItem.category || '') ? (editingItem.parLevel != null && Number(editingItem.parLevel) > 0 ? Math.round(Number(editingItem.parLevel)) : undefined) : undefined,
+          prePacked: ['entree', 'family_tray'].includes(editingItem.category || '') ? editingItem.prePacked : true,
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
@@ -4062,13 +4066,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                             <div className="flex gap-2">
                                 {menuViewMode === 'database' && (
-                                    <button onClick={() => setShowPdfImport(true)} className="bg-brand-green text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-colors">📄 Upload PDF</button>
+                                    <button onClick={() => setShowImportChooser(true)} className="bg-brand-green text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-colors">⬆️ Import</button>
                                 )}
                                 {menuViewMode === 'database' && (
                                     <button onClick={() => setShowPhotoUpload(true)} className="bg-violet-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-violet-700 transition-colors">🖼️ Bulk photos</button>
-                                )}
-                                {menuViewMode === 'database' && (
-                                    <button onClick={() => setShowImportModal(true)} className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-stone-200 transition-colors">Import CSV</button>
                                 )}
                                 {menuViewMode === 'database' && (
                                     <button onClick={openCreateModal} className="bg-orange-500 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-orange-600 shadow-lg shadow-orange-500/20 transition-colors flex items-center gap-2">
@@ -4500,6 +4501,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             
                                             {/* Tags */}
                                             <div className="bg-orange-50 p-5 rounded-[2rem] border border-orange-100">
+                                                {/* Serve temperature — entrées only (hot vs cold dish), exclusive */}
+                                                {editingItem.category === 'entree' && (
+                                                    <div className="mb-4">
+                                                        <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-2 block">Serve temperature</label>
+                                                        <div className="flex gap-2">
+                                                            {(['Hot', 'Cold'] as const).map(t => {
+                                                                const on = editingItem.tags?.includes(t);
+                                                                return (
+                                                                    <button key={t} type="button"
+                                                                        onClick={() => setEditingItem(prev => { const base = (prev.tags || []).filter(x => x !== 'Hot' && x !== 'Cold'); return { ...prev, tags: on ? base : [...base, t] }; })}
+                                                                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${on ? (t === 'Hot' ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/30' : 'bg-sky-500 text-white border-sky-500 shadow-md shadow-sky-500/30') : 'bg-white text-stone-400 border-stone-200 hover:border-stone-300'}`}>
+                                                                        {t === 'Hot' ? '🔥 Hot' : '❄️ Cold'}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
                                                 <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-4 block">Dietary Tags</label>
                                                 <div className="flex flex-wrap gap-2">
                                                     {DIETARY_TAGS.map(tag => {
@@ -4523,7 +4542,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
 
-                                            {/* Kitchen prep — cook-only notes + par level, shown on the /kitchen board (never to parents) */}
+                                            {/* Kitchen prep — cook-only notes + par level, shown on the /kitchen board (never to
+                                                parents). Only cooked categories (entrées & family trays) get prep; drinks, sides,
+                                                snacks & condiments are grab-and-pack, so they show a simple pre-packed note instead. */}
+                                            {['entree', 'family_tray'].includes(editingItem.category || '') ? (
                                             <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
                                                 <label className="text-[10px] font-black text-stone-500 uppercase tracking-widest mb-1 block">🍳 Kitchen prep <span className="text-stone-400 normal-case font-bold tracking-normal">· cooks only, not shown to parents</span></label>
                                                 <textarea placeholder="Recipe / prep notes for the cook plan (e.g. bake 20 min at 375°, portion 4 oz)…" value={editingItem.kitchenNotes || ''} onChange={e => setEditingItem({ ...editingItem, kitchenNotes: e.target.value })} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200 mb-3" />
@@ -4533,7 +4555,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
                                                 </div>
                                                 {(() => {
-                                                    // Effective default: only entrées & family trays are cooked; everything else is grab-and-pack unless overridden.
                                                     const cat = editingItem.category || '';
                                                     const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : !['entree', 'family_tray'].includes(cat);
                                                     return (
@@ -4546,6 +4567,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     );
                                                 })()}
                                             </div>
+                                            ) : (
+                                            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-100 flex items-center gap-2">
+                                                <span className="text-lg">📦</span>
+                                                <span className="text-xs font-bold text-stone-600">Pre-packed — drinks, sides &amp; snacks are grab &amp; pack <span className="text-stone-400 font-medium">(no cooking; shown under “Grab &amp; pack” on the kitchen board)</span></span>
+                                            </div>
+                                            )}
                                         </div>
                                     )}
                                     {wizardStep === 2 && (
@@ -8883,6 +8910,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             </div>
                         )}
+                    </div>
+                </div>
+            </div>
+        )}
+
+        {showImportChooser && (
+            <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4" onClick={() => setShowImportChooser(false)}>
+                <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden" onClick={e => e.stopPropagation()}>
+                    <div className="px-6 py-5 border-b border-stone-200 flex items-center justify-between">
+                        <h2 className="text-lg font-display font-black text-stone-800">⬆️ Import menu items</h2>
+                        <button onClick={() => setShowImportChooser(false)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-lg">✕</button>
+                    </div>
+                    <div className="p-6 grid sm:grid-cols-2 gap-4">
+                        <button onClick={() => { setShowImportChooser(false); setShowPdfImport(true); }} className="text-left rounded-2xl border-2 border-stone-200 hover:border-brand-green hover:bg-emerald-50/40 p-5 transition-colors">
+                            <div className="text-3xl mb-2">📄</div>
+                            <div className="font-black text-stone-800">PDF or photo</div>
+                            <p className="text-[12px] text-stone-500 mt-1">AI reads a menu PDF/image (calendar grids too) into items you review.</p>
+                        </button>
+                        <button onClick={() => { setShowImportChooser(false); setShowImportModal(true); }} className="text-left rounded-2xl border-2 border-stone-200 hover:border-brand-green hover:bg-emerald-50/40 p-5 transition-colors">
+                            <div className="text-3xl mb-2">📋</div>
+                            <div className="font-black text-stone-800">CSV / spreadsheet</div>
+                            <p className="text-[12px] text-stone-500 mt-1">Upload or paste a CSV, map columns, then add — with AI nutrition &amp; photos.</p>
+                        </button>
                     </div>
                 </div>
             </div>
