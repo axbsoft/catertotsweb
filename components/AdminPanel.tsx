@@ -8195,7 +8195,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         return <p className={`text-[11px] font-bold mt-0.5 ${cls}`}>Expires {new Date(end + 'T12:00:00').toLocaleDateString()} · {days < 0 ? `expired ${-days}d ago — renew` : days <= 30 ? `renew in ${days}d` : `${days}d left`}</p>;
                                     })()}
                                 </div>
-                                <button onClick={() => printAgreement(agreementData, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
+                                <button onClick={() => printAgreement(agreementData, agreementSchool.schoolName || agreementSchool.name || 'School', agreementHistory)} title="Signed contract + ESIGN audit trail — use Save as PDF" className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">⬇ PDF + audit</button>
                             </div>
                         )}
                         {agreementHistory.length > 0 && (
@@ -8208,7 +8208,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <p className="text-sm font-bold text-stone-800 truncate">{h.signerName}{h.signerTitle ? `, ${h.signerTitle}` : ''}</p>
                                                 <p className="text-[11px] font-bold text-stone-400">{h.signedAt ? new Date(h.signedAt).toLocaleString() : ''} · {(h.termsSnapshot?.servicePeriod || h.terms?.servicePeriod || 'service period —')} · v{h.version}</p>
                                             </div>
-                                            <button onClick={() => printAgreement(h, agreementSchool.schoolName || agreementSchool.name || 'School')} className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">🖨 Print</button>
+                                            <button onClick={() => printAgreement(h, agreementSchool.schoolName || agreementSchool.name || 'School')} title="This signed copy + its certificate — use Save as PDF" className="px-3 py-1.5 bg-white border border-stone-200 rounded-lg text-[11px] font-black uppercase tracking-wide text-stone-600 hover:border-stone-800 transition-colors shrink-0">⬇ PDF</button>
                                         </div>
                                     ))}
                                 </div>
