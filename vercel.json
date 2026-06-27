@@ -13,6 +13,7 @@
     { "path": "/api/cron/digest?job=weekly", "schedule": "0 * * * *" },
     { "path": "/api/cron/due", "schedule": "0 * * * *" },
     { "path": "/api/cron/contact-sync", "schedule": "30 6 * * *" },
+    { "path": "/api/cron/track-snapshot", "schedule": "30 3 * * *" },
     { "path": "/api/quickbooks/auto-sync", "schedule": "0 7 * * *" }
   ]
 }

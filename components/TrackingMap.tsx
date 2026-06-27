@@ -19,6 +19,7 @@ const TrackingMap: React.FC = () => {
   const [sel, setSel] = useState('');
   const [histDate, setHistDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [updatedAt, setUpdatedAt] = useState<string>('');
+  const [routeInfo, setRouteInfo] = useState<string>('');
 
   const authedFetch = useCallback(async (url: string) => {
     const token = await auth.currentUser?.getIdToken();
@@ -127,11 +128,12 @@ const TrackingMap: React.FC = () => {
       if (!maps || !map) return;
       if (routeRef.current) { routeRef.current.setMap(null); routeRef.current = null; }
       const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
-      if (!path.length) { alert('No track points for that day.'); return; }
+      if (!path.length) { setRouteInfo(''); alert('No track points for that day.'); return; }
       routeRef.current = new maps.Polyline({ path, strokeColor: '#2F8F4F', strokeWeight: 4, strokeOpacity: 0.85, map });
       const bounds = new maps.LatLngBounds();
       path.forEach((p: any) => bounds.extend(p));
       map.fitBounds(bounds, 40);
+      setRouteInfo(`${path.length} points · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
     } catch { alert('Could not load the route.'); }
   };
 
@@ -156,6 +158,7 @@ const TrackingMap: React.FC = () => {
           </select>
           <input type="date" value={histDate} onChange={e => setHistDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
           <button onClick={showRoute} disabled={!sel} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors disabled:opacity-40">Show route</button>
+          {routeInfo && <span className="text-[11px] font-bold text-stone-400">{routeInfo}</span>}
         </div>
       </div>
       {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
