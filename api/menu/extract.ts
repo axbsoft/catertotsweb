@@ -1,22 +1,16 @@
 // Vision-based menu extractor. Accepts one or more page images (data URLs) of a
-// printed menu — including weekly/monthly calendar grids — and uses an OpenAI
-// vision model to read them into structured menu items. The client renders the
-// uploaded PDF to images first; this endpoint just does the "seeing".
+// printed menu — including weekly/monthly calendar grids — and uses the configured
+// AI provider (Integrations → AI; Claude by default) to read them into structured
+// menu items. The client renders the uploaded PDF to images first.
 //
 // Output is a DRAFT for the staff to review/edit before anything is saved.
 //
-// Env (Vercel → Settings → Environment Variables):
-//   OPENAI_API_KEY                  your OpenAI key (sk-...)
-//   OPENAI_VISION_MODEL (optional)  defaults to gpt-4o (needs vision)
-//
-//   POST /api/menu/extract
-//     { images: [dataUrl, ...] }   // up to 6 page images
-//   → { ok: true, items: [{ name, category, price|null, juniorPrice|null,
-//                           description, tags[], allergens[] }] }
+//   POST /api/menu/extract { images: [dataUrl, ...] }   // up to 6 page images
+//   → { ok, items: [{ name, category, price|null, juniorPrice|null, description, tags[], allergens[] }], provider }
 import { getAdmin, verifyCaller } from "../_lib/firebaseAdmin.js";
 import { enforceRateLimit } from "../_lib/rateLimit.js";
-
-const MODEL = () => process.env.OPENAI_VISION_MODEL || "gpt-4o";
+import { getAiConfig } from "../_lib/aiConfig.js";
+import { aiJson } from "../_lib/aiProviders.js";
 
 const CATEGORIES = ["entree", "side", "drink", "snack", "condiment", "family_tray"];
 const ALLERGENS = ["Peanuts", "Dairy", "Gluten", "Soy", "Egg", "Fish", "Shellfish", "Tree Nuts", "Wheat"];
@@ -36,8 +30,6 @@ Rules:
 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) { res.status(200).json({ configured: false }); return; }
 
   try {
     const adminSdk = getAdmin();
@@ -47,9 +39,11 @@ export default async function handler(req: any, res: any) {
       const snap = await adminSdk.firestore().collection("users").doc(uid).get();
       const role = snap.exists ? String((snap.data() as any).role || "") : "";
       if (!["ADMIN", "SUPER_ADMIN", "STAFF"].includes(role)) { res.status(403).json({ error: "Staff only." }); return; }
-      // Vision calls are pricier — keep the limit tight.
       if (await enforceRateLimit(res, adminSdk, `menu-extract:${uid}`, { limit: 10, windowSec: 60 })) return;
     }
+
+    const cfg = await getAiConfig();
+    if (!cfg.keys[cfg.provider]) { res.status(200).json({ configured: false, error: "No AI key configured. Add one in Integrations → AI." }); return; }
 
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const images: string[] = (Array.isArray(body.images) ? body.images : [])
@@ -57,55 +51,21 @@ export default async function handler(req: any, res: any) {
       .slice(0, 6);
     if (!images.length) { res.status(400).json({ error: "No page images to read." }); return; }
 
-    const content: any[] = [
-      { type: "text", text: `Extract every distinct menu item from these ${images.length} menu page image(s). Deduplicate dishes that repeat across days.` },
-      ...images.map((url) => ({ type: "image_url", image_url: { url, detail: "high" } })),
-    ];
-
-    const callModel = (model: string) => fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0,
-        max_tokens: 4000,
-      }),
-    });
-
-    // Try the configured model; if it's unavailable to this key, fall back to the
-    // broadly-available multimodal gpt-4o-mini before giving up.
-    const tried: string[] = [];
-    let r: Response | null = null;
-    let lastErr = "";
-    let lastStatus = 0;
-    const chain = [MODEL(), "gpt-4o-mini"].filter((m, i, a) => a.indexOf(m) === i);
-    for (const model of chain) {
-      tried.push(model);
-      const resp = await callModel(model);
-      if (resp.ok) { r = resp; break; }
-      const t = await resp.text().catch(() => "");
-      lastStatus = resp.status;
-      try { lastErr = JSON.parse(t)?.error?.message || t.slice(0, 300); } catch { lastErr = t.slice(0, 300); }
-      console.error(`menu-extract openai error [${model}]:`, resp.status, t.slice(0, 600));
-      // Only fall through to the next model for access/availability errors.
-      const recoverable = resp.status === 404 || resp.status === 403 || /model/i.test(lastErr);
-      if (!recoverable) break;
-    }
-    if (!r) {
-      res.status(502).json({ error: `AI service error (${lastStatus})${lastErr ? `: ${lastErr}` : ""}`, tried });
+    let out;
+    try {
+      out = await aiJson({
+        config: cfg,
+        system: SYSTEM,
+        userText: `Extract every distinct menu item from these ${images.length} menu page image(s). Deduplicate dishes that repeat across days.`,
+        images,
+      });
+    } catch (e: any) {
+      console.error("menu-extract provider error:", e?.message);
+      res.status(502).json({ error: e?.message || "AI extraction failed." });
       return;
     }
-    const data = await r.json();
-    const raw = data?.choices?.[0]?.message?.content || "{}";
-    let parsed: any = {};
-    try { parsed = JSON.parse(raw); } catch { parsed = {}; }
-    const arr = Array.isArray(parsed.items) ? parsed.items : [];
 
+    const arr = Array.isArray(out.json?.items) ? out.json.items : [];
     const num = (v: any) => {
       if (v === null || v === undefined || v === "") return null;
       const n = Number(String(v).replace(/[^0-9.]/g, ""));
@@ -125,7 +85,7 @@ export default async function handler(req: any, res: any) {
       };
     }).filter((it: any) => it.name);
 
-    res.status(200).json({ ok: true, items });
+    res.status(200).json({ ok: true, items, provider: out.provider, model: out.model });
   } catch (e: any) {
     console.error("menu-extract error:", e);
     res.status(500).json({ error: e?.message || "Extraction failed." });

@@ -11,6 +11,7 @@ import { marketingService } from '../services/marketingService';
 import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
+import { AiSettingsPanel } from './AiSettingsPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
@@ -1001,10 +1002,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [integDetail, setIntegDetail] = useState<string | null>(null); // which integration is open (grid → detail)
   const [commsCfg, setCommsCfg] = useState<{ emailEnabled: boolean; notificationsEnabled: boolean; updatedByName?: string | null; updatedAt?: string | null } | null>(null);
   const [commsSaving, setCommsSaving] = useState<null | 'emailEnabled' | 'notificationsEnabled'>(null);
+  const [aiCfgStatus, setAiCfgStatus] = useState<any | null>(null); // masked AI provider config for Integrations → AI
   useEffect(() => {
       if (activeTab !== 'integrations') return;
       let cancelled = false;
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/integrations/status', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled) setIntegStatus(d); } catch { if (!cancelled) setIntegStatus(null); } })();
+      (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/ai/config', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setAiCfgStatus(d); } catch { /* leave null */ } })();
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/comms/config', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) setCommsCfg(d); } catch { /* leave null */ } })();
       (async () => { try { const token = await auth.currentUser?.getIdToken(); const r = await fetch('/api/webhooks', { headers: token ? { Authorization: `Bearer ${token}` } : {} }); const d = await r.json(); if (!cancelled && d?.ok) { setWebhooks(d.webhooks || []); setWebhookEvents(d.events || []); } } catch { /* leave */ } })();
       return () => { cancelled = true; };
@@ -4803,6 +4806,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const pill = (tone: string) => (({ ok: 'bg-emerald-50 text-emerald-600', warn: 'bg-amber-50 text-amber-600', off: 'bg-stone-100 text-stone-400', neutral: 'bg-sky-50 text-sky-600' } as any)[tone] || 'bg-stone-100 text-stone-400');
             const BRAND: Record<string, { bg: string; mark: string; white?: boolean }> = {
                 quickbooks: { bg: 'bg-[#2CA01C]', mark: 'qb', white: true },
+                ai: { bg: 'bg-gradient-to-br from-violet-500 to-fuchsia-500', mark: '🤖', white: true },
                 webhooks: { bg: 'bg-stone-100', mark: '🪝' },
                 payments: { bg: 'bg-[#635BFF]', mark: 'S', white: true },
                 email: { bg: 'bg-stone-100', mark: '✉️' },
@@ -4815,6 +4819,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 return <span className={`${big ? 'w-14 h-14 text-2xl' : 'w-11 h-11 text-lg'} ${b.bg} ${b.white ? 'text-white font-black' : ''} rounded-2xl flex items-center justify-center shrink-0`}>{b.mark}</span>;
             };
             const INTEGRATIONS: { id: string; name: string; desc: string; kind: 'panel' | 'info' | 'external'; href?: string }[] = [
+                { id: 'ai', name: 'AI', desc: 'API keys for OpenAI, Claude, OpenRouter & Gemini — powers menu PDF reading, nutrition & photos.', kind: 'panel' },
                 { id: 'quickbooks', name: 'QuickBooks', desc: 'Sync staff timesheets to QuickBooks Online.', kind: 'panel' },
                 { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
                 { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
@@ -4825,6 +4830,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             ];
             const statusOf = (id: string): { label: string; tone: string } => {
                 switch (id) {
+                    case 'ai': { const n = aiCfgStatus ? Object.values(aiCfgStatus.providers || {}).filter((p: any) => p?.set).length : 0; return n ? { label: `${n} key${n === 1 ? '' : 's'} set`, tone: 'ok' } : { label: 'Not set', tone: 'off' }; }
                     case 'quickbooks': return s?.quickbooks?.connected ? { label: 'Connected', tone: 'ok' } : { label: 'Not connected', tone: 'off' };
                     case 'webhooks': return webhooks.length ? { label: `${webhooks.length} endpoint${webhooks.length === 1 ? '' : 's'}`, tone: 'ok' } : { label: 'None yet', tone: 'off' };
                     case 'payments': return s?.stripe?.configured ? { label: 'Configured', tone: 'ok' } : { label: 'Not set', tone: 'off' };
@@ -4928,6 +4934,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         );
                     })()}
+
+                    {/* AI — detail view */}
+                    {integDetail === 'ai' && (
+                        <AiSettingsPanel onSaved={(d) => setAiCfgStatus(d)} />
+                    )}
 
                     {/* Webhooks — detail view */}
                     {integDetail === 'webhooks' && (
