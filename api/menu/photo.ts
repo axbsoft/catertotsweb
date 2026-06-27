@@ -52,8 +52,10 @@ export default async function handler(req: any, res: any) {
     });
     if (!r.ok) {
       const t = await r.text().catch(() => "");
-      console.error("menu-photo openai error:", r.status, t.slice(0, 500));
-      res.status(502).json({ error: "Image generation was rejected. Check the API key, billing, or model access." });
+      console.error("menu-photo openai error:", r.status, t.slice(0, 800));
+      let detail = "";
+      try { detail = JSON.parse(t)?.error?.message || ""; } catch { detail = t.slice(0, 300); }
+      res.status(502).json({ error: `Image generation error (${r.status})${detail ? `: ${detail}` : ". Check the API key, billing, or model access."}` });
       return;
     }
     const data = await r.json();

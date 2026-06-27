@@ -62,11 +62,11 @@ export default async function handler(req: any, res: any) {
       ...images.map((url) => ({ type: "image_url", image_url: { url, detail: "high" } })),
     ];
 
-    const r = await fetch("https://api.openai.com/v1/chat/completions", {
+    const callModel = (model: string) => fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: MODEL(),
+        model,
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content },
@@ -76,10 +76,28 @@ export default async function handler(req: any, res: any) {
         max_tokens: 4000,
       }),
     });
-    if (!r.ok) {
-      const t = await r.text().catch(() => "");
-      console.error("menu-extract openai error:", r.status, t.slice(0, 500));
-      res.status(502).json({ error: "The AI service rejected the request. Check the API key/quota/model access." });
+
+    // Try the configured model; if it's unavailable to this key, fall back to the
+    // broadly-available multimodal gpt-4o-mini before giving up.
+    const tried: string[] = [];
+    let r: Response | null = null;
+    let lastErr = "";
+    let lastStatus = 0;
+    const chain = [MODEL(), "gpt-4o-mini"].filter((m, i, a) => a.indexOf(m) === i);
+    for (const model of chain) {
+      tried.push(model);
+      const resp = await callModel(model);
+      if (resp.ok) { r = resp; break; }
+      const t = await resp.text().catch(() => "");
+      lastStatus = resp.status;
+      try { lastErr = JSON.parse(t)?.error?.message || t.slice(0, 300); } catch { lastErr = t.slice(0, 300); }
+      console.error(`menu-extract openai error [${model}]:`, resp.status, t.slice(0, 600));
+      // Only fall through to the next model for access/availability errors.
+      const recoverable = resp.status === 404 || resp.status === 403 || /model/i.test(lastErr);
+      if (!recoverable) break;
+    }
+    if (!r) {
+      res.status(502).json({ error: `AI service error (${lastStatus})${lastErr ? `: ${lastErr}` : ""}`, tried });
       return;
     }
     const data = await r.json();

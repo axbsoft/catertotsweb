@@ -71,8 +71,10 @@ export default async function handler(req: any, res: any) {
     });
     if (!r.ok) {
       const t = await r.text().catch(() => "");
-      console.error("menu-nutrition openai error:", r.status, t.slice(0, 500));
-      res.status(502).json({ error: "The AI service rejected the request. Check the API key/quota." });
+      console.error("menu-nutrition openai error:", r.status, t.slice(0, 800));
+      let detail = "";
+      try { detail = JSON.parse(t)?.error?.message || ""; } catch { detail = t.slice(0, 300); }
+      res.status(502).json({ error: `AI service error (${r.status})${detail ? `: ${detail}` : ". Check the API key/quota."}` });
       return;
     }
     const data = await r.json();
