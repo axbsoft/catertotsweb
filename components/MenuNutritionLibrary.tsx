@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { MenuItem } from '../types';
 import { auth } from '../lib/firebase';
+import Mascot from './Mascot';
 
 interface Props {
   menuItems: MenuItem[];
@@ -191,7 +192,7 @@ export const MenuNutritionLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuI
               );
             })}
           </div>
-          {items.length === 0 && <p className="text-center text-sm text-stone-400 font-medium py-10">No items match.</p>}
+          {items.length === 0 && <div className="text-center py-10"><Mascot pose="search" size={120} className="mx-auto mb-2" alt="" /><p className="text-sm text-stone-400 font-medium">No items match.</p></div>}
         </div>
       </div>
     </div>

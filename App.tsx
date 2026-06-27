@@ -28,6 +28,8 @@ import { subscribeNotifications, markNotificationRead, markAllNotificationsRead 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // Branded success modal shown after a successful checkout/redirect (replaces alert()).
+  const [successModal, setSuccessModal] = useState<string | null>(null);
   const [impersonatingAdmin, setImpersonatingAdmin] = useState<User | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
@@ -349,13 +351,13 @@ const App: React.FC = () => {
                   window.history.replaceState({}, document.title, window.location.pathname);
                   if (pendingPayment) {
                       setCurrentView('history');
-                      alert("Payment received! Your order will be confirmed automatically once the bank transfer clears (usually 1–3 business days).");
+                      setSuccessModal("Payment received! Your order will be confirmed automatically once the bank transfer clears (usually 1–3 business days).");
                   } else if (pending.length > 0) {
                       setCurrentView('history');
-                      alert("Payment successful! Your lunch orders have been confirmed and are being scheduled.");
+                      setSuccessModal("All set! Your lunch orders are confirmed and being scheduled. 🎉");
                   } else {
                       setCurrentView('planner');
-                      alert("Payment successful! Your meal change has been updated.");
+                      setSuccessModal("All set! Your meal change has been updated.");
                   }
               } catch (e) {
                   console.error("Failed to process Stripe redirect:", e);
@@ -392,9 +394,9 @@ const App: React.FC = () => {
                       }
                       window.history.replaceState({}, document.title, window.location.pathname);
                       setCurrentView('history');
-                      alert(pendingPayment
+                      setSuccessModal(pendingPayment
                           ? "Bank payment received! Your orders will be confirmed automatically once the transfer clears (usually 1–3 business days)."
-                          : "Payment successful! Your bulk orders have been confirmed.");
+                          : "All set! Your bulk orders are confirmed. 🎉");
                   } catch (e) {
                       console.error("Failed to confirm bulk orders after redirect:", e);
                   }
@@ -832,6 +834,16 @@ const App: React.FC = () => {
             </div>
         )}
         <InstallPrompt />
+        {successModal && (
+          <div className="fixed inset-0 z-[3000] bg-black/50 flex items-center justify-center p-4 animate-in fade-in" onClick={() => setSuccessModal(null)}>
+            <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm p-8 text-center animate-in zoom-in-95" onClick={e => e.stopPropagation()}>
+              <Mascot pose="success" size={150} bob className="mx-auto mb-3" alt="" />
+              <h2 className="text-2xl font-black text-stone-800 font-display mb-2">Woohoo!</h2>
+              <p className="text-stone-500 font-medium text-sm leading-relaxed mb-6">{successModal}</p>
+              <button onClick={() => setSuccessModal(null)} className="px-8 py-3 bg-brand-green hover:bg-brand-greenDark text-white font-black rounded-2xl uppercase text-xs tracking-widest transition-colors">Done</button>
+            </div>
+          </div>
+        )}
         <Layout
             key={user.id}
             userRole={user.role}

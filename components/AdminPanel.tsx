@@ -19,6 +19,8 @@ const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
 const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
 const MenuNutritionLibrary = lazy(() => import('./MenuNutritionLibrary'));
+import ChatText from './ChatText';
+import MascotEmojiPicker from './MascotEmojiPicker';
 const ImageCropper = lazy(() => import('./ImageCropper'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
@@ -2264,6 +2266,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [convFilter, setConvFilter] = useState<'needs' | 'open' | 'resolved' | 'all'>('needs');
   const [cannedReplies, setCannedReplies] = useState<CannedReply[]>([]);
   const [showCanned, setShowCanned] = useState(false);
+  const [showStaffEmoji, setShowStaffEmoji] = useState(false);
   const [newCanTitle, setNewCanTitle] = useState('');
   const [newCanBody, setNewCanBody] = useState('');
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
@@ -7317,7 +7320,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     {staff && m.text && <button onClick={() => startEditMsg(m)} aria-label="Edit message" className="absolute top-1 -left-6 opacity-0 group-hover:opacity-100 text-stone-300 hover:text-stone-600 transition-opacity"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg></button>}
                                                     <div className={`overflow-hidden rounded-2xl ${staff ? 'bg-emerald-500 text-white rounded-br-md' : 'bg-white text-stone-800 border border-stone-100 rounded-bl-md'}`}>
                                                         {m.imageUrl && <a href={m.imageUrl} target="_blank" rel="noreferrer" className="block"><img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" /></a>}
-                                                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
+                                                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words"><ChatText text={m.text} /></div>}
                                                     </div>
                                                 </div>
                                             )}
@@ -7383,10 +7386,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </div>
                                     </>
                                 )}
+                                {showStaffEmoji && <MascotEmojiPicker onPick={(id) => onReplyChange(`${replyText}${replyText && !replyText.endsWith(' ') ? ' ' : ''}:ct-${id}: `)} onClose={() => setShowStaffEmoji(false)} />}
                                 <div className="flex items-end gap-2">
                                     <input ref={replyFileRef} type="file" accept="image/*" className="hidden" onChange={onPickReplyImage} />
                                     <button onClick={() => setShowCanned(s => !s)} aria-label="Canned replies" title="Canned replies" className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-colors ${showCanned ? 'bg-emerald-500 text-white' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'}`}>
                                         <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                                    </button>
+                                    <button onClick={() => setShowStaffEmoji(s => !s)} aria-label="Mascot emoji" title="CaterTots emoji" className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-colors ${showStaffEmoji ? 'bg-emerald-500 text-white' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'}`}>
+                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M9 10h.01M15 10h.01M9 15c.8.7 1.9 1 3 1s2.2-.3 3-1" /></svg>
                                     </button>
                                     <button onClick={() => replyFileRef.current?.click()} disabled={uploadingReplyImg} aria-label="Attach image" title="Attach image" className="w-11 h-11 shrink-0 rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center hover:bg-stone-200 transition-colors disabled:opacity-40">
                                         {uploadingReplyImg

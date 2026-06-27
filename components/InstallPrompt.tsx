@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import Mascot from './Mascot';
 
 // A small, dismissible "Install the app" banner. On Android/desktop Chrome it uses
 // the native beforeinstallprompt flow; on iOS (which has no such event) it shows a
@@ -53,7 +54,7 @@ const InstallPrompt: React.FC = () => {
   return (
     <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 sm:w-[360px] z-[140] animate-in slide-in-from-bottom-4 fade-in">
       <div className="bg-white dark:bg-stone-800 rounded-2xl shadow-2xl border border-stone-100 dark:border-stone-700 p-4 flex items-start gap-3">
-        <img src="/icon-192.png" alt="" className="w-11 h-11 rounded-xl shrink-0" />
+        <Mascot pose="install" size={56} className="shrink-0 -mt-1 -mb-1" alt="" />
         <div className="flex-1 min-w-0">
           <p className="font-black text-stone-800 dark:text-stone-100 text-sm leading-tight">Install CaterTots</p>
           {iosHint ? (

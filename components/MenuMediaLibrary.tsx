@@ -5,6 +5,7 @@ import React, { useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { MenuItem } from '../types';
 import { auth } from '../lib/firebase';
 import { resizeToDataUrl } from '../lib/imageResize';
+import Mascot from './Mascot';
 const ImageCropper = lazy(() => import('./ImageCropper'));
 
 interface Props {
@@ -133,7 +134,7 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
               );
             })}
           </div>
-          {items.length === 0 && <p className="text-center text-sm text-stone-400 font-medium py-10">No items match.</p>}
+          {items.length === 0 && <div className="text-center py-10"><Mascot pose="search" size={120} className="mx-auto mb-2" alt="" /><p className="text-sm text-stone-400 font-medium">No items match.</p></div>}
         </div>
       </div>
 

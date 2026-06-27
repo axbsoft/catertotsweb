@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Role, User } from '../types';
 import MessageReactions from './MessageReactions';
+import ChatText from './ChatText';
+import MascotEmojiPicker from './MascotEmojiPicker';
 import logo from '../src/assets/images/Webp.svg';
 import {
   ChatMessage,
@@ -41,6 +43,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
   const [now, setNow] = useState(Date.now());
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -234,7 +237,7 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
                             <img src={m.imageUrl} loading="lazy" alt="attachment" className="max-h-64 w-full object-cover" />
                           </a>
                         )}
-                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words">{m.text}</div>}
+                        {m.text && <div className="px-3.5 py-2.5 text-sm font-medium leading-snug whitespace-pre-wrap break-words"><ChatText text={m.text} /></div>}
                         {m.card?.kind === 'prepared' && (
                           <button
                             onClick={() => { window.dispatchEvent(new CustomEvent('catertots:open-prepared-day', { detail: { date: m.card!.date, studentId: m.card!.studentId } })); setOpen(false); }}
@@ -274,9 +277,18 @@ const SupportChat: React.FC<SupportChatProps> = ({ user, userRole }) => {
             </div>
 
             {/* Composer */}
-            <div className="border-t border-stone-100 dark:border-stone-700 p-3 bg-white dark:bg-stone-800 shrink-0">
+            <div className="relative border-t border-stone-100 dark:border-stone-700 p-3 bg-white dark:bg-stone-800 shrink-0">
+              {showEmoji && <MascotEmojiPicker onPick={(id) => setText(t => `${t}${t && !t.endsWith(' ') ? ' ' : ''}:ct-${id}: `)} onClose={() => setShowEmoji(false)} />}
               <div className="flex items-end gap-2">
                 <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
+                <button
+                  onClick={() => setShowEmoji(s => !s)}
+                  aria-label="Mascot emoji"
+                  title="CaterTots emoji"
+                  className={`w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-colors ${showEmoji ? 'bg-brand-green text-white' : 'bg-stone-100 dark:bg-stone-700 text-stone-500 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-600'}`}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" d="M9 10h.01M15 10h.01M9 15c.8.7 1.9 1 3 1s2.2-.3 3-1" /></svg>
+                </button>
                 <button
                   onClick={() => fileRef.current?.click()}
                   disabled={uploadingImg}

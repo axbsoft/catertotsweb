@@ -4703,7 +4703,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 {/* No allergen-safe entrée today → offer a custom safe meal */}
                                 {noSafeEntree && (
                                     <div className="bg-rose-50 border-2 border-brand-red rounded-[2rem] p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                                        <div className="text-3xl shrink-0">🥗</div>
+                                        <Mascot pose="allergy" size={84} className="shrink-0 mx-auto sm:mx-0" alt="" />
                                         <div className="flex-1">
                                             <p className="font-black text-brand-red uppercase tracking-wide text-sm">No safe meal today for {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
                                             <p className="text-xs text-rose-700 font-bold mt-1">Every entrée today contains {childAllergies.join(', ')}. We can prepare a custom allergy-safe meal instead.</p>
