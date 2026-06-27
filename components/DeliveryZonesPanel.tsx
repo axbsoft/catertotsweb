@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 
-interface SchoolRow { id: string; name: string; address: string; }
+interface SchoolRow { id: string; name: string; address: string; lat?: number; lng?: number; }
 interface ZoneState { lat: string; lng: string; radiusM: string; }
 
 const DEFAULT_RADIUS = 150;
@@ -33,10 +33,18 @@ export const DeliveryZonesPanel: React.FC = () => {
       if (!d?.ok) return;
       setEnabled(d.enabled !== false);
       setDefaultRadiusM(Number(d.defaultRadiusM) || DEFAULT_RADIUS);
-      setSchools(Array.isArray(d.schools) ? d.schools : []);
+      const schoolList: SchoolRow[] = Array.isArray(d.schools) ? d.schools : [];
+      setSchools(schoolList);
       const z: Record<string, ZoneState> = {};
       for (const [k, v] of Object.entries<any>(d.zones || {})) {
         z[k] = { lat: String(v.lat ?? ''), lng: String(v.lng ?? ''), radiusM: String(v.radiusM ?? '') };
+      }
+      // Auto-fill from the school's saved coordinates (captured from the Places pick on the
+      // school address) for any school that doesn't already have a manually-set zone.
+      for (const s of schoolList) {
+        if (!z[s.id] && s.lat != null && s.lng != null) {
+          z[s.id] = { lat: String(s.lat), lng: String(s.lng), radiusM: '' };
+        }
       }
       setZones(z);
     } catch { /* ignore */ }

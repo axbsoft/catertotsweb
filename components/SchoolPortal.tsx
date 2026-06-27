@@ -8,6 +8,7 @@ import { validateSchoolCode } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
 import SchoolAgreementModal, { printAgreement } from './SchoolAgreement';
+import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import HelpCenter from './HelpCenter';
 import { SchoolAgreement } from '../types';
 import { auth } from '../lib/firebase';
@@ -124,6 +125,9 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [editSchoolName, setEditSchoolName] = useState('');
   const [editSchoolAddress, setEditSchoolAddress] = useState('');
+  // Exact drop-off coordinates from the Places pick on the address field (null until picked).
+  const [editSchoolLat, setEditSchoolLat] = useState<number | null>(null);
+  const [editSchoolLng, setEditSchoolLng] = useState<number | null>(null);
   const [editSchoolPhone, setEditSchoolPhone] = useState('');
   const [editSchoolCode, setEditSchoolCode] = useState('');
   const [editYearStart, setEditYearStart] = useState('');
@@ -135,6 +139,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   const needsOnboarding = !user.schoolYearStart;
   const [onbName, setOnbName] = useState(user.schoolName || '');
   const [onbAddress, setOnbAddress] = useState(user.schoolAddress || '');
+  const [onbLat, setOnbLat] = useState<number | null>(user.schoolLat ?? null);
+  const [onbLng, setOnbLng] = useState<number | null>(user.schoolLng ?? null);
   const [onbPhone, setOnbPhone] = useState(user.schoolPhone || '');
   const [onbContactName, setOnbContactName] = useState(user.name || '');
   const [onbContactPhone, setOnbContactPhone] = useState(user.phone || '');
@@ -236,6 +242,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       if (showSchoolModal) {
           setEditSchoolName(assignedSchool.name);
           setEditSchoolAddress(assignedSchool.address);
+          setEditSchoolLat(user.schoolLat ?? null);
+          setEditSchoolLng(user.schoolLng ?? null);
           setEditSchoolPhone(assignedSchool.phone || '');
           setEditSchoolCode(assignedSchool.code);
           setEditYearStart(user.schoolYearStart ? user.schoolYearStart.slice(0, 10) : '');
@@ -341,6 +349,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       onUpdateUser({
           schoolName: onbName.trim(),
           schoolAddress: onbAddress.trim(),
+          ...(onbLat != null && onbLng != null ? { schoolLat: onbLat, schoolLng: onbLng } : {}),
           schoolPhone: onbPhone.trim(),
           name: onbContactName.trim() || user.name,
           phone: onbContactPhone,
@@ -367,6 +376,7 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       onUpdateUser({
           schoolName: editSchoolName,
           schoolAddress: editSchoolAddress,
+          ...(editSchoolLat != null && editSchoolLng != null ? { schoolLat: editSchoolLat, schoolLng: editSchoolLng } : {}),
           schoolPhone: editSchoolPhone,
           schoolCode: code,
           // Account contact (name / phone / mailing address) is edited in Account & Settings.
@@ -910,7 +920,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                       </div>
                       <div>
                           <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Address</label>
-                          <input value={onbAddress} onChange={e => setOnbAddress(e.target.value)} placeholder="123 Main St, Los Angeles, CA" className={inputCls} />
+                          <AddressAutocompleteInput value={onbAddress} onChange={v => { setOnbAddress(v); setOnbLat(null); setOnbLng(null); }} onPlace={p => { setOnbAddress(p.address); setOnbLat(p.lat); setOnbLng(p.lng); }} placeholder="Start typing & pick your address" className={inputCls} />
+                          {onbLat != null && <p className="text-[10px] font-bold text-emerald-600 ml-1 mt-1">📍 Exact location captured — delivery zone auto-set</p>}
                       </div>
                       <div>
                           <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Phone</label>
@@ -1984,7 +1995,8 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
                             </div>
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Address</label>
-                                <input required value={editSchoolAddress} onChange={(e) => setEditSchoolAddress(e.target.value)} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                                <AddressAutocompleteInput required value={editSchoolAddress} onChange={v => { setEditSchoolAddress(v); setEditSchoolLat(null); setEditSchoolLng(null); }} onPlace={p => { setEditSchoolAddress(p.address); setEditSchoolLat(p.lat); setEditSchoolLng(p.lng); }} className="w-full bg-stone-50 border-none rounded-2xl py-3 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-orange-200" />
+                                {editSchoolLat != null && <p className="text-[10px] font-bold text-emerald-600 ml-1 mt-1">📍 Exact location captured — delivery zone auto-set</p>}
                             </div>
                             <div>
                                 <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest ml-1 mb-1 block">School Phone</label>

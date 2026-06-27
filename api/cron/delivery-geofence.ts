@@ -33,7 +33,7 @@ export default async function handler(req: any, res: any) {
   if (!tuqiangConfigured()) { res.status(200).json({ ok: true, skipped: "gps-not-configured" }); return; }
 
   const cfg = await getDeliveryConfig();
-  if (!cfg.enabled || Object.keys(cfg.zones).length === 0) { res.status(200).json({ ok: true, skipped: "no-zones" }); return; }
+  if (!cfg.enabled) { res.status(200).json({ ok: true, skipped: "disabled" }); return; }
 
   const db = adminSdk.firestore();
   const date = todayStr();
@@ -88,14 +88,22 @@ export default async function handler(req: any, res: any) {
     const runDriverIds = Array.from(new Set(Array.from(driverBySchool.values())));
     const soleDriver = runDriverIds.length === 1 ? runDriverIds[0] : null;
 
+    // School names + implicit zones from each school's saved coordinates (captured from the
+    // Places pick on the school address). Explicit zones in app_config/delivery override these,
+    // so picking the address is enough to enable auto-confirm — no extra admin step required.
     const schoolNameById = new Map<string, string>();
+    const zones: Record<string, { lat: number; lng: number; radiusM: number }> = {};
     (await db.collection("users").where("role", "==", "SCHOOL_ADMIN").get()).forEach((d: any) => {
       const u = d.data() || {}; schoolNameById.set(d.id, u.schoolName || u.name || "School");
+      const lat = Number(u.schoolLat), lng = Number(u.schoolLng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) zones[d.id] = { lat, lng, radiusM: cfg.defaultRadiusM };
     });
+    Object.assign(zones, cfg.zones); // explicit zones win
+    if (Object.keys(zones).length === 0) { res.status(200).json({ ok: true, skipped: "no-zones" }); return; }
 
     let confirmed = 0;
     const detail: any[] = [];
-    for (const [schoolId, zone] of Object.entries(cfg.zones)) {
+    for (const [schoolId, zone] of Object.entries(zones)) {
       if (!mealsBySchool.has(schoolId)) continue;        // no delivery there today
       if (deliveredAlready.has(schoolId)) continue;      // a driver already marked it
 

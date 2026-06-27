@@ -23,7 +23,11 @@ export default async function handler(req: any, res: any) {
       const snap = await db.collection("users").where("role", "==", "SCHOOL_ADMIN").get();
       const schools = snap.docs.map((d: any) => {
         const u = d.data() || {};
-        return { id: d.id, name: u.schoolName || u.name || "School", address: u.schoolAddress || u.address || "" };
+        const lat = Number(u.schoolLat), lng = Number(u.schoolLng);
+        return {
+          id: d.id, name: u.schoolName || u.name || "School", address: u.schoolAddress || u.address || "",
+          ...(Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : {}),
+        };
       }).sort((a: any, b: any) => a.name.localeCompare(b.name));
       res.status(200).json({ ok: true, ...cfg, schools });
       return;

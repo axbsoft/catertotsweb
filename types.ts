@@ -126,6 +126,10 @@ export interface User {
   schoolCode?: string;
   schoolAddress?: string;
   schoolPhone?: string;
+  // Exact drop-off coordinates, captured from the Google Places pick on the school
+  // address field. Auto-fills the delivery geofence zone (Integrations → GPS).
+  schoolLat?: number;
+  schoolLng?: number;
   schoolYearStart?: string; // ISO date — first day of the school year (drives "On break")
   schoolYearEnd?: string;   // ISO date — last day of the school year
   dietaryCertifications?: string[]; // School-wide meal standard (e.g. ['Halal'] / ['Kosher'])
