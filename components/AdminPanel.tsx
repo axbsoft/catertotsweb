@@ -14,9 +14,11 @@ import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/cu
 import OrderBuilder from './OrderBuilder';
 import { AiSettingsPanel } from './AiSettingsPanel';
 import { GpsSettingsPanel } from './GpsSettingsPanel';
+import { DeliveryZonesPanel } from './DeliveryZonesPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
 const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
+const MenuNutritionLibrary = lazy(() => import('./MenuNutritionLibrary'));
 const ImageCropper = lazy(() => import('./ImageCropper'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
@@ -931,6 +933,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [photoInitialFiles, setPhotoInitialFiles] = useState<File[] | null>(null);
   const [chooserImages, setChooserImages] = useState<File[]>([]); // images awaiting "menu vs dish photos" choice
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
+  const [showNutritionLibrary, setShowNutritionLibrary] = useState(false);
   const [cropTarget, setCropTarget] = useState<{ src: string; apply: (url: string) => void } | null>(null);
   // Route a dropped/selected file to the right flow: CSV → mapping wizard, PDF → AI reader,
   // images → ask whether they're a menu to read or dish photos to attach.
@@ -4367,6 +4370,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col">
                                 <div className="p-6 border-b border-stone-100 flex items-center gap-4">
                                     <button onClick={() => setShowMediaLibrary(true)} title="Media library — manage item photos" className="shrink-0 w-11 h-11 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" /></svg></button>
+                                    <button onClick={() => setShowNutritionLibrary(true)} title="Nutrition coverage — find & fill items missing nutrition" className="shrink-0 w-11 h-11 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" /></svg></button>
                                     <input value={databaseSearch} onChange={e => setDatabaseSearch(e.target.value)} placeholder="Search items..." className="flex-1 bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800" />
                                     <div className="flex bg-stone-100 p-1 rounded-xl overflow-x-auto">
                                         {['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray', 'emergency'].map(cat => (
@@ -5141,9 +5145,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <AiSettingsPanel onSaved={(d) => setAiCfgStatus(d)} />
                     )}
 
-                    {/* GPS tracking — detail view (van-name mapping) */}
+                    {/* GPS tracking — detail view (van-name mapping + delivery geofence zones) */}
                     {integDetail === 'gps' && (
-                        <GpsSettingsPanel />
+                        <div className="space-y-6">
+                            <GpsSettingsPanel />
+                            <DeliveryZonesPanel />
+                        </div>
                     )}
 
                     {/* Webhooks — detail view */}
@@ -9048,6 +9055,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     menuItems={menuItems}
                     onUpdateMenuItem={onUpdateMenuItem}
                     onClose={() => setShowMediaLibrary(false)}
+                />
+            </Suspense>
+        )}
+
+        {showNutritionLibrary && (
+            <Suspense fallback={null}>
+                <MenuNutritionLibrary
+                    menuItems={menuItems}
+                    onUpdateMenuItem={onUpdateMenuItem}
+                    onClose={() => setShowNutritionLibrary(false)}
                 />
             </Suspense>
         )}

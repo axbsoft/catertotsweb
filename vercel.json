@@ -4,8 +4,20 @@
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+      ]
+    }
+  ],
   "crons": [
     { "path": "/api/cron/run", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/delivery-geofence", "schedule": "*/10 13-23 * * *" },
     { "path": "/api/cron/print?pass=preorder", "schedule": "0 17 * * *" },
     { "path": "/api/cron/print?pass=morning", "schedule": "0 14 * * *" },
     { "path": "/api/cron/digest?job=evening", "schedule": "0 * * * *" },

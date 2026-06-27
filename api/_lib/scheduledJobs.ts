@@ -163,6 +163,78 @@ export async function runLastCallNudge(adminSdk: any): Promise<number> {
   return sent;
 }
 
+// ── 1c) CUTOFF REMINDER EMAIL ─────────────────────────────────────────────────
+// The email counterpart to runLastCallNudge: the evening before the cutoff, email each
+// parent who still has a child with no order for tomorrow so kids aren't missed. Reuses
+// the same lastLunchReminder opt-out, but a separate dedupe stamp (lastCutoffEmailDate)
+// so the email and the in-app push can both fire independently.
+export async function runCutoffReminderEmail(adminSdk: any): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  const target = addDays(today, 1); // tomorrow — the imminent cutoff
+
+  // Does tomorrow have a menu? Global vs school-specific, so we only email families whose
+  // school actually serves that day.
+  const menus = await db.collection("daily_menus").get();
+  let globalMenu = false;
+  const schoolMenu = new Set<string>();
+  menus.forEach((doc: any) => {
+    const id = String(doc.id);
+    if (id === target) globalMenu = true;
+    else if (id.startsWith(target + "::")) schoolMenu.add(id.split("::")[1]);
+  });
+  if (!globalMenu && schoolMenu.size === 0) return 0; // nothing served tomorrow
+
+  // Students who already have an order for tomorrow.
+  const orderedStudents = new Set<string>();
+  const snap = await db.collection("orders").where("date", "==", target).get();
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "cancelled" && o.studentId) orderedStudents.add(String(o.studentId));
+  });
+
+  const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: TZ(), weekday: "long", month: "long", day: "numeric" }).format(new Date(target + "T12:00:00Z"));
+  const targetWeekday = weekdayOf(target);
+
+  const parents = await db.collection("users").where("role", "==", "PARENT").get();
+  let sent = 0;
+  for (const doc of parents.docs) {
+    const u = doc.data() as any;
+    if (!u.email) continue;
+    const students = (u.students || []) as any[];
+    if (!students.length) continue;
+    if (u.commPrefs?.lastLunchReminder === false) continue; // parent turned this reminder off
+    if (u.lastCutoffEmailDate === target) continue; // already emailed for tomorrow
+    const needing = students.filter(
+      (s) =>
+        (globalMenu || schoolMenu.has(String(s.schoolId))) &&
+        wantsLunchOn(s, targetWeekday) && // skip kids who pack from home on this weekday
+        !orderedStudents.has(String(s.id))
+    );
+    if (needing.length === 0) continue;
+    const names = needing.map((s) => firstName(s.name));
+    const who =
+      names.length === 1 ? names[0]
+      : names.length === 2 ? `${names[0]} & ${names[1]}`
+      : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+    const has = needing.length === 1 ? "has" : "have";
+    const html = await emailLayout({
+      heading: `Last call for ${escapeHtml(dayLabel)}'s lunch 🛎️`,
+      bodyHtml:
+        `<p>${escapeHtml(who)} ${has} no lunch ordered yet for <b>${escapeHtml(dayLabel)}</b>.</p>` +
+        `<p>Please order before tonight's cutoff — otherwise it defaults to the emergency meal. It only takes a minute.</p>`,
+      cta: { label: "Order now", url: "https://catertots.com/?tab=planner" },
+    });
+    const ok = await sendEmail({ to: u.email, subject: `Last chance to order lunch for ${dayLabel}`, html });
+    if (ok) {
+      await doc.ref.update({ lastCutoffEmailDate: target }).catch(() => {});
+      sent++;
+    }
+  }
+  return sent;
+}
+
 // ── 2) POST-MEAL FEEDBACK ─────────────────────────────────────────────────────
 // After lunch, ask families to rate today's meal (feeds the existing feedback data).
 export async function runPostMealFeedback(adminSdk: any): Promise<number> {
