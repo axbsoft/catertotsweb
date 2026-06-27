@@ -1691,7 +1691,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [csvAiMsg, setCsvAiMsg] = useState('');
   const [mergeVariants, setMergeVariants] = useState(true); // fold Organic/Halal/Kosher variants into upgrades on import
   // AI generate buttons inside the Add/Edit dish modal.
-  const [itemAiBusy, setItemAiBusy] = useState<null | 'photo' | 'desc'>(null);
+  const [itemAiBusy, setItemAiBusy] = useState<null | 'photo' | 'desc' | 'nutrition'>(null);
 
   const splitCsvLine = (line: string): string[] => {
       const result: string[] = [];
@@ -1932,6 +1932,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           try { await attempt(); }
           catch (e1: any) { if (/timed out/i.test(e1?.message || '')) { await attempt(); } else { throw e1; } } // one auto-retry on timeout
       } catch (e: any) { alert(`Photo: ${e?.message || 'failed'}`); }
+      setItemAiBusy(null);
+  };
+
+  // Estimate the dish's nutrition facts with AI and fill the fields.
+  const generateItemNutrition = async () => {
+      const it: any = editingItem;
+      if (!it?.name?.trim()) { alert('Add a dish name first.'); return; }
+      setItemAiBusy('nutrition');
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/menu/nutrition', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ items: [{ name: it.name, hint: it.category === 'family_tray' ? 'family-style serving' : it.description }] }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || `Failed (${r.status})`);
+          if (d?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
+          const row = (Array.isArray(d?.results) ? d.results : [])[0];
+          if (!row) throw new Error('No nutrition returned.');
+          setEditingItem((prev: any) => prev ? { ...prev, nutrition: {
+              ...prev.nutrition,
+              calories: row.calories ?? prev.nutrition?.calories ?? 0,
+              protein: `${row.proteinG ?? 0}g`, carbs: `${row.carbsG ?? 0}g`, fat: `${row.fatG ?? 0}g`,
+              proteinG: row.proteinG, carbsG: row.carbsG, fatG: row.fatG, fiberG: row.fiberG, sugarG: row.sugarG, sodiumMg: row.sodiumMg,
+              allergens: Array.from(new Set([...(prev.nutrition?.allergens || []), ...(Array.isArray(row.allergens) ? row.allergens : [])])),
+          } } : prev);
+      } catch (e: any) { alert(`Nutrition: ${e?.message || 'failed'}`); }
       setItemAiBusy(null);
   };
 
@@ -4425,11 +4449,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     </div>
                                                     <textarea placeholder="Describe the meal..." value={editingItem.description} onChange={e => setEditingItem({...editingItem, description: e.target.value})} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200" />
                                                 </div>
+                                                {/* Quick flags — the team knows what these are, so just a checkbox each */}
+                                                <div className="flex flex-wrap gap-4 mt-4">
+                                                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                                                        <input type="checkbox" checked={!!editingItem.isEmergency} onChange={e => setEditingItem({ ...editingItem, isEmergency: e.target.checked })} className="w-4 h-4 accent-rose-500" />
+                                                        <span className="text-xs font-bold text-stone-700">🚨 Emergency meal</span>
+                                                    </label>
+                                                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                                                        <input type="checkbox" checked={!!editingItem.isBirthdayTreat} onChange={e => setEditingItem({ ...editingItem, isBirthdayTreat: e.target.checked })} className="w-4 h-4 accent-pink-500" />
+                                                        <span className="text-xs font-bold text-stone-700">🎂 Birthday treat</span>
+                                                    </label>
+                                                </div>
                                             </div>
                                             
                                             {/* Nutrition */}
                                             <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
-                                                <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-4 block">Nutrition Facts</label>
+                                                <div className="flex items-center justify-between mb-4">
+                                                    <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest block">Nutrition Facts</label>
+                                                    <button type="button" onClick={generateItemNutrition} disabled={!!itemAiBusy} title="Estimate nutrition from the dish name with AI" className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50">{itemAiBusy === 'nutrition' ? '✨ Filling…' : '✨ AI'}</button>
+                                                </div>
                                                 {(() => {
                                                     const n = editingItem.nutrition;
                                                     // Numeric macro field: shows the structured value, falling back to the
@@ -4642,41 +4680,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
 
-                                            {/* Emergency Meal toggle */}
-                                            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-between gap-3">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="text-xl">🚨</div>
-                                                    <div>
-                                                        <p className="text-rose-800 font-bold text-sm">Emergency Meal</p>
-                                                        <p className="text-rose-700 text-xs mt-1">Offered as a last-minute $9 lunch after the normal cut-off. Replaces the scheduled menu during the emergency window (served with apples, carrots & water).</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingItem({ ...editingItem, isEmergency: !editingItem.isEmergency })}
-                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isEmergency ? 'bg-rose-500' : 'bg-stone-200'}`}
-                                                >
-                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isEmergency ? 'translate-x-6' : ''}`}></div>
-                                                </button>
-                                            </div>
-
-                                            {/* Birthday Treat toggle */}
-                                            <div className="p-4 rounded-2xl bg-pink-50 border border-pink-100 flex items-center justify-between gap-3">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="text-xl">🎂</div>
-                                                    <div>
-                                                        <p className="text-pink-800 font-bold text-sm">Birthday Treat</p>
-                                                        <p className="text-pink-700 text-xs mt-1">Eligible as a "happy birthday" treat. Free for members near their child's birthday (once a year), or addable for the listed price otherwise.</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setEditingItem({ ...editingItem, isBirthdayTreat: !editingItem.isBirthdayTreat })}
-                                                    className={`w-12 h-6 rounded-full p-1 transition-colors shrink-0 ${editingItem.isBirthdayTreat ? 'bg-pink-500' : 'bg-stone-200'}`}
-                                                >
-                                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${editingItem.isBirthdayTreat ? 'translate-x-6' : ''}`}></div>
-                                                </button>
-                                            </div>
                                         </div>
                                     )}
                                 </div>
