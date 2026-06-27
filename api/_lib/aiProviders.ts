@@ -235,11 +235,17 @@ export async function aiImage(opts: { prompt: string; config?: AiConfig }): Prom
   // default: OpenAI images
   const key = cfg.keys.openai;
   if (!key) throw new Error("No OpenAI API key configured (needed for image generation). Add it in Integrations → AI.");
-  const model = cfg.models.openaiImage || "gpt-image-1";
+  const model = cfg.models.openaiImage || "dall-e-3";
+  const isDalle = /dall-e/i.test(model);
+  // DALL·E returns a URL by default → ask for base64; gpt-image-1 always returns base64
+  // and rejects response_format/quality:"low".
+  const reqBody: any = isDalle
+    ? { model, prompt: opts.prompt, n: 1, size: "1024x1024", response_format: "b64_json" }
+    : { model, prompt: opts.prompt, n: 1, size: "1024x1024", quality: "low" };
   const r = await fetchT("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, prompt: opts.prompt, n: 1, size: "1024x1024", quality: "low" }),
+    body: JSON.stringify(reqBody),
   }, 50000, "OpenAI image generation");
   if (!r.ok) await fail("OpenAI", r);
   const d = await r.json();

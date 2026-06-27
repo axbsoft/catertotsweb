@@ -23,7 +23,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   openrouter: "openai/gpt-4o-mini",
   gemini: "gemini-1.5-flash",
   straico: "openai/gpt-4o-mini",
-  openaiImage: "gpt-image-1",
+  openaiImage: "dall-e-3", // faster + more consistent than gpt-image-1
   straicoImage: "openai/dall-e-3",
 };
 
