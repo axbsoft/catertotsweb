@@ -231,3 +231,9 @@ html.dark .bg-sky-50\/40, html.dark .bg-blue-50\/40, html.dark .bg-indigo-50\/40
 }
 html.dark .ct-rte { color: #e7e5e4; }
 html.dark .ct-rte hr { border-top-color: #2b3039; }
+
+/* CaterTots mascot — gentle idle bob (used by <Mascot bob />). */
+@keyframes ct-mascot-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50%      { transform: translateY(-8px) rotate(2deg); }
+}
