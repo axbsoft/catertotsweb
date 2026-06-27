@@ -13,7 +13,7 @@ export const ChatText: React.FC<{ text: string; className?: string }> = ({ text,
   const solo = text.trim().match(/^:ct-([a-z]+):$/);
   if (solo) {
     const s = stickerById(solo[1]);
-    if (s) return <img src={s.src} alt={solo[1]} style={{ width: 72, height: 72, objectFit: 'contain' }} />;
+    if (s) return <img src={s.src} alt={solo[1]} style={{ width: 80, height: 80, objectFit: 'contain' }} />;
   }
 
   const parts: React.ReactNode[] = [];
@@ -24,7 +24,7 @@ export const ChatText: React.FC<{ text: string; className?: string }> = ({ text,
     if (m.index > last) parts.push(text.slice(last, m.index));
     const s = stickerById(m[1]);
     parts.push(s
-      ? <img key={m.index} src={s.src} alt={m[1]} style={{ display: 'inline-block', width: 28, height: 28, objectFit: 'contain', verticalAlign: '-8px' }} />
+      ? <img key={m.index} src={s.src} alt={m[1]} style={{ display: 'inline-block', width: 32, height: 32, objectFit: 'contain', verticalAlign: '-10px' }} />
       : m[0]);
     last = m.index + m[0].length;
   }
