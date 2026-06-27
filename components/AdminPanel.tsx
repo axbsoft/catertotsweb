@@ -5022,57 +5022,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </button>
                                 );
                             })}
+
+                            {/* SYSTEM CONTROLS — communications kill switch, sized to match the integration tiles */}
+                            {(() => {
+                                const rows: { key: 'emailEnabled' | 'notificationsEnabled'; icon: string; name: string }[] = [
+                                    { key: 'emailEnabled', icon: '✉️', name: 'Outbound email' },
+                                    { key: 'notificationsEnabled', icon: '🔔', name: 'Notifications' },
+                                ];
+                                const anyOff = commsCfg && (!commsCfg.emailEnabled || !commsCfg.notificationsEnabled);
+                                return (
+                                    <div className={`rounded-[2rem] border p-6 shadow-sm flex flex-col gap-4 ${anyOff ? 'bg-rose-50 border-rose-200' : 'bg-white border-stone-100'}`}>
+                                        <div className="flex items-start justify-between gap-2">
+                                            <span className="w-11 h-11 rounded-2xl bg-stone-100 flex items-center justify-center text-lg shrink-0">🛑</span>
+                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide ${pill(anyOff ? 'warn' : 'ok')}`}>{anyOff ? 'A channel off' : 'All on'}</span>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="font-black text-stone-800">Communications</h3>
+                                            <p className="text-[13px] font-medium text-stone-500 mt-0.5 leading-snug">Emergency kill switch — turn a channel off to halt all outgoing messages on it.</p>
+                                        </div>
+                                        <div className="mt-auto space-y-1">
+                                            {rows.map(r => {
+                                                const on = commsCfg ? (commsCfg as any)[r.key] : true;
+                                                const busy = commsSaving === r.key;
+                                                return (
+                                                    <div key={r.key} className="flex items-center justify-between gap-2">
+                                                        <span className="text-[13px] font-bold text-stone-700 truncate">{r.icon} {r.name}</span>
+                                                        <button
+                                                            disabled={busy || !commsCfg}
+                                                            onClick={() => toggleComms(r.key, !on)}
+                                                            aria-label={`Toggle ${r.name}`}
+                                                            className={`relative w-11 h-6 rounded-full shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                                            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''} ${busy ? 'animate-pulse' : ''}`} />
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
-
-                    {/* SYSTEM CONTROLS — communications kill switch (grid view only; not a 3rd-party tool) */}
-                    {!integDetail && (() => {
-                        const rows: { key: 'emailEnabled' | 'notificationsEnabled'; icon: string; name: string; desc: string }[] = [
-                            { key: 'emailEnabled', icon: '✉️', name: 'Outbound email', desc: 'All email — reminders, daily/weekly digests, blasts, receipts & resets.' },
-                            { key: 'notificationsEnabled', icon: '🔔', name: 'Notifications', desc: 'All in-app alerts and web push (reminders, campaigns, order updates).' },
-                        ];
-                        const anyOff = commsCfg && (!commsCfg.emailEnabled || !commsCfg.notificationsEnabled);
-                        return (
-                            <div className={`rounded-[2rem] border p-6 shadow-sm ${anyOff ? 'bg-rose-50 border-rose-200' : 'bg-white border-stone-100'}`}>
-                                <div className="flex items-start justify-between gap-3 mb-1">
-                                    <div>
-                                        <h3 className="font-black text-stone-800 flex items-center gap-2">🛑 Communications kill switch</h3>
-                                        <p className="text-[13px] font-medium text-stone-500 mt-0.5">Emergency stop. Turn a channel off to immediately halt all outgoing messages on it — no redeploy. Takes effect within ~15 seconds.</p>
-                                    </div>
-                                </div>
-                                {anyOff && (
-                                    <div className="rounded-xl bg-rose-100 text-rose-700 text-[12px] font-bold px-3 py-2 my-3">⚠️ A channel is currently OFF — customers are not receiving those messages.</div>
-                                )}
-                                <div className="divide-y divide-stone-100 mt-2">
-                                    {rows.map(r => {
-                                        const on = commsCfg ? (commsCfg as any)[r.key] : true;
-                                        const busy = commsSaving === r.key;
-                                        return (
-                                            <div key={r.key} className="flex items-center justify-between gap-3 py-3">
-                                                <div className="flex items-start gap-3 min-w-0">
-                                                    <span className="w-9 h-9 rounded-xl bg-stone-50 flex items-center justify-center text-lg shrink-0">{r.icon}</span>
-                                                    <div className="min-w-0">
-                                                        <p className="font-black text-stone-800 text-sm">{r.name} <span className={`ml-1 text-[10px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${on ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>{on ? 'On' : 'Off'}</span></p>
-                                                        <p className="text-[12px] font-medium text-stone-500">{r.desc}</p>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    disabled={busy || !commsCfg}
-                                                    onClick={() => toggleComms(r.key, !on)}
-                                                    aria-label={`Toggle ${r.name}`}
-                                                    className={`relative w-12 h-7 rounded-full shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-brand-green' : 'bg-stone-300'}`}>
-                                                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${on ? 'translate-x-5' : ''} ${busy ? 'animate-pulse' : ''}`} />
-                                                </button>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                                {commsCfg?.updatedByName && (
-                                    <p className="text-[11px] font-bold text-stone-300 mt-3">Last changed by {commsCfg.updatedByName}{commsCfg.updatedAt ? ` · ${new Date(commsCfg.updatedAt).toLocaleString()}` : ''}</p>
-                                )}
-                            </div>
-                        );
-                    })()}
 
                     {/* AI — detail view */}
                     {integDetail === 'ai' && (
