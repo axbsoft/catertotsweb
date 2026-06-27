@@ -3,6 +3,7 @@ import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement, AppNotification } from './types';
 import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
 import Layout from './components/Layout';
+import Mascot from './components/Mascot';
 import InstallPrompt from './components/InstallPrompt';
 import GiftRevealPage from './components/GiftReveal';
 import KitchenDisplay from './components/KitchenDisplay';
@@ -801,7 +802,12 @@ const App: React.FC = () => {
   // Public "digital sales room" for schools — marketing page, works logged-out.
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/for-schools')) return <ForSchools />;
 
-  if (loading) return <div className="h-screen flex items-center justify-center bg-stone-50 text-stone-400">Loading...</div>;
+  if (loading) return (
+    <div className="h-screen flex flex-col items-center justify-center bg-stone-50 gap-3">
+      <Mascot pose="loading" size={130} bob alt="" />
+      <p className="text-stone-400 font-bold animate-pulse">Cooking things up…</p>
+    </div>
+  );
   if (!user) return <AuthPage onLogin={() => {}} />;
 
   const cartCount = user.role === Role.SCHOOL_ADMIN 

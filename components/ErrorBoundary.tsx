@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import Mascot from './Mascot';
 
 // App-wide safety net. Without this, any render-time exception unmounts the whole
 // React tree and the user sees a blank white page (only a reload recovers). This
@@ -24,8 +25,8 @@ class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center p-6 bg-stone-50">
           <div className="max-w-md w-full bg-white rounded-[2rem] border border-stone-100 shadow-xl p-8 sm:p-10 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-rose-100 flex items-center justify-center text-3xl mx-auto mb-5">😕</div>
-            <h2 className="text-2xl font-black text-stone-800 font-display mb-2">Something went wrong</h2>
+            <Mascot pose="error" size={140} className="mx-auto mb-3" alt="" />
+            <h2 className="text-2xl font-black text-stone-800 font-display mb-2">Oops — we spilled something</h2>
             <p className="text-stone-500 font-medium text-sm leading-relaxed mb-6">
               The page hit an unexpected error. Reloading usually fixes it — your data is safe.
             </p>

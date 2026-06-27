@@ -12,6 +12,7 @@ import LunchFundCard from './LunchFundCard';
 import WalletTopUp from './WalletTopUp';
 import RedeemGiftCard from './RedeemGiftCard';
 import NutritionReport from './NutritionReport';
+import Mascot from './Mascot';
 import HelpCenter from './HelpCenter';
 import GettingStarted from './GettingStarted';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
@@ -709,7 +710,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                               <div className="mt-6 pt-5 border-t border-stone-100 text-center">
                                   {fbThanks ? (
                                       <>
-                                          <p className="text-3xl mb-1">🎉</p>
+                                          <Mascot pose="cheer" size={96} className="mx-auto mb-1" alt="" />
                                           <h4 className="font-black text-stone-800 font-display">Thanks for the feedback!</h4>
                                           <p className="text-sm text-stone-500 mt-0.5">It helps us plan tastier menus.</p>
                                           <button onClick={close} className="mt-4 px-5 py-2.5 bg-brand-green text-white rounded-xl font-black uppercase text-xs tracking-widest">Done</button>
@@ -2071,7 +2072,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       return (
           <div className="max-w-2xl mx-auto py-12 px-4 animate-in fade-in slide-in-from-bottom-4">
               <div className="text-center mb-12 flex flex-col items-center">
-                  <img src={logo} alt="CaterTots" className="h-20 w-auto max-w-[260px] object-contain mb-4" referrerPolicy="no-referrer" />
+                  {isFirstChild
+                    ? <Mascot pose="welcome" size={150} bob className="mb-3" alt="CaterTots chef" />
+                    : <img src={logo} alt="CaterTots" className="h-20 w-auto max-w-[260px] object-contain mb-4" referrerPolicy="no-referrer" />}
                   {!isEdit && (
                       <span className="text-[11px] font-black uppercase tracking-widest text-orange-500 bg-orange-50 px-3 py-1 rounded-full mb-3">{isFirstChild ? "Step 1 — Let's get started" : 'Add a child'}</span>
                   )}
@@ -2551,9 +2554,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
               {isEmpty ? (
                   <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
-                      <div className="w-20 h-20 bg-orange-50 rounded-full flex items-center justify-center text-4xl mx-auto mb-6">🛍️</div>
+                      <Mascot pose="empty" size={150} className="mx-auto mb-4" alt="" />
                       <p className="text-stone-500 font-black text-lg font-display mb-1">Your bag is empty</p>
-                      <p className="text-stone-400 text-sm font-medium mb-6">Plan a few lunches and they'll show up here.</p>
+                      <p className="text-stone-400 text-sm font-medium mb-6">Let's pack this week's lunches!</p>
                       <button onClick={() => setViewMode('planner')} className="px-6 py-3 bg-brand-red text-white rounded-xl font-black uppercase text-xs tracking-widest hover:bg-red-600 shadow-lg shadow-red-500/20 transition-colors">Start Ordering</button>
                   </div>
               ) : (

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { MenuItem, OrderDetail, Student } from '../types';
 import { NUTRIENTS, NutrientKey, itemNutrient, formatDateKey } from '../constants';
+import Mascot from './Mascot';
 
 // Per-child lunch report: what this child ate over the chosen window — a recap (lunches,
 // spend, favourite meal) plus the full nutrition breakdown (macros, fiber/sugar/sodium,
@@ -135,7 +136,7 @@ const NutritionReport: React.FC<{
 
       {meals === 0 ? (
         <div className="bg-white rounded-[2.5rem] p-16 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
-          <div className="text-5xl mb-4">🍽️</div>
+          <Mascot pose="nutrition" size={150} className="mx-auto mb-3" alt="" />
           <p className="font-black text-stone-500 text-lg font-display">No meals eaten in this window yet</p>
           <p className="text-sm text-stone-400 font-medium mt-1">Once {firstName} has lunches in this period, the report fills up here.</p>
         </div>
