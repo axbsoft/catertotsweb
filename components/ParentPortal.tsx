@@ -438,6 +438,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       setMatchedSchool(match || null);
   }, [schoolCode, availableSchools, confirmedSchool]);
 
+  // During onboarding, auto-confirm the parent's signup school once the school list
+  // loads — so they don't have to re-enter or re-confirm the code they just verified.
+  useEffect(() => {
+      if (viewMode !== 'onboarding' || confirmedSchool) return;
+      const code = (user?.schoolCode || '').toUpperCase().trim();
+      if (!code) return;
+      const match = availableSchools.find(s => s.code.toUpperCase().trim() === code);
+      if (match) { setConfirmedSchool(match); setSchoolCode(match.code); setMatchedSchool(null); }
+  }, [viewMode, availableSchools, user, confirmedSchool]);
+
   useEffect(() => {
       if (students.length > 0 && !students.find(s => s.id === selectedStudentId)) {
           setSelectedStudentId(students[0].id);
@@ -987,8 +997,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       } else if (viewMode === 'onboarding') {
           setStudentFirstName(''); setStudentLastName('');
           // Pre-fill the school from the parent's signup code — kids are usually at the
-          // same school, and they just verified it. They can still change it per child.
-          setSchoolCode((user.schoolCode || '').toUpperCase()); setMatchedSchool(null); setConfirmedSchool(null);
+          // same school, and they verified it at signup, so confirm it automatically when
+          // we can match the code (the async effect below handles late-loading schools).
+          // They can still change it per child.
+          {
+            const code = (user.schoolCode || '').toUpperCase().trim();
+            setSchoolCode(code);
+            const match = code ? availableSchools.find(s => s.code.toUpperCase().trim() === code) : undefined;
+            setConfirmedSchool(match || null);
+            setMatchedSchool(null);
+          }
           setNewStudentGrade(''); setNewStudentBirthday('');
           setNewStudentPortion('Regular'); setNewStudentPalette(undefined); setNewStudentAllergies([]); setNewStudentStrict(false); setNewStudentOptions([]); setNewStudentLunchDays([1, 2, 3, 4, 5]);
           setAcceptedTerms(false);

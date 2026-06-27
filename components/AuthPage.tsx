@@ -634,7 +634,7 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
                                             {schoolCode.trim().length >= 3 && (
                                                 <p className={`text-[11px] font-bold mt-1.5 ml-1 ${schoolCodeStatus === 'valid' ? 'text-emerald-600' : schoolCodeStatus === 'invalid' ? 'text-brand-red' : 'text-stone-400'}`}>
                                                     {schoolCodeStatus === 'checking' && 'Checking access code…'}
-                                                    {schoolCodeStatus === 'valid' && `✓ ${resolvedSchoolName}`}
+                                                    {schoolCodeStatus === 'valid' && `✓ Verified — ${resolvedSchoolName}`}
                                                     {schoolCodeStatus === 'invalid' && "✗ We don't recognize that code — check with your school."}
                                                     {schoolCodeStatus === 'unavailable' && "We'll confirm your school after you join."}
                                                 </p>
