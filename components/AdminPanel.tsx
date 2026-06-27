@@ -16,6 +16,7 @@ import { AiSettingsPanel } from './AiSettingsPanel';
 import { GpsSettingsPanel } from './GpsSettingsPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
+const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
 const EmailTemplatesModal = lazy(() => import('./EmailTemplatesModal'));
@@ -928,6 +929,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [pdfInitialFile, setPdfInitialFile] = useState<File | null>(null);
   const [photoInitialFiles, setPhotoInitialFiles] = useState<File[] | null>(null);
   const [chooserImages, setChooserImages] = useState<File[]>([]); // images awaiting "menu vs dish photos" choice
+  const [showMediaLibrary, setShowMediaLibrary] = useState(false);
   // Route a dropped/selected file to the right flow: CSV → mapping wizard, PDF → AI reader,
   // images → ask whether they're a menu to read or dish photos to attach.
   const routeUpload = async (files: FileList | File[]) => {
@@ -4356,6 +4358,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             return (
                             <div className="flex-1 bg-white rounded-[3rem] shadow-xl shadow-stone-200/50 border border-stone-100 overflow-hidden flex flex-col">
                                 <div className="p-6 border-b border-stone-100 flex items-center gap-4">
+                                    <button onClick={() => setShowMediaLibrary(true)} title="Media library — manage item photos" className="shrink-0 w-11 h-11 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" /></svg></button>
                                     <input value={databaseSearch} onChange={e => setDatabaseSearch(e.target.value)} placeholder="Search items..." className="flex-1 bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800" />
                                     <div className="flex bg-stone-100 p-1 rounded-xl overflow-x-auto">
                                         {['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray', 'emergency'].map(cat => (
@@ -9022,6 +9025,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onUpdateMenuItem={onUpdateMenuItem}
                     initialFiles={photoInitialFiles}
                     onClose={() => { setShowPhotoUpload(false); setPhotoInitialFiles(null); }}
+                />
+            </Suspense>
+        )}
+
+        {showMediaLibrary && (
+            <Suspense fallback={null}>
+                <MenuMediaLibrary
+                    menuItems={menuItems}
+                    onUpdateMenuItem={onUpdateMenuItem}
+                    onClose={() => setShowMediaLibrary(false)}
                 />
             </Suspense>
         )}
