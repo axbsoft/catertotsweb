@@ -24,6 +24,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   gemini: "gemini-1.5-flash",
   straico: "openai/gpt-4o-mini",
   openaiImage: "gpt-image-1",
+  straicoImage: "openai/dall-e-3",
 };
 
 let cache: AiConfig | null = null;
@@ -60,10 +61,10 @@ export async function getAiConfig(): Promise<AiConfig> {
     ? stored.provider
     : (order.find(p => keys[p]) || "openai");
 
-  // Image generation: OpenAI or Gemini only.
-  const imageProvider: Provider = (["openai", "gemini"].includes(stored.imageProvider) && keys[stored.imageProvider as Provider])
+  // Image generation: OpenAI, Gemini or Straico.
+  const imageProvider: Provider = (["openai", "gemini", "straico"].includes(stored.imageProvider) && keys[stored.imageProvider as Provider])
     ? stored.imageProvider
-    : (keys.openai ? "openai" : (keys.gemini ? "gemini" : "openai"));
+    : (keys.openai ? "openai" : (keys.gemini ? "gemini" : (keys.straico ? "straico" : "openai")));
 
   cache = { keys, provider, imageProvider, models: { ...DEFAULT_MODELS, ...(stored.models || {}) } };
   cacheAt = Date.now();

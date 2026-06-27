@@ -43,7 +43,7 @@ export default async function handler(req: any, res: any) {
 
       const next: any = { keys };
       if (PROVIDERS.includes(body.provider)) next.provider = body.provider;
-      if (["openai", "gemini"].includes(body.imageProvider)) next.imageProvider = body.imageProvider;
+      if (["openai", "gemini", "straico"].includes(body.imageProvider)) next.imageProvider = body.imageProvider;
       if (body.models && typeof body.models === "object") {
         const m: Record<string, string> = { ...(cur.models || {}) };
         for (const [kk, vv] of Object.entries(body.models)) if (typeof vv === "string" && vv.trim()) m[kk] = vv.trim();

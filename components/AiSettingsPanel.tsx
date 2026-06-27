@@ -15,9 +15,11 @@ const PROVIDERS: { id: ProviderId; name: string; help: string; placeholder: stri
   { id: 'straico', name: 'Straico', help: 'One key, many models (aggregator). Vision & text.', placeholder: 'your Straico API key', link: 'https://straico.com/' },
 ];
 
+type ImageProviderId = 'openai' | 'gemini' | 'straico';
+
 interface Status {
   provider: ProviderId;
-  imageProvider: 'openai' | 'gemini';
+  imageProvider: ImageProviderId;
   providers: Record<ProviderId, { set: boolean; hint: string }>;
 }
 
@@ -25,7 +27,7 @@ export const AiSettingsPanel: React.FC<{ onSaved?: (d: any) => void }> = ({ onSa
   const [status, setStatus] = useState<Status | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [provider, setProvider] = useState<ProviderId>('anthropic');
-  const [imageProvider, setImageProvider] = useState<'openai' | 'gemini'>('openai');
+  const [imageProvider, setImageProvider] = useState<ImageProviderId>('openai');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -120,9 +122,10 @@ export const AiSettingsPanel: React.FC<{ onSaved?: (d: any) => void }> = ({ onSa
         </div>
         <div>
           <label className="text-[11px] font-black text-stone-400 uppercase tracking-widest">AI photos</label>
-          <select value={imageProvider} onChange={e => setImageProvider(e.target.value as 'openai' | 'gemini')} className="mt-1.5 w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-brand-green">
+          <select value={imageProvider} onChange={e => setImageProvider(e.target.value as ImageProviderId)} className="mt-1.5 w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-brand-green">
             <option value="openai" disabled={!status?.providers?.openai?.set}>OpenAI{!status?.providers?.openai?.set ? ' (no key)' : ''}</option>
             <option value="gemini" disabled={!status?.providers?.gemini?.set}>Gemini{!status?.providers?.gemini?.set ? ' (no key)' : ''}</option>
+            <option value="straico" disabled={!status?.providers?.straico?.set}>Straico{!status?.providers?.straico?.set ? ' (no key)' : ''}</option>
           </select>
           <p className="text-[11px] text-stone-400 mt-1">Claude &amp; OpenRouter can't generate images.</p>
         </div>

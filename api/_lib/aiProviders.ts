@@ -182,6 +182,26 @@ export async function aiJson(opts: {
 export async function aiImage(opts: { prompt: string; config?: AiConfig }): Promise<{ dataUrl: string; provider: Provider }> {
   const cfg = opts.config || await getAiConfig();
   const provider = cfg.imageProvider;
+  if (provider === "straico") {
+    const key = cfg.keys.straico;
+    if (!key) throw new Error("No Straico API key configured. Add it in Integrations → AI.");
+    const model = cfg.models.straicoImage || "openai/dall-e-3";
+    const r = await fetch(`${STRAICO_BASE}/v0/image/generation`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model, description: opts.prompt, size: "square", variations: 1 }),
+    });
+    if (!r.ok) await fail("Straico", r);
+    const d = await r.json();
+    const url = d?.data?.images?.[0] || d?.data?.image || d?.images?.[0];
+    if (!url) throw new Error("Straico returned no image.");
+    // Straico hands back a hosted URL — fetch the bytes so we can host it on our own storage.
+    const img = await fetch(url);
+    if (!img.ok) throw new Error("Could not download the generated image from Straico.");
+    const buf = Buffer.from(await img.arrayBuffer());
+    const ct = img.headers.get("content-type") || "image/png";
+    return { dataUrl: `data:${ct};base64,${buf.toString("base64")}`, provider };
+  }
   if (provider === "gemini") {
     const key = cfg.keys.gemini;
     if (!key) throw new Error("No Gemini API key configured. Add it in Integrations → AI.");
