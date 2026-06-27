@@ -4066,10 +4066,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                             <div className="flex gap-2">
                                 {menuViewMode === 'database' && (
-                                    <button onClick={() => setShowImportChooser(true)} className="bg-brand-green text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-colors">⬆️ Import</button>
-                                )}
-                                {menuViewMode === 'database' && (
-                                    <button onClick={() => setShowPhotoUpload(true)} className="bg-violet-600 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-violet-700 transition-colors">🖼️ Bulk photos</button>
+                                    <button onClick={() => setShowImportChooser(true)} className="bg-brand-green text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-colors inline-flex items-center gap-1.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 7.5 12 3m0 0L7.5 7.5M12 3v13.5" /></svg>Import</button>
                                 )}
                                 {menuViewMode === 'database' && (
                                     <button onClick={openCreateModal} className="bg-orange-500 text-white px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-orange-600 shadow-lg shadow-orange-500/20 transition-colors flex items-center gap-2">
@@ -8922,16 +8919,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <h2 className="text-lg font-display font-black text-stone-800">⬆️ Import menu items</h2>
                         <button onClick={() => setShowImportChooser(false)} className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-lg">✕</button>
                     </div>
-                    <div className="p-6 grid sm:grid-cols-2 gap-4">
+                    <div className="p-6 grid sm:grid-cols-3 gap-4">
                         <button onClick={() => { setShowImportChooser(false); setShowPdfImport(true); }} className="text-left rounded-2xl border-2 border-stone-200 hover:border-brand-green hover:bg-emerald-50/40 p-5 transition-colors">
-                            <div className="text-3xl mb-2">📄</div>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-8 h-8 text-brand-green mb-2"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg>
                             <div className="font-black text-stone-800">PDF or photo</div>
                             <p className="text-[12px] text-stone-500 mt-1">AI reads a menu PDF/image (calendar grids too) into items you review.</p>
                         </button>
                         <button onClick={() => { setShowImportChooser(false); setShowImportModal(true); }} className="text-left rounded-2xl border-2 border-stone-200 hover:border-brand-green hover:bg-emerald-50/40 p-5 transition-colors">
-                            <div className="text-3xl mb-2">📋</div>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-8 h-8 text-brand-green mb-2"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
                             <div className="font-black text-stone-800">CSV / spreadsheet</div>
                             <p className="text-[12px] text-stone-500 mt-1">Upload or paste a CSV, map columns, then add — with AI nutrition &amp; photos.</p>
+                        </button>
+                        <button onClick={() => { setShowImportChooser(false); setShowPhotoUpload(true); }} className="text-left rounded-2xl border-2 border-stone-200 hover:border-brand-green hover:bg-emerald-50/40 p-5 transition-colors">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-8 h-8 text-brand-green mb-2"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 3h16.5A1.5 1.5 0 0121.75 4.5v15A1.5 1.5 0 0120.25 21H3.75A1.5 1.5 0 012.25 19.5v-15A1.5 1.5 0 013.75 3z" /></svg>
+                            <div className="font-black text-stone-800">Bulk photos</div>
+                            <p className="text-[12px] text-stone-500 mt-1">Drop dish photos — matched to existing items by filename &amp; attached.</p>
                         </button>
                     </div>
                 </div>
