@@ -71,7 +71,7 @@
 </style>
 </head>
 <body>
-<div class="hint">📑 <b>This is your school pitch deck.</b> To make a PDF: open in Chrome → <b>Print</b> → Destination “Save as PDF” → Layout <b>Landscape</b> → Margins “None” → Background graphics <b>on</b>. Each section becomes one slide. Edit any text right in this file. &nbsp;🍱 <b>Real food photos:</b> drop dish photos into the <code>marketing/img/</code> folder named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code> and <code>fresh.jpg</code> — they'll appear automatically. Until then a food emoji shows in their place.</div>
+<div class="hint">📑 <b>This is your school pitch deck.</b> To make a PDF: open in Chrome → <b>Print</b> → Destination “Save as PDF” → Layout <b>Landscape</b> → Margins “None” → Background graphics <b>on</b>. Each section becomes one slide. Edit any text right in this file. &nbsp;🍱 <b>Real food photos</b> already show automatically. To use your <b>own</b> dish photos instead, drop files into <code>marketing/img/</code> named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code>, <code>fresh.jpg</code> (they override the stock photos). Needs an internet connection to load the stock photos.</div>
 <div class="deck">
 
   <!-- 1. COVER -->
@@ -143,10 +143,10 @@
     <h2 class="title">Rotating, kid-approved entrées.</h2>
     <p class="sub">Plus fresh sides and a drink with every meal. Menus rotate weekly; the full menu is shared at onboarding.</p>
     <div class="menugrid">
-      <div class="meal"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" alt="Mac &amp; Cheese" onerror="this.remove()"></div><h4>Mac &amp; Cheese</h4><span>Carrots · Apple · Milk</span></div>
-      <div class="meal"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" alt="Chicken Wrap" onerror="this.remove()"></div><h4>Chicken Wrap</h4><span>Cucumbers · Grapes · Juice</span></div>
-      <div class="meal"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" alt="Veggie Pizza" onerror="this.remove()"></div><h4>Veggie Pizza</h4><span>Side salad · Orange · Water</span></div>
-      <div class="meal"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" alt="Teriyaki Bowl" onerror="this.remove()"></div><h4>Teriyaki Bowl</h4><span>Edamame · Pineapple · Milk</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" data-stock="https://images.unsplash.com/photo-1551892305-ec40b6819054?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Mac &amp; Cheese" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><h4>Mac &amp; Cheese</h4><span>Carrots · Apple · Milk</span></div>
+      <div class="meal"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" data-stock="https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Chicken Wrap" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><h4>Chicken Wrap</h4><span>Cucumbers · Grapes · Juice</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" data-stock="https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Veggie Pizza" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><h4>Veggie Pizza</h4><span>Side salad · Orange · Water</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" data-stock="https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Teriyaki Bowl" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><h4>Teriyaki Bowl</h4><span>Edamame · Pineapple · Milk</span></div>
     </div>
     <div class="num">6</div>
   </section>
@@ -163,7 +163,7 @@
           <span class="pill">🥜 Nut-aware</span><span class="pill">🥛 Dairy-free</span><span class="pill">🌱 Vegetarian</span><span class="pill">☪️ Halal</span><span class="pill">✡️ Kosher</span><span class="pill">🌿 Organic</span>
         </div>
       </div>
-      <div style="text-align:center"><div class="hero-photo" data-em="🥗"><img src="img/fresh.jpg" alt="A fresh CaterTots meal" onerror="this.remove()"></div><p class="lead" style="margin-top:16px">Made fresh the morning of.</p></div>
+      <div style="text-align:center"><div class="hero-photo" data-em="🥗"><img src="img/fresh.jpg" data-stock="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="A fresh CaterTots meal" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><p class="lead" style="margin-top:16px">Made fresh the morning of.</p></div>
     </div>
     <div class="num">7</div>
   </section>

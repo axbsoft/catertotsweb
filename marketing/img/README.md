@@ -6,10 +6,13 @@ This folder holds the assets used by `../school-deck.html` and `../social-posts.
 - `logo-trim.png` — full-color logo (used on cream / light backgrounds)
 - `logo-knockout.png` — white logo (used on green / gradient backgrounds)
 
-## Real food photos (drop yours in here)
-The deck and social posts reference these filenames. Add real dish photos with
-these exact names and they'll appear automatically. Until a file exists, a food
-emoji is shown in its place (no broken images).
+## Real food photos
+Real food photos already show automatically — the deck and posts load the same
+stock dish photos the live app uses (needs an internet connection).
+
+To use your **own** dish photos instead, drop files with these exact names into
+this folder. They override the stock photos. Fallback order per slot:
+**your file → stock photo → food emoji** (so there are never broken images).
 
 | File | Dish |
 |------|------|

@@ -77,7 +77,7 @@
 </head>
 <body>
 <div class="sheet">
-  <div class="hint">📱 <b>4 square (1080×1080) social posts.</b> Easiest way to export crisp images: open in Chrome → right-click a post → <b>Inspect</b> → on the highlighted <code>&lt;div class="post"&gt;</code> press the ⋮ menu → <b>Capture node screenshot</b> (gives an exact 1080×1080 PNG). Or Print → Save as PDF. Suggested captions are under each. &nbsp;🍱 <b>Real food photos:</b> drop dish photos into <code>marketing/img/</code> named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code> — they fill the menu cards automatically (a food emoji shows until then).</div>
+  <div class="hint">📱 <b>4 square (1080×1080) social posts.</b> Easiest way to export crisp images: open in Chrome → right-click a post → <b>Inspect</b> → on the highlighted <code>&lt;div class="post"&gt;</code> press the ⋮ menu → <b>Capture node screenshot</b> (gives an exact 1080×1080 PNG). Or Print → Save as PDF. Suggested captions are under each. &nbsp;🍱 <b>Real food photos</b> show automatically (incl. in the phone). To use your <b>own</b> dish photos, drop files into <code>marketing/img/</code> named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code> (they override the stock photos). Needs internet to load the stock photos.</div>
 
   <!-- POST 1 — phone, ordering -->
   <div class="label">Post 1 — App / ordering</div>
@@ -97,9 +97,9 @@
           <div class="body">
             <div class="h2">This week's lunch</div>
             <div class="chips"><span class="chip on">Mon</span><span class="chip">Tue</span><span class="chip">Wed</span><span class="chip">Thu</span></div>
-            <div class="meal"><span class="foodthumb" data-em="🍝"><img src="img/mac.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div><span class="price">$6</span><span class="add">+</span></div>
-            <div class="meal"><span class="foodthumb" data-em="🌯"><img src="img/wrap.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Chicken Wrap</b><span>Cucumbers · Grapes</span></div><span class="price">$6</span><span class="add">+</span></div>
-            <div class="meal"><span class="foodthumb" data-em="🍕"><img src="img/pizza.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Veggie Pizza</b><span>Salad · Orange</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🍝"><img src="img/mac.jpg" data-stock="https://images.unsplash.com/photo-1551892305-ec40b6819054?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></span><div class="info"><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🌯"><img src="img/wrap.jpg" data-stock="https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></span><div class="info"><b>Chicken Wrap</b><span>Cucumbers · Grapes</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🍕"><img src="img/pizza.jpg" data-stock="https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></span><div class="info"><b>Veggie Pizza</b><span>Salad · Orange</span></div><span class="price">$6</span><span class="add">+</span></div>
           </div>
           <div class="placebar"><div class="placebtn">Place order · 4 meals</div></div>
         </div>
@@ -166,10 +166,10 @@
       <p style="font-size:26px;color:var(--stone600);font-weight:600">Fresh sides &amp; a drink with every meal.</p>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
-      <div class="mcard"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" alt="Mac &amp; Cheese" onerror="this.remove()"></div><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div>
-      <div class="mcard"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" alt="Chicken Wrap" onerror="this.remove()"></div><b>Chicken Wrap</b><span>Cucumbers · Grapes · Juice</span></div>
-      <div class="mcard"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" alt="Veggie Pizza" onerror="this.remove()"></div><b>Veggie Pizza</b><span>Side salad · Orange · Water</span></div>
-      <div class="mcard"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" alt="Teriyaki Bowl" onerror="this.remove()"></div><b>Teriyaki Bowl</b><span>Edamame · Pineapple · Milk</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" data-stock="https://images.unsplash.com/photo-1551892305-ec40b6819054?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Mac &amp; Cheese" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" data-stock="https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Chicken Wrap" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><b>Chicken Wrap</b><span>Cucumbers · Grapes · Juice</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" data-stock="https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Veggie Pizza" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><b>Veggie Pizza</b><span>Side salad · Orange · Water</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" data-stock="https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&amp;fit=crop&amp;w=600&amp;q=80" alt="Teriyaki Bowl" onerror="this.dataset.t?this.remove():(this.dataset.t='1',this.src=this.dataset.stock)"></div><b>Teriyaki Bowl</b><span>Edamame · Pineapple · Milk</span></div>
     </div>
   </div>
   <div class="cap"><b>Caption idea:</b> Look what's for lunch this week 😋 Real food kids actually eat — balanced, fresh, allergy-aware. Order yours in the app. 🍎 catertots.com  #whatsforlunch #healthykids #schoollunch</div>
