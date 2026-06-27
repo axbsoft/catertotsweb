@@ -691,7 +691,7 @@ export const isSchoolOnBreak = (start?: string, end?: string, now: Date = new Da
 };
 
 // Helper to assign realistic images based on keywords
-const getFoodImage = (name: string, category: string): string => {
+export const getFoodImage = (name: string, category: string): string => {
   const n = name.toLowerCase();
   
   // Drinks
@@ -731,6 +731,12 @@ const getFoodImage = (name: string, category: string): string => {
   if (n.includes('burger') || n.includes('slider') || n.includes('sandwich') || n.includes('sub') || n.includes('hot dog') || n.includes('sloppy joe')) {
     return 'https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&fit=crop&w=600&q=80';
   }
+  if (n.includes('meatball') || n.includes('sloppy') || n.includes('chili')) return 'https://images.unsplash.com/photo-1551892305-ec40b6819054?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('corn dog') || n.includes('corndog')) return 'https://images.unsplash.com/photo-1553909489-cd47e3b4430a?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('pepperoni') || n.includes('rollup') || n.includes('roll up')) return 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('salsa') || n.includes('chips') || n.includes('nacho')) return 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('bruschetta') || n.includes('garlic bread')) return 'https://images.unsplash.com/photo-1573140401552-3fab8b28d086?auto=format&fit=crop&w=600&q=80';
+  if (n.includes('cracker') || n.includes('stacker') || n.includes('lunchable')) return 'https://images.unsplash.com/photo-1534939561126-855b8675edd7?auto=format&fit=crop&w=600&q=80';
   if (n.includes('pizza')) return 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=600&q=80';
   if (n.includes('chicken') || n.includes('nugget')) {
     return 'https://images.unsplash.com/photo-1532550907401-a500c9a57435?auto=format&fit=crop&w=600&q=80';

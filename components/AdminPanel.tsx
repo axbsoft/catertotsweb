@@ -11,6 +11,7 @@ import { marketingService } from '../services/marketingService';
 import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
+const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
 const EmailTemplatesModal = lazy(() => import('./EmailTemplatesModal'));
@@ -917,6 +918,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
   const [libraryViewMode, setLibraryViewMode] = useState<'grid' | 'list'>('grid');
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showPdfImport, setShowPdfImport] = useState(false);
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
@@ -3915,6 +3917,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <button onClick={() => setMenuViewMode('database')} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${menuViewMode === 'database' ? 'bg-white shadow-sm text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>Database</button>
                             </div>
                             <div className="flex gap-2">
+                                {menuViewMode === 'database' && (
+                                    <button onClick={() => setShowPdfImport(true)} className="bg-brand-green text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-brand-greenDark transition-colors">📄 Upload PDF</button>
+                                )}
                                 {menuViewMode === 'database' && (
                                     <button onClick={() => setShowImportModal(true)} className="bg-stone-100 text-stone-600 px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest hover:bg-stone-200 transition-colors">Import CSV</button>
                                 )}
@@ -8694,6 +8699,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                 </div>
             </div>
+        )}
+
+        {showPdfImport && (
+            <Suspense fallback={null}>
+                <MenuPdfImporter
+                    menuItems={menuItems}
+                    onAddMenuItem={onAddMenuItem}
+                    onClose={() => setShowPdfImport(false)}
+                />
+            </Suspense>
         )}
 
         {/* Beautiful Modern Pop-Up Overlay for Adjusting Credit Balance */}
