@@ -167,10 +167,12 @@ export async function confirmCheckout(
     }
   }
   const studentsA: any[] = isParent && callerSnapA.exists ? ((callerSnapA.data() as any).students || []) : [];
+  // Membership is read from the server-authoritative `memberStudentIds` field, which is
+  // maintained ONLY by the Stripe webhook and frozen against owner edits in the security
+  // rules. We do NOT trust `students[].subscription` here — a parent writes their own user
+  // doc from the browser, so that nested flag is forgeable and could mint free meals.
   const memberStudentIds = new Set<string>(
-    studentsA
-      .filter((s: any) => s?.subscription?.status === "active")
-      .map((s: any) => String(s.id))
+    (isParent && callerSnapA.exists ? ((callerSnapA.data() as any).memberStudentIds || []) : []).map((id: any) => String(id))
   );
 
   const orderRefsA = orderIds.map((id) => db.collection(collectionName).doc(id));

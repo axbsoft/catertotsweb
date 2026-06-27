@@ -116,6 +116,10 @@ export interface User {
   phone?: string;
   role: Role;
   students: Student[];
+  // Server-authoritative membership: studentIds with an active subscription. Written ONLY
+  // by the Stripe webhook and frozen in the security rules — pricing/confirm trust this,
+  // not the browser-writable students[].subscription flag.
+  memberStudentIds?: string[];
   creditBalance: number;
   photoURL?: string; // profile photo (staff avatar shown in support chat)
   // For SCHOOL_ADMIN users: the canonical school they belong to. The school OWNER's

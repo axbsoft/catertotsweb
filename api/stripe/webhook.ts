@@ -49,7 +49,13 @@ async function setStudentSubStatus(userId: string, studentId: string, status: st
       prior = s.subscription?.status ?? null;
       return { ...s, subscription: { ...(s.subscription || {}), ...extra, status } };
     });
-    tx.update(ref, { students });
+    // Maintain the server-authoritative membership list that pricing/confirm trust. This
+    // is the ONLY writer of memberStudentIds; the security rules freeze it against the
+    // owner so a parent can't self-grant membership by editing their own user doc.
+    const memberStudentIds = students
+      .filter((s: any) => s?.subscription?.status === "active")
+      .map((s: any) => String(s.id));
+    tx.update(ref, { students, memberStudentIds });
   });
   return prior;
 }

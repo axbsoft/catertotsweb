@@ -119,10 +119,10 @@ export async function getActiveMemberStudentIds(db: any, parentUid: string): Pro
   try {
     const snap = await db.collection("users").doc(parentUid).get();
     if (snap.exists) {
-      const students = (snap.data() as any).students || [];
-      for (const s of students) {
-        if (s?.subscription?.status === "active") set.add(String(s.id));
-      }
+      // Authoritative, rule-frozen membership list (maintained only by the Stripe webhook).
+      // The forgeable students[].subscription flag is intentionally NOT trusted here.
+      const ids = (snap.data() as any).memberStudentIds || [];
+      for (const id of ids) set.add(String(id));
     }
   } catch (e) {
     console.warn("getActiveMemberStudentIds failed:", e);
@@ -242,8 +242,9 @@ export async function priceEditedParentMeal(
 }
 
 // True when the parent's user doc shows an active membership for the given student.
+// Reads the server-authoritative, rule-frozen `memberStudentIds` (set only by the Stripe
+// webhook) — NOT the browser-writable students[].subscription flag, which is forgeable.
 export function isMemberStudent(callerData: any, studentId: any): boolean {
-  const students = (callerData?.students || []) as any[];
-  const s = students.find((st: any) => String(st.id) === String(studentId));
-  return s?.subscription?.status === "active";
+  const ids = (callerData?.memberStudentIds || []) as any[];
+  return ids.map((id: any) => String(id)).includes(String(studentId));
 }

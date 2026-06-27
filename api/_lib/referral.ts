@@ -30,7 +30,10 @@ export async function grantReferralReward(adminSdk: any, uid: string): Promise<b
   // confirmed order where real money actually moved (totalPrice > 0). A $0 order
   // (fully covered / fully discounted) does NOT unlock a referral payout, so
   // throwaway accounts can't farm credit with free meals.
-  let hasPaid = Array.isArray(u.students) && u.students.some((s: any) => s?.subscription?.status === "active");
+  // Use the server-authoritative membership list (frozen in the rules), not the
+  // browser-writable students[].subscription flag — otherwise a throwaway account could
+  // self-grant "membership" to farm a referral payout.
+  let hasPaid = Array.isArray(u.memberStudentIds) && u.memberStudentIds.length > 0;
   if (!hasPaid) {
     // Single-field query (no composite index needed); status + price filtered in code.
     const recent = await db.collection("orders").where("userId", "==", uid).limit(20).get();

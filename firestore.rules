@@ -56,7 +56,11 @@ service cloud.firestore {
                         && request.resource.data.get('points', 0) == resource.data.get('points', 0)
                         && request.resource.data.get('pointsLifetime', 0) == resource.data.get('pointsLifetime', 0)
                         && request.resource.data.get('streakCount', 0) == resource.data.get('streakCount', 0)
-                        && request.resource.data.get('lastEarnMonday', '') == resource.data.get('lastEarnMonday', ''))
+                        && request.resource.data.get('lastEarnMonday', '') == resource.data.get('lastEarnMonday', '')
+                        // Membership is value-bearing (covered $0 meals). Frozen for the owner;
+                        // only the server (Stripe webhook, Admin SDK) may change it, so a parent
+                        // can't self-grant a subscription by editing their own user doc.
+                        && request.resource.data.get('memberStudentIds', []) == resource.data.get('memberStudentIds', []))
                     || isStaff();
 
       allow delete: if isStaff();
@@ -73,9 +77,10 @@ service cloud.firestore {
                     || (isOwner(request.resource.data.userId)
                         && request.resource.data.status == 'pending');
 
+      // A school admin may read only orders for THEIR OWN school (not every school's).
       allow read: if (resource != null && isOwner(resource.data.userId))
                   || isStaff()
-                  || hasRole('SCHOOL_ADMIN');
+                  || (hasRole('SCHOOL_ADMIN') && resource != null && resource.data.get('schoolId', '') == mySchoolId());
 
       // Update: staff (server) can do anything. An owner may only:
       //   • edit a still-pending order, or remove it (pending → cancelled)
@@ -121,21 +126,26 @@ service cloud.firestore {
                         && request.resource.data.status == 'pending'
                         && request.resource.data.schoolId == mySchoolId();
         allow update: if isStaff()
+                      // While PENDING, a school admin may freely edit their own order.
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == mySchoolId()
                           && request.resource.data.schoolId == mySchoolId()
                           && resource.data.status == 'pending'
                           && request.resource.data.status == 'pending')
+                      // Once CONFIRMED/invoiced, the only owner edit allowed is feedback
+                      // (ratings/notes) — never items, date, price, or status, so an invoiced
+                      // order can't be quietly changed after the fact.
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == mySchoolId()
-                          && request.resource.data.schoolId == mySchoolId()
-                          && request.resource.data.status == resource.data.status
-                          && request.resource.data.totalPrice == resource.data.totalPrice);
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itemRatings', 'rating', 'notes']));
         allow delete: if isStaff()
                       || (hasRole('SCHOOL_ADMIN')
                           && resource.data.schoolId == mySchoolId()
                           && resource.data.status == 'pending');
-        allow read: if (resource != null && resource.data.schoolId == request.auth.uid) || hasRole('SCHOOL_ADMIN') || isStaff();
+        // A school admin may read only their OWN school's bulk orders (scoped to mySchoolId,
+        // so team members work too) — not every school's.
+        allow read: if isStaff()
+                    || (hasRole('SCHOOL_ADMIN') && resource != null && resource.data.schoolId == mySchoolId());
     }
 
     // --- MENU ---
