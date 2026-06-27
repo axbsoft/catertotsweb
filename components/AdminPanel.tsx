@@ -1884,7 +1884,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               setCsvAiMsg(`Generating photo ${k + 1} / ${uniq.length}… (a few seconds each)`);
               const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, description: it.description }) });
               const gd = await gen.json().catch(() => ({}));
-              if (!gen.ok) throw new Error(gd?.error || `Generation failed (${gen.status})`);
+              if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out — try again' : `Generation failed (${gen.status})`));
               if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
               if (!gd?.dataUrl) throw new Error('No image returned.');
               const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });

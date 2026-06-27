@@ -12,6 +12,10 @@ import { enforceRateLimit } from "../_lib/rateLimit.js";
 import { getAiConfig } from "../_lib/aiConfig.js";
 import { aiJson } from "../_lib/aiProviders.js";
 
+// Vision over several page images (plus Straico's upload step) can take a while —
+// extend the timeout beyond Vercel's short default.
+export const config = { maxDuration: 60 };
+
 const CATEGORIES = ["entree", "side", "drink", "snack", "condiment", "family_tray"];
 const ALLERGENS = ["Peanuts", "Dairy", "Gluten", "Soy", "Egg", "Fish", "Shellfish", "Tree Nuts", "Wheat"];
 

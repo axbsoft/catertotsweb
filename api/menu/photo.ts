@@ -10,6 +10,10 @@ import { enforceRateLimit } from "../_lib/rateLimit.js";
 import { getAiConfig } from "../_lib/aiConfig.js";
 import { aiImage } from "../_lib/aiProviders.js";
 
+// Image generation is slow (10–30s) — extend the function timeout so it doesn't
+// 502 on Vercel's short default.
+export const config = { maxDuration: 60 };
+
 const prompt = (name: string, desc: string) =>
   `A clean, appetizing food photograph of "${name}"${desc ? ` (${desc})` : ""}, a kid-friendly school-lunch portion, plated simply, bright natural lighting, shallow depth of field, top-down or 45-degree angle, plain neutral background. Realistic, no text, no logos, no packaging, no hands.`;
 

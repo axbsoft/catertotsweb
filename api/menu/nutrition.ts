@@ -10,6 +10,8 @@ import { enforceRateLimit } from "../_lib/rateLimit.js";
 import { getAiConfig } from "../_lib/aiConfig.js";
 import { aiJson } from "../_lib/aiProviders.js";
 
+export const config = { maxDuration: 60 };
+
 const ALLERGENS = ["Peanuts", "Dairy", "Gluten", "Soy", "Egg", "Fish", "Shellfish", "Tree Nuts", "Wheat"];
 
 const SYSTEM = `You are a registered-dietitian-style estimator for a kids' school-lunch service (CaterTots). Given a list of menu dish names (with optional portion hints), estimate the nutrition of ONE child-sized school-lunch serving of each dish, and flag likely allergens.
