@@ -33,8 +33,59 @@ async function fail(provider: string, r: Response): Promise<never> {
 }
 
 export const PROVIDER_LABEL: Record<Provider, string> = {
-  openai: "OpenAI", anthropic: "Claude", openrouter: "OpenRouter", gemini: "Gemini",
+  openai: "OpenAI", anthropic: "Claude", openrouter: "OpenRouter", gemini: "Gemini", straico: "Straico",
 };
+
+// ── Straico (aggregator: api.straico.com) ────────────────────────────────────
+// Unlike the others, Straico takes image URLs (not inline base64), so each page
+// image is uploaded to /v0/file/upload first to get a URL, which is then passed
+// to /v1/prompt/completion. Responses nest each model's text under
+// data.completions[model].completion.choices[0].message.content.
+const STRAICO_BASE = "https://api.straico.com";
+
+async function straicoUploadImage(key: string, im: Img): Promise<string> {
+  const bytes = Buffer.from(im.b64, "base64");
+  const ext = (im.mime.split("/")[1] || "jpg").replace("jpeg", "jpg").split("+")[0];
+  const fd = new FormData();
+  fd.append("file", new Blob([bytes], { type: im.mime }), `page.${ext}`);
+  const r = await fetch(`${STRAICO_BASE}/v0/file/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` }, // let fetch set the multipart boundary
+    body: fd,
+  });
+  if (!r.ok) await fail("Straico (upload)", r);
+  const d = await r.json();
+  const url = d?.data?.url || d?.url;
+  if (!url) throw new Error("Straico upload returned no URL.");
+  return url;
+}
+
+async function straicoJson(cfg: AiConfig, system: string, userText: string, imgs: Img[]) {
+  const key = cfg.keys.straico;
+  const model = cfg.models.straico;
+  const imageUrls: string[] = [];
+  for (const im of imgs.slice(0, 4)) imageUrls.push(await straicoUploadImage(key, im));
+  const bodyObj: any = {
+    models: [model],
+    message: `${system}\n\n${userText}`,
+    temperature: 0,
+    max_tokens: 4000,
+    replace_failed_models: true,
+  };
+  if (imageUrls.length) bodyObj.images = imageUrls;
+  const r = await fetch(`${STRAICO_BASE}/v1/prompt/completion`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify(bodyObj),
+  });
+  if (!r.ok) await fail("Straico", r);
+  const d = await r.json();
+  const comps = d?.data?.completions || {};
+  const entry: any = comps[model] || Object.values(comps)[0];
+  const text = entry?.completion?.choices?.[0]?.message?.content
+    || entry?.choices?.[0]?.message?.content || "";
+  return { json: extractJson(text), model };
+}
 
 // ── OpenAI / OpenRouter (OpenAI-compatible chat completions) ──────────────────
 async function openaiCompatJson(cfg: AiConfig, provider: "openai" | "openrouter", system: string, userText: string, imgs: Img[]) {
@@ -122,6 +173,7 @@ export async function aiJson(opts: {
   let res: { json: any; model: string };
   if (provider === "anthropic") res = await anthropicJson(cfg, opts.system, opts.userText, imgs);
   else if (provider === "gemini") res = await geminiJson(cfg, opts.system, opts.userText, imgs);
+  else if (provider === "straico") res = await straicoJson(cfg, opts.system, opts.userText, imgs);
   else res = await openaiCompatJson(cfg, provider, opts.system, opts.userText, imgs);
   return { json: res.json, provider, model: res.model };
 }

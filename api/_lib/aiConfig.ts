@@ -8,7 +8,7 @@
 //   OPENAI_API_KEY · ANTHROPIC_API_KEY · OPENROUTER_API_KEY · GEMINI_API_KEY/GOOGLE_API_KEY
 import { getAdmin } from "./firebaseAdmin.js";
 
-export type Provider = "openai" | "anthropic" | "openrouter" | "gemini";
+export type Provider = "openai" | "anthropic" | "openrouter" | "gemini" | "straico";
 
 export interface AiConfig {
   keys: Record<Provider, string>;
@@ -22,6 +22,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   anthropic: "claude-3-5-sonnet-latest",
   openrouter: "openai/gpt-4o-mini",
   gemini: "gemini-1.5-flash",
+  straico: "openai/gpt-4o-mini",
   openaiImage: "gpt-image-1",
 };
 
@@ -49,12 +50,13 @@ export async function getAiConfig(): Promise<AiConfig> {
     anthropic: (k.anthropic || process.env.ANTHROPIC_API_KEY || "").trim(),
     openrouter: (k.openrouter || process.env.OPENROUTER_API_KEY || "").trim(),
     gemini: (k.gemini || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim(),
+    straico: (k.straico || process.env.STRAICO_API_KEY || "").trim(),
   };
 
   // Default text/vision provider: explicit setting → else first key present
   // (Claude preferred when available, per current product direction).
-  const order: Provider[] = ["anthropic", "openai", "openrouter", "gemini"];
-  const provider: Provider = (["openai", "anthropic", "openrouter", "gemini"].includes(stored.provider) && keys[stored.provider as Provider])
+  const order: Provider[] = ["anthropic", "openai", "openrouter", "straico", "gemini"];
+  const provider: Provider = (["openai", "anthropic", "openrouter", "gemini", "straico"].includes(stored.provider) && keys[stored.provider as Provider])
     ? stored.provider
     : (order.find(p => keys[p]) || "openai");
 
@@ -80,6 +82,7 @@ export async function getAiConfigMasked() {
       anthropic: { set: !!cfg.keys.anthropic, hint: mask(cfg.keys.anthropic) },
       openrouter: { set: !!cfg.keys.openrouter, hint: mask(cfg.keys.openrouter) },
       gemini: { set: !!cfg.keys.gemini, hint: mask(cfg.keys.gemini) },
+      straico: { set: !!cfg.keys.straico, hint: mask(cfg.keys.straico) },
     },
     models: cfg.models,
   };

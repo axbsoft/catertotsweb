@@ -9,7 +9,7 @@
 import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
 import { getAiConfigMasked, invalidateAiConfig, Provider } from "../_lib/aiConfig.js";
 
-const PROVIDERS: Provider[] = ["openai", "anthropic", "openrouter", "gemini"];
+const PROVIDERS: Provider[] = ["openai", "anthropic", "openrouter", "gemini", "straico"];
 
 export default async function handler(req: any, res: any) {
   const adminSdk = getAdmin();

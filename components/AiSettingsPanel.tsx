@@ -5,13 +5,14 @@
 import React, { useEffect, useState } from 'react';
 import { auth } from '../lib/firebase';
 
-type ProviderId = 'openai' | 'anthropic' | 'openrouter' | 'gemini';
+type ProviderId = 'openai' | 'anthropic' | 'openrouter' | 'gemini' | 'straico';
 
 const PROVIDERS: { id: ProviderId; name: string; help: string; placeholder: string; link: string }[] = [
   { id: 'anthropic', name: 'Claude (Anthropic)', help: 'Used by default for reading menu PDFs.', placeholder: 'sk-ant-...', link: 'https://console.anthropic.com/settings/keys' },
   { id: 'openai', name: 'OpenAI', help: 'Vision, nutrition & AI photo generation.', placeholder: 'sk-...', link: 'https://platform.openai.com/api-keys' },
   { id: 'openrouter', name: 'OpenRouter', help: 'One key, many models (routes to others).', placeholder: 'sk-or-...', link: 'https://openrouter.ai/keys' },
   { id: 'gemini', name: 'Google Gemini', help: 'Vision, text & image generation.', placeholder: 'AIza...', link: 'https://aistudio.google.com/app/apikey' },
+  { id: 'straico', name: 'Straico', help: 'One key, many models (aggregator). Vision & text.', placeholder: 'your Straico API key', link: 'https://straico.com/' },
 ];
 
 interface Status {
