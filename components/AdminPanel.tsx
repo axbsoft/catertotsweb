@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
-import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS } from '../constants';
+import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS, getFoodImage } from '../constants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -1673,10 +1673,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       tags: '',
       image: '',
       juniorPrice: '',
+      superPrice: '',
+      allergens: '',
       nutritionCalories: '',
   });
   const [dragActive, setDragActive] = useState(false);
   const [isRawPasteOpen, setIsRawPasteOpen] = useState(false);
+  // AI enrichment layered onto the CSV preview (keyed by lowercased item name).
+  const [csvNutrition, setCsvNutrition] = useState<Record<string, any>>({});
+  const [csvPhotos, setCsvPhotos] = useState<Record<string, string>>({});
+  const [csvAiBusy, setCsvAiBusy] = useState<null | 'nutrition' | 'photos'>(null);
+  const [csvAiMsg, setCsvAiMsg] = useState('');
 
   const splitCsvLine = (line: string): string[] => {
       const result: string[] = [];
@@ -1718,6 +1725,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           tags: '',
           image: '',
           juniorPrice: '',
+          superPrice: '',
+          allergens: '',
           nutritionCalories: ''
       };
       headers.forEach(h => {
@@ -1726,11 +1735,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               if (!initialMappings.name) initialMappings.name = h;
           } else if (lowerH === 'category' || lowerH === 'type' || lowerH.includes('menu category')) {
               if (!initialMappings.category) initialMappings.category = h;
+          } else if (lowerH.includes('super') || lowerH.includes('large')) {
+              if (!initialMappings.superPrice) initialMappings.superPrice = h;
           } else if (lowerH === 'price' || lowerH === 'cost' || lowerH.includes('price regular') || lowerH === 'rate') {
               if (!initialMappings.price) initialMappings.price = h;
+          } else if (lowerH.includes('allergen') || lowerH === 'contains') {
+              if (!initialMappings.allergens) initialMappings.allergens = h;
           } else if (lowerH.includes('desc') || lowerH === 'about' || lowerH === 'info') {
               if (!initialMappings.description) initialMappings.description = h;
-          } else if (lowerH.includes('tag') || lowerH === 'labels' || lowerH === 'keywords') {
+          } else if (lowerH.includes('tag') || lowerH === 'labels' || lowerH === 'keywords' || lowerH === 'dietary') {
               if (!initialMappings.tags) initialMappings.tags = h;
           } else if (lowerH.includes('image') || lowerH.includes('picture') || lowerH.includes('photo') || lowerH.includes('img') || lowerH.includes('url')) {
               if (!initialMappings.image) initialMappings.image = h;
@@ -1758,10 +1771,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           const categoryVal = getVal('category').trim().toLowerCase();
           const priceVal = parseFloat(getVal('price')) || 0;
           const descriptionVal = getVal('description').trim();
-          const tagsVal = getVal('tags').trim() ? getVal('tags').split(/[|,]/).map(t => t.trim()).filter(Boolean) : [];
+          const tagsVal = getVal('tags').trim() ? getVal('tags').split(/[|;,]/).map(t => t.trim()).filter(Boolean) : [];
           const imageVal = getVal('image').trim() || '';
           const juniorPriceVal = getVal('juniorPrice').trim() ? (parseFloat(getVal('juniorPrice')) || undefined) : undefined;
+          const superPriceVal = getVal('superPrice').trim() ? (parseFloat(getVal('superPrice')) || undefined) : undefined;
+          const csvAllergens = getVal('allergens').trim() ? getVal('allergens').split(/[|;,]/).map(t => t.trim()).filter(Boolean) : [];
           const caloriesVal = getVal('nutritionCalories').trim() ? (parseInt(getVal('nutritionCalories')) || 0) : 0;
+          // AI enrichment (if run) layered on top, keyed by item name.
+          const aiKey = nameVal.toLowerCase();
+          const aiNut = csvNutrition[aiKey];
+          const aiPhoto = csvPhotos[aiKey];
 
           const warnings: string[] = [];
           const errors: string[] = [];
@@ -1792,6 +1811,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               warnings.push("Price is missing or <= $0. Defaulted to $0.10");
           }
 
+          const nutrition = aiNut
+              ? {
+                  calories: aiNut.calories ?? caloriesVal,
+                  protein: `${aiNut.proteinG ?? 0}g`, carbs: `${aiNut.carbsG ?? 0}g`, fat: `${aiNut.fatG ?? 0}g`,
+                  allergens: (csvAllergens.length ? csvAllergens : (aiNut.allergens || [])),
+                  proteinG: aiNut.proteinG, carbsG: aiNut.carbsG, fatG: aiNut.fatG,
+                  fiberG: aiNut.fiberG, sugarG: aiNut.sugarG, sodiumMg: aiNut.sodiumMg,
+                }
+              : { calories: caloriesVal, protein: '0g', carbs: '0g', fat: '0g', allergens: csvAllergens };
+
           return {
               id: Math.random().toString(36).substr(2, 9),
               name: nameVal || "Unnamed Item",
@@ -1799,14 +1828,74 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               price: priceVal || 0.1,
               description: descriptionVal,
               tags: tagsVal,
-              image: imageVal || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c',
+              // Priority: explicit CSV image → AI-generated photo → keyword stock photo.
+              image: imageVal || aiPhoto || getFoodImage(nameVal || 'food', categoryMatched),
               juniorPrice: juniorPriceVal,
-              nutrition: { calories: caloriesVal, protein: '0g', carbs: '0g', fat: '0g', allergens: [] },
+              superPrice: superPriceVal,
+              nutrition,
               warnings,
               errors,
               isValid: errors.length === 0
           };
       });
+  };
+
+  // Estimate nutrition for the CSV preview with AI, keyed by item name.
+  const estimateCsvNutrition = async () => {
+      const valid = getMappedItems().filter(i => i.isValid && i.name);
+      const seen = new Set<string>();
+      const uniq = valid.filter(i => { const k = i.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!uniq.length) return;
+      setCsvAiBusy('nutrition'); setCsvAiMsg('Estimating nutrition…');
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const out: Record<string, any> = {};
+          const CHUNK = 40;
+          for (let c = 0; c < uniq.length; c += CHUNK) {
+              const batch = uniq.slice(c, c + CHUNK);
+              const r = await fetch('/api/menu/nutrition', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ items: batch.map(b => ({ name: b.name, hint: b.category === 'family_tray' ? 'family-style serving' : b.description })) }) });
+              const d = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(d?.error || `Request failed (${r.status})`);
+              if (d?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
+              (Array.isArray(d?.results) ? d.results : []).forEach((row: any, k: number) => {
+                  const target = batch.find(b => b.name.toLowerCase() === String(row?.name || '').toLowerCase()) || batch[k];
+                  if (target) out[target.name.toLowerCase()] = row;
+              });
+              setCsvAiMsg(`Estimated ${Math.min(c + CHUNK, uniq.length)} / ${uniq.length}…`);
+          }
+          setCsvNutrition(prev => ({ ...prev, ...out }));
+          setCsvAiMsg(`✓ Nutrition estimated for ${Object.keys(out).length} items. Spot-check before relying on them.`);
+      } catch (e: any) { setCsvAiMsg(`Couldn't estimate: ${e?.message || 'failed'}.`); }
+      setCsvAiBusy(null);
+  };
+
+  // Generate an AI photo per CSV item, host it, and key the URL by item name.
+  const generateCsvPhotos = async () => {
+      const valid = getMappedItems().filter(i => i.isValid && i.name);
+      const seen = new Set<string>();
+      const uniq = valid.filter(i => { const k = i.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!uniq.length) return;
+      setCsvAiBusy('photos');
+      let ok = 0;
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          for (let k = 0; k < uniq.length; k++) {
+              const it = uniq[k];
+              setCsvAiMsg(`Generating photo ${k + 1} / ${uniq.length}… (a few seconds each)`);
+              const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, description: it.description }) });
+              const gd = await gen.json().catch(() => ({}));
+              if (!gen.ok) throw new Error(gd?.error || `Generation failed (${gen.status})`);
+              if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
+              if (!gd?.dataUrl) throw new Error('No image returned.');
+              const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });
+              const ud = await up.json().catch(() => ({}));
+              if (!up.ok || !ud?.url) throw new Error(ud?.error || 'Could not host the image.');
+              setCsvPhotos(prev => ({ ...prev, [it.name.toLowerCase()]: ud.url }));
+              ok++;
+          }
+          setCsvAiMsg(`✓ Generated ${ok} AI photo${ok === 1 ? '' : 's'}.`);
+      } catch (e: any) { setCsvAiMsg(`Stopped: ${e?.message || 'failed'} (${ok} done).`); }
+      setCsvAiBusy(null);
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -8536,7 +8625,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         { key: 'tags', label: 'Tags / Labels', desc: 'Dietary info (eg Vegetarian) split by pipe', required: false },
                                         { key: 'image', label: 'Image URL', desc: 'Https web address link to product image', required: false },
                                         { key: 'juniorPrice', label: 'Junior Price', desc: 'Price for junior portion sizing', required: false },
-                                        { key: 'nutritionCalories', label: 'Calories', desc: 'Calculated calories (numeric count)', required: false },
+                                        { key: 'superPrice', label: 'Super Price', desc: 'Price for larger super portion', required: false },
+                                        { key: 'allergens', label: 'Allergens', desc: 'Dairy, Gluten, etc. — split by pipe (or let AI fill)', required: false },
+                                        { key: 'nutritionCalories', label: 'Calories', desc: 'Calories — or let AI estimate', required: false },
                                     ].map(field => (
                                         <div key={field.key} className="grid grid-cols-12 gap-4 items-center bg-stone-50/50 p-4 rounded-2xl border border-stone-100 hover:bg-stone-50 transition-colors">
                                             <div className="col-span-5">
@@ -8606,6 +8697,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 {getMappedItems().filter(i => i.isValid).length}
                                             </p>
                                         </div>
+                                    </div>
+                                </div>
+
+                                {/* AI enrichment — fill nutrition & photos without mapping columns */}
+                                <div className="rounded-2xl border border-violet-100 bg-violet-50/40 p-4 flex items-center justify-between gap-3 flex-wrap">
+                                    <div className="min-w-0">
+                                        <p className="font-black text-stone-800 text-sm">✨ Let AI fill the rest</p>
+                                        <p className="text-[12px] text-stone-500 font-medium">{csvAiMsg || 'Estimate nutrition facts and generate a photo for each item — no columns needed.'}</p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button type="button" onClick={estimateCsvNutrition} disabled={!!csvAiBusy} className="px-3.5 py-2 bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white font-bold rounded-xl text-xs">{csvAiBusy === 'nutrition' ? 'Estimating…' : '✨ Estimate nutrition'}</button>
+                                        <button type="button" onClick={generateCsvPhotos} disabled={!!csvAiBusy} className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs">{csvAiBusy === 'photos' ? 'Generating…' : '🎨 Generate photos'}</button>
                                     </div>
                                 </div>
 
@@ -8690,6 +8793,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     tags: item.tags,
                                                     image: item.image,
                                                     juniorPrice: item.juniorPrice,
+                                                    superPrice: item.superPrice,
                                                     nutrition: item.nutrition
                                                 });
                                             });
@@ -8699,7 +8803,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                             setRawHeaders([]);
                                             setRawRows([]);
                                             setCsvText('');
-                                        }} 
+                                            setCsvNutrition({});
+                                            setCsvPhotos({});
+                                            setCsvAiMsg('');
+                                        }}
                                         className="flex-1 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl uppercase text-xs tracking-wider transition-colors shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
                                     >
                                         🚀 Complete Import of {getMappedItems().filter(i => i.isValid).length} Items
