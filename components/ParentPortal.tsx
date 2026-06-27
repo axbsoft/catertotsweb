@@ -4070,6 +4070,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
+                                                        {isDayOff && <Mascot pose="menu" size={104} className="mx-auto mb-2" alt="" />}
                                                         <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? emptyDayLabel(mobileFocusedDay) : 'Ordering Closed'}</p>
                                                         <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? emptyDaySubtext(mobileFocusedDay) : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
@@ -4360,6 +4361,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     </div>
                                                 ) : (
                                                     <div className="text-center py-8 bg-stone-50/50 dark:bg-stone-900/10 rounded-2xl border border-stone-100 dark:border-stone-800">
+                                                        {isDayOff && <Mascot pose="menu" size={104} className="mx-auto mb-2" alt="" />}
                                                         <p className="font-black text-stone-300 dark:text-stone-600 text-2xl font-display tracking-tight uppercase">{isDayOff ? emptyDayLabel(mobileFocusedDay) : 'Ordering Closed'}</p>
                                                         <p className="text-stone-400 dark:text-stone-500 text-xs mt-1">{isDayOff ? emptyDaySubtext(mobileFocusedDay) : 'Ordering is no longer available for this date.'}</p>
                                                     </div>
