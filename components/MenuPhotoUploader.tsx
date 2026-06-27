@@ -13,6 +13,7 @@ interface Props {
   menuItems: MenuItem[];
   onUpdateMenuItem: (item: MenuItem) => void;
   onClose: () => void;
+  initialFiles?: File[] | null;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\.[a-z0-9]+$/i, '').replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
@@ -62,7 +63,7 @@ async function resizeToDataUrl(file: File, maxDim = 1024, quality = 0.82): Promi
   } finally { close && close(); }
 }
 
-export const MenuPhotoUploader: React.FC<Props> = ({ menuItems, onUpdateMenuItem, onClose }) => {
+export const MenuPhotoUploader: React.FC<Props> = ({ menuItems, onUpdateMenuItem, onClose, initialFiles }) => {
   const [stage, setStage] = useState<'upload' | 'review' | 'working' | 'done'>('upload');
   const [rows, setRows] = useState<Row[]>([]);
   const [msg, setMsg] = useState('');
@@ -89,13 +90,16 @@ export const MenuPhotoUploader: React.FC<Props> = ({ menuItems, onUpdateMenuItem
     return best?.id || '';
   };
 
-  const onFiles = (files: FileList | null) => {
-    if (!files || !files.length) return;
-    const imgs = Array.from(files).filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name));
+  const onFiles = (files: FileList | File[] | null) => {
+    if (!files || !(files as any).length) return;
+    const imgs = Array.from(files as any as File[]).filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name));
     if (!imgs.length) { setMsg('No image files found.'); return; }
     const newRows: Row[] = imgs.map(f => ({ file: f, fileName: f.name, preview: URL.createObjectURL(f), itemId: matchItem(f.name), status: 'pending' }));
     setRows(newRows); setStage('review'); setMsg('');
   };
+
+  // If launched with files already chosen (from the Robust Menu Uploader), load them immediately.
+  React.useEffect(() => { if (initialFiles && initialFiles.length) onFiles(initialFiles); /* eslint-disable-next-line */ }, []);
 
   const update = (i: number, patch: Partial<Row>) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, ...patch } : r));
 
@@ -133,9 +137,12 @@ export const MenuPhotoUploader: React.FC<Props> = ({ menuItems, onUpdateMenuItem
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="px-6 py-5 border-b border-stone-200 flex items-center justify-between bg-gradient-to-r from-brand-greenDark to-brand-green text-white">
-          <div>
-            <h2 className="text-xl font-display font-black">🖼️ Bulk photo upload</h2>
-            <p className="text-sm text-white/80 mt-0.5">Drop dish photos — auto-matched by filename, resized &amp; attached to items.</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-7 h-7 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 3h16.5A1.5 1.5 0 0121.75 4.5v15A1.5 1.5 0 0120.25 21H3.75A1.5 1.5 0 012.25 19.5v-15A1.5 1.5 0 013.75 3z" /></svg>
+            <div className="min-w-0">
+              <h2 className="text-xl font-display font-black">Dish photos</h2>
+              <p className="text-sm text-white/80 mt-0.5">Auto-matched by filename, resized &amp; attached to items.</p>
+            </div>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-lg">✕</button>
         </div>

@@ -36,6 +36,7 @@ interface Props {
   menuItems: MenuItem[];
   onAddMenuItem: (item: MenuItem) => void;
   onClose: () => void;
+  initialFile?: File | null;
 }
 
 // Render a PDF (or pass through an image) into JPEG data URLs, capped + downscaled.
@@ -69,7 +70,7 @@ async function fileToImages(file: File, onProgress: (m: string) => void): Promis
   return [dataUrl];
 }
 
-export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onClose }) => {
+export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onClose, initialFile }) => {
   const [stage, setStage] = useState<'upload' | 'working' | 'review' | 'done'>('upload');
   const [busyMsg, setBusyMsg] = useState('');
   const [error, setError] = useState('');
@@ -89,6 +90,9 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
   }, [menuItems]);
 
   const includedCount = rows.filter(r => r.include).length;
+
+  // If launched with a file already chosen (from the Robust Menu Uploader), read it immediately.
+  React.useEffect(() => { if (initialFile) handleFile(initialFile); /* eslint-disable-next-line */ }, []);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -269,9 +273,12 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="px-6 py-5 border-b border-stone-200 flex items-center justify-between bg-gradient-to-r from-brand-greenDark to-brand-green text-white">
-          <div>
-            <h2 className="text-xl font-display font-black">📄 Upload menu PDF</h2>
-            <p className="text-sm text-white/80 mt-0.5">AI reads your menu into items — review &amp; edit, then create them.</p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className="w-7 h-7 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg>
+            <div className="min-w-0">
+              <h2 className="text-xl font-display font-black">Menu PDF or photo</h2>
+              <p className="text-sm text-white/80 mt-0.5">AI reads your menu into items — review &amp; edit, then create them.</p>
+            </div>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-lg">✕</button>
         </div>
