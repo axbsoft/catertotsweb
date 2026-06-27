@@ -65,22 +65,42 @@ export const ImageCropper: React.FC<Props> = ({ initialSrc, onSaved, onClose }) 
   };
 
   const apply = async () => {
-    if (!nat || !imgRef.current) return;
+    if (!nat) return;
     setBusy(true); setErr('');
     try {
-      const cropScale = coverScale * zoom;
-      const x0 = (0 - left) / cropScale;
-      const y0 = (0 - top) / cropScale;
+      // Decode a fresh, canvas-safe source (same-origin via proxy or blob URL) so the
+      // export never comes out blank/tainted. Recompute the crop from its real size.
+      let drawSrc: CanvasImageSource;
+      let nw = nat.w, nh = nat.h;
+      let bmp: ImageBitmap | null = null;
+      try {
+        const blob = await (await fetch(src)).blob();
+        bmp = await createImageBitmap(blob);
+        nw = bmp.width; nh = bmp.height; drawSrc = bmp;
+      } catch {
+        if (!imgRef.current) throw new Error("This image can't be edited in place — use Replace to pick a file.");
+        drawSrc = imgRef.current; nw = imgRef.current.naturalWidth || nat.w; nh = imgRef.current.naturalHeight || nat.h;
+      }
+      const cover = Math.max(S / nw, S / nh);
+      const cropScale = cover * zoom;
+      const dW = nw * cropScale, dH = nh * cropScale;
+      const mX = Math.max(0, (dW - S) / 2), mY = Math.max(0, (dH - S) / 2);
+      const cx = Math.max(-mX, Math.min(mX, off.x)), cy = Math.max(-mY, Math.min(mY, off.y));
+      const lft = (S - dW) / 2 + cx, tp = (S - dH) / 2 + cy;
+      const x0 = (0 - lft) / cropScale;
+      const y0 = (0 - tp) / cropScale;
       const cropWH = S / cropScale;
       const canvas = document.createElement('canvas');
       canvas.width = OUT; canvas.height = OUT;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Canvas not available.');
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, OUT, OUT);
-      ctx.drawImage(imgRef.current, x0, y0, cropWH, cropWH, 0, 0, OUT, OUT);
+      ctx.drawImage(drawSrc, x0, y0, cropWH, cropWH, 0, 0, OUT, OUT);
+      if (bmp) bmp.close();
       let dataUrl: string;
       try { dataUrl = canvas.toDataURL('image/jpeg', 0.85); }
       catch { throw new Error("This image can't be edited in place — use Replace to pick a file."); }
+      if (dataUrl.length < 200) throw new Error('Export came out empty — try Replace.');
       const token = await auth.currentUser?.getIdToken();
       const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl }) });
       const ud = await up.json().catch(() => ({}));
