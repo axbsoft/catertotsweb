@@ -1911,17 +1911,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const it: any = editingItem;
       if (!it?.name?.trim()) { alert('Add a dish name first.'); return; }
       setItemAiBusy('photo');
-      try {
-          const token = await auth.currentUser?.getIdToken();
+      const token = await auth.currentUser?.getIdToken();
+      const attempt = async () => {
           const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, description: it.description }) });
           const gd = await gen.json().catch(() => ({}));
-          if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out — try again' : `Failed (${gen.status})`));
+          if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out' : `Failed (${gen.status})`));
           if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
           if (!gd?.dataUrl) throw new Error('No image returned.');
           const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });
           const ud = await up.json().catch(() => ({}));
           if (!up.ok || !ud?.url) throw new Error(ud?.error || 'Could not host the image.');
           setEditingItem((prev: any) => prev ? { ...prev, image: ud.url } : prev);
+      };
+      try {
+          try { await attempt(); }
+          catch (e1: any) { if (/timed out/i.test(e1?.message || '')) { await attempt(); } else { throw e1; } } // one auto-retry on timeout
       } catch (e: any) { alert(`Photo: ${e?.message || 'failed'}`); }
       setItemAiBusy(null);
   };

@@ -25,6 +25,7 @@ const TrackingMap: React.FC = () => {
   const [rangeFrom, setRangeFrom] = useState('');
   const [rangeTo, setRangeTo] = useState('');
   const [showSaved, setShowSaved] = useState(false);
+  const [legend, setLegend] = useState<{ date: string; color: string }[]>([]);
 
   const ROUTE_COLORS = ['#2F8F4F', '#E23B2E', '#1A73E8', '#8E44AD', '#E67E22', '#16A085', '#C0392B', '#2C3E50', '#D35400', '#27AE60'];
 
@@ -146,6 +147,7 @@ const TrackingMap: React.FC = () => {
     if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
     routeLayersRef.current.forEach(l => { try { l.setMap(null); } catch { /* noop */ } });
     routeLayersRef.current = [];
+    setLegend([]);
   };
 
   // Replay a single day's route.
@@ -181,7 +183,9 @@ const TrackingMap: React.FC = () => {
     const maps = (window as any).google?.maps; const map = mapRef.current;
     if (!maps || !map) return;
     clearRoutes();
+    setLegend([]);
     const bounds = new maps.LatLngBounds();
+    const leg: { date: string; color: string }[] = [];
     let total = 0, drawn = 0;
     for (let i = 0; i < inRange.length; i++) {
       try {
@@ -189,14 +193,17 @@ const TrackingMap: React.FC = () => {
         const d = await r.json();
         const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
         if (!path.length) continue;
-        const pl = new maps.Polyline({ path, strokeColor: ROUTE_COLORS[i % ROUTE_COLORS.length], strokeWeight: 4, strokeOpacity: 0.8, map });
+        const color = ROUTE_COLORS[i % ROUTE_COLORS.length];
+        const pl = new maps.Polyline({ path, strokeColor: color, strokeWeight: 4, strokeOpacity: 0.8, map });
         routeLayersRef.current.push(pl);
         path.forEach((p: any) => bounds.extend(p));
+        leg.push({ date: inRange[i], color });
         total += path.length; drawn++;
       } catch { /* skip a bad day */ }
     }
     if (!drawn) { setRouteInfo(''); alert('No track points in that range.'); return; }
     map.fitBounds(bounds, 40);
+    setLegend(leg);
     setRouteInfo(`${drawn} day${drawn === 1 ? '' : 's'} · ${total} points`);
   };
 
@@ -254,6 +261,15 @@ const TrackingMap: React.FC = () => {
       )}
 
       {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
+      {legend.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 mb-2">
+          {legend.map(l => (
+            <span key={l.date} className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-600">
+              <span className="w-3.5 h-1.5 rounded-full" style={{ backgroundColor: l.color }} />{l.date}
+            </span>
+          ))}
+        </div>
+      )}
       <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
     </div>
   );

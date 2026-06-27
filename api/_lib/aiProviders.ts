@@ -24,6 +24,21 @@ function extractJson(text: string): any {
   return {};
 }
 
+// Fetch with an abort timeout so a slow model/download fails cleanly (with a
+// helpful JSON error) instead of riding into Vercel's hard function timeout (504).
+async function fetchT(url: string, opts: any, ms: number, label: string): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw new Error(`${label} timed out — try again, or set AI photos to OpenAI (fastest) in Integrations → AI.`);
+    throw e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 async function fail(provider: string, r: Response): Promise<never> {
   const t = await r.text().catch(() => "");
   let detail = "";
@@ -186,17 +201,17 @@ export async function aiImage(opts: { prompt: string; config?: AiConfig }): Prom
     const key = cfg.keys.straico;
     if (!key) throw new Error("No Straico API key configured. Add it in Integrations → AI.");
     const model = cfg.models.straicoImage || "openai/dall-e-3";
-    const r = await fetch(`${STRAICO_BASE}/v0/image/generation`, {
+    const r = await fetchT(`${STRAICO_BASE}/v0/image/generation`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model, description: opts.prompt, size: "square", variations: 1 }),
-    });
+    }, 45000, "Straico image generation");
     if (!r.ok) await fail("Straico", r);
     const d = await r.json();
     const url = d?.data?.images?.[0] || d?.data?.image || d?.images?.[0];
     if (!url) throw new Error("Straico returned no image.");
     // Straico hands back a hosted URL — fetch the bytes so we can host it on our own storage.
-    const img = await fetch(url);
+    const img = await fetchT(url, {}, 12000, "Straico image download");
     if (!img.ok) throw new Error("Could not download the generated image from Straico.");
     const buf = Buffer.from(await img.arrayBuffer());
     const ct = img.headers.get("content-type") || "image/png";
@@ -221,11 +236,11 @@ export async function aiImage(opts: { prompt: string; config?: AiConfig }): Prom
   const key = cfg.keys.openai;
   if (!key) throw new Error("No OpenAI API key configured (needed for image generation). Add it in Integrations → AI.");
   const model = cfg.models.openaiImage || "gpt-image-1";
-  const r = await fetch("https://api.openai.com/v1/images/generations", {
+  const r = await fetchT("https://api.openai.com/v1/images/generations", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, prompt: opts.prompt, n: 1, size: "1024x1024", quality: "low" }),
-  });
+  }, 50000, "OpenAI image generation");
   if (!r.ok) await fail("OpenAI", r);
   const d = await r.json();
   const b64 = d?.data?.[0]?.b64_json;
