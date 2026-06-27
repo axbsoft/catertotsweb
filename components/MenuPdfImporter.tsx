@@ -75,6 +75,9 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
   const [rows, setRows] = useState<Row[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMsg, setAiMsg] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState('');
+  const [rowPhotoBusy, setRowPhotoBusy] = useState<Record<number, boolean>>({});
   const [created, setCreated] = useState(0);
 
   const existingNames = useMemo(() => {
@@ -169,6 +172,58 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
     setAiBusy(false);
   };
 
+  // Generate a real photo for one dish with AI, host it, and set it on the row.
+  const generatePhotoFor = async (i: number, token?: string): Promise<boolean> => {
+    const row = rows[i];
+    if (!row?.name.trim()) return false;
+    const t = token || await auth.currentUser?.getIdToken();
+    const gen = await fetch('/api/menu/photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+      body: JSON.stringify({ name: row.name, description: row.description }),
+    });
+    const gd = await gen.json().catch(() => ({}));
+    if (!gen.ok) throw new Error(gd?.error || `Generation failed (${gen.status})`);
+    if (gd?.configured === false) throw new Error('OpenAI key is not configured on the server.');
+    if (!gd?.dataUrl) throw new Error('No image returned.');
+    // Host the generated image (can't store a data URL in Firestore).
+    const up = await fetch('/api/upload/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+      body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }),
+    });
+    const ud = await up.json().catch(() => ({}));
+    if (!up.ok || !ud?.url) throw new Error(ud?.error || 'Could not host the image.');
+    update(i, { image: ud.url });
+    return true;
+  };
+
+  const generateOnegPhoto = async (i: number) => {
+    setRowPhotoBusy(b => ({ ...b, [i]: true }));
+    try { await generatePhotoFor(i); }
+    catch (e: any) { setPhotoMsg(`Photo error: ${e?.message || 'failed'}`); }
+    setRowPhotoBusy(b => ({ ...b, [i]: false }));
+  };
+
+  const generateAllPhotos = async () => {
+    const targets = rows.map((r, i) => ({ r, i })).filter(x => x.r.include && x.r.name);
+    if (!targets.length) return;
+    setPhotoBusy(true);
+    let ok = 0;
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      for (let k = 0; k < targets.length; k++) {
+        setPhotoMsg(`Generating photo ${k + 1} / ${targets.length}… (this takes a few seconds each)`);
+        try { if (await generatePhotoFor(targets[k].i, token)) ok++; }
+        catch (e: any) { setPhotoMsg(`Stopped: ${e?.message || 'failed'} (${ok} done).`); setPhotoBusy(false); return; }
+      }
+      setPhotoMsg(`✓ Generated ${ok} AI photo${ok === 1 ? '' : 's'}.`);
+    } catch (e: any) {
+      setPhotoMsg(`Couldn't generate photos: ${e?.message || 'unknown error'}.`);
+    }
+    setPhotoBusy(false);
+  };
+
   const createItems = () => {
     const toCreate = rows.filter(r => r.include && r.name.trim());
     let n = 0;
@@ -241,10 +296,13 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
           <>
             <div className="px-6 py-3 border-b border-stone-200 bg-stone-50 flex items-center justify-between gap-3 flex-wrap">
               <div className="text-sm text-stone-600"><b>{rows.length}</b> items found · <b>{includedCount}</b> selected. Edit anything below.</div>
-              <div className="flex items-center gap-2">
-                {aiMsg && <span className="text-xs text-stone-500">{aiMsg}</span>}
-                <button onClick={estimateNutrition} disabled={aiBusy} className="px-3.5 py-2 bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white font-bold rounded-xl text-xs">
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                {(aiMsg || photoMsg) && <span className="text-xs text-stone-500 max-w-[260px] truncate">{photoBusy || photoMsg ? photoMsg : aiMsg}</span>}
+                <button onClick={estimateNutrition} disabled={aiBusy || photoBusy} className="px-3.5 py-2 bg-brand-green hover:bg-brand-greenDark disabled:opacity-50 text-white font-bold rounded-xl text-xs">
                   {aiBusy ? 'Estimating…' : '✨ Estimate nutrition'}
+                </button>
+                <button onClick={generateAllPhotos} disabled={photoBusy || aiBusy} className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs">
+                  {photoBusy ? 'Generating…' : '🎨 Generate photos'}
                 </button>
               </div>
             </div>
@@ -267,7 +325,14 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
                   {rows.map((r, i) => (
                     <tr key={i} className={`border-b border-stone-100 ${r.include ? '' : 'opacity-40'}`}>
                       <td className="p-2 text-center"><input type="checkbox" checked={r.include} onChange={e => update(i, { include: e.target.checked })} className="w-4 h-4 accent-emerald-600" /></td>
-                      <td className="p-2"><div className="w-10 h-10 rounded-lg bg-stone-100 bg-cover bg-center" style={{ backgroundImage: `url(${r.image})` }} /></td>
+                      <td className="p-2">
+                        <button onClick={() => generateOnegPhoto(i)} disabled={rowPhotoBusy[i] || photoBusy} title="Generate a photo of this dish with AI"
+                          className="group relative w-10 h-10 rounded-lg bg-stone-100 bg-cover bg-center overflow-hidden border border-stone-200" style={{ backgroundImage: `url(${r.image})` }}>
+                          <span className={`absolute inset-0 flex items-center justify-center text-white text-xs ${rowPhotoBusy[i] ? 'bg-black/60' : 'bg-black/0 group-hover:bg-black/45'}`}>
+                            {rowPhotoBusy[i] ? '…' : <span className="opacity-0 group-hover:opacity-100">🎨</span>}
+                          </span>
+                        </button>
+                      </td>
                       <td className="p-2">
                         <input value={r.name} onChange={e => update(i, { name: e.target.value, image: getFoodImage(e.target.value, r.category) })} className="w-full bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5 font-semibold text-stone-800 outline-none focus:ring-2 focus:ring-brand-green" />
                         {r.exists && <span className="text-[10px] text-amber-600 font-semibold">already in database</span>}
