@@ -209,18 +209,20 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
     const targets = rows.map((r, i) => ({ r, i })).filter(x => x.r.include && x.r.name);
     if (!targets.length) return;
     setPhotoBusy(true);
-    let ok = 0;
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      for (let k = 0; k < targets.length; k++) {
-        setPhotoMsg(`Generating photo ${k + 1} / ${targets.length}… (this takes a few seconds each)`);
-        try { if (await generatePhotoFor(targets[k].i, token)) ok++; }
-        catch (e: any) { setPhotoMsg(`Stopped: ${e?.message || 'failed'} (${ok} done).`); setPhotoBusy(false); return; }
-      }
-      setPhotoMsg(`✓ Generated ${ok} AI photo${ok === 1 ? '' : 's'}.`);
-    } catch (e: any) {
-      setPhotoMsg(`Couldn't generate photos: ${e?.message || 'unknown error'}.`);
-    }
+    const token = await auth.currentUser?.getIdToken();
+    let done = 0, failed = 0, lastErr = '';
+    const run = async (t: { r: Row; i: number }) => {
+      try { await generatePhotoFor(t.i, token); done++; }
+      catch (e: any) { failed++; lastErr = e?.message || 'failed'; }
+      setPhotoMsg(`Generating photos… ${done}/${targets.length}${failed ? ` · ${failed} failed` : ''}`);
+    };
+    // A few in parallel (each is its own request) — much faster than one-by-one.
+    let idx = 0;
+    const CONC = 3;
+    await Promise.all(Array.from({ length: Math.min(CONC, targets.length) }, async () => {
+      while (idx < targets.length) { const my = idx++; await run(targets[my]); }
+    }));
+    setPhotoMsg(`✓ Generated ${done} photo${done === 1 ? '' : 's'}${failed ? ` · ${failed} failed (${lastErr})` : ''}.`);
     setPhotoBusy(false);
   };
 

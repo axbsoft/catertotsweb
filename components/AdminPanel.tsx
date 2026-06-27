@@ -1684,6 +1684,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [csvPhotos, setCsvPhotos] = useState<Record<string, string>>({});
   const [csvAiBusy, setCsvAiBusy] = useState<null | 'nutrition' | 'photos'>(null);
   const [csvAiMsg, setCsvAiMsg] = useState('');
+  // AI generate buttons inside the Add/Edit dish modal.
+  const [itemAiBusy, setItemAiBusy] = useState<null | 'photo' | 'desc'>(null);
 
   const splitCsvLine = (line: string): string[] => {
       const result: string[] = [];
@@ -1876,26 +1878,67 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const uniq = valid.filter(i => { const k = i.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
       if (!uniq.length) return;
       setCsvAiBusy('photos');
-      let ok = 0;
-      try {
-          const token = await auth.currentUser?.getIdToken();
-          for (let k = 0; k < uniq.length; k++) {
-              const it = uniq[k];
-              setCsvAiMsg(`Generating photo ${k + 1} / ${uniq.length}… (a few seconds each)`);
+      const token = await auth.currentUser?.getIdToken();
+      let done = 0, failed = 0, lastErr = '';
+      const genOne = async (it: any) => {
+          try {
               const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, description: it.description }) });
               const gd = await gen.json().catch(() => ({}));
-              if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out — try again' : `Generation failed (${gen.status})`));
+              if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out' : `failed (${gen.status})`));
               if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
               if (!gd?.dataUrl) throw new Error('No image returned.');
               const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });
               const ud = await up.json().catch(() => ({}));
               if (!up.ok || !ud?.url) throw new Error(ud?.error || 'Could not host the image.');
               setCsvPhotos(prev => ({ ...prev, [it.name.toLowerCase()]: ud.url }));
-              ok++;
-          }
-          setCsvAiMsg(`✓ Generated ${ok} AI photo${ok === 1 ? '' : 's'}.`);
-      } catch (e: any) { setCsvAiMsg(`Stopped: ${e?.message || 'failed'} (${ok} done).`); }
+              done++;
+          } catch (e: any) { failed++; lastErr = e?.message || 'failed'; }
+          setCsvAiMsg(`Generating photos… ${done}/${uniq.length}${failed ? ` · ${failed} failed` : ''}`);
+      };
+      // Run a few at a time (each is its own request) — much faster than one-by-one.
+      let idx = 0;
+      const CONC = 3;
+      await Promise.all(Array.from({ length: Math.min(CONC, uniq.length) }, async () => {
+          while (idx < uniq.length) { const my = idx++; await genOne(uniq[my]); }
+      }));
+      setCsvAiMsg(`✓ Generated ${done} photo${done === 1 ? '' : 's'}${failed ? ` · ${failed} failed (${lastErr})` : ''}.`);
       setCsvAiBusy(null);
+  };
+
+  // Generate a photo for the dish being edited (uses its title), host it, set the URL.
+  const generateItemPhoto = async () => {
+      const it: any = editingItem;
+      if (!it?.name?.trim()) { alert('Add a dish name first.'); return; }
+      setItemAiBusy('photo');
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, description: it.description }) });
+          const gd = await gen.json().catch(() => ({}));
+          if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'the image service timed out — try again' : `Failed (${gen.status})`));
+          if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
+          if (!gd?.dataUrl) throw new Error('No image returned.');
+          const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });
+          const ud = await up.json().catch(() => ({}));
+          if (!up.ok || !ud?.url) throw new Error(ud?.error || 'Could not host the image.');
+          setEditingItem((prev: any) => prev ? { ...prev, image: ud.url } : prev);
+      } catch (e: any) { alert(`Photo: ${e?.message || 'failed'}`); }
+      setItemAiBusy(null);
+  };
+
+  // Generate a description for the dish being edited (from its title).
+  const generateItemDescription = async () => {
+      const it: any = editingItem;
+      if (!it?.name?.trim()) { alert('Add a dish name first.'); return; }
+      setItemAiBusy('desc');
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/menu/describe', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ name: it.name, category: it.category }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error || `Failed (${r.status})`);
+          if (d?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
+          if (d?.description) setEditingItem((prev: any) => prev ? { ...prev, description: d.description } : prev);
+      } catch (e: any) { alert(`Description: ${e?.message || 'failed'}`); }
+      setItemAiBusy(null);
   };
 
   const handleDrag = (e: React.DragEvent) => {
@@ -4358,12 +4401,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                         </select>
                                                     </div>
                                                     <div>
-                                                        <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Image URL</label>
+                                                        <div className="flex items-center justify-between ml-1 mb-1">
+                                                            <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest block">Image URL</label>
+                                                            <button type="button" onClick={generateItemPhoto} disabled={!!itemAiBusy} title="Generate a photo from the dish name with AI" className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 hover:bg-purple-200 disabled:opacity-50">{itemAiBusy === 'photo' ? '✨ Generating…' : '✨ AI'}</button>
+                                                        </div>
                                                         <input placeholder="https://..." value={editingItem.image} onChange={e => setEditingItem({...editingItem, image: e.target.value})} className="w-full bg-white border border-stone-200 rounded-xl py-3 px-4 font-bold text-stone-800 text-sm focus:ring-2 focus:ring-stone-200" />
                                                     </div>
                                                 </div>
                                                 <div>
-                                                    <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Description</label>
+                                                    <div className="flex items-center justify-between ml-1 mb-1">
+                                                        <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest block">Description</label>
+                                                        <button type="button" onClick={generateItemDescription} disabled={!!itemAiBusy} title="Write a description from the dish name with AI" className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50">{itemAiBusy === 'desc' ? '✨ Writing…' : '✨ AI'}</button>
+                                                    </div>
                                                     <textarea placeholder="Describe the meal..." value={editingItem.description} onChange={e => setEditingItem({...editingItem, description: e.target.value})} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200" />
                                                 </div>
                                             </div>
