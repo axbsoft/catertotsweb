@@ -8,6 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { MenuItem } from '../types';
 import { getFoodImage } from '../constants';
 import { auth } from '../lib/firebase';
+import { consolidateVariants } from '../lib/menuVariants';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -78,6 +79,7 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoMsg, setPhotoMsg] = useState('');
   const [rowPhotoBusy, setRowPhotoBusy] = useState<Record<number, boolean>>({});
+  const [mergeVariants, setMergeVariants] = useState(true);
   const [created, setCreated] = useState(0);
 
   const existingNames = useMemo(() => {
@@ -227,12 +229,14 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
   };
 
   const createItems = () => {
-    const toCreate = rows.filter(r => r.include && r.name.trim());
+    let toCreate: Row[] = rows.filter(r => r.include && r.name.trim());
+    if (mergeVariants) toCreate = consolidateVariants(toCreate).items as Row[];
     let n = 0;
     toCreate.forEach(r => {
-      const price = parseFloat(r.price) || 0;
-      const jr = r.juniorPrice.trim() ? (parseFloat(r.juniorPrice) || undefined) : undefined;
-      const cal = parseInt(r.calories) || 0;
+      const price = parseFloat(String(r.price)) || 0;
+      const jr = String(r.juniorPrice || '').trim() ? (parseFloat(String(r.juniorPrice)) || undefined) : undefined;
+      const cal = parseInt(String(r.calories)) || 0;
+      const opts = (r as any).options;
       const item: MenuItem = {
         id: `menu-${slug(r.name)}-${Date.now().toString(36)}${n}`,
         name: r.name.trim(),
@@ -242,6 +246,7 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
         description: r.description,
         tags: r.tags,
         image: r.image || getFoodImage(r.name, r.category),
+        ...(opts && opts.length ? { options: opts } : {}),
         nutrition: {
           calories: cal,
           protein: `${r.proteinG || 0}g`, carbs: `${r.carbsG || 0}g`, fat: `${r.fatG || 0}g`,
@@ -355,7 +360,10 @@ export const MenuPdfImporter: React.FC<Props> = ({ menuItems, onAddMenuItem, onC
               </table>
             </div>
             <div className="px-6 py-4 border-t border-stone-200 flex items-center justify-between gap-3 bg-white">
-              <p className="text-xs text-stone-400">Nutrition values are AI estimates — spot-check before relying on them.</p>
+              <label className="text-xs text-stone-500 flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={mergeVariants} onChange={e => setMergeVariants(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                Merge Organic/Halal/Kosher into upgrades · nutrition is an AI estimate
+              </label>
               <div className="flex items-center gap-2">
                 <button onClick={() => { setStage('upload'); setRows([]); }} className="px-4 py-2.5 text-stone-600 font-semibold rounded-xl hover:bg-stone-100">Start over</button>
                 <button onClick={createItems} disabled={includedCount === 0} className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-xl">

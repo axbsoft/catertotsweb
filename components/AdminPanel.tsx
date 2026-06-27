@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
 import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS, getFoodImage } from '../constants';
+import { consolidateVariants } from '../lib/menuVariants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -1687,6 +1688,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [csvPhotos, setCsvPhotos] = useState<Record<string, string>>({});
   const [csvAiBusy, setCsvAiBusy] = useState<null | 'nutrition' | 'photos'>(null);
   const [csvAiMsg, setCsvAiMsg] = useState('');
+  const [mergeVariants, setMergeVariants] = useState(true); // fold Organic/Halal/Kosher variants into upgrades on import
   // AI generate buttons inside the Add/Edit dish modal.
   const [itemAiBusy, setItemAiBusy] = useState<null | 'photo' | 'desc'>(null);
 
@@ -8765,6 +8767,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         <button type="button" onClick={generateCsvPhotos} disabled={!!csvAiBusy} className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs">{csvAiBusy === 'photos' ? 'Generating…' : '🎨 Generate photos'}</button>
                                     </div>
                                 </div>
+                                {(() => {
+                                    const valid = getMappedItems().filter(i => i.isValid);
+                                    const res = consolidateVariants(valid as any);
+                                    return (
+                                        <label className="mt-3 flex items-center gap-2 cursor-pointer rounded-xl bg-white border border-stone-200 px-3 py-2">
+                                            <input type="checkbox" checked={mergeVariants} onChange={e => setMergeVariants(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
+                                            <span className="text-[12px] font-bold text-stone-700">Merge Organic / Halal / Kosher variants into upgrades</span>
+                                            {mergeVariants && res.mergedCount > 0 && <span className="text-[11px] font-semibold text-emerald-600">{valid.length} → {res.items.length} items · {res.mergedCount} folded into {res.affected} item{res.affected === 1 ? '' : 's'}</span>}
+                                        </label>
+                                    );
+                                })()}
 
                                 <div className="border border-stone-200/60 rounded-[2rem] overflow-hidden bg-white">
                                     <div className="px-6 py-4 bg-stone-50 border-b border-stone-100 grid grid-cols-12 gap-4 text-[10px] font-black uppercase tracking-wider text-stone-400">
@@ -8836,7 +8849,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         disabled={getMappedItems().filter(i => i.isValid).length === 0}
                                         onClick={() => {
                                             const items = getMappedItems();
-                                            const validItems = items.filter(i => i.isValid);
+                                            let validItems: any[] = items.filter(i => i.isValid);
+                                            if (mergeVariants) validItems = consolidateVariants(validItems).items;
                                             validItems.forEach(item => {
                                                 onAddMenuItem({
                                                     id: item.id,
@@ -8848,6 +8862,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                     image: item.image,
                                                     juniorPrice: item.juniorPrice,
                                                     superPrice: item.superPrice,
+                                                    ...(item.options && item.options.length ? { options: item.options } : {}),
                                                     nutrition: item.nutrition
                                                 });
                                             });
