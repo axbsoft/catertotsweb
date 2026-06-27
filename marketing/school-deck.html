@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CaterTots — School Partnership Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --green:#2F8F4F; --greenDark:#1E6B39; --red:#E23B2E; --lime:#8FCB3F; --limeLight:#C5E86B;
+    --cream:#FFFCF4; --ink:#292524; --stone400:#a8a29e; --stone500:#78716c; --stone600:#57534e; --stone100:#f5f5f4; --stone200:#e7e5e4;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:#e7e5e4;font-family:'Inter',system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+  h1,h2,h3,.display{font-family:'Outfit','Inter',sans-serif;letter-spacing:-.02em}
+  .deck{max-width:1280px;margin:0 auto;padding:28px 16px 80px}
+  .hint{max-width:1280px;margin:0 auto 14px;font-family:'Inter';color:#57534e;font-size:13px;background:#fff;border:1px solid var(--stone200);border-radius:14px;padding:12px 16px}
+  .hint b{color:var(--greenDark)}
+  .slide{position:relative;width:1280px;max-width:100%;aspect-ratio:16/9;background:var(--cream);border-radius:28px;border:1px solid var(--stone200);
+    box-shadow:0 18px 50px -24px rgba(30,107,57,.35);margin:0 auto 26px;overflow:hidden;padding:64px 72px;display:flex;flex-direction:column;justify-content:center}
+  .slide.center{align-items:center;text-align:center}
+  .num{position:absolute;bottom:26px;right:34px;font-size:12px;font-weight:700;color:var(--stone400)}
+  .brandmark{position:absolute;top:30px;left:40px;font-family:'Outfit';font-weight:900;font-size:18px;color:var(--greenDark)}
+  .brandmark .a{color:var(--red)}
+  /* gradient slides (cover + CTA) */
+  .grad{background:linear-gradient(135deg,var(--greenDark),var(--green));color:#fff;border:none}
+  .grad .brandmark{color:#fff}.grad .brandmark .a{color:var(--limeLight)}
+  .grad .num{color:rgba(255,255,255,.6)}
+  .eyebrow{display:inline-block;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--green);background:#dcf3df;padding:7px 14px;border-radius:999px;margin-bottom:22px}
+  .grad .eyebrow{color:#fff;background:rgba(255,255,255,.16)}
+  h1.title{font-size:64px;font-weight:900;line-height:1.02;margin:0 0 18px}
+  h2.title{font-size:44px;font-weight:900;line-height:1.05;margin:0 0 14px}
+  .sub{font-size:22px;color:var(--stone600);max-width:780px;line-height:1.45;font-weight:500}
+  .grad .sub{color:rgba(255,255,255,.92)}
+  .lead{font-size:26px;font-weight:700;color:var(--greenDark)}
+  .grid{display:grid;gap:18px;margin-top:30px}
+  .g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+  .card{background:#fff;border:1px solid var(--stone200);border-radius:22px;padding:24px;box-shadow:0 8px 22px -18px rgba(0,0,0,.25)}
+  .card .ic{font-size:30px;line-height:1}
+  .card h3{font-size:20px;font-weight:900;margin:12px 0 6px}
+  .card p{margin:0;font-size:15px;color:var(--stone600);line-height:1.5}
+  .step{display:flex;gap:16px;align-items:flex-start}
+  .step .badge{flex:none;width:44px;height:44px;border-radius:14px;background:var(--green);color:#fff;font-family:'Outfit';font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center}
+  .step h3{margin:2px 0 4px;font-size:20px;font-weight:900}
+  .step p{margin:0;color:var(--stone600);font-size:15px;line-height:1.5}
+  .pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--stone200);border-radius:999px;padding:8px 16px;font-weight:700;font-size:15px;margin:6px 8px 0 0}
+  .cta{display:inline-block;background:#fff;color:var(--greenDark);font-weight:800;font-size:18px;padding:16px 30px;border-radius:16px;text-decoration:none;margin-top:26px}
+  .menugrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  .meal{background:#fff;border:1px solid var(--stone200);border-radius:20px;padding:18px;text-align:center}
+  .meal .em{font-size:40px}.meal h4{margin:10px 0 2px;font-size:16px;font-weight:800}.meal span{font-size:13px;color:var(--stone500)}
+  .big-emoji{font-size:120px;line-height:1;margin-bottom:10px}
+  .two{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+  .faq{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+  .faq .card h3{font-size:17px}.faq .card p{font-size:14px}
+  .foot{font-size:15px;color:var(--stone500);margin-top:8px}
+  @media print{
+    @page{size:1280px 720px;margin:0}
+    body{background:#fff}
+    .deck{padding:0;max-width:none}.hint{display:none}
+    .slide{margin:0;border-radius:0;border:none;box-shadow:none;break-after:page;width:1280px;height:720px;aspect-ratio:auto}
+  }
+</style>
+</head>
+<body>
+<div class="hint">📑 <b>This is your school pitch deck.</b> To make a PDF: open in Chrome → <b>Print</b> → Destination “Save as PDF” → Layout <b>Landscape</b> → Margins “None” → Background graphics <b>on</b>. Each section becomes one slide. Edit any text right in this file.</div>
+<div class="deck">
+
+  <!-- 1. COVER -->
+  <section class="slide grad center">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">School Partnership</div>
+    <h1 class="title">Healthy school lunches,<br>sorted. 🍎</h1>
+    <p class="sub">We become your lunch program — fresh, chef-made meals delivered to class. You do almost nothing.</p>
+    <div class="num">catertots.com</div>
+  </section>
+
+  <!-- 2. PROBLEM -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">The lunch headache</div>
+    <h2 class="title">Running lunch shouldn't run your school.</h2>
+    <p class="sub">Kitchens, staff, inventory, allergy tracking, chasing payments, picky eaters. It's a full-time job that pulls your team away from what matters.</p>
+    <div class="grid g3">
+      <div class="card"><div class="ic">🧑‍🍳</div><h3>Staff &amp; overhead</h3><p>Cooks, equipment and a cafeteria you have to run and maintain.</p></div>
+      <div class="card"><div class="ic">⚠️</div><h3>Allergy risk</h3><p>Tracking every child's restrictions by hand is stressful and error-prone.</p></div>
+      <div class="card"><div class="ic">🧾</div><h3>Billing &amp; admin</h3><p>Collecting money, reconciling orders, and the paperwork that never ends.</p></div>
+    </div>
+    <div class="num">2</div>
+  </section>
+
+  <!-- 3. SOLUTION -->
+  <section class="slide center">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">The fix</div>
+    <h2 class="title" style="font-size:54px;max-width:980px">We become your lunch program — you do almost nothing.</h2>
+    <p class="sub" style="margin-top:6px">Chef-prepared, allergy-aware meals made the morning of and delivered to your door, sorted by class. No kitchen. No cafeteria staff. No inventory.</p>
+    <div class="num">3</div>
+  </section>
+
+  <!-- 4. HOW IT WORKS -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">How it works</div>
+    <h2 class="title">Four steps. Zero hassle.</h2>
+    <div class="grid g2" style="margin-top:26px;gap:22px 48px">
+      <div class="step"><div class="badge">1</div><div><h3>Families order</h3><p>Parents pick meals from a rotating menu in a few taps — or you order in bulk for the whole school.</p></div></div>
+      <div class="step"><div class="badge">2</div><div><h3>We cook fresh</h3><p>Chef-prepared, allergy-aware meals made the morning of, to nutrition standards kids actually eat.</p></div></div>
+      <div class="step"><div class="badge">3</div><div><h3>We deliver</h3><p>Labeled, sorted by class, delivered to your door on time. No cafeteria, no staff, no mess.</p></div></div>
+      <div class="step"><div class="badge">4</div><div><h3>Billing handled</h3><p>Parents pay in-app; you get one simple invoice. We handle the rest.</p></div></div>
+    </div>
+    <div class="num">4</div>
+  </section>
+
+  <!-- 5. WHY SCHOOLS CHOOSE US -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">Why schools choose CaterTots</div>
+    <h2 class="title">Built for schools, loved by kids.</h2>
+    <div class="grid g3" style="margin-top:22px">
+      <div class="card"><div class="ic">🥗</div><h3>Genuinely healthy</h3><p>Balanced, fresh meals — fruits, veggies, lean proteins, whole grains.</p></div>
+      <div class="card"><div class="ic">🛡️</div><h3>Allergy-aware</h3><p>Per-child allergy profiles flag conflicts automatically. Halal, Kosher &amp; Organic options.</p></div>
+      <div class="card"><div class="ic">🚫</div><h3>Zero overhead</h3><p>No kitchen, no cafeteria staff, no inventory. We are your lunch program.</p></div>
+      <div class="card"><div class="ic">📊</div><h3>Full visibility</h3><p>Live order counts, rosters and reporting for your team — always know what's coming.</p></div>
+      <div class="card"><div class="ic">💳</div><h3>Simple billing</h3><p>Parents pay directly, or invoice the school. Clean records either way.</p></div>
+      <div class="card"><div class="ic">😋</div><h3>Kids actually eat it</h3><p>Menus built for real kids — familiar favorites done right.</p></div>
+    </div>
+    <div class="num">5</div>
+  </section>
+
+  <!-- 6. MENU -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">A taste of the menu</div>
+    <h2 class="title">Rotating, kid-approved entrées.</h2>
+    <p class="sub">Plus fresh sides and a drink with every meal. Menus rotate weekly; the full menu is shared at onboarding.</p>
+    <div class="menugrid">
+      <div class="meal"><div class="em">🍝</div><h4>Mac &amp; Cheese</h4><span>Carrots · Apple · Milk</span></div>
+      <div class="meal"><div class="em">🌯</div><h4>Chicken Wrap</h4><span>Cucumbers · Grapes · Juice</span></div>
+      <div class="meal"><div class="em">🍕</div><h4>Veggie Pizza</h4><span>Side salad · Orange · Water</span></div>
+      <div class="meal"><div class="em">🍱</div><h4>Teriyaki Bowl</h4><span>Edamame · Pineapple · Milk</span></div>
+    </div>
+    <div class="num">6</div>
+  </section>
+
+  <!-- 7. ALLERGY / TRUST -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="two">
+      <div>
+        <div class="eyebrow">Safe for every child</div>
+        <h2 class="title">Allergy-aware, by design.</h2>
+        <p class="sub">Every child has an allergy profile. Our system flags conflicts automatically before a meal is ever made — and we offer Halal, Kosher and Organic options.</p>
+        <div style="margin-top:14px">
+          <span class="pill">🥜 Nut-aware</span><span class="pill">🥛 Dairy-free</span><span class="pill">🌱 Vegetarian</span><span class="pill">☪️ Halal</span><span class="pill">✡️ Kosher</span><span class="pill">🌿 Organic</span>
+        </div>
+      </div>
+      <div style="text-align:center"><div class="big-emoji">🛡️</div><p class="lead">Made fresh the morning of.</p></div>
+    </div>
+    <div class="num">7</div>
+  </section>
+
+  <!-- 8. SIMPLE FOR YOUR TEAM -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">Simple for your team</div>
+    <h2 class="title">You stay in control — without the work.</h2>
+    <div class="grid g3" style="margin-top:22px">
+      <div class="card"><div class="ic">📋</div><h3>Live rosters</h3><p>See exactly who ordered what, by class and by day, in real time.</p></div>
+      <div class="card"><div class="ic">🏷️</div><h3>Sorted by class</h3><p>Every meal labeled and grouped, so handoff at delivery takes minutes.</p></div>
+      <div class="card"><div class="ic">🧾</div><h3>One clean invoice</h3><p>Parents pay in-app, or we invoice the school. Tidy records either way.</p></div>
+    </div>
+    <div class="num">8</div>
+  </section>
+
+  <!-- 9. FAQ -->
+  <section class="slide">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">Questions, answered</div>
+    <h2 class="title">The quick answers.</h2>
+    <div class="faq">
+      <div class="card"><h3>How do families pay?</h3><p>Parents pay in-app per order, or we invoice the school directly — your choice.</p></div>
+      <div class="card"><h3>What about allergies?</h3><p>Per-child profiles auto-flag conflicts. Halal, Kosher &amp; Organic options available.</p></div>
+      <div class="card"><h3>Is there a minimum?</h3><p>We work with schools of all sizes — let's talk about what fits yours.</p></div>
+      <div class="card"><h3>How fast can we start?</h3><p>Quickly. A short onboarding and we share the full menu, then we're live.</p></div>
+    </div>
+    <div class="num">9</div>
+  </section>
+
+  <!-- 10. CTA -->
+  <section class="slide grad center">
+    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="eyebrow">Let's get started</div>
+    <h1 class="title" style="font-size:54px">Bring CaterTots to your school. 🍎</h1>
+    <p class="sub">Tell us a little about your school and we'll be in touch. We handle the lunch — you get your time back.</p>
+    <a class="cta" href="https://catertots.com/for-schools">Book a call → catertots.com/for-schools</a>
+    <p class="foot" style="color:rgba(255,255,255,.8);margin-top:26px">Healthy school lunches, sorted. · hello@catertots.com</p>
+    <div class="num">10</div>
+  </section>
+
+</div>
+</body>
+</html>
