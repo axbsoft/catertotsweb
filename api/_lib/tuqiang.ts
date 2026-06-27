@@ -5,6 +5,7 @@
 // getToken() caches the token until shortly before expiry. Returns null when the
 // integration isn't configured so callers can respond { configured: false }.
 import { createHash } from "crypto";
+import { getGpsVans, vanNameFor } from "./gpsConfig.js";
 
 const BASE = () => (process.env.TUQIANG_BASE_URL || "https://openapi-ent.tqiot.com").replace(/\/$/, "");
 export function tuqiangConfigured(): boolean {
@@ -47,22 +48,43 @@ export async function tuqiangPost(path: string, body: any, extraHeaders: Record<
   return r.json();
 }
 
-// All devices for the tenant, normalized to what the map needs.
+// All devices for the tenant, normalized to what the map needs. The display name
+// is overridden with the configured VAN name (by IMEI/deviceId) when one is set.
 export async function fetchDevicePositions(): Promise<any[]> {
+  const d = await tuqiangPost("/api/ent-manager/tenant/device/list", { pageSize: 200, pageIndex: 1, data: { deviceIds: [] } });
+  const records = d?.data?.records || [];
+  const vans = await getGpsVans();
+  return records.map((r: any) => {
+    const imei = r.imei || r.deviceImei || "";
+    const deviceId = r.deviceId;
+    const van = vanNameFor(vans, imei, deviceId);
+    return {
+      deviceId,
+      imei,
+      name: van || r.deviceName || deviceId,
+      deviceName: r.deviceName || "",
+      lat: r.lat ?? null,
+      lng: r.lng ?? null,
+      speed: r.speed ?? 0,
+      heading: r.direct ?? 0,
+      online: r.onlineStatus === 1,
+      moving: r.motionState === 1,
+      battery: r.powerPercent ?? null,
+      lastPosTime: r.lastPosTime || null,
+    };
+  }).filter((d: any) => d.lat != null && d.lng != null);
+}
+
+// Raw device list (incl. those without a fix yet) for the van-mapping UI.
+export async function listDevicesForMapping(): Promise<any[]> {
   const d = await tuqiangPost("/api/ent-manager/tenant/device/list", { pageSize: 200, pageIndex: 1, data: { deviceIds: [] } });
   const records = d?.data?.records || [];
   return records.map((r: any) => ({
     deviceId: r.deviceId,
-    name: r.deviceName || r.deviceId,
-    lat: r.lat ?? null,
-    lng: r.lng ?? null,
-    speed: r.speed ?? 0,
-    heading: r.direct ?? 0,
+    imei: r.imei || r.deviceImei || "",
+    deviceName: r.deviceName || "",
     online: r.onlineStatus === 1,
-    moving: r.motionState === 1,
-    battery: r.powerPercent ?? null,
-    lastPosTime: r.lastPosTime || null,
-  })).filter((d: any) => d.lat != null && d.lng != null);
+  }));
 }
 
 // A device's track points for a time window (≤7 days per the API).

@@ -12,6 +12,7 @@ import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
 import OrderBuilder from './OrderBuilder';
 import { AiSettingsPanel } from './AiSettingsPanel';
+import { GpsSettingsPanel } from './GpsSettingsPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
@@ -4962,7 +4963,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 { id: 'webhooks', name: 'Webhooks', desc: 'Send new parent & school contacts to your tools.', kind: 'panel' },
                 { id: 'payments', name: 'Payments', desc: 'Card payments, subscriptions & invoicing (Stripe).', kind: 'info' },
                 { id: 'email', name: 'Email', desc: 'Transactional & blast email (ZeptoMail).', kind: 'info' },
-                { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang).', kind: 'info' },
+                { id: 'gps', name: 'GPS tracking', desc: 'Live van tracking & route history (Tuqiang) + van names.', kind: 'panel' },
                 { id: 'maps', name: 'Google Maps', desc: 'Address autocomplete & the live van map.', kind: 'info' },
                 { id: 'status', name: 'Status page', desc: 'Public uptime & incident history.', kind: 'external', href: 'https://status.catertots.com/' },
             ];
@@ -5076,6 +5077,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     {/* AI — detail view */}
                     {integDetail === 'ai' && (
                         <AiSettingsPanel onSaved={(d) => setAiCfgStatus(d)} />
+                    )}
+
+                    {/* GPS tracking — detail view (van-name mapping) */}
+                    {integDetail === 'gps' && (
+                        <GpsSettingsPanel />
                     )}
 
                     {/* Webhooks — detail view */}
