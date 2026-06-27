@@ -1,10 +1,11 @@
 // Media library for menu item images. A grid of every item with its photo, so you
 // can spot missing/broken images and replace, regenerate (AI), or clear them in one
 // place. Uploads are resized in the browser and hosted in Firebase Storage.
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { MenuItem } from '../types';
 import { auth } from '../lib/firebase';
 import { resizeToDataUrl } from '../lib/imageResize';
+const ImageCropper = lazy(() => import('./ImageCropper'));
 
 interface Props {
   menuItems: MenuItem[];
@@ -20,6 +21,7 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
   const [missingOnly, setMissingOnly] = useState(false);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const [cropItem, setCropItem] = useState<MenuItem | null>(null);
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const token = async () => auth.currentUser?.getIdToken();
@@ -122,6 +124,7 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                     <div className="flex items-center gap-1 mt-2">
                       <input ref={el => { fileInputs.current[item.id] = el; }} type="file" accept="image/*" className="hidden" onChange={e => replace(item, e.target.files?.[0])} />
                       <button onClick={() => fileInputs.current[item.id]?.click()} disabled={isBusy} title="Upload / replace" className="flex-1 px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 font-bold rounded-lg text-[11px]">Replace</button>
+                      {item.image && <button onClick={() => setCropItem(item)} disabled={isBusy} title="Crop / center" className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg></button>}
                       <button onClick={() => generate(item)} disabled={isBusy} title="Generate with AI" className="px-2 py-1.5 bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-700 font-bold rounded-lg text-[11px]">✨</button>
                       {item.image && <button onClick={() => clearImg(item)} disabled={isBusy} title="Remove photo" className="px-2 py-1.5 bg-stone-100 hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 text-stone-500 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>}
                     </div>
@@ -133,6 +136,16 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
           {items.length === 0 && <p className="text-center text-sm text-stone-400 font-medium py-10">No items match.</p>}
         </div>
       </div>
+
+      {cropItem && (
+        <Suspense fallback={null}>
+          <ImageCropper
+            initialSrc={cropItem.image}
+            onSaved={(url) => { onUpdateMenuItem({ ...cropItem, image: url }); setBroken(b => ({ ...b, [cropItem.id]: false })); }}
+            onClose={() => setCropItem(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

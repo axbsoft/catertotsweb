@@ -17,6 +17,7 @@ import { GpsSettingsPanel } from './GpsSettingsPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
 const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
+const ImageCropper = lazy(() => import('./ImageCropper'));
 // Lazy so TipTap/ProseMirror only loads when an admin opens the email composer.
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
 const EmailTemplatesModal = lazy(() => import('./EmailTemplatesModal'));
@@ -930,6 +931,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [photoInitialFiles, setPhotoInitialFiles] = useState<File[] | null>(null);
   const [chooserImages, setChooserImages] = useState<File[]>([]); // images awaiting "menu vs dish photos" choice
   const [showMediaLibrary, setShowMediaLibrary] = useState(false);
+  const [cropTarget, setCropTarget] = useState<{ src: string; apply: (url: string) => void } | null>(null);
   // Route a dropped/selected file to the right flow: CSV → mapping wizard, PDF → AI reader,
   // images → ask whether they're a menu to read or dish photos to attach.
   const routeUpload = async (files: FileList | File[]) => {
@@ -4415,6 +4417,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="bg-white rounded-[2.5rem] p-6 shadow-xl shadow-stone-200/50 border border-stone-100 mb-8 relative group">
                                 <div className="aspect-square rounded-[2rem] bg-stone-100 mb-6 overflow-hidden relative">
                                     <img src={editingItem.image || 'https://via.placeholder.com/150'} className="w-full h-full object-cover" />
+                                    <button type="button" onClick={() => setCropTarget({ src: editingItem.image || '', apply: (url) => setEditingItem(prev => prev ? { ...prev, image: url } : prev) })} title="Edit photo — crop, center or replace" className="absolute top-4 left-4 w-9 h-9 rounded-full bg-white/90 backdrop-blur-md shadow-sm border border-white flex items-center justify-center text-stone-700 hover:text-brand-green transition-colors">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg>
+                                    </button>
                                     <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm border border-white">
                                         {editingItem.category || 'Category'}
                                     </div>
@@ -9043,6 +9048,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     menuItems={menuItems}
                     onUpdateMenuItem={onUpdateMenuItem}
                     onClose={() => setShowMediaLibrary(false)}
+                />
+            </Suspense>
+        )}
+
+        {cropTarget && (
+            <Suspense fallback={null}>
+                <ImageCropper
+                    initialSrc={cropTarget.src}
+                    onSaved={(url) => cropTarget.apply(url)}
+                    onClose={() => setCropTarget(null)}
                 />
             </Suspense>
         )}
