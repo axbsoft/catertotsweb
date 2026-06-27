@@ -11,6 +11,7 @@ const TrackingMap: React.FC = () => {
   const infoRef = useRef<any>(null);
   const markersRef = useRef<Record<string, any>>({});
   const routeRef = useRef<any>(null);
+  const routeLayersRef = useRef<any[]>([]); // multiple polylines for range overlay
   const fitOnceRef = useRef(false);
   const [devices, setDevices] = useState<any[]>([]);
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -20,6 +21,12 @@ const TrackingMap: React.FC = () => {
   const [histDate, setHistDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [routeInfo, setRouteInfo] = useState<string>('');
+  const [savedDates, setSavedDates] = useState<{ date: string; count: number }[]>([]);
+  const [rangeFrom, setRangeFrom] = useState('');
+  const [rangeTo, setRangeTo] = useState('');
+  const [showSaved, setShowSaved] = useState(false);
+
+  const ROUTE_COLORS = ['#2F8F4F', '#E23B2E', '#1A73E8', '#8E44AD', '#E67E22', '#16A085', '#C0392B', '#2C3E50', '#D35400', '#27AE60'];
 
   const authedFetch = useCallback(async (url: string) => {
     const token = await auth.currentUser?.getIdToken();
@@ -49,6 +56,8 @@ const TrackingMap: React.FC = () => {
       Object.values(markersRef.current).forEach((m: any) => { try { m.setMap(null); } catch { /* noop */ } });
       markersRef.current = {};
       if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
+      routeLayersRef.current.forEach((l: any) => { try { l.setMap(null); } catch { /* noop */ } });
+      routeLayersRef.current = [];
       mapRef.current = null;
       infoRef.current = null;
       fitOnceRef.current = false;
@@ -119,22 +128,76 @@ const TrackingMap: React.FC = () => {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [refresh, mapsReady]);
 
-  const showRoute = async () => {
-    if (!sel) return;
+  // Load the list of saved (archived) days whenever the selected van changes.
+  useEffect(() => {
+    if (!sel) { setSavedDates([]); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await authedFetch(`/api/tracking/saved?deviceId=${encodeURIComponent(sel)}`);
+        const d = await r.json();
+        if (!cancelled) setSavedDates(Array.isArray(d?.dates) ? d.dates : []);
+      } catch { if (!cancelled) setSavedDates([]); }
+    })();
+    return () => { cancelled = true; };
+  }, [sel, authedFetch]);
+
+  const clearRoutes = () => {
+    if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
+    routeLayersRef.current.forEach(l => { try { l.setMap(null); } catch { /* noop */ } });
+    routeLayersRef.current = [];
+  };
+
+  // Replay a single day's route.
+  const drawSingle = async (date: string) => {
+    if (!sel || !date) return;
     try {
-      const r = await authedFetch(`/api/tracking/history?deviceId=${encodeURIComponent(sel)}&date=${histDate}`);
+      const r = await authedFetch(`/api/tracking/history?deviceId=${encodeURIComponent(sel)}&date=${date}`);
       const d = await r.json();
       const maps = (window as any).google?.maps; const map = mapRef.current;
       if (!maps || !map) return;
-      if (routeRef.current) { routeRef.current.setMap(null); routeRef.current = null; }
+      clearRoutes();
       const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
       if (!path.length) { setRouteInfo(''); alert('No track points for that day.'); return; }
       routeRef.current = new maps.Polyline({ path, strokeColor: '#2F8F4F', strokeWeight: 4, strokeOpacity: 0.85, map });
       const bounds = new maps.LatLngBounds();
       path.forEach((p: any) => bounds.extend(p));
       map.fitBounds(bounds, 40);
-      setRouteInfo(`${path.length} points · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
+      setRouteInfo(`${date} · ${path.length} points · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
     } catch { alert('Could not load the route.'); }
+  };
+
+  const showRoute = () => drawSingle(histDate);
+  const replaySaved = (date: string) => { setHistDate(date); drawSingle(date); };
+
+  // Overlay every saved day within the from/to range (each day a distinct color).
+  const showRange = async () => {
+    if (!sel) return;
+    const inRange = savedDates
+      .map(s => s.date)
+      .filter(dt => (!rangeFrom || dt >= rangeFrom) && (!rangeTo || dt <= rangeTo))
+      .slice(0, ROUTE_COLORS.length); // cap so the map stays readable
+    if (!inRange.length) { alert('No saved routes in that range.'); return; }
+    const maps = (window as any).google?.maps; const map = mapRef.current;
+    if (!maps || !map) return;
+    clearRoutes();
+    const bounds = new maps.LatLngBounds();
+    let total = 0, drawn = 0;
+    for (let i = 0; i < inRange.length; i++) {
+      try {
+        const r = await authedFetch(`/api/tracking/history?deviceId=${encodeURIComponent(sel)}&date=${inRange[i]}`);
+        const d = await r.json();
+        const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
+        if (!path.length) continue;
+        const pl = new maps.Polyline({ path, strokeColor: ROUTE_COLORS[i % ROUTE_COLORS.length], strokeWeight: 4, strokeOpacity: 0.8, map });
+        routeLayersRef.current.push(pl);
+        path.forEach((p: any) => bounds.extend(p));
+        total += path.length; drawn++;
+      } catch { /* skip a bad day */ }
+    }
+    if (!drawn) { setRouteInfo(''); alert('No track points in that range.'); return; }
+    map.fitBounds(bounds, 40);
+    setRouteInfo(`${drawn} day${drawn === 1 ? '' : 's'} · ${total} points`);
   };
 
   if (configured === false) {
@@ -158,9 +221,38 @@ const TrackingMap: React.FC = () => {
           </select>
           <input type="date" value={histDate} onChange={e => setHistDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
           <button onClick={showRoute} disabled={!sel} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors disabled:opacity-40">Show route</button>
+          {sel && <button onClick={() => setShowSaved(v => !v)} className="px-3 py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved{savedDates.length ? ` (${savedDates.length})` : ''}</button>}
           {routeInfo && <span className="text-[11px] font-bold text-stone-400">{routeInfo}</span>}
         </div>
       </div>
+
+      {/* Saved routes browser + date-range overlay (per selected van) */}
+      {sel && showSaved && (
+        <div className="mx-2 mb-3 rounded-2xl border border-stone-100 bg-stone-50/60 p-3">
+          <div className="flex items-center flex-wrap gap-2 mb-2">
+            <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">Range:</span>
+            <input type="date" value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+            <span className="text-stone-400 text-xs font-bold">→</span>
+            <input type="date" value={rangeTo} onChange={e => setRangeTo(e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+            <button onClick={showRange} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-700 transition-colors">Overlay range</button>
+            <button onClick={() => { clearRoutes(); setRouteInfo(''); }} className="px-3 py-1.5 bg-white border border-stone-200 text-stone-500 rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-stone-100 transition-colors">Clear</button>
+            <span className="text-[10px] text-stone-400 font-medium">overlays up to {ROUTE_COLORS.length} days, each a different color</span>
+          </div>
+          {savedDates.length === 0 ? (
+            <p className="text-[12px] text-stone-400 font-medium py-1">No saved routes yet for this van. They're archived nightly once GPS is connected (and any past day you replay gets saved).</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+              {savedDates.map(s => (
+                <button key={s.date} onClick={() => replaySaved(s.date)} title={`${s.count} points`}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${histDate === s.date ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'}`}>
+                  {s.date}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
       <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
     </div>
