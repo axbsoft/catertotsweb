@@ -23,11 +23,10 @@
     box-shadow:0 18px 50px -24px rgba(30,107,57,.35);margin:0 auto 26px;overflow:hidden;padding:64px 72px;display:flex;flex-direction:column;justify-content:center}
   .slide.center{align-items:center;text-align:center}
   .num{position:absolute;bottom:26px;right:34px;font-size:12px;font-weight:700;color:var(--stone400)}
-  .brandmark{position:absolute;top:30px;left:40px;font-family:'Outfit';font-weight:900;font-size:18px;color:var(--greenDark)}
-  .brandmark .a{color:var(--red)}
+  .brandmark{position:absolute;top:28px;left:40px;height:38px;width:170px;background:url(img/logo-trim.png) left center/contain no-repeat}
   /* gradient slides (cover + CTA) */
   .grad{background:linear-gradient(135deg,var(--greenDark),var(--green));color:#fff;border:none}
-  .grad .brandmark{color:#fff}.grad .brandmark .a{color:var(--limeLight)}
+  .grad .brandmark{background-image:url(img/logo-knockout.png)}
   .grad .num{color:rgba(255,255,255,.6)}
   .eyebrow{display:inline-block;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.14em;color:var(--green);background:#dcf3df;padding:7px 14px;border-radius:999px;margin-bottom:22px}
   .grad .eyebrow{color:#fff;background:rgba(255,255,255,.16)}
@@ -49,8 +48,15 @@
   .pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--stone200);border-radius:999px;padding:8px 16px;font-weight:700;font-size:15px;margin:6px 8px 0 0}
   .cta{display:inline-block;background:#fff;color:var(--greenDark);font-weight:800;font-size:18px;padding:16px 30px;border-radius:16px;text-decoration:none;margin-top:26px}
   .menugrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
-  .meal{background:#fff;border:1px solid var(--stone200);border-radius:20px;padding:18px;text-align:center}
-  .meal .em{font-size:40px}.meal h4{margin:10px 0 2px;font-size:16px;font-weight:800}.meal span{font-size:13px;color:var(--stone500)}
+  .meal{background:#fff;border:1px solid var(--stone200);border-radius:20px;padding:14px;text-align:center}
+  .meal h4{margin:12px 0 2px;font-size:16px;font-weight:800}.meal span{font-size:13px;color:var(--stone500)}
+  /* food photo slot — drop a real dish photo into marketing/img/ to fill it; falls back to an emoji if the file is missing */
+  .foodimg{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,var(--limeLight),var(--lime));display:flex;align-items:center;justify-content:center}
+  .foodimg::after{content:attr(data-em);font-size:46px;line-height:1}
+  .foodimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .hero-photo{position:relative;width:100%;aspect-ratio:1/1;border-radius:26px;overflow:hidden;background:linear-gradient(135deg,var(--limeLight),var(--lime));display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px -22px rgba(30,107,57,.5)}
+  .hero-photo::after{content:attr(data-em);font-size:130px;line-height:1}
+  .hero-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
   .big-emoji{font-size:120px;line-height:1;margin-bottom:10px}
   .two{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
   .faq{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
@@ -65,12 +71,12 @@
 </style>
 </head>
 <body>
-<div class="hint">📑 <b>This is your school pitch deck.</b> To make a PDF: open in Chrome → <b>Print</b> → Destination “Save as PDF” → Layout <b>Landscape</b> → Margins “None” → Background graphics <b>on</b>. Each section becomes one slide. Edit any text right in this file.</div>
+<div class="hint">📑 <b>This is your school pitch deck.</b> To make a PDF: open in Chrome → <b>Print</b> → Destination “Save as PDF” → Layout <b>Landscape</b> → Margins “None” → Background graphics <b>on</b>. Each section becomes one slide. Edit any text right in this file. &nbsp;🍱 <b>Real food photos:</b> drop dish photos into the <code>marketing/img/</code> folder named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code> and <code>fresh.jpg</code> — they'll appear automatically. Until then a food emoji shows in their place.</div>
 <div class="deck">
 
   <!-- 1. COVER -->
   <section class="slide grad center">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">School Partnership</div>
     <h1 class="title">Healthy school lunches,<br>sorted. 🍎</h1>
     <p class="sub">We become your lunch program — fresh, chef-made meals delivered to class. You do almost nothing.</p>
@@ -79,7 +85,7 @@
 
   <!-- 2. PROBLEM -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">The lunch headache</div>
     <h2 class="title">Running lunch shouldn't run your school.</h2>
     <p class="sub">Kitchens, staff, inventory, allergy tracking, chasing payments, picky eaters. It's a full-time job that pulls your team away from what matters.</p>
@@ -93,7 +99,7 @@
 
   <!-- 3. SOLUTION -->
   <section class="slide center">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">The fix</div>
     <h2 class="title" style="font-size:54px;max-width:980px">We become your lunch program — you do almost nothing.</h2>
     <p class="sub" style="margin-top:6px">Chef-prepared, allergy-aware meals made the morning of and delivered to your door, sorted by class. No kitchen. No cafeteria staff. No inventory.</p>
@@ -102,7 +108,7 @@
 
   <!-- 4. HOW IT WORKS -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">How it works</div>
     <h2 class="title">Four steps. Zero hassle.</h2>
     <div class="grid g2" style="margin-top:26px;gap:22px 48px">
@@ -116,7 +122,7 @@
 
   <!-- 5. WHY SCHOOLS CHOOSE US -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">Why schools choose CaterTots</div>
     <h2 class="title">Built for schools, loved by kids.</h2>
     <div class="grid g3" style="margin-top:22px">
@@ -132,22 +138,22 @@
 
   <!-- 6. MENU -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">A taste of the menu</div>
     <h2 class="title">Rotating, kid-approved entrées.</h2>
     <p class="sub">Plus fresh sides and a drink with every meal. Menus rotate weekly; the full menu is shared at onboarding.</p>
     <div class="menugrid">
-      <div class="meal"><div class="em">🍝</div><h4>Mac &amp; Cheese</h4><span>Carrots · Apple · Milk</span></div>
-      <div class="meal"><div class="em">🌯</div><h4>Chicken Wrap</h4><span>Cucumbers · Grapes · Juice</span></div>
-      <div class="meal"><div class="em">🍕</div><h4>Veggie Pizza</h4><span>Side salad · Orange · Water</span></div>
-      <div class="meal"><div class="em">🍱</div><h4>Teriyaki Bowl</h4><span>Edamame · Pineapple · Milk</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" alt="Mac &amp; Cheese" onerror="this.remove()"></div><h4>Mac &amp; Cheese</h4><span>Carrots · Apple · Milk</span></div>
+      <div class="meal"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" alt="Chicken Wrap" onerror="this.remove()"></div><h4>Chicken Wrap</h4><span>Cucumbers · Grapes · Juice</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" alt="Veggie Pizza" onerror="this.remove()"></div><h4>Veggie Pizza</h4><span>Side salad · Orange · Water</span></div>
+      <div class="meal"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" alt="Teriyaki Bowl" onerror="this.remove()"></div><h4>Teriyaki Bowl</h4><span>Edamame · Pineapple · Milk</span></div>
     </div>
     <div class="num">6</div>
   </section>
 
   <!-- 7. ALLERGY / TRUST -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="two">
       <div>
         <div class="eyebrow">Safe for every child</div>
@@ -157,14 +163,14 @@
           <span class="pill">🥜 Nut-aware</span><span class="pill">🥛 Dairy-free</span><span class="pill">🌱 Vegetarian</span><span class="pill">☪️ Halal</span><span class="pill">✡️ Kosher</span><span class="pill">🌿 Organic</span>
         </div>
       </div>
-      <div style="text-align:center"><div class="big-emoji">🛡️</div><p class="lead">Made fresh the morning of.</p></div>
+      <div style="text-align:center"><div class="hero-photo" data-em="🥗"><img src="img/fresh.jpg" alt="A fresh CaterTots meal" onerror="this.remove()"></div><p class="lead" style="margin-top:16px">Made fresh the morning of.</p></div>
     </div>
     <div class="num">7</div>
   </section>
 
   <!-- 8. SIMPLE FOR YOUR TEAM -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">Simple for your team</div>
     <h2 class="title">You stay in control — without the work.</h2>
     <div class="grid g3" style="margin-top:22px">
@@ -177,7 +183,7 @@
 
   <!-- 9. FAQ -->
   <section class="slide">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">Questions, answered</div>
     <h2 class="title">The quick answers.</h2>
     <div class="faq">
@@ -191,7 +197,7 @@
 
   <!-- 10. CTA -->
   <section class="slide grad center">
-    <div class="brandmark">🍎 C<span class="a">a</span>terTots</div>
+    <div class="brandmark"></div>
     <div class="eyebrow">Let's get started</div>
     <h1 class="title" style="font-size:54px">Bring CaterTots to your school. 🍎</h1>
     <p class="sub">Tell us a little about your school and we'll be in touch. We handle the lunch — you get your time back.</p>

@@ -23,8 +23,8 @@
   .cap b{color:var(--ink)}
   /* 1080x1080 square posts */
   .post{width:1080px;height:1080px;border-radius:32px;overflow:hidden;position:relative;box-shadow:0 18px 50px -24px rgba(0,0,0,.4);display:flex}
-  .brand{position:absolute;font-family:'Outfit';font-weight:900;font-size:30px}
-  .brand .a{color:var(--red)}
+  .brand{position:absolute;width:250px;height:50px;background:url(img/logo-trim.png) left center/contain no-repeat;font-size:0;text-indent:-9999px;overflow:hidden}
+  .brand.kn{background-image:url(img/logo-knockout.png)}
   .grad{background:linear-gradient(140deg,var(--greenDark),var(--green))}
   .cream{background:var(--cream)}
   .eyebrow{display:inline-block;font-size:20px;font-weight:800;text-transform:uppercase;letter-spacing:.16em;padding:10px 20px;border-radius:999px}
@@ -34,7 +34,7 @@
   .screen{width:100%;height:100%;background:var(--cream);border-radius:44px;overflow:hidden;display:flex;flex-direction:column;font-size:17px}
   .notch{height:34px;display:flex;align-items:center;justify-content:space-between;padding:10px 26px 0;font-size:15px;font-weight:700;color:var(--ink)}
   .appbar{background:linear-gradient(135deg,var(--greenDark),var(--green));color:#fff;padding:16px 22px;display:flex;align-items:center;justify-content:space-between}
-  .appbar .w{font-family:'Outfit';font-weight:900;font-size:22px}
+  .appbar .w{height:26px;width:140px;background:url(img/logo-knockout.png) left center/contain no-repeat;font-size:0;text-indent:-9999px;overflow:hidden}
   .appbar .av{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
   .body{padding:20px 20px 0;flex:1;overflow:hidden}
   .h2{font-family:'Outfit';font-weight:900;font-size:24px;margin:4px 0 14px}
@@ -43,6 +43,13 @@
   .chip.on{background:var(--green);color:#fff;border-color:var(--green)}
   .meal{background:#fff;border:1px solid var(--stone200);border-radius:22px;padding:14px;display:flex;align-items:center;gap:14px;margin-bottom:12px}
   .meal .em{font-size:36px}
+  /* food photo slots — drop dish photos into marketing/img/; falls back to an emoji if the file is missing */
+  .foodthumb{position:relative;width:54px;height:54px;flex:none;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,var(--limeLight),var(--lime));display:flex;align-items:center;justify-content:center;font-size:30px}
+  .foodthumb::after{content:attr(data-em)}
+  .foodthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  .mcard .foodimg{position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,var(--limeLight),var(--lime));display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .mcard .foodimg::after{content:attr(data-em);font-size:64px;line-height:1}
+  .mcard .foodimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
   .meal .info{flex:1;min-width:0}
   .meal .info b{display:block;font-weight:800;font-size:18px}
   .meal .info span{font-size:14px;color:var(--stone500)}
@@ -70,12 +77,12 @@
 </head>
 <body>
 <div class="sheet">
-  <div class="hint">📱 <b>4 square (1080×1080) social posts.</b> Easiest way to export crisp images: open in Chrome → right-click a post → <b>Inspect</b> → on the highlighted <code>&lt;div class="post"&gt;</code> press the ⋮ menu → <b>Capture node screenshot</b> (gives an exact 1080×1080 PNG). Or Print → Save as PDF. Suggested captions are under each.</div>
+  <div class="hint">📱 <b>4 square (1080×1080) social posts.</b> Easiest way to export crisp images: open in Chrome → right-click a post → <b>Inspect</b> → on the highlighted <code>&lt;div class="post"&gt;</code> press the ⋮ menu → <b>Capture node screenshot</b> (gives an exact 1080×1080 PNG). Or Print → Save as PDF. Suggested captions are under each. &nbsp;🍱 <b>Real food photos:</b> drop dish photos into <code>marketing/img/</code> named <code>mac.jpg</code>, <code>wrap.jpg</code>, <code>pizza.jpg</code>, <code>bowl.jpg</code> — they fill the menu cards automatically (a food emoji shows until then).</div>
 
   <!-- POST 1 — phone, ordering -->
   <div class="label">Post 1 — App / ordering</div>
   <div class="post grad">
-    <span class="brand" style="top:54px;left:60px;color:#fff">🍎 C<span class="a" style="color:var(--limeLight)">a</span>terTots</span>
+    <span class="brand kn" style="top:54px;left:60px">CaterTots</span>
     <div style="flex:1;padding:150px 0 0 60px;max-width:560px">
       <span class="eyebrow" style="background:rgba(255,255,255,.16);color:#fff">For families</span>
       <h1 class="head" style="font-size:84px;color:#fff;margin-top:24px">Lunch,<br>sorted.</h1>
@@ -86,13 +93,13 @@
       <div class="phone">
         <div class="screen">
           <div class="notch" style="color:#fff;background:linear-gradient(135deg,var(--greenDark),var(--green))"><span>9:41</span><span>●●● ▶ ▮</span></div>
-          <div class="appbar"><span class="w">🍎 CaterTots</span><span class="av">ZA</span></div>
+          <div class="appbar"><span class="w">CaterTots</span><span class="av">ZA</span></div>
           <div class="body">
             <div class="h2">This week's lunch</div>
             <div class="chips"><span class="chip on">Mon</span><span class="chip">Tue</span><span class="chip">Wed</span><span class="chip">Thu</span></div>
-            <div class="meal"><span class="em">🍝</span><div class="info"><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div><span class="price">$6</span><span class="add">+</span></div>
-            <div class="meal"><span class="em">🌯</span><div class="info"><b>Chicken Wrap</b><span>Cucumbers · Grapes</span></div><span class="price">$6</span><span class="add">+</span></div>
-            <div class="meal"><span class="em">🍕</span><div class="info"><b>Veggie Pizza</b><span>Salad · Orange</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🍝"><img src="img/mac.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🌯"><img src="img/wrap.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Chicken Wrap</b><span>Cucumbers · Grapes</span></div><span class="price">$6</span><span class="add">+</span></div>
+            <div class="meal"><span class="foodthumb" data-em="🍕"><img src="img/pizza.jpg" alt="" onerror="this.remove()"></span><div class="info"><b>Veggie Pizza</b><span>Salad · Orange</span></div><span class="price">$6</span><span class="add">+</span></div>
           </div>
           <div class="placebar"><div class="placebtn">Place order · 4 meals</div></div>
         </div>
@@ -104,7 +111,7 @@
   <!-- POST 2 — phone, confirmation -->
   <div class="label">Post 2 — App / order placed</div>
   <div class="post cream">
-    <span class="brand" style="top:54px;left:60px;color:var(--greenDark)">🍎 C<span class="a">a</span>terTots</span>
+    <span class="brand" style="top:54px;left:60px">CaterTots</span>
     <div style="position:absolute;left:70px;top:300px;max-width:430px">
       <span class="eyebrow" style="background:#dcf3df;color:var(--green)">Done in seconds</span>
       <h1 class="head" style="font-size:76px;color:var(--ink);margin-top:22px">From phone<br>to plate.</h1>
@@ -114,7 +121,7 @@
       <div class="phone">
         <div class="screen">
           <div class="notch"><span>9:41</span><span>●●● ▶ ▮</span></div>
-          <div class="appbar"><span class="w">🍎 CaterTots</span><span class="av">ZA</span></div>
+          <div class="appbar"><span class="w">CaterTots</span><span class="av">ZA</span></div>
           <div class="confirm">
             <div class="check">🎉</div>
             <h3>Order placed!</h3>
@@ -136,7 +143,7 @@
   <!-- POST 3 — how it works (no phone) -->
   <div class="label">Post 3 — For schools / how it works</div>
   <div class="post grad" style="flex-direction:column;justify-content:center;padding:90px 80px">
-    <span class="brand" style="top:54px;left:60px;color:#fff">🍎 C<span class="a" style="color:var(--limeLight)">a</span>terTots</span>
+    <span class="brand kn" style="top:54px;left:60px">CaterTots</span>
     <span class="eyebrow" style="background:rgba(255,255,255,.16);color:#fff;align-self:flex-start;margin-top:40px">For schools</span>
     <h1 class="head" style="font-size:74px;color:#fff;margin:22px 0 6px">We become your<br>lunch program.</h1>
     <p style="font-size:26px;color:rgba(255,255,255,.9);font-weight:600;max-width:760px">No kitchen. No cafeteria staff. No inventory. You do almost nothing.</p>
@@ -152,17 +159,17 @@
   <!-- POST 4 — menu -->
   <div class="label">Post 4 — This week's menu</div>
   <div class="post cream" style="flex-direction:column;justify-content:center;padding:80px">
-    <span class="brand" style="top:54px;left:60px;color:var(--greenDark)">🍎 C<span class="a">a</span>terTots</span>
+    <span class="brand" style="top:54px;left:60px">CaterTots</span>
     <div style="text-align:center;margin-bottom:30px">
       <span class="eyebrow" style="background:#dcf3df;color:var(--green)">On the menu</span>
       <h1 class="head" style="font-size:72px;color:var(--ink);margin:18px 0 6px">This week 😋</h1>
       <p style="font-size:26px;color:var(--stone600);font-weight:600">Fresh sides &amp; a drink with every meal.</p>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
-      <div class="mcard"><div class="em">🍝</div><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div>
-      <div class="mcard"><div class="em">🌯</div><b>Chicken Wrap</b><span>Cucumbers · Grapes · Juice</span></div>
-      <div class="mcard"><div class="em">🍕</div><b>Veggie Pizza</b><span>Side salad · Orange · Water</span></div>
-      <div class="mcard"><div class="em">🍱</div><b>Teriyaki Bowl</b><span>Edamame · Pineapple · Milk</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍝"><img src="img/mac.jpg" alt="Mac &amp; Cheese" onerror="this.remove()"></div><b>Mac &amp; Cheese</b><span>Carrots · Apple · Milk</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🌯"><img src="img/wrap.jpg" alt="Chicken Wrap" onerror="this.remove()"></div><b>Chicken Wrap</b><span>Cucumbers · Grapes · Juice</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍕"><img src="img/pizza.jpg" alt="Veggie Pizza" onerror="this.remove()"></div><b>Veggie Pizza</b><span>Side salad · Orange · Water</span></div>
+      <div class="mcard"><div class="foodimg" data-em="🍱"><img src="img/bowl.jpg" alt="Teriyaki Bowl" onerror="this.remove()"></div><b>Teriyaki Bowl</b><span>Edamame · Pineapple · Milk</span></div>
     </div>
   </div>
   <div class="cap"><b>Caption idea:</b> Look what's for lunch this week 😋 Real food kids actually eat — balanced, fresh, allergy-aware. Order yours in the app. 🍎 catertots.com  #whatsforlunch #healthykids #schoollunch</div>
