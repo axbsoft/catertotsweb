@@ -11,7 +11,9 @@ import { enforceRateLimit } from "../_lib/rateLimit.js";
 import { getAiConfig } from "../_lib/aiConfig.js";
 import { aiJson } from "../_lib/aiProviders.js";
 
-export const config = { maxDuration: 60 };
+// Vision over a dense full-month calendar can take well over a minute, so give the
+// function (and the AI abort budget below) plenty of headroom.
+export const config = { maxDuration: 300 };
 
 const SYSTEM = `You read photos of a printed school-lunch menu laid out as a WEEKLY or MONTHLY CALENDAR GRID. Each cell is one service day with a date header (e.g. "Aug 04 Mon" or "Aug 01 Fri") and a list of dish choices for that day. Extract the schedule.
 
@@ -54,6 +56,7 @@ export default async function handler(req: any, res: any) {
         system: SYSTEM,
         userText: `Read these ${images.length} menu calendar page image(s) and return the per-day schedule (date + dish names) for every service day.`,
         images,
+        timeoutMs: 270000, // up to ~4.5 min for a dense calendar (under the 300s function cap)
       });
     } catch (e: any) {
       console.error("menu-extract-calendar provider error:", e?.message);

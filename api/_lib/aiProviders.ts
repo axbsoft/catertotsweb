@@ -103,7 +103,7 @@ async function straicoJson(cfg: AiConfig, system: string, userText: string, imgs
 }
 
 // ── OpenAI / OpenRouter (OpenAI-compatible chat completions) ──────────────────
-async function openaiCompatJson(cfg: AiConfig, provider: "openai" | "openrouter", system: string, userText: string, imgs: Img[]) {
+async function openaiCompatJson(cfg: AiConfig, provider: "openai" | "openrouter", system: string, userText: string, imgs: Img[], timeoutMs = 50000) {
   const key = cfg.keys[provider];
   const base = provider === "openrouter" ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1";
   const model = cfg.models[provider];
@@ -118,14 +118,14 @@ async function openaiCompatJson(cfg: AiConfig, provider: "openai" | "openrouter"
   if (provider === "openai") bodyObj.response_format = { type: "json_object" };
   const headers: any = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
   if (provider === "openrouter") { headers["HTTP-Referer"] = "https://app.catertots.com"; headers["X-Title"] = "CaterTots"; }
-  const r = await fetchT(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(bodyObj) }, 50000, PROVIDER_LABEL[provider]);
+  const r = await fetchT(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(bodyObj) }, timeoutMs, PROVIDER_LABEL[provider]);
   if (!r.ok) await fail(PROVIDER_LABEL[provider], r);
   const d = await r.json();
   return { json: extractJson(d?.choices?.[0]?.message?.content || "{}"), model };
 }
 
 // ── Anthropic (Claude) Messages API ──────────────────────────────────────────
-async function anthropicJson(cfg: AiConfig, system: string, userText: string, imgs: Img[]) {
+async function anthropicJson(cfg: AiConfig, system: string, userText: string, imgs: Img[], timeoutMs = 50000) {
   const key = cfg.keys.anthropic;
   const model = cfg.models.anthropic;
   const content: any[] = [{ type: "text", text: userText }];
@@ -140,7 +140,7 @@ async function anthropicJson(cfg: AiConfig, system: string, userText: string, im
       system: `${system}\n\nRespond with ONLY the JSON object — no markdown, no commentary.`,
       messages: [{ role: "user", content }],
     }),
-  }, 50000, "Claude");
+  }, timeoutMs, "Claude");
   if (!r.ok) await fail("Claude", r);
   const d = await r.json();
   const text = Array.isArray(d?.content) ? d.content.map((c: any) => c?.text || "").join("") : "";
@@ -148,7 +148,7 @@ async function anthropicJson(cfg: AiConfig, system: string, userText: string, im
 }
 
 // ── Google Gemini generateContent ────────────────────────────────────────────
-async function geminiJson(cfg: AiConfig, system: string, userText: string, imgs: Img[]) {
+async function geminiJson(cfg: AiConfig, system: string, userText: string, imgs: Img[], timeoutMs = 50000) {
   const key = cfg.keys.gemini;
   const model = cfg.models.gemini;
   const parts: any[] = [{ text: userText }];
@@ -161,7 +161,7 @@ async function geminiJson(cfg: AiConfig, system: string, userText: string, imgs:
       contents: [{ role: "user", parts }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 4096 },
     }),
-  }, 50000, "Gemini");
+  }, timeoutMs, "Gemini");
   if (!r.ok) await fail("Gemini", r);
   const d = await r.json();
   const text = d?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text || "").join("") || "";
@@ -178,18 +178,21 @@ export async function aiJson(opts: {
   images?: string[];
   provider?: Provider;       // override the configured default
   config?: AiConfig;
+  timeoutMs?: number;        // abort budget for the provider call (default 50s). Vision over a
+                             // dense calendar can be slow — callers raise this AND maxDuration.
 }): Promise<{ json: any; provider: Provider; model: string }> {
   const cfg = opts.config || await getAiConfig();
   const provider = opts.provider || cfg.provider;
   const imgs = parseImages(opts.images || []);
+  const t = opts.timeoutMs || 50000;
   if (!cfg.keys[provider]) {
     throw new Error(`No ${PROVIDER_LABEL[provider]} API key configured. Add it in Integrations → AI.`);
   }
   let res: { json: any; model: string };
-  if (provider === "anthropic") res = await anthropicJson(cfg, opts.system, opts.userText, imgs);
-  else if (provider === "gemini") res = await geminiJson(cfg, opts.system, opts.userText, imgs);
+  if (provider === "anthropic") res = await anthropicJson(cfg, opts.system, opts.userText, imgs, t);
+  else if (provider === "gemini") res = await geminiJson(cfg, opts.system, opts.userText, imgs, t);
   else if (provider === "straico") res = await straicoJson(cfg, opts.system, opts.userText, imgs);
-  else res = await openaiCompatJson(cfg, provider, opts.system, opts.userText, imgs);
+  else res = await openaiCompatJson(cfg, provider, opts.system, opts.userText, imgs, t);
   return { json: res.json, provider, model: res.model };
 }
 
