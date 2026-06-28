@@ -522,6 +522,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const celebrationFor = (studentId?: string, dateStr?: string) =>
       birthdayCelebrations.find(c => c.studentId === studentId && c.date === dateStr);
 
+  // Mascot "reward moment": the active child's current lunch streak — consecutive ordered
+  // service days, bridging weekends (a gap of up to 3 calendar days still counts as "in a
+  // row"). Drives Too's celebratory banner in the planner.
+  const activeStreak = useMemo(() => {
+      if (!activeStudent) return 0;
+      const dates = Array.from(new Set(orders
+          .filter(o => o.studentId === activeStudent.id && (o.status === 'confirmed' || o.status === 'delivered'))
+          .map(o => o.date))).sort();
+      let streak = 0;
+      for (let i = dates.length - 1; i >= 0; i--) {
+          if (i === dates.length - 1) { streak = 1; continue; }
+          const gap = Math.round((new Date(dates[i + 1] + 'T00:00:00').getTime() - new Date(dates[i] + 'T00:00:00').getTime()) / 86400000);
+          if (gap >= 1 && gap <= 3) streak++; else break;
+      }
+      return streak;
+  }, [orders, activeStudent]);
+
   // Effective ordering window: a day with no scheduled menu is always closed (day off);
   // otherwise fall back to the time-based window (normal / emergency / closed).
   const getDayWindow = (dateStr: string) => hasMenuScheduled(dateStr) ? getOrderWindow(dateStr) : 'closed';
@@ -3293,6 +3310,35 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <span className="text-sm font-black text-stone-700">{calendarView === 'month' ? currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : `Week of ${daysInWeek[0] ? daysInWeek[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}`}</span>
                                 <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() + 1); else n.setDate(n.getDate() + 7); return n; }); setSelectedDay(null); }} className="w-8 h-8 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-500 font-black flex items-center justify-center">›</button>
                             </div>
+                            {/* Mascot moment — Too celebrates a birthday or a lunch streak for the active child */}
+                            {(() => {
+                                const firstName = activeStudent?.name?.split(' ')[0] || 'your child';
+                                const ab = birthdayCelebrations.find(c => c.studentId === activeStudent?.id);
+                                if (ab) {
+                                    const when = new Date(ab.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                                    return (
+                                        <button type="button" onClick={() => setSelectedDay(new Date(ab.date + 'T00:00:00'))} className="w-full mb-3 flex items-center gap-3 text-left rounded-2xl bg-gradient-to-br from-pink-50 to-rose-50 border-2 border-pink-200 p-3 hover:border-pink-300 transition-colors">
+                                            <Mascot pose="cheer" size={48} bob alt="" className="shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-black text-pink-700">🎂 Happy Birthday, {firstName}!</p>
+                                                <p className="text-[11px] font-semibold text-pink-700/80">Too can’t wait to celebrate on {when} — tap to add a birthday treat 🧁</p>
+                                            </div>
+                                        </button>
+                                    );
+                                }
+                                if (activeStreak >= 3) {
+                                    return (
+                                        <div className="w-full mb-3 flex items-center gap-3 rounded-2xl bg-gradient-to-br from-orange-50 to-amber-50 border-2 border-orange-200 p-3">
+                                            <Mascot pose="strong" size={48} bob alt="" className="shrink-0" />
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-black text-orange-700">🔥 {activeStreak} lunches in a row!</p>
+                                                <p className="text-[11px] font-semibold text-orange-700/80">Too is so proud of {firstName}. Keep the streak going!</p>
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                                return null;
+                            })()}
                             {calendarView === 'month' ? (
                                 <div className="grid grid-cols-7 gap-1 mb-5">
                                     {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i} className="text-center text-[9px] font-black text-stone-300 uppercase py-1">{d}</div>)}
@@ -3309,8 +3355,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             const past = d < todayMid; const sel = dateStr === ds;
                                             const disabled = weekend || past;
                                             const hasMenu = !disabled && getDailyMenu(d).some(i => i.category === 'entree');
+                                            const bday = !disabled && !!celebrationFor(activeStudent?.id, ds);
                                             cells.push(
-                                                <button key={ds} disabled={disabled} onClick={() => setSelectedDay(d)} className={`aspect-square rounded-xl text-sm font-bold flex flex-col items-center justify-center transition-colors ${sel ? 'bg-brand-green text-white' : disabled ? 'text-stone-200' : 'text-stone-600 hover:bg-stone-100'}`}>
+                                                <button key={ds} disabled={disabled} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative aspect-square rounded-xl text-sm font-bold flex flex-col items-center justify-center transition-colors ${sel ? 'bg-brand-green text-white' : disabled ? 'text-stone-200' : 'text-stone-600 hover:bg-stone-100'}`}>
+                                                    {bday && <span className="absolute top-0.5 right-0.5 text-[10px] leading-none">🎂</span>}
                                                     {n}{hasMenu && !sel && <span className="w-1 h-1 rounded-full bg-brand-green mt-0.5" />}
                                                 </button>
                                             );
@@ -3324,10 +3372,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays this week — use › to go forward.</p>
                                     ) : daysInWeek.map(d => {
                                         const ds = formatDateKey(d); const on = dateStr === ds;
+                                        const bday = !!celebrationFor(activeStudent?.id, ds);
                                         return (
-                                            <button key={ds} onClick={() => setSelectedDay(d)} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}>
+                                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}>
                                                 <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                                 <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
                                             </button>
                                         );
                                     })}
@@ -4833,15 +4883,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     return (
                                         <section className="pt-2">
                                             <div className="rounded-[2rem] bg-gradient-to-br from-pink-50 to-rose-50 border-2 border-pink-200 p-5">
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <span className="text-2xl">🎂</span>
-                                                    <h3 className="text-sm font-black text-pink-700 uppercase tracking-widest">Happy Birthday, {activeStudent?.name?.split(' ')[0] || 'friend'}!</h3>
+                                                <div className="flex items-start gap-3 mb-4">
+                                                    <Mascot pose="cheer" size={56} bob alt="" className="shrink-0 -mt-1" />
+                                                    <div className="min-w-0">
+                                                        <h3 className="text-sm font-black text-pink-700 uppercase tracking-widest">🎂 Happy Birthday, {activeStudent?.name?.split(' ')[0] || 'friend'}!</h3>
+                                                        <p className="text-xs text-pink-700/80 font-semibold mt-1 leading-relaxed">
+                                                            Too says: don’t forget the treat! 🧁 {memberComp
+                                                                ? 'It’s on us — free with your membership. 🎉'
+                                                                : 'Check one below to add it to the order.'}
+                                                        </p>
+                                                    </div>
                                                 </div>
-                                                <p className="text-xs text-pink-700/80 font-semibold mb-4 leading-relaxed">
-                                                    {memberComp
-                                                        ? 'Add a birthday treat on us — free with your membership. 🎉'
-                                                        : 'Make their day with a birthday treat (added to your order).'}
-                                                </p>
                                                 <div className="space-y-3">
                                                     {birthdayTreatItems.map(item => {
                                                         const selected = mealSelection.birthdayTreatId === item.id;
