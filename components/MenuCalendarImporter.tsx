@@ -79,7 +79,9 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
   const start = async (file: File) => {
     setErr(''); setStage('working'); setMsg('Reading the PDF…');
     try {
-      const images = await fileToImages(file, m => setMsg(m));
+      // Lighter image than the default — a smaller page keeps the vision call fast enough
+      // to finish inside the function budget (a too-large image was timing out → 502).
+      const images = await fileToImages(file, m => setMsg(m), { maxWidth: 1400, quality: 0.8 });
       if (!images.length) throw new Error('Could not read any pages from that file.');
       setMsg('Asking the AI to read the calendar…');
       const t = await token();

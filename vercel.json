@@ -4,6 +4,12 @@
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
+  "functions": {
+    "api/menu/extract-calendar.ts": { "maxDuration": 60 },
+    "api/menu/extract.ts": { "maxDuration": 60 },
+    "api/menu/nutrition.ts": { "maxDuration": 60 },
+    "api/menu/photo.ts": { "maxDuration": 60 }
+  },
   "headers": [
     {
       "source": "/(.*)",
