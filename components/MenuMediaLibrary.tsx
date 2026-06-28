@@ -36,6 +36,29 @@ type Draft = { calories: string; proteinG: string; carbsG: string; fatG: string;
 // Common allergens offered as quick-add chips in the editor (matches the AI estimator's set).
 const COMMON_ALLERGENS = ['Peanuts', 'Tree Nuts', 'Dairy', 'Egg', 'Soy', 'Gluten', 'Wheat', 'Fish', 'Shellfish', 'Sesame'];
 
+// A distinct color per allergen so they're easy to scan. Full literal class strings (not
+// built from fragments) so Tailwind's content scan keeps them. Unknown/custom allergens
+// get a stable color hashed from their name.
+const ALLERGEN_COLORS: Record<string, string> = {
+  peanuts: 'bg-amber-100 text-amber-800',
+  'tree nuts': 'bg-orange-100 text-orange-800',
+  dairy: 'bg-sky-100 text-sky-800',
+  egg: 'bg-yellow-100 text-yellow-800',
+  soy: 'bg-lime-100 text-lime-800',
+  gluten: 'bg-rose-100 text-rose-800',
+  wheat: 'bg-red-100 text-red-800',
+  fish: 'bg-cyan-100 text-cyan-800',
+  shellfish: 'bg-teal-100 text-teal-800',
+  sesame: 'bg-fuchsia-100 text-fuchsia-800',
+};
+const FALLBACK_ALLERGEN_COLORS = ['bg-indigo-100 text-indigo-800', 'bg-violet-100 text-violet-800', 'bg-emerald-100 text-emerald-800', 'bg-pink-100 text-pink-800', 'bg-blue-100 text-blue-800', 'bg-purple-100 text-purple-800'];
+const allergenColor = (name: string): string => {
+  const key = name.trim().toLowerCase();
+  if (ALLERGEN_COLORS[key]) return ALLERGEN_COLORS[key];
+  let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return FALLBACK_ALLERGEN_COLORS[h % FALLBACK_ALLERGEN_COLORS.length];
+};
+
 export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem, onClose }) => {
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('ALL');
@@ -326,9 +349,9 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                           {draft.allergens.length > 0 && (
                             <div className="flex flex-wrap gap-1">
                               {draft.allergens.map(a => (
-                                <span key={a} className="inline-flex items-center gap-1 text-[10px] font-bold bg-rose-100 text-rose-700 rounded-full pl-2 pr-1 py-0.5">
+                                <span key={a} className={`inline-flex items-center gap-1 text-[10px] font-bold rounded-full pl-2 pr-1 py-0.5 ${allergenColor(a)}`}>
                                   {a}
-                                  <button onClick={() => removeAllergen(a)} title="Remove" className="w-3.5 h-3.5 rounded-full hover:bg-rose-200 flex items-center justify-center leading-none">×</button>
+                                  <button onClick={() => removeAllergen(a)} title="Remove" className="w-3.5 h-3.5 rounded-full hover:bg-black/10 flex items-center justify-center leading-none">×</button>
                                 </span>
                               ))}
                             </div>
@@ -367,7 +390,7 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {n!.allergens.map(a => (
-                                <span key={a} className="text-[10px] font-bold bg-rose-100 text-rose-700 rounded-full px-2 py-0.5">{a}</span>
+                                <span key={a} className={`text-[10px] font-bold rounded-full px-2 py-0.5 ${allergenColor(a)}`}>{a}</span>
                               ))}
                             </div>
                           )}
