@@ -959,6 +959,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [isPublished, setIsPublished] = useState(false); // New State for published checkmark
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  // Date key (YYYY-MM-DD) of the calendar day currently under a drag, for the drop highlight.
+  const [dragOverDay, setDragOverDay] = useState<string | null>(null);
   const [plannerSearch, setPlannerSearch] = useState('');
   const [libraryCategory, setLibraryCategory] = useState<'entree' | 'side' | 'drink' | 'family_tray'>('entree');
   const [libraryPage, setLibraryPage] = useState(0);
@@ -3248,9 +3250,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setShowTemplateLibrary(false);
   };
 
-  const togglePlannerItem = (itemId: string) => {
-      if (!selectedDay) return;
-      const dateStr = formatDateKey(selectedDay);
+  const togglePlannerItem = (itemId: string, dayOverride?: Date): boolean => {
+      const day = dayOverride || selectedDay;
+      if (!day) return false;
+      const dateStr = formatDateKey(day);
       const key = menuContext === 'GLOBAL' ? dateStr : `${dateStr}::${menuContext}`;
       let currentItems = menuSchedule[key] || [];
       if (menuContext !== 'GLOBAL' && menuContext !== 'FAMILY_TRAY' && menuContext !== 'EMERGENCY' && !menuSchedule[key]) {
@@ -3276,7 +3279,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   `⚠️ ${affected.length} paid order${affected.length > 1 ? 's' : ''} on ${when} already include "${itemName}".\n\n` +
                   `The affected families will be notified in-app to keep the new dish or cancel for a full credit.\n\nRemove it anyway?`
               );
-              if (!ok) return;
+              if (!ok) return false;
               // Notify each affected parent (they'll see the keep/cancel banner + a bell alert).
               const notified = new Set<string>();
               affected.forEach(o => {
@@ -3297,6 +3300,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           currentItems = [...currentItems, itemId];
       }
       onUpdateSchedule(key, currentItems);
+      return true;
+  };
+
+  // --- Drag-and-drop helpers for the planner calendar ---
+  // The effective items for a date in the current context, mirroring togglePlannerItem's
+  // inheritance (a school day with no override shows the global menu).
+  const scheduleKeyFor = (dateStr: string) => menuContext === 'GLOBAL' ? dateStr : `${dateStr}::${menuContext}`;
+  const effectiveItemsForDate = (dateStr: string): string[] => {
+      const key = scheduleKeyFor(dateStr);
+      let currentItems = menuSchedule[key] || [];
+      if (menuContext !== 'GLOBAL' && menuContext !== 'FAMILY_TRAY' && menuContext !== 'EMERGENCY' && !menuSchedule[key]) {
+          const globalItems = menuSchedule[dateStr] || [];
+          if (currentItems.length === 0 && globalItems.length > 0) currentItems = [...globalItems];
+      }
+      return currentItems;
+  };
+  const addItemToDay = (itemId: string, day: Date): boolean => {
+      const dateStr = formatDateKey(day);
+      const items = effectiveItemsForDate(dateStr);
+      if (items.includes(itemId)) return false; // already scheduled — no dupes
+      onUpdateSchedule(scheduleKeyFor(dateStr), [...items, itemId]);
+      return true;
+  };
+  // Drop onto a calendar day: add a library item, or move a scheduled item from another day.
+  const handlePlannerDrop = (e: React.DragEvent, day: Date) => {
+      e.preventDefault();
+      setDragOverDay(null);
+      let payload: any;
+      try { payload = JSON.parse(e.dataTransfer.getData('text/plain') || '{}'); } catch { return; }
+      if (!payload?.itemId) return;
+      if (payload.type === 'move') {
+          if (payload.fromDate === formatDateKey(day)) return; // dropped back on the same day
+          // Remove from the source day first (this honours the paid-order guard); only add to
+          // the target if the removal actually went through, so a cancelled move changes nothing.
+          const fromDay = new Date(payload.fromDate + 'T00:00:00');
+          if (togglePlannerItem(payload.itemId, fromDay)) addItemToDay(payload.itemId, day);
+      } else {
+          addItemToDay(payload.itemId, day);
+      }
   };
 
   // Mark/clear a day as a day off (holiday). It's global — parents and schools all see
@@ -4230,7 +4272,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <div className="flex-1 overflow-hidden space-y-2 pr-2">
                                                     {currentItems.length === 0 && <p className="text-xs text-stone-400 font-medium text-center py-6">No items found.</p>}
                                                     {currentItems.map(item => (
-                                                        <div key={item.id} onClick={() => togglePlannerItem(item.id)} className={`p-2 rounded-xl border flex items-center gap-3 cursor-pointer transition-all hover:scale-[1.02] ${item.isEmergency ? 'bg-rose-50 border-rose-200 hover:border-brand-red' : item.category === 'family_tray' ? 'bg-violet-50 border-violet-200 hover:border-violet-400' : 'bg-white border-stone-100 hover:border-stone-300'}`}>
+                                                        <div key={item.id} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'lib', itemId: item.id })); e.dataTransfer.effectAllowed = 'copy'; }} onClick={() => togglePlannerItem(item.id)} title="Drag onto a day, or click to add to the selected day" className={`p-2 rounded-xl border flex items-center gap-3 cursor-grab active:cursor-grabbing transition-all hover:scale-[1.02] ${item.isEmergency ? 'bg-rose-50 border-rose-200 hover:border-brand-red' : item.category === 'family_tray' ? 'bg-violet-50 border-violet-200 hover:border-violet-400' : 'bg-white border-stone-100 hover:border-stone-300'}`}>
                                                             <img src={item.image} className="w-10 h-10 rounded-lg object-cover bg-stone-100" />
                                                             <div className="min-w-0">
                                                                 <p className="font-bold text-xs truncate text-stone-800">{item.name}</p>
@@ -4327,7 +4369,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 }
                                                 const holidayLabel = holidays[dateStr];
                                                 return (
-                                                    <div key={dateStr} onClick={() => setSelectedDay(day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${holidayLabel ? 'border-rose-200 bg-rose-50/40' : isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
+                                                    <div key={dateStr} onClick={() => setSelectedDay(day)} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dragOverDay !== dateStr) setDragOverDay(dateStr); }} onDragLeave={() => setDragOverDay(d => d === dateStr ? null : d)} onDrop={(e) => handlePlannerDrop(e, day)} className={`min-h-[120px] rounded-2xl p-3 border-2 transition-all cursor-pointer flex flex-col gap-2 ${dragOverDay === dateStr ? 'border-brand-green bg-green-50 ring-2 ring-brand-green/30' : holidayLabel ? 'border-rose-200 bg-rose-50/40' : isSelected ? 'border-orange-400 bg-orange-50/30' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
                                                         <div className="flex justify-between items-start gap-1">
                                                             <span className={`text-sm font-black ${holidayLabel ? 'text-brand-red' : isSelected ? 'text-orange-600' : 'text-stone-400'}`}>{day.getDate()}</span>
                                                             <div className="flex items-center gap-1 shrink-0">
@@ -4348,7 +4390,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 <span>🚫</span><span className="truncate">{holidayLabel}</span>
                                                             </div>
                                                         )}
-                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} className={`text-[9px] font-bold px-1.5 py-1 rounded flex items-center gap-1 ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : item.category === 'side' ? 'bg-lime-100 text-lime-700 shadow-sm' : item.category === 'drink' ? 'bg-sky-100 text-sky-700 shadow-sm' : item.category === 'snack' ? 'bg-purple-100 text-purple-700 shadow-sm' : item.category === 'condiment' ? 'bg-amber-100 text-amber-700 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}><span onClick={isSelected ? (e) => { e.stopPropagation(); openEditModal(item); } : undefined} title={isSelected ? `Edit ${item.name}` : undefined} className={`truncate flex-1 ${isSelected ? 'cursor-pointer hover:underline' : ''}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</span>{isSelected && (<button onClick={(e) => { e.stopPropagation(); togglePlannerItem(id); }} title={`Remove ${item.name} from this day`} aria-label="Remove item" className="shrink-0 w-4 h-4 -mr-0.5 rounded-full bg-black/10 hover:bg-brand-red hover:text-white flex items-center justify-center transition-colors"><svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>)}</div> })}</div>
+                                                        <div className="flex-1 space-y-1">{displayItems.map(id => { const item = menuItems.find(i => i.id === id); if (!item) return null; return <div key={id} draggable onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData('text/plain', JSON.stringify({ type: 'move', itemId: id, fromDate: dateStr })); e.dataTransfer.effectAllowed = 'move'; }} title="Drag to another day to move" className={`text-[9px] font-bold px-1.5 py-1 rounded flex items-center gap-1 cursor-grab active:cursor-grabbing ${item.isEmergency ? 'bg-brand-red text-white shadow-sm' : item.category === 'family_tray' ? 'bg-violet-500 text-white shadow-sm' : item.category === 'entree' ? 'bg-white text-stone-800 shadow-sm' : item.category === 'side' ? 'bg-lime-100 text-lime-700 shadow-sm' : item.category === 'drink' ? 'bg-sky-100 text-sky-700 shadow-sm' : item.category === 'snack' ? 'bg-purple-100 text-purple-700 shadow-sm' : item.category === 'condiment' ? 'bg-amber-100 text-amber-700 shadow-sm' : 'bg-stone-200/50 text-stone-500'}`}><span onClick={isSelected ? (e) => { e.stopPropagation(); openEditModal(item); } : undefined} title={isSelected ? `Edit ${item.name}` : undefined} className={`truncate flex-1 ${isSelected ? 'cursor-pointer hover:underline' : ''}`}>{item.isEmergency ? `🚨 ${item.name}` : item.name}</span>{isSelected && (<button onClick={(e) => { e.stopPropagation(); togglePlannerItem(id); }} title={`Remove ${item.name} from this day`} aria-label="Remove item" className="shrink-0 w-4 h-4 -mr-0.5 rounded-full bg-black/10 hover:bg-brand-red hover:text-white flex items-center justify-center transition-colors"><svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>)}</div> })}</div>
                                                     </div>
                                                 );
                                             })}
