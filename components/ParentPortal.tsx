@@ -4107,7 +4107,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             <>
                                 {/* Whole week with no menu published → one friendly mascot banner above
                                     the grid (rather than a mascot in every empty day cell). */}
-                                {!daysInWeek.some(d => getDailyMenuIds(formatDateKey(d)).length > 0) && (
+                                {!daysInWeek.some(d => hasMenuScheduled(formatDateKey(d))) && (
                                     <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 shadow-sm px-6 py-5 mb-6 animate-in fade-in">
                                         <Mascot pose="menu" size={92} className="shrink-0" alt="" />
                                         <div>
