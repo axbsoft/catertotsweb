@@ -2505,7 +2505,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const discountedSubtotal = Math.max(0, ordersTotal - couponDiscount);
       const creditApplied = useCredits ? Math.min(user.creditBalance || 0, discountedSubtotal + donationAmount) : 0;
       const totalDue = Math.max(0, discountedSubtotal + donationAmount - creditApplied);
-      const isEmpty = pendingOrders.length === 0 && (user.creditBalance || 0) <= 0;
+      // The bag is empty whenever there are no lunches to confirm — show the friendly
+      // empty state even if the parent has wallet credit (there's nothing to apply it to yet).
+      const isEmpty = pendingOrders.length === 0;
 
       // --- Tots Club upsell: estimate monthly savings for non-member families ---
       // Only meals that are actually being billed (not already covered) count. We take
