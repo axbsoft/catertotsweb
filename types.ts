@@ -148,6 +148,11 @@ export interface User {
   // item or portion; emergency meals still bill at their own price. 0/undefined = normal
   // per-item pricing. Does NOT affect parent orders.
   flatMealPrice?: number;
+  // Rebate/commission this school earns from CaterTots — a percentage of its confirmed
+  // order revenue (parent + bulk), set by CaterTots admin. e.g. 5 = 5%. Mainly for
+  // "build-your-own-lunch" host schools that take a cut for bringing business. 0/undefined
+  // = no rebate. Report-only: drives the Finance → Payouts statement (no auto money movement).
+  rebatePercent?: number;
   // When true (set by CaterTots admin), this school can place bulk orders on INVOICE and
   // pay by check: the order is confirmed for the kitchen immediately but billed on Net-30
   // terms (paymentStatus 'invoiced') instead of charged through Stripe. No card fee.

@@ -1113,7 +1113,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       // If they end up with everything selected, store [] (= all, incl. future events).
       updateWebhook(w.id, { events: next.length >= webhookEvents.length ? [] : next });
   };
-  const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing'>('overview'); // Finance sub-tab
+  const [finTab, setFinTab] = useState<'overview' | 'receivables' | 'invoicing' | 'payouts'>('overview'); // Finance sub-tab
   const [finChart, setFinChart] = useState<'table' | 'bar' | 'line' | 'pie'>('table'); // Activity view mode
   // Finance filter bar (date range + school + status + search).
   const [finFrom, setFinFrom] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().slice(0, 10); });
@@ -3527,13 +3527,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [dietSchool, setDietSchool] = useState<User | null>(null);
   const [dietSel, setDietSel] = useState<string[]>([]);
   const [dietFlatPrice, setDietFlatPrice] = useState<string>('');
-  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietFlatPrice(u.flatMealPrice && u.flatMealPrice > 0 ? String(u.flatMealPrice) : ''); setDietSchool(u); };
+  const [dietRebate, setDietRebate] = useState<string>('');
+  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietFlatPrice(u.flatMealPrice && u.flatMealPrice > 0 ? String(u.flatMealPrice) : ''); setDietRebate(u.rebatePercent && u.rebatePercent > 0 ? String(u.rebatePercent) : ''); setDietSchool(u); };
   const saveDietStandard = async () => {
       if (!dietSchool) return;
       const flat = parseFloat(dietFlatPrice);
       const flatMealPrice = dietFlatPrice.trim() !== '' && !Number.isNaN(flat) && flat > 0 ? Math.round(flat * 100) / 100 : 0;
+      const reb = parseFloat(dietRebate);
+      const rebatePercent = dietRebate.trim() !== '' && !Number.isNaN(reb) && reb > 0 ? Math.min(100, Math.round(reb * 100) / 100) : 0;
       try {
-          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel, flatMealPrice });
+          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel, flatMealPrice, rebatePercent });
           setDietSchool(null);
       } catch (e) { console.error('Save meal standard failed', e); alert('Failed to save the meal standard.'); }
   };
@@ -5801,6 +5804,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             {tabBtn('overview', 'Overview')}
                             {tabBtn('receivables', `Receivables${owedScopedList.length ? ` · ${owedScopedList.length}` : ''}`)}
                             {tabBtn('invoicing', 'Invoicing')}
+                            {tabBtn('payouts', 'Payouts')}
                         </div>
 
                         {finTab === 'overview' && (
@@ -5966,6 +5970,83 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
                             </div>
                         )}
+
+                        {finTab === 'payouts' && (() => {
+                            // Schools that earn a rebate, and what they're owed = confirmed revenue
+                            // (parent + bulk, in the date range) × their rebate %. Report-only.
+                            const rebateSchools = users.filter(u => u.role === Role.SCHOOL_ADMIN && (u.rebatePercent || 0) > 0);
+                            const confirmedInRange = [...cfParent, ...cfBulk].filter(o => inRange(o.paidAt || o.date));
+                            const rows = rebateSchools
+                                .filter(s => matchSchool(s.id))
+                                .map(s => {
+                                    const sOrders = confirmedInRange.filter(o => o.schoolId === s.id);
+                                    const revenue = sum(sOrders);
+                                    const pct = s.rebatePercent || 0;
+                                    return { s, pct, revenue, owed: Math.round(revenue * pct) / 100, count: sOrders.length };
+                                })
+                                .sort((a, b) => b.owed - a.owed);
+                            const totalOwed = rows.reduce((a, r) => a + r.owed, 0);
+                            const totalRevenue = rows.reduce((a, r) => a + r.revenue, 0);
+                            return (
+                                <div className="space-y-6">
+                                    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {[
+                                            { label: 'Owed to schools (range)', value: `$${totalOwed.toFixed(2)}`, hint: 'rebate due in range', color: 'text-orange-600' },
+                                            { label: 'Revenue (rebate schools)', value: `$${totalRevenue.toFixed(2)}`, hint: 'confirmed, in range', color: 'text-stone-800' },
+                                            { label: 'Rebate schools', value: String(rebateSchools.length), hint: 'with a rebate % set', color: 'text-stone-800' },
+                                        ].map(k => (
+                                            <div key={k.label} className="bg-white rounded-[2rem] border border-stone-100 p-5 shadow-sm">
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">{k.label}</p>
+                                                <p className={`text-2xl font-black font-display mt-1 ${k.color}`}>{k.value}</p>
+                                                <p className="text-[11px] font-bold text-stone-400 mt-0.5">{k.hint}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">
+                                        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                                            <h3 className="text-sm font-black text-stone-800 uppercase tracking-wide">School payouts</h3>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <input type="date" value={finFrom} onChange={e => setFinFrom(e.target.value)} title="From" className={scopeCls} />
+                                                <span className="text-stone-300 font-black px-0.5">→</span>
+                                                <input type="date" value={finTo} onChange={e => setFinTo(e.target.value)} title="To" className={scopeCls} />
+                                                <select value={finSchool} onChange={e => setFinSchool(e.target.value)} className={scopeCls}>
+                                                    <option value="all">All schools</option>
+                                                    {schoolOpts.map(id => <option key={id} value={id}>{schoolNm(id)}</option>)}
+                                                </select>
+                                            </div>
+                                        </div>
+                                        {rebateSchools.length === 0 ? (
+                                            <p className="text-sm text-stone-400 font-bold py-8 text-center">No schools have a rebate set. Open a school → <b>Meal standard</b> → set a <b>School rebate %</b>.</p>
+                                        ) : (
+                                            <div className="overflow-x-auto -mx-2">
+                                                <table className="w-full text-left">
+                                                    <thead><tr className="text-[10px] font-black uppercase tracking-widest text-stone-400 border-b-2 border-stone-100">
+                                                        <th className="px-2 py-2">School</th><th className="px-2 py-2 text-center">Rebate</th><th className="px-2 py-2 text-right">Orders</th><th className="px-2 py-2 text-right">Revenue</th><th className="px-2 py-2 text-right">Owed</th>
+                                                    </tr></thead>
+                                                    <tbody className="divide-y divide-stone-50">
+                                                        {rows.map(r => (
+                                                            <tr key={r.s.id} className="hover:bg-stone-50 transition-colors">
+                                                                <td className="px-2 py-2.5 text-sm font-bold text-stone-800 truncate max-w-[200px]">{r.s.schoolName || r.s.name}</td>
+                                                                <td className="px-2 py-2.5 text-center text-xs font-black text-stone-500">{r.pct}%</td>
+                                                                <td className="px-2 py-2.5 text-right text-xs font-bold text-stone-500">{r.count}</td>
+                                                                <td className="px-2 py-2.5 text-right font-bold text-stone-700">${r.revenue.toFixed(2)}</td>
+                                                                <td className="px-2 py-2.5 text-right font-black text-orange-600">${r.owed.toFixed(2)}</td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                    <tfoot><tr className="border-t-2 border-stone-100">
+                                                        <td className="px-2 py-2.5 text-xs font-black uppercase tracking-wide text-stone-400" colSpan={3}>Total</td>
+                                                        <td className="px-2 py-2.5 text-right font-black text-stone-700">${totalRevenue.toFixed(2)}</td>
+                                                        <td className="px-2 py-2.5 text-right font-black text-orange-600">${totalOwed.toFixed(2)}</td>
+                                                    </tr></tfoot>
+                                                </table>
+                                            </div>
+                                        )}
+                                        <p className="text-[11px] text-stone-400 font-medium mt-3">Rebate = confirmed order revenue (parent + bulk) × the school’s rebate %, for the date range above. Statement only — no money is moved automatically.</p>
+                                    </div>
+                                </div>
+                            );
+                        })()}
 
                     </div>
                     );
@@ -9242,6 +9323,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="relative w-40">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 font-black text-stone-400">$</span>
                                 <input type="number" step="0.01" min="0" placeholder="—" value={dietFlatPrice} onChange={e => setDietFlatPrice(e.target.value)} className="w-full bg-stone-50 border-2 border-stone-100 rounded-xl py-2.5 pl-7 pr-3 font-black text-stone-800 focus:border-emerald-400 focus:ring-0 outline-none" />
+                            </div>
+                        </div>
+
+                        {/* School rebate / commission — % of this school's confirmed revenue it earns */}
+                        <div className="pt-4 border-t border-stone-100">
+                            <label className="text-sm font-black text-stone-800 flex items-center gap-2">🤝 School rebate</label>
+                            <p className="text-xs text-stone-500 font-medium mt-1 mb-2">Commission this school earns — a <b>percentage of its confirmed order revenue</b> (parent + bulk). For host schools that take a cut for bringing business. Leave blank for none. See <b>Finance → Payouts</b> for what’s owed.</p>
+                            <div className="relative w-40">
+                                <input type="number" step="0.1" min="0" max="100" placeholder="—" value={dietRebate} onChange={e => setDietRebate(e.target.value)} className="w-full bg-stone-50 border-2 border-stone-100 rounded-xl py-2.5 pl-3 pr-8 font-black text-stone-800 focus:border-emerald-400 focus:ring-0 outline-none" />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 font-black text-stone-400">%</span>
                             </div>
                         </div>
                     </div>
