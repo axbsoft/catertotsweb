@@ -3560,12 +3560,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                      onStartOrder={startFirstOrder}
                      onOpenHelp={() => setViewMode('help')}
                  />
-                 {/* Loyalty / rewards — points earned per confirmed lunch, redeemable for credit */}
-                 {(user.points || 0) > 0 && (
-                     <div className="mb-6">
-                         <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
-                     </div>
-                 )}
+                 {/* Loyalty / rewards — points earned per confirmed lunch, redeemable for credit.
+                     Always shown (even at 0 pts) so new families discover the rewards store and
+                     see what they're working toward. */}
+                 <div className="mb-6">
+                     <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
+                 </div>
                  {/* Pay it forward — community Lunch Fund impact (hidden until the fund has money) */}
                  <LunchFundCard />
                  {/* BIRTHDAY TREATS — a child's birthday is coming up; nudge to add their treat */}

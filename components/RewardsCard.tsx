@@ -72,7 +72,10 @@ const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number }
                 <div className="h-2.5 rounded-full bg-white/20 overflow-hidden">
                   <div className="h-full bg-white rounded-full transition-all" style={{ width: `${pctToNext}%` }} />
                 </div>
-                <p className="text-[11px] font-bold text-white/70 mt-1.5">{CHEAPEST_REWARD - points} pts to your first reward 🥤</p>
+                <p className="text-[11px] font-bold text-white/70 mt-1.5">
+                  {points === 0 ? 'Earn points with every lunch 🍱' : `${CHEAPEST_REWARD - points} pts to your first reward 🥤`}
+                </p>
+                <button onClick={() => setOpen(true)} className="mt-2 w-full px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-black uppercase text-[11px] tracking-widest transition-colors">🎁 See all rewards</button>
               </div>
             )}
           </div>
