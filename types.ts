@@ -60,6 +60,11 @@ export interface MenuItem {
   // the kitchen board assumes it from the category (drinks/snacks/condiments = packed).
   // An explicit value overrides that default (e.g. a hot side that does need cooking).
   prePacked?: boolean;
+  // Visibility flag. Undefined/true = live; false = hidden from parents (the
+  // soft "Active" toggle used by the Google Sheets sync — set FALSE in the sheet
+  // to retire an item without deleting it or losing its history). Filtered out at
+  // the single point where menu_items flows into the app (App.tsx listener).
+  active?: boolean;
   nutrition?: {
     calories: number;
     protein: string;

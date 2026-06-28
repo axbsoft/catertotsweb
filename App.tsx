@@ -196,7 +196,10 @@ const App: React.FC = () => {
               MENU_ITEMS.forEach(item => batch.set(doc(db, "menu_items", item.id), item));
               await batch.commit();
           } else {
-              setMenuItems(snapshot.docs.map(d => d.data() as MenuItem));
+              // Hide items the Sheets sync marked Active=FALSE (soft delete). This single
+              // filter point keeps retired items out of every parent-facing surface; the
+              // server (admin SDK) still reads the raw doc so historical orders price fine.
+              setMenuItems(snapshot.docs.map(d => d.data() as MenuItem).filter(i => i.active !== false));
           }
       });
       return () => unsubscribe();
