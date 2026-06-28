@@ -16,6 +16,7 @@ import { AiSettingsPanel } from './AiSettingsPanel';
 import { GpsSettingsPanel } from './GpsSettingsPanel';
 import { DeliveryZonesPanel } from './DeliveryZonesPanel';
 const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
+const MenuCalendarImporter = lazy(() => import('./MenuCalendarImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
 const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
 import ChatText from './ChatText';
@@ -928,6 +929,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [libraryViewMode, setLibraryViewMode] = useState<'grid' | 'list'>('grid');
   const [showImportModal, setShowImportModal] = useState(false);
   const [showPdfImport, setShowPdfImport] = useState(false);
+  const [showCalendarImport, setShowCalendarImport] = useState(false);
   const [showPhotoUpload, setShowPhotoUpload] = useState(false);
   const [showImportChooser, setShowImportChooser] = useState(false); // the Robust Menu Uploader front door
   const [pdfInitialFile, setPdfInitialFile] = useState<File | null>(null);
@@ -4311,6 +4313,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 <option value="GLOBAL">Global Menu (Default)</option>
                                                 {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                             </select>
+                                            <button onClick={() => setShowCalendarImport(true)} title="Import a menu PDF and auto-fill this calendar" className="px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all bg-white border border-stone-200 text-stone-600 hover:border-brand-green hover:text-brand-green shadow-sm inline-flex items-center gap-1.5">📄 Import PDF</button>
                                             <button onClick={handleSyncMenu} disabled={isSyncing || isPublished} className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-lg flex items-center gap-2 ${isPublished ? 'bg-emerald-100 text-emerald-700 shadow-none' : 'bg-stone-900 text-white hover:bg-black shadow-stone-900/20'}`}>{isSyncing ? 'Publishing...' : isPublished ? <>Published <span className="text-lg">✓</span></> : 'Publish Changes'}</button>
                                         </div>
                                     </div>
@@ -9163,6 +9166,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onAddMenuItem={onAddMenuItem}
                     initialFile={pdfInitialFile}
                     onClose={() => { setShowPdfImport(false); setPdfInitialFile(null); }}
+                />
+            </Suspense>
+        )}
+
+        {showCalendarImport && (
+            <Suspense fallback={null}>
+                <MenuCalendarImporter
+                    menuItems={menuItems}
+                    menuContext={menuContext}
+                    contextLabel={menuContext === 'GLOBAL' ? 'Global Menu' : (schools.find(s => s.id === menuContext)?.name || 'this menu')}
+                    defaultYear={currentPlannerMonth.getFullYear()}
+                    onAddMenuItem={onAddMenuItem}
+                    onUpdateSchedule={onUpdateSchedule}
+                    onClose={() => setShowCalendarImport(false)}
                 />
             </Suspense>
         )}
