@@ -31,7 +31,10 @@ const hintFor = (i: MenuItem) => [
   i.description,
 ].filter(Boolean).join(' · ');
 
-type Draft = { calories: string; proteinG: string; carbsG: string; fatG: string; allergens: string };
+type Draft = { calories: string; proteinG: string; carbsG: string; fatG: string; allergens: string[] };
+
+// Common allergens offered as quick-add chips in the editor (matches the AI estimator's set).
+const COMMON_ALLERGENS = ['Peanuts', 'Tree Nuts', 'Dairy', 'Egg', 'Soy', 'Gluten', 'Wheat', 'Fish', 'Shellfish', 'Sesame'];
 
 export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem, onClose }) => {
   const [search, setSearch] = useState('');
@@ -43,7 +46,8 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
   const [bulkMsg, setBulkMsg] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [editId, setEditId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft>({ calories: '', proteinG: '', carbsG: '', fatG: '', allergens: '' });
+  const [draft, setDraft] = useState<Draft>({ calories: '', proteinG: '', carbsG: '', fatG: '', allergens: [] });
+  const [allergenInput, setAllergenInput] = useState('');
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const token = async () => auth.currentUser?.getIdToken();
@@ -154,14 +158,25 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
       proteinG: n?.proteinG != null ? String(n.proteinG) : '',
       carbsG: n?.carbsG != null ? String(n.carbsG) : '',
       fatG: n?.fatG != null ? String(n.fatG) : '',
-      allergens: (n?.allergens || []).join(', '),
+      allergens: [...(n?.allergens || [])],
     });
+    setAllergenInput('');
     setEditId(item.id);
   };
+  const addAllergen = (raw: string) => {
+    const v = raw.trim();
+    if (!v) return;
+    setDraft(d => d.allergens.some(a => a.toLowerCase() === v.toLowerCase()) ? d : { ...d, allergens: [...d.allergens, v] });
+    setAllergenInput('');
+  };
+  const removeAllergen = (v: string) => setDraft(d => ({ ...d, allergens: d.allergens.filter(a => a !== v) }));
   const saveEdit = (item: MenuItem) => {
     const numOrUndef = (s: string) => { const v = Number(s); return s.trim() === '' || !isFinite(v) ? undefined : v; };
     const pg = numOrUndef(draft.proteinG), cg = numOrUndef(draft.carbsG), fg = numOrUndef(draft.fatG), cal = numOrUndef(draft.calories);
-    const allergens = draft.allergens.split(',').map(s => s.trim()).filter(Boolean);
+    // Fold in anything still typed in the add-field but not yet committed to a chip.
+    const typed = allergenInput.trim();
+    const allergens = typed && !draft.allergens.some(a => a.toLowerCase() === typed.toLowerCase())
+      ? [...draft.allergens, typed] : draft.allergens;
     onUpdateMenuItem({
       ...item,
       nutrition: {
@@ -307,7 +322,24 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                             </div>
                           ))}
                         </div>
-                        <input value={draft.allergens} onChange={e => setDraft(d => ({ ...d, allergens: e.target.value }))} placeholder="Allergens (comma separated)" className="w-full text-[11px] font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 outline-none focus:ring-2 focus:ring-brand-green" />
+                        <div className="space-y-1.5">
+                          {draft.allergens.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {draft.allergens.map(a => (
+                                <span key={a} className="inline-flex items-center gap-1 text-[10px] font-bold bg-rose-100 text-rose-700 rounded-full pl-2 pr-1 py-0.5">
+                                  {a}
+                                  <button onClick={() => removeAllergen(a)} title="Remove" className="w-3.5 h-3.5 rounded-full hover:bg-rose-200 flex items-center justify-center leading-none">×</button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          <input value={allergenInput} onChange={e => setAllergenInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addAllergen(allergenInput); } }} placeholder="Add allergen + Enter" className="w-full text-[11px] font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 outline-none focus:ring-2 focus:ring-brand-green" />
+                          <div className="flex flex-wrap gap-1">
+                            {COMMON_ALLERGENS.filter(a => !draft.allergens.some(x => x.toLowerCase() === a.toLowerCase())).map(a => (
+                              <button key={a} onClick={() => addAllergen(a)} className="text-[10px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-500 rounded-full px-2 py-0.5">+ {a}</button>
+                            ))}
+                          </div>
+                        </div>
                         <div className="flex gap-1">
                           <button onClick={() => saveEdit(item)} className="flex-1 px-2 py-1.5 bg-brand-green hover:bg-brand-greenDark text-white font-bold rounded-lg text-[11px]">Save</button>
                           <button onClick={() => setEditId(null)} className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-lg text-[11px]">Cancel</button>
@@ -329,9 +361,17 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                             </div>
                           ))}
                         </div>
-                        <p className={`text-[10px] font-bold mt-1.5 truncate ${noAllergens ? 'text-amber-600' : 'text-stone-500'}`} title={noAllergens ? 'No allergens listed' : n!.allergens.join(', ')}>
-                          {noAllergens ? '⚠ No allergens listed' : `Allergens: ${n!.allergens.join(', ')}`}
-                        </p>
+                        <div className="mt-1.5 min-h-[18px]">
+                          {noAllergens ? (
+                            <p className="text-[10px] font-bold text-amber-600">⚠ No allergens listed</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {n!.allergens.map(a => (
+                                <span key={a} className="text-[10px] font-bold bg-rose-100 text-rose-700 rounded-full px-2 py-0.5">{a}</span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
 
                         {/* Photo actions */}
                         <div className="flex items-center gap-1 mt-2">
