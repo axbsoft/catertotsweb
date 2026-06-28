@@ -1,8 +1,8 @@
 // Media + nutrition library for menu items. A grid of every item with its photo AND its
-// nutrition (calories / macros / allergens), so you can spot and fix gaps in one place:
-// replace/crop/generate the image, and generate nutrition with AI — per item, or fill all
-// missing at once. Uploads are resized in the browser and hosted in Firebase Storage;
-// nutrition uses POST /api/menu/nutrition.
+// nutrition (calories / macros / allergens). You can: replace/crop/generate the image,
+// edit nutrition by hand or generate it with AI, and select items (one, or all) to run
+// bulk actions — generate nutrition, generate photos, or clear photos. Uploads are
+// resized in the browser and hosted in Firebase Storage; nutrition uses /api/menu/nutrition.
 import React, { useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { MenuItem } from '../types';
 import { auth } from '../lib/firebase';
@@ -19,7 +19,7 @@ interface Props {
 const CATS = ['ALL', 'entree', 'side', 'drink', 'snack', 'condiment', 'family_tray'] as const;
 
 // "Missing nutrition" = no calories or no macro grams (the core fields the per-child
-// nutrition report needs). Allergens are a soft note — an empty list is legitimate.
+// nutrition report needs).
 const hasMacros = (i: MenuItem) =>
   i.nutrition?.proteinG != null && i.nutrition?.carbsG != null && i.nutrition?.fatG != null;
 const hasCalories = (i: MenuItem) => !!(i.nutrition && Number(i.nutrition.calories) > 0);
@@ -31,15 +31,19 @@ const hintFor = (i: MenuItem) => [
   i.description,
 ].filter(Boolean).join(' · ');
 
+type Draft = { calories: string; proteinG: string; carbsG: string; fatG: string; allergens: string };
+
 export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem, onClose }) => {
   const [search, setSearch] = useState('');
   const [cat, setCat] = useState<string>('ALL');
-  const [missingOnly, setMissingOnly] = useState(false);
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const [cropItem, setCropItem] = useState<MenuItem | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkMsg, setBulkMsg] = useState('');
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>({ calories: '', proteinG: '', carbsG: '', fatG: '', allergens: '' });
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const token = async () => auth.currentUser?.getIdToken();
@@ -49,15 +53,28 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
     return menuItems
       .filter(i => cat === 'ALL' || i.category === cat)
       .filter(i => !q || i.name.toLowerCase().includes(q))
-      .filter(i => !missingOnly || !i.image || broken[i.id] || isMissingNutrition(i))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [menuItems, search, cat, missingOnly, broken]);
+  }, [menuItems, search, cat]);
 
   const missingPhoto = menuItems.filter(i => !i.image || broken[i.id]).length;
   const missingNutr = menuItems.filter(isMissingNutrition).length;
 
   const setItemBusy = (id: string, v: boolean) => setBusy(b => ({ ...b, [id]: v }));
 
+  // ---- selection ----
+  const selectedItems = items.filter(i => selected[i.id]);
+  const selectedCount = selectedItems.length;
+  const allSelected = items.length > 0 && items.every(i => selected[i.id]);
+  const toggleSelect = (id: string) => setSelected(s => ({ ...s, [id]: !s[id] }));
+  const toggleSelectAll = () => {
+    if (allSelected) { setSelected({}); return; }
+    const next: Record<string, boolean> = {};
+    items.forEach(i => { next[i.id] = true; });
+    setSelected(next);
+  };
+  const clearSelection = () => setSelected({});
+
+  // ---- photo actions ----
   const replace = async (item: MenuItem, file?: File) => {
     if (!file) return;
     setItemBusy(item.id, true);
@@ -73,10 +90,10 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
     setItemBusy(item.id, false);
   };
 
-  const generate = async (item: MenuItem) => {
-    setItemBusy(item.id, true);
+  // Generate an AI photo for one item; returns true on success. Shared by the single
+  // ✨ button and the bulk action (which suppresses the alert and tracks progress).
+  const genPhotoFor = async (item: MenuItem, t: string | undefined, silent = false): Promise<boolean> => {
     try {
-      const t = await token();
       const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ name: item.name, description: item.description }) });
       const gd = await gen.json().catch(() => ({}));
       if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'image service timed out' : `failed (${gen.status})`));
@@ -86,13 +103,14 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
       if (!up.ok || !ud?.url) throw new Error(ud?.error || 'could not host image');
       onUpdateMenuItem({ ...item, image: ud.url });
       setBroken(b => ({ ...b, [item.id]: false }));
-    } catch (e: any) { alert(`AI photo: ${e?.message || 'failed'}`); }
-    setItemBusy(item.id, false);
+      return true;
+    } catch (e: any) { if (!silent) alert(`AI photo: ${e?.message || 'failed'}`); return false; }
   };
 
+  const generate = async (item: MenuItem) => { setItemBusy(item.id, true); await genPhotoFor(item, await token()); setItemBusy(item.id, false); };
   const clearImg = (item: MenuItem) => { if (confirm(`Remove the photo for "${item.name}"?`)) onUpdateMenuItem({ ...item, image: '' }); };
 
-  // Merge one /api/menu/nutrition result row onto the item.
+  // ---- nutrition: AI + manual edit ----
   const applyResult = (item: MenuItem, row: any): MenuItem => ({
     ...item,
     nutrition: {
@@ -114,10 +132,8 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
     },
   });
 
-  const generateNutrition = async (item: MenuItem) => {
-    setItemBusy(item.id, true);
+  const genNutritionFor = async (item: MenuItem, t: string | undefined, silent = false): Promise<boolean> => {
     try {
-      const t = await token();
       const r = await fetch('/api/menu/nutrition', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ items: [{ name: item.name, hint: hintFor(item) }] }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d?.error || `failed (${r.status})`);
@@ -125,33 +141,89 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
       const row = (Array.isArray(d?.results) ? d.results : [])[0];
       if (!row) throw new Error('No nutrition returned.');
       onUpdateMenuItem(applyResult(item, row));
-    } catch (e: any) { alert(`Nutrition: ${e?.message || 'failed'}`); }
-    setItemBusy(item.id, false);
+      return true;
+    } catch (e: any) { if (!silent) alert(`Nutrition: ${e?.message || 'failed'}`); return false; }
   };
 
-  // Fill nutrition for every item shown (respecting the current filter) that's missing it,
-  // in small batches so each AI call stays well under the function limit and progress is saved.
-  const fillMissingNutrition = async () => {
-    const targets = items.filter(isMissingNutrition);
-    if (!targets.length) { setBulkMsg('No items missing nutrition in this view.'); return; }
-    if (!confirm(`Generate nutrition for ${targets.length} item${targets.length === 1 ? '' : 's'} with AI?`)) return;
+  const generateNutrition = async (item: MenuItem) => { setItemBusy(item.id, true); await genNutritionFor(item, await token()); setItemBusy(item.id, false); };
+
+  const startEdit = (item: MenuItem) => {
+    const n = item.nutrition;
+    setDraft({
+      calories: n?.calories != null ? String(n.calories) : '',
+      proteinG: n?.proteinG != null ? String(n.proteinG) : '',
+      carbsG: n?.carbsG != null ? String(n.carbsG) : '',
+      fatG: n?.fatG != null ? String(n.fatG) : '',
+      allergens: (n?.allergens || []).join(', '),
+    });
+    setEditId(item.id);
+  };
+  const saveEdit = (item: MenuItem) => {
+    const numOrUndef = (s: string) => { const v = Number(s); return s.trim() === '' || !isFinite(v) ? undefined : v; };
+    const pg = numOrUndef(draft.proteinG), cg = numOrUndef(draft.carbsG), fg = numOrUndef(draft.fatG), cal = numOrUndef(draft.calories);
+    const allergens = draft.allergens.split(',').map(s => s.trim()).filter(Boolean);
+    onUpdateMenuItem({
+      ...item,
+      nutrition: {
+        ...item.nutrition,
+        calories: cal ?? 0,
+        proteinG: pg, carbsG: cg, fatG: fg,
+        protein: pg != null ? `${pg}g` : (item.nutrition?.protein || ''),
+        carbs: cg != null ? `${cg}g` : (item.nutrition?.carbs || ''),
+        fat: fg != null ? `${fg}g` : (item.nutrition?.fat || ''),
+        allergens,
+      },
+    });
+    setEditId(null);
+  };
+
+  // ---- bulk actions on the current selection ----
+  const bulkNutrition = async () => {
+    if (!selectedCount) return;
+    if (!confirm(`Generate nutrition for ${selectedCount} selected item${selectedCount === 1 ? '' : 's'} with AI?`)) return;
     setBulkBusy(true); setBulkMsg('');
     let done = 0, failed = 0;
     const BATCH = 8;
     try {
       const t = await token();
+      const targets = selectedItems;
       for (let i = 0; i < targets.length; i += BATCH) {
         const slice = targets.slice(i, i + BATCH);
-        setBulkMsg(`Generating ${i + 1}–${Math.min(i + BATCH, targets.length)} of ${targets.length}…`);
+        setBulkMsg(`Generating nutrition ${i + 1}–${Math.min(i + BATCH, targets.length)} of ${targets.length}…`);
         const r = await fetch('/api/menu/nutrition', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ items: slice.map(s => ({ name: s.name, hint: hintFor(s) })) }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { if (d?.configured === false) { alert('No AI key configured (Integrations → AI).'); break; } throw new Error(d?.error || `failed (${r.status})`); }
         const results = Array.isArray(d?.results) ? d.results : [];
         slice.forEach((s, idx) => { const row = results[idx]; if (row) { onUpdateMenuItem(applyResult(s, row)); done++; } else { failed++; } });
       }
-      setBulkMsg(`Done — filled ${done}${failed ? `, ${failed} skipped` : ''}.`);
+      setBulkMsg(`Done — filled nutrition for ${done}${failed ? `, ${failed} skipped` : ''}.`);
     } catch (e: any) { setBulkMsg(`Stopped: ${e?.message || 'failed'} (filled ${done}).`); }
     setBulkBusy(false);
+  };
+
+  const bulkPhotos = async () => {
+    if (!selectedCount) return;
+    if (!confirm(`Generate AI photos for ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}? This costs ~$0.04 each.`)) return;
+    setBulkBusy(true); setBulkMsg('');
+    let done = 0, failed = 0;
+    try {
+      const t = await token();
+      const targets = selectedItems;
+      for (let i = 0; i < targets.length; i++) {
+        setBulkMsg(`Generating photo ${i + 1} of ${targets.length} (${targets[i].name})…`);
+        if (await genPhotoFor(targets[i], t, true)) done++; else failed++;
+      }
+      setBulkMsg(`Done — generated ${done} photo${done === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}.`);
+    } catch (e: any) { setBulkMsg(`Stopped: ${e?.message || 'failed'} (generated ${done}).`); }
+    setBulkBusy(false);
+  };
+
+  const bulkClearPhotos = () => {
+    if (!selectedCount) return;
+    if (!confirm(`Remove the photo from ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}?`)) return;
+    selectedItems.forEach(i => onUpdateMenuItem({ ...i, image: '' }));
+    setBulkMsg(`Cleared ${selectedCount} photo${selectedCount === 1 ? '' : 's'}.`);
+    clearSelection();
   };
 
   return (
@@ -174,14 +246,21 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
             {CATS.map(c => <option key={c} value={c}>{c === 'ALL' ? 'All categories' : c.replace('_', ' ')}</option>)}
           </select>
           <label className="flex items-center gap-2 text-xs font-bold text-stone-600 cursor-pointer">
-            <input type="checkbox" checked={missingOnly} onChange={e => setMissingOnly(e.target.checked)} className="w-4 h-4 accent-rose-500" />
-            Missing only
+            <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} className="w-4 h-4 accent-brand-green" />
+            Select all ({items.length})
           </label>
-          <button onClick={fillMissingNutrition} disabled={bulkBusy} title="Generate nutrition for all items missing it (in this view)" className="ml-auto px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-black rounded-xl text-[11px] uppercase tracking-wide inline-flex items-center gap-1.5">
-            {bulkBusy ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path d="M9 2l1.5 4.5L15 8l-4.5 1.5L9 14l-1.5-4.5L3 8l4.5-1.5L9 2zm9 8l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z" /></svg>}
-            Fill missing nutrition
-          </button>
         </div>
+
+        {/* Bulk action bar — appears when items are selected */}
+        {selectedCount > 0 && (
+          <div className="px-6 py-2.5 bg-brand-green/5 border-b border-brand-green/20 flex items-center gap-2 flex-wrap">
+            <span className="text-[12px] font-black text-brand-greenDark">{selectedCount} selected</span>
+            <button onClick={bulkNutrition} disabled={bulkBusy} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1.5">🥗 Generate nutrition</button>
+            <button onClick={bulkPhotos} disabled={bulkBusy} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1.5">✨ Generate photos</button>
+            <button onClick={bulkClearPhotos} disabled={bulkBusy} className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 disabled:opacity-50 text-rose-700 font-bold rounded-lg text-[11px]">🗑 Clear photos</button>
+            <button onClick={clearSelection} disabled={bulkBusy} className="ml-auto px-3 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]">Deselect</button>
+          </div>
+        )}
         {bulkMsg && <div className="px-6 py-2 text-[12px] font-bold text-stone-500 border-b border-stone-50">{bulkMsg}</div>}
 
         <div className="overflow-auto flex-1 p-4">
@@ -193,9 +272,15 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
               const n = item.nutrition;
               const nutrMissing = isMissingNutrition(item);
               const noAllergens = !n?.allergens || n.allergens.length === 0;
+              const isSel = !!selected[item.id];
+              const isEditing = editId === item.id;
               return (
-                <div key={item.id} className="rounded-2xl border border-stone-200 overflow-hidden bg-white">
+                <div key={item.id} className={`rounded-2xl border overflow-hidden bg-white transition-shadow ${isSel ? 'border-brand-green ring-2 ring-brand-green/30' : 'border-stone-200'}`}>
                   <div className="relative h-32 bg-stone-100 flex items-center justify-center">
+                    {/* select checkbox */}
+                    <label className="absolute top-2 left-2 z-10 w-6 h-6 rounded-md bg-white/90 shadow flex items-center justify-center cursor-pointer">
+                      <input type="checkbox" checked={isSel} onChange={() => toggleSelect(item.id)} className="w-4 h-4 accent-brand-green" />
+                    </label>
                     {item.image ? (
                       <img src={item.image} alt="" className="w-full h-full object-cover" onError={() => setBroken(b => ({ ...b, [item.id]: true }))} onLoad={() => isBroken && setBroken(b => ({ ...b, [item.id]: false }))} />
                     ) : null}
@@ -211,38 +296,62 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                     <p className="text-[13px] font-bold text-stone-800 truncate" title={item.name}>{item.name}</p>
                     <p className="text-[10px] text-stone-400 uppercase tracking-wide">{item.category.replace('_', ' ')}{item.portion ? ` · ${item.portion}` : ''}</p>
 
-                    {/* Nutrition facts */}
-                    <div className="grid grid-cols-4 gap-1 mt-2 text-center">
-                      {[
-                        { k: 'cal', v: hasCalories(item) ? `${n!.calories}` : '—' },
-                        { k: 'protein', v: n?.proteinG != null ? `${n.proteinG}g` : '—' },
-                        { k: 'carbs', v: n?.carbsG != null ? `${n.carbsG}g` : '—' },
-                        { k: 'fat', v: n?.fatG != null ? `${n.fatG}g` : '—' },
-                      ].map(c => (
-                        <div key={c.k} className="bg-stone-50 rounded-lg py-1">
-                          <p className={`text-[12px] font-black ${c.v === '—' ? 'text-stone-300' : 'text-stone-800'}`}>{c.v}</p>
-                          <p className="text-[8px] font-bold text-stone-400 uppercase tracking-wide">{c.k}</p>
+                    {isEditing ? (
+                      /* Manual nutrition editor */
+                      <div className="mt-2 space-y-2">
+                        <div className="grid grid-cols-4 gap-1">
+                          {([['calories', 'cal'], ['proteinG', 'protein'], ['carbsG', 'carbs'], ['fatG', 'fat']] as [keyof Draft, string][]).map(([k, label]) => (
+                            <div key={k}>
+                              <input type="number" inputMode="numeric" value={draft[k]} onChange={e => setDraft(d => ({ ...d, [k]: e.target.value }))} className="w-full text-center text-[12px] font-black text-stone-800 bg-stone-50 border border-stone-200 rounded-lg py-1 outline-none focus:ring-2 focus:ring-brand-green" />
+                              <p className="text-[8px] font-bold text-stone-400 uppercase tracking-wide text-center mt-0.5">{label}</p>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                    <p className={`text-[10px] font-bold mt-1.5 truncate ${noAllergens ? 'text-amber-600' : 'text-stone-500'}`} title={noAllergens ? 'No allergens listed' : n!.allergens.join(', ')}>
-                      {noAllergens ? '⚠ No allergens listed' : `Allergens: ${n!.allergens.join(', ')}`}
-                    </p>
+                        <input value={draft.allergens} onChange={e => setDraft(d => ({ ...d, allergens: e.target.value }))} placeholder="Allergens (comma separated)" className="w-full text-[11px] font-bold text-stone-700 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 outline-none focus:ring-2 focus:ring-brand-green" />
+                        <div className="flex gap-1">
+                          <button onClick={() => saveEdit(item)} className="flex-1 px-2 py-1.5 bg-brand-green hover:bg-brand-greenDark text-white font-bold rounded-lg text-[11px]">Save</button>
+                          <button onClick={() => setEditId(null)} className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-600 font-bold rounded-lg text-[11px]">Cancel</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Nutrition facts */}
+                        <div className="grid grid-cols-4 gap-1 mt-2 text-center">
+                          {[
+                            { k: 'cal', v: hasCalories(item) ? `${n!.calories}` : '—' },
+                            { k: 'protein', v: n?.proteinG != null ? `${n.proteinG}g` : '—' },
+                            { k: 'carbs', v: n?.carbsG != null ? `${n.carbsG}g` : '—' },
+                            { k: 'fat', v: n?.fatG != null ? `${n.fatG}g` : '—' },
+                          ].map(c => (
+                            <div key={c.k} className="bg-stone-50 rounded-lg py-1">
+                              <p className={`text-[12px] font-black ${c.v === '—' ? 'text-stone-300' : 'text-stone-800'}`}>{c.v}</p>
+                              <p className="text-[8px] font-bold text-stone-400 uppercase tracking-wide">{c.k}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <p className={`text-[10px] font-bold mt-1.5 truncate ${noAllergens ? 'text-amber-600' : 'text-stone-500'}`} title={noAllergens ? 'No allergens listed' : n!.allergens.join(', ')}>
+                          {noAllergens ? '⚠ No allergens listed' : `Allergens: ${n!.allergens.join(', ')}`}
+                        </p>
 
-                    {/* Photo actions */}
-                    <div className="flex items-center gap-1 mt-2">
-                      <input ref={el => { fileInputs.current[item.id] = el; }} type="file" accept="image/*" className="hidden" onChange={e => replace(item, e.target.files?.[0])} />
-                      <button onClick={() => fileInputs.current[item.id]?.click()} disabled={isBusy} title="Upload / replace photo" className="flex-1 px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 font-bold rounded-lg text-[11px]">Replace</button>
-                      {item.image && <button onClick={() => setCropItem(item)} disabled={isBusy} title="Crop / center" className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg></button>}
-                      <button onClick={() => generate(item)} disabled={isBusy} title="Generate photo with AI" className="px-2 py-1.5 bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-700 font-bold rounded-lg text-[11px]">✨</button>
-                      {item.image && <button onClick={() => clearImg(item)} disabled={isBusy} title="Remove photo" className="px-2 py-1.5 bg-stone-100 hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 text-stone-500 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>}
-                    </div>
+                        {/* Photo actions */}
+                        <div className="flex items-center gap-1 mt-2">
+                          <input ref={el => { fileInputs.current[item.id] = el; }} type="file" accept="image/*" className="hidden" onChange={e => replace(item, e.target.files?.[0])} />
+                          <button onClick={() => fileInputs.current[item.id]?.click()} disabled={isBusy} title="Upload / replace photo" className="flex-1 px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 font-bold rounded-lg text-[11px]">Replace</button>
+                          {item.image && <button onClick={() => setCropItem(item)} disabled={isBusy} title="Crop / center" className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg></button>}
+                          <button onClick={() => generate(item)} disabled={isBusy} title="Generate photo with AI" className="px-2 py-1.5 bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-700 font-bold rounded-lg text-[11px]">✨</button>
+                          {item.image && <button onClick={() => clearImg(item)} disabled={isBusy} title="Remove photo" className="px-2 py-1.5 bg-stone-100 hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 text-stone-500 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>}
+                        </div>
 
-                    {/* Nutrition action */}
-                    <button onClick={() => generateNutrition(item)} disabled={isBusy || bulkBusy} title="Estimate nutrition with AI" className="w-full mt-1.5 px-2 py-1.5 bg-emerald-100 hover:bg-emerald-200 disabled:opacity-50 text-emerald-700 font-bold rounded-lg text-[11px] inline-flex items-center justify-center gap-1.5">
-                      {isBusy ? <span className="w-3 h-3 border-2 border-emerald-300 border-t-emerald-700 rounded-full animate-spin" /> : '🥗'}
-                      {nutrMissing ? 'Generate nutrition' : 'Regenerate nutrition'}
-                    </button>
+                        {/* Nutrition actions: edit by hand or generate with AI */}
+                        <div className="flex items-center gap-1 mt-1.5">
+                          <button onClick={() => startEdit(item)} title="Edit nutrition by hand" className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-lg text-[11px] inline-flex items-center gap-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg>Edit</button>
+                          <button onClick={() => generateNutrition(item)} disabled={isBusy || bulkBusy} title="Estimate nutrition with AI" className="flex-1 px-2 py-1.5 bg-emerald-100 hover:bg-emerald-200 disabled:opacity-50 text-emerald-700 font-bold rounded-lg text-[11px] inline-flex items-center justify-center gap-1.5">
+                            {isBusy ? <span className="w-3 h-3 border-2 border-emerald-300 border-t-emerald-700 rounded-full animate-spin" /> : '🥗'}
+                            {nutrMissing ? 'Generate' : 'Regenerate'}
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               );
