@@ -75,6 +75,18 @@ function parseUpgrades(v: any): { id: string; label: string; priceDelta: number 
   }
   return out;
 }
+// Google Drive share links (.../file/d/<ID>/view, open?id=<ID>, uc?id=<ID>) aren't
+// hot-linkable as images. Rewrite them to the thumbnail endpoint, which renders in both
+// Sheets and the app. (The file must be shared "Anyone with the link" to load.) Other
+// URLs pass through unchanged. Idempotent — a thumbnail URL re-normalises to itself.
+function normalizeImageUrl(url: string): string {
+  const u = str(url);
+  if (!u) return u;
+  const m = u.match(/drive\.google\.com\/(?:file\/d\/|[^?]*[?&]id=)([a-zA-Z0-9_-]{10,})/);
+  if (m) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+  return u;
+}
+
 function slugId(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return "m_" + (base || "item");
@@ -141,7 +153,7 @@ function rowToItem(get: (h: string) => any): { item: any; errors: string[] } {
   if (!isBlank(get("Description"))) item.description = str(get("Description"));
   if (!isBlank(get("Tags"))) item.tags = list(get("Tags"));
   if (!isBlank(get("Portion"))) item.portion = str(get("Portion"));
-  if (!isBlank(get("Image URL"))) item.image = str(get("Image URL"));
+  if (!isBlank(get("Image URL"))) item.image = normalizeImageUrl(get("Image URL"));
   if (!isBlank(get("Par Level"))) item.parLevel = num(get("Par Level"));
   if (!isBlank(get("Kitchen Notes"))) item.kitchenNotes = str(get("Kitchen Notes"));
   if (!isBlank(get("Emergency"))) item.isEmergency = bool(get("Emergency"));
