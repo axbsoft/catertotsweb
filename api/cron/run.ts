@@ -5,7 +5,7 @@
 // sends `Authorization: Bearer <CRON_SECRET>` for cron invocations). Without the env
 // var the endpoint still runs — set CRON_SECRET in production to lock it down.
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { runOrderReminders, runLastCallNudge, runCutoffReminderEmail, runPostMealFeedback, runWinBack, runNutritionRecap, runDueCampaigns } from "../_lib/scheduledJobs.js";
+import { runOrderReminders, runLastCallNudge, runCutoffReminderEmail, runPostMealFeedback, runWinBack, runNutritionRecap, runMonthlyNutritionEmail, runDueCampaigns } from "../_lib/scheduledJobs.js";
 import { runMonthlySchoolCharges } from "../_lib/schoolAutoCharge.js";
 
 export default async function handler(req: any, res: any) {
@@ -44,6 +44,8 @@ export default async function handler(req: any, res: any) {
   if (weekday === "Sun") { try { out.recap = await runNutritionRecap(adminSdk); } catch (e: any) { out.recap = `err: ${e?.message}`; } }
   // Month-end auto-charge for card-on-file schools — runs on the 1st (bills last month).
   if (dayOfMonth === 1) { try { out.schoolCharges = await runMonthlySchoolCharges(adminSdk); } catch (e: any) { out.schoolCharges = `err: ${e?.message}`; } }
+  // Monthly "how's my kid eating?" recap email — on the 1st, for the month just ended.
+  if (dayOfMonth === 1) { try { out.monthlyNutrition = await runMonthlyNutritionEmail(adminSdk); } catch (e: any) { out.monthlyNutrition = `err: ${e?.message}`; } }
 
   res.status(200).json({ ok: true, weekday, ...out });
 }

@@ -386,6 +386,119 @@ export async function runNutritionRecap(adminSdk: any): Promise<number> {
   return sent;
 }
 
+// ── 4c) MONTHLY "HOW'S MY KID EATING?" EMAIL ──────────────────────────────────
+// On the 1st of each month, email each parent a friendly per-child recap of the month
+// just finished: lunches eaten, variety, avg calories + macros, and their favorite meal
+// (most-liked, then most-ordered). Opt-out via commPrefs.monthlyNutrition; deduped by
+// lastMonthlyNutritionMonth so a re-run can't double-send.
+export async function runMonthlyNutritionEmail(adminSdk: any): Promise<number> {
+  if (!emailConfigured()) return 0;
+  const db = adminSdk.firestore();
+  const today = dateStrInTz(new Date());
+  // The calendar month that just ended (cron fires on the 1st → report the previous month).
+  const firstOfThisMonth = today.slice(0, 8) + "01";
+  const lastMonthEnd = addDays(firstOfThisMonth, -1);
+  const monthStart = lastMonthEnd.slice(0, 8) + "01";
+  const monthKey = monthStart.slice(0, 7); // YYYY-MM
+  const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: TZ(), month: "long", year: "numeric" }).format(new Date(monthStart + "T12:00:00Z"));
+
+  // Nutrition lookup (prefer structured grams; fall back to parsing legacy "24g" strings).
+  const num = (v: any): number => {
+    if (typeof v === "number") return isFinite(v) ? v : 0;
+    if (typeof v !== "string") return 0;
+    const m = v.match(/-?\d*\.?\d+/);
+    return m ? (parseFloat(m[0]) || 0) : 0;
+  };
+  const cal: Record<string, number> = {}, prot: Record<string, number> = {}, carb: Record<string, number> = {}, fat: Record<string, number> = {}, nm: Record<string, string> = {};
+  const items = await db.collection("menu_items").get();
+  items.forEach((doc: any) => {
+    const d = doc.data() as any; const n = d?.nutrition || {};
+    cal[doc.id] = num(n.calories);
+    prot[doc.id] = typeof n.proteinG === "number" ? n.proteinG : num(n.protein);
+    carb[doc.id] = typeof n.carbsG === "number" ? n.carbsG : num(n.carbs);
+    fat[doc.id] = typeof n.fatG === "number" ? n.fatG : num(n.fat);
+    nm[doc.id] = d?.name || "";
+  });
+
+  type Agg = { meals: number; cal: number; prot: number; carb: number; fat: number; entrees: Record<string, { count: number; name: string; liked: number }> };
+  const byStudent: Record<string, Agg> = {};
+  const snap = await db.collection("orders").where("date", ">=", monthStart).where("date", "<=", lastMonthEnd).get();
+  snap.forEach((doc: any) => {
+    const o = doc.data() as any;
+    if (o.status !== "confirmed" && o.status !== "delivered") return;
+    if (!o.studentId) return;
+    const a = (byStudent[o.studentId] = byStudent[o.studentId] || { meals: 0, cal: 0, prot: 0, carb: 0, fat: 0, entrees: {} });
+    a.meals++;
+    if (o.nutritionSnapshot) {
+      a.cal += num(o.nutritionSnapshot.calories); a.prot += num(o.nutritionSnapshot.proteinG);
+      a.carb += num(o.nutritionSnapshot.carbsG); a.fat += num(o.nutritionSnapshot.fatG);
+    } else {
+      const ids = [o.entreeId, ...(o.sideIds || []), o.drinkId].filter(Boolean) as string[];
+      ids.forEach((id) => { a.cal += cal[id] || 0; a.prot += prot[id] || 0; a.carb += carb[id] || 0; a.fat += fat[id] || 0; });
+    }
+    if (o.entreeId) {
+      const e = (a.entrees[o.entreeId] = a.entrees[o.entreeId] || { count: 0, name: o.entreeName || nm[o.entreeId] || "Lunch", liked: 0 });
+      e.count++;
+      const r = (o.itemRatings && o.itemRatings[o.entreeId]) || o.rating;
+      if (r === "liked") e.liked++;
+    }
+  });
+
+  const parents = await db.collection("users").where("role", "==", "PARENT").get();
+  let sent = 0;
+  for (const pdoc of parents.docs) {
+    const u = pdoc.data() as any;
+    if (!u.email) continue;
+    if (u.commPrefs?.monthlyNutrition === false) continue; // opted out
+    if (u.lastMonthlyNutritionMonth === monthKey) continue; // already sent for this month
+    const kids = ((u.students || []) as any[]).filter((s) => s?.id && (byStudent[s.id]?.meals || 0) > 0);
+    if (kids.length === 0) continue;
+
+    const cards = kids.map((s) => {
+      const a = byStudent[s.id];
+      const avgCal = Math.round(a.cal / a.meals);
+      const variety = Object.keys(a.entrees).length;
+      const fav = Object.values(a.entrees).sort((x, y) => (y.liked - x.liked) || (y.count - x.count))[0];
+      const macro = (label: string, val: number) =>
+        `<td style="padding:6px 10px;text-align:center"><div style="font-weight:900;color:#1c1917;font-size:15px">${Math.round(val)}g</div><div style="font-size:10px;font-weight:700;color:#a8a29e;text-transform:uppercase;letter-spacing:.05em">${label}</div></td>`;
+      return (
+        `<div style="border:1px solid #f0efe9;border-radius:16px;padding:16px;margin:0 0 14px">` +
+          `<div style="font-weight:900;color:#1c1917;font-size:16px">${escapeHtml(firstName(s.name))}</div>` +
+          `<div style="font-size:13px;color:#78716c;font-weight:600;margin:2px 0 10px">${a.meals} lunch${a.meals === 1 ? "" : "es"} · tried ${variety} different ${variety === 1 ? "meal" : "meals"}</div>` +
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf9f5;border-radius:12px"><tr>` +
+            `<td style="padding:6px 10px;text-align:center"><div style="font-weight:900;color:#1c1917;font-size:15px">${avgCal || "—"}</div><div style="font-size:10px;font-weight:700;color:#a8a29e;text-transform:uppercase;letter-spacing:.05em">avg cal</div></td>` +
+            macro("protein", a.prot / a.meals) + macro("carbs", a.carb / a.meals) + macro("fat", a.fat / a.meals) +
+          `</tr></table>` +
+          (fav ? `<div style="font-size:13px;color:#57534e;font-weight:600;margin-top:10px">⭐ Favorite: <b>${escapeHtml(fav.name)}</b>${fav.liked ? ` — loved it ${fav.liked}×` : ""}</div>` : "") +
+        `</div>`
+      );
+    }).join("");
+
+    const names = kids.map((s) => firstName(s.name));
+    const who = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} & ${names[1]}` : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+    const html = await emailLayout({
+      heading: `How ${escapeHtml(who)} ate in ${escapeHtml(monthLabel)} 🥗`,
+      bodyHtml:
+        `<p style="margin:0 0 14px">Here's your monthly lunch recap — a quick look at how your ${kids.length === 1 ? "child" : "kids"} ate with CaterTots in ${escapeHtml(monthLabel)}.</p>` +
+        cards +
+        `<p style="margin:12px 0 0;font-size:13px;color:#a8a29e">Nutrition is estimated from each meal's menu values. Tap below for the full breakdown.</p>`,
+      cta: { label: "See full nutrition", url: "https://catertots.com/?tab=nutrition" },
+    });
+    const ok = await sendEmail({ to: u.email, subject: `${who}'s ${monthLabel} lunch nutrition 🥗`, html });
+    if (ok) {
+      await pdoc.ref.update({ lastMonthlyNutritionMonth: monthKey }).catch(() => {});
+      await createNotification(adminSdk, {
+        userId: pdoc.id, type: "general", icon: "🥗",
+        title: `${monthLabel} nutrition recap`,
+        message: `See how ${who} ate last month — ${kids.reduce((t, s) => t + byStudent[s.id].meals, 0)} lunches in all.`,
+        link: "nutrition",
+      });
+      sent++;
+    }
+  }
+  return sent;
+}
+
 // ── 4b) DAILY & WEEKLY EMAIL DIGESTS ──────────────────────────────────────────
 // Opt-in-by-default email notifications that tell parents what their child is having.
 // Unlike the push nudges above these go out by EMAIL (so they land even when the app

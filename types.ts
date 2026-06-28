@@ -201,6 +201,7 @@ export interface User {
     weeklySummary?: boolean;
     dailyEvening?: boolean;
     dailyMorning?: boolean;
+    monthlyNutrition?: boolean;  // the monthly "how's my kid eating?" email recap
   };
   archived?: boolean;  // soft-deleted: Auth login disabled, data kept (reversible)
   referredBy?: string;        // user id of whoever invited them (set once, at signup)
@@ -219,6 +220,7 @@ export interface User {
   lastWeeklySummaryWeek?: string;  // YYYY-MM-DD (Monday) of the week last summarised by email
   lastDailyEveningDate?: string;   // the menu date we last sent an evening-before email for
   lastDailyMorningDate?: string;   // the menu date we last sent a morning-of email for
+  lastMonthlyNutritionMonth?: string; // YYYY-MM of the month last sent a nutrition recap email for
 }
 
 export interface OrderDetail {
