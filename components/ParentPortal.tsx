@@ -4091,7 +4091,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     <>
                         {daysInWeek.length === 0 ? (
                             <div className="text-center py-12 p-8 bg-white dark:bg-stone-850 rounded-[2.5rem] border border-stone-100 dark:border-stone-800 max-w-lg mx-auto shadow-sm mt-4">
-                                <div className="text-4xl mb-4">📅</div>
+                                <Mascot pose="menu" size={120} className="mx-auto mb-3" alt="" />
                                 <h3 className="text-lg font-black text-stone-800 dark:text-stone-200 font-display">No Available Dates This Week</h3>
                                 <p className="text-xs text-stone-400 dark:text-stone-500 mt-2 mb-6">All dates for this week are in the past or the weekend is active. Rest up, and plan ahead for next week!</p>
                                 <button
@@ -4105,6 +4105,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </div>
                         ) : (
                             <>
+                                {/* Whole week with no menu published → one friendly mascot banner above
+                                    the grid (rather than a mascot in every empty day cell). */}
+                                {!daysInWeek.some(d => getDailyMenuIds(formatDateKey(d)).length > 0) && (
+                                    <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 shadow-sm px-6 py-5 mb-6 animate-in fade-in">
+                                        <Mascot pose="menu" size={92} className="shrink-0" alt="" />
+                                        <div>
+                                            <h3 className="text-lg font-black text-stone-800 dark:text-stone-200 font-display">Menu's still cooking 🍳</h3>
+                                            <p className="text-sm text-stone-400 dark:text-stone-500 font-medium mt-0.5">We haven't published this week's menu yet — check back soon, or use the arrows to peek at another week.</p>
+                                        </div>
+                                    </div>
+                                )}
                                 {/* DESKTOP: Spacious 5-column grid view */}
                                 <div className="hidden sm:grid sm:grid-cols-5 gap-6 animate-in fade-in zoom-in-95">
                                     {daysInWeek.map((day, idx) => {
