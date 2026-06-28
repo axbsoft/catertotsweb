@@ -98,7 +98,9 @@ export const MenuNutritionLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuI
     if (!confirm(`Generate nutrition for ${targets.length} item${targets.length === 1 ? '' : 's'} with AI?`)) return;
     setBulkBusy(true); setBulkMsg('');
     let done = 0, failed = 0;
-    const BATCH = 20; // stay within the endpoint's per-request rate window
+    const BATCH = 8; // small batches keep each AI call well under the 60s function limit
+                     // (a big 20-dish JSON could ride into a platform 502) and preserve
+                     // partial progress — each completed batch is saved before the next.
     try {
       const t = await token();
       for (let i = 0; i < targets.length; i += BATCH) {

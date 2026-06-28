@@ -118,7 +118,7 @@ async function openaiCompatJson(cfg: AiConfig, provider: "openai" | "openrouter"
   if (provider === "openai") bodyObj.response_format = { type: "json_object" };
   const headers: any = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
   if (provider === "openrouter") { headers["HTTP-Referer"] = "https://app.catertots.com"; headers["X-Title"] = "CaterTots"; }
-  const r = await fetch(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(bodyObj) });
+  const r = await fetchT(`${base}/chat/completions`, { method: "POST", headers, body: JSON.stringify(bodyObj) }, 50000, PROVIDER_LABEL[provider]);
   if (!r.ok) await fail(PROVIDER_LABEL[provider], r);
   const d = await r.json();
   return { json: extractJson(d?.choices?.[0]?.message?.content || "{}"), model };
@@ -130,7 +130,7 @@ async function anthropicJson(cfg: AiConfig, system: string, userText: string, im
   const model = cfg.models.anthropic;
   const content: any[] = [{ type: "text", text: userText }];
   imgs.forEach(im => content.push({ type: "image", source: { type: "base64", media_type: im.mime, data: im.b64 } }));
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await fetchT("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -140,7 +140,7 @@ async function anthropicJson(cfg: AiConfig, system: string, userText: string, im
       system: `${system}\n\nRespond with ONLY the JSON object — no markdown, no commentary.`,
       messages: [{ role: "user", content }],
     }),
-  });
+  }, 50000, "Claude");
   if (!r.ok) await fail("Claude", r);
   const d = await r.json();
   const text = Array.isArray(d?.content) ? d.content.map((c: any) => c?.text || "").join("") : "";
@@ -153,7 +153,7 @@ async function geminiJson(cfg: AiConfig, system: string, userText: string, imgs:
   const model = cfg.models.gemini;
   const parts: any[] = [{ text: userText }];
   imgs.forEach(im => parts.push({ inline_data: { mime_type: im.mime, data: im.b64 } }));
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+  const r = await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -161,7 +161,7 @@ async function geminiJson(cfg: AiConfig, system: string, userText: string, imgs:
       contents: [{ role: "user", parts }],
       generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 4096 },
     }),
-  });
+  }, 50000, "Gemini");
   if (!r.ok) await fail("Gemini", r);
   const d = await r.json();
   const text = d?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text || "").join("") || "";
