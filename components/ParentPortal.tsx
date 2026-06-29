@@ -318,6 +318,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [currentMonth, setCurrentMonth] = useState(new Date()); // Acts as "Focused Date"
   const [calendarView, setCalendarView] = useState<'month' | 'week' | 'list'>('week');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [studentPickerOpen, setStudentPickerOpen] = useState(false); // v3 header student dropdown
   // V2 ordering experience (opt-in beta toggle, per device). When on, the planner
   // renders the new three-pane "Build a Lunch" layout instead of the classic calendar.
   const [plannerV2, setPlannerV2] = useState<boolean>(() => { try { return localStorage.getItem('ct_planner_v2') === '1'; } catch { return false; } });
@@ -800,12 +801,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // Colour-coded chips (small thumbnail + name) for an order's sides / drink / family
   // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
   // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
-  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean } = {}) => {
+  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean; big?: boolean } = {}) => {
       const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
       (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
       if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
       if (order.familyTrayId) { const it = menuItems.find(i => i.id === order.familyTrayId); if (it) chips.push({ item: it, kind: 'tray' }); }
       if (chips.length === 0) return null;
+      // Per-category fallback emoji so an item with no photo (e.g. drinks) still reads.
+      const fallback: Record<string, string> = { side: '🥗', drink: '🥤', tray: '🍱' };
       // Compact, label-free variant for tight spaces (week cards): just thumbnails with a
       // category-colored ring, so the card isn't cluttered with text tags.
       if (opts.imagesOnly) {
@@ -813,7 +816,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return (
               <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
                   {chips.map((c, i) => (
-                      <img key={i} src={c.item.image} alt={c.item.name} title={c.item.name} className={`w-7 h-7 rounded-full object-cover ring-2 bg-white shrink-0 ${ring[c.kind]}`} />
+                      c.item.image
+                        ? <img key={i} src={c.item.image} alt={c.item.name} title={c.item.name} className={`w-7 h-7 rounded-full object-cover ring-2 bg-white shrink-0 ${ring[c.kind]}`} />
+                        : <span key={i} title={c.item.name} className={`w-7 h-7 rounded-full ring-2 bg-white shrink-0 flex items-center justify-center text-sm ${ring[c.kind]}`}>{fallback[c.kind]}</span>
                   ))}
               </div>
           );
@@ -823,12 +828,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           drink: 'bg-sky-50 border-sky-100 text-sky-700',
           tray: 'bg-rose-50 border-rose-100 text-rose-700',
       };
+      const imgSize = opts.big ? 'w-9 h-9' : 'w-6 h-6';
       return (
           <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
               {chips.map((c, i) => (
-                  <span key={i} className={`flex items-center gap-1.5 border rounded-xl pl-1 pr-2 py-0.5 ${color[c.kind]}`}>
-                      <img src={c.item.image} alt="" className="w-6 h-6 rounded-lg object-cover bg-white/60 shrink-0" />
-                      <span className="text-[10px] font-bold">{c.item.name}</span>
+                  <span key={i} className={`flex items-center gap-2 border rounded-xl pl-1 pr-3 ${opts.big ? 'py-1' : 'py-0.5'} ${color[c.kind]}`}>
+                      {c.item.image
+                        ? <img src={c.item.image} alt="" className={`${imgSize} rounded-lg object-cover bg-white/60 shrink-0`} />
+                        : <span className={`${imgSize} rounded-lg bg-white/70 flex items-center justify-center shrink-0 ${opts.big ? 'text-base' : 'text-sm'}`}>{fallback[c.kind]}</span>}
+                      <span className={`${opts.big ? 'text-[12px]' : 'text-[10px]'} font-bold`}>{c.item.name}</span>
                   </span>
               ))}
           </div>
@@ -3335,25 +3343,40 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     const chip = (d: Date) => {
                         const ds = formatDateKey(d); const on = dateStr === ds;
                         const bday = !!celebrationFor(activeStudent?.id, ds);
-                        const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                        const order = orders.find(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                        const w = getDayWindow(ds);
+                        const hasEntrees = getDailyMenu(d).filter(i => i.category === 'entree').filter(e => !isHidden(e.id)).length > 0;
+                        const orderable = !order && w === 'normal' && hasEntrees;
+                        const img = order ? findItem(order.entreeId)?.image : undefined;
+                        const frame = on ? 'border-brand-green bg-emerald-50 ring-2 ring-emerald-100 -translate-y-0.5 shadow-md shadow-brand-green/10'
+                            : order ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-300 hover:-translate-y-0.5'
+                            : orderable ? 'border-stone-200 bg-white hover:border-brand-green/40 hover:-translate-y-0.5'
+                            : 'border-stone-100 bg-stone-50';
+                        const dim = !order && !orderable && !on;
                         return (
-                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
-                                <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                                {hasOrder && <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
-                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
+                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-2xl border p-2 flex flex-col items-center text-center transition-all ${frame}`}>
+                                {bday && <span className="absolute top-1 right-1 text-xs leading-none">🎂</span>}
+                                <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                <span className={`text-xl font-black font-display leading-none mt-0.5 ${dim ? 'text-stone-300' : 'text-stone-800'}`}>{d.getDate()}</span>
+                                <span className="h-7 mt-1 flex items-center justify-center">
+                                    {order
+                                        ? (img ? <img src={img} alt="" className="w-7 h-7 rounded-full object-cover ring-2 ring-emerald-300" /> : <span className="w-2 h-2 rounded-full bg-brand-red" />)
+                                        : orderable ? <span className="text-[9px] font-black uppercase tracking-wide text-brand-green">＋ Order</span>
+                                        : <span className="text-stone-200 text-[10px] font-black">·</span>}
+                                </span>
                             </button>
                         );
                     };
-                    // All weekdays flow inline (wrapping across 2–3 lines) so they fill the
-                    // width instead of one short row per week.
+                    // All weekdays as equal tiles that fill the width (auto-fill grid).
                     return (
                         <div className="mb-5">
                             {daysInMonth.length === 0
                                 ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
-                                : <div className="flex gap-2 flex-wrap">{daysInMonth.map(chip)}</div>}
+                                : <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(82px, 1fr))' }}>{daysInMonth.map(chip)}</div>}
                             <div className="flex items-center gap-4 pt-3 pl-1">
-                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
+                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2.5 h-2.5 rounded-full ring-2 ring-emerald-300 inline-block" /> Ordered</span>
+                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="text-brand-green text-[11px] font-black">＋</span> Available</span>
+                                <span className="ml-auto hidden sm:flex items-center gap-2 text-[11px] font-bold text-stone-400"><Mascot pose="menu" size={40} alt="" /> Tap a day to build lunch</span>
                             </div>
                         </div>
                     );
@@ -3522,19 +3545,44 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <div className="w-px h-6 bg-stone-200 mx-0.5" />
                                             <button onClick={() => { setQfStep(1); setViewMode('quick-fill'); }} title="Quick Fill" className="p-2 rounded-lg text-brand-red hover:bg-rose-50 hover:text-red-600 transition-all"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></button>
                                         </div>
-                                        {/* Kid selector (v1 pill look) */}
-                                        <div className="relative flex items-center gap-2 bg-white border border-stone-200 rounded-full pl-3 pr-7 py-2 shadow-sm">
-                                            <span className="w-2 h-2 rounded-full bg-brand-green shrink-0" />
-                                            <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="appearance-none bg-transparent font-black text-stone-800 text-sm outline-none cursor-pointer max-w-[8rem] truncate">
-                                                {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                            </select>
-                                            <svg className="w-4 h-4 text-stone-400 absolute right-2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
-                                        </div>
-                                        {/* Allergen badge + Add child (moved from the old banner) */}
+                                        {/* Allergen badge — names the actual allergens */}
                                         {(activeStudent?.allergies || []).length > 0 && (
-                                            <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-600 whitespace-nowrap">{activeStudent!.allergies!.length} allergen{activeStudent!.allergies!.length === 1 ? '' : 's'}</span>
+                                            <span title={`Allergies: ${activeStudent!.allergies!.join(', ')}`} className="text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-600 whitespace-nowrap max-w-[10rem] truncate">⚠ {activeStudent!.allergies!.join(', ')}</span>
                                         )}
-                                        <button onClick={() => setViewMode('onboarding')} title="Add a child" className="flex items-center gap-1 text-[12px] font-black text-brand-green bg-white border border-emerald-200 rounded-full px-3 py-2 hover:bg-emerald-50 transition-colors whitespace-nowrap shadow-sm"><span className="text-sm leading-none">＋</span> Add</button>
+                                        {/* Student picker dropdown */}
+                                        <div className="relative">
+                                            <button onClick={() => setStudentPickerOpen(o => !o)} className="flex items-center gap-2 bg-white border border-stone-200 rounded-full pl-3 pr-3 py-2 shadow-sm hover:border-stone-300 transition-colors">
+                                                <span className="w-2 h-2 rounded-full bg-brand-green shrink-0" />
+                                                <span className="font-black text-stone-800 text-sm max-w-[8rem] truncate">{activeStudent?.name || 'Select'}</span>
+                                                <svg className={`w-4 h-4 text-stone-400 transition-transform ${studentPickerOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                                            </button>
+                                            {studentPickerOpen && (
+                                                <>
+                                                    <div className="fixed inset-0 z-40" onClick={() => setStudentPickerOpen(false)} />
+                                                    <div className="absolute right-0 top-full mt-2 z-50 w-72 bg-white rounded-3xl shadow-2xl shadow-stone-300/50 border border-stone-100 p-3 animate-in fade-in slide-in-from-top-2">
+                                                        <p className="text-[11px] font-black uppercase tracking-widest text-stone-400 px-2 mb-2">Select student</p>
+                                                        <div className="space-y-1 max-h-72 overflow-y-auto custom-scrollbar">
+                                                            {students.map(s => {
+                                                                const on = s.id === selectedStudentId;
+                                                                const bday = birthdayCelebrations.some(c => c.studentId === s.id);
+                                                                return (
+                                                                    <button key={s.id} onClick={() => { setSelectedStudentId(s.id); setStudentPickerOpen(false); }} className={`w-full flex items-center gap-3 rounded-2xl px-2.5 py-2 text-left transition-colors ${on ? 'bg-emerald-50' : 'hover:bg-stone-50'}`}>
+                                                                        <span className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-sm shrink-0 ${on ? 'bg-brand-green text-white' : 'bg-stone-100 text-stone-500'}`}>{(s.name || '?').charAt(0).toUpperCase()}</span>
+                                                                        <span className="flex-1 min-w-0 font-black text-stone-800 text-sm truncate">{s.name}</span>
+                                                                        {bday && <span className="text-amber-400 text-base" title="Birthday coming up">★</span>}
+                                                                        {on && <svg className="w-4 h-4 text-brand-green shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                        <div className="flex items-center gap-2 mt-2 pt-2 border-t border-stone-100">
+                                                            <button onClick={() => { setStudentPickerOpen(false); setViewMode('edit-student'); }} className="flex-1 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 font-black uppercase text-[11px] tracking-widest transition-colors">Edit</button>
+                                                            <button onClick={() => { setStudentPickerOpen(false); setViewMode('onboarding'); }} className="flex-1 py-2.5 rounded-xl bg-brand-green hover:bg-brand-greenDark text-white font-black uppercase text-[11px] tracking-widest transition-colors">+ Add new</button>
+                                                        </div>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                                 {calendarEl}
@@ -3545,7 +3593,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                     <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">
                         {/* LEFT — build a lunch */}
                         <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-5 sm:p-6">
-                            {v3 && <h2 className="text-lg font-black text-stone-800 font-display mb-4">{selectedDay ? `${selectedDay.toLocaleDateString('en-US', { weekday: 'long' })}'s lunch` : 'Build a Lunch'}</h2>}
+                            {v3 && <h2 className="text-lg font-black text-stone-800 font-display mb-4 flex items-center gap-2"><Mascot pose="cheer" size={36} bob alt="" />{selectedDay ? `${selectedDay.toLocaleDateString('en-US', { weekday: 'long' })}'s lunch` : 'Build a Lunch'}</h2>}
                             {!v3 && (<>
                             <div className="flex items-center justify-between mb-3">
                                 <h2 className="text-lg font-black text-stone-800 font-display flex items-center gap-2">📅 Build a Lunch</h2>
@@ -3609,14 +3657,15 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     <div className="grid sm:grid-cols-3 gap-3 mb-6">
                                         {entrees.map(e => {
                                             const on = mealSelection.entreeId === e.id;
-                                            const unsafe = allergenConflicts(childAllergies, e).length > 0;
+                                            const conflicts = allergenConflicts(childAllergies, e);
+                                            const unsafe = conflicts.length > 0;
                                             return (
                                                 <button key={e.id} disabled={unsafe && !!activeStudent?.strictMode} onClick={() => handleSelectEntree(e.id)} className={`text-left rounded-2xl border-2 overflow-hidden transition-all relative ${on ? 'border-brand-green ring-2 ring-emerald-100' : 'border-stone-100 hover:border-stone-200'} ${unsafe && activeStudent?.strictMode ? 'opacity-50' : ''}`}>
                                                     {isFav(e.id) && <span className="absolute top-2 right-2 z-10 text-rose-500 text-lg drop-shadow">♥</span>}
                                                     <div className="h-28 bg-stone-100">{e.image && <img src={e.image} alt="" className="w-full h-full object-cover" />}</div>
                                                     <div className="p-3">
                                                         <p className="font-black text-stone-800 text-sm leading-tight">{e.name}</p>
-                                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{unsafe ? <span className="text-rose-500">⚠ Contains allergen</span> : ((e.tags || []).slice(0, 2).join(' · ') || ' ')}</p>
+                                                        <p className="text-[11px] font-bold text-stone-400 mt-0.5">{unsafe ? <span className="text-rose-500">⚠ Contains {conflicts.join(', ')}</span> : ((e.tags || []).slice(0, 2).join(' · ') || ' ')}</p>
                                                     </div>
                                                 </button>
                                             );
@@ -3680,14 +3729,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         return (
                                             <>
                                                 <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5 mt-2">4. Portion size</p>
-                                                <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 rounded-2xl mb-5 max-w-sm">
-                                                    {(['Junior', 'Regular', 'Super'] as const).map(p => {
-                                                        const on = (mealSelection.portionSize || 'Regular') === p;
-                                                        const offered = sizeOffered(p);
+                                                <div className="grid grid-cols-3 gap-2.5 mb-5 max-w-md">
+                                                    {([
+                                                        { id: 'Junior', emoji: '🐣', tag: 'Small', scale: 'text-2xl' },
+                                                        { id: 'Regular', emoji: '🍽️', tag: 'Just right', scale: 'text-3xl' },
+                                                        { id: 'Super', emoji: '🦖', tag: 'Big appetite', scale: 'text-4xl' },
+                                                    ] as const).map(p => {
+                                                        const on = (mealSelection.portionSize || 'Regular') === p.id;
+                                                        const offered = sizeOffered(p.id);
                                                         return (
-                                                            <button key={p} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors flex flex-col items-center leading-tight ${on ? 'bg-white shadow-sm text-brand-green' : offered ? 'text-stone-400 hover:text-stone-600' : 'text-stone-300 cursor-not-allowed'}`} title={offered ? undefined : 'Not offered for this item'}>
-                                                                <span>{p}</span>
-                                                                {selEntree && offered && <span className="text-[9px] font-bold text-stone-400 normal-case">${portionPrice(selEntree, p).toFixed(2)}</span>}
+                                                            <button key={p.id} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p.id }))} title={offered ? undefined : 'Not offered for this item'} className={`relative rounded-2xl border-2 p-3 flex flex-col items-center text-center transition-all ${on ? 'border-brand-green bg-emerald-50 ring-2 ring-emerald-100 -translate-y-0.5 shadow-md shadow-brand-green/10' : offered ? 'border-stone-100 bg-white hover:border-stone-200 hover:-translate-y-0.5' : 'border-stone-100 bg-stone-50 opacity-50 cursor-not-allowed'}`}>
+                                                                {on && <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-brand-green text-white text-[9px] flex items-center justify-center">✓</span>}
+                                                                <span className={`${p.scale} leading-none mb-1`}>{p.emoji}</span>
+                                                                <span className={`text-[11px] font-black uppercase tracking-wide ${on ? 'text-brand-green' : 'text-stone-600'}`}>{p.id}</span>
+                                                                <span className="text-[9px] font-bold text-stone-400 leading-tight">{p.tag}</span>
+                                                                {selEntree && offered && <span className={`text-[11px] font-black mt-1 ${on ? 'text-brand-green' : 'text-stone-500'}`}>${portionPrice(selEntree, p.id).toFixed(2)}</span>}
                                                             </button>
                                                         );
                                                     })}
@@ -3728,7 +3784,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {v3 ? (
                           <div className="lg:sticky lg:top-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-6">
-                                <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Order Summary</h3>
+                                <h3 className="flex items-center justify-center gap-2 text-sm font-black text-stone-800 uppercase tracking-widest mb-5"><Mascot pose="strong" size={32} alt="" />Order Summary</h3>
                                 {pending.length === 0 ? (
                                     <div className="text-center py-6">
                                         <Mascot pose="menu" size={92} className="mx-auto mb-3" alt="" />
@@ -3750,20 +3806,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 const eimg = findItem(o.entreeId)?.image;
                                                 return (
                                                     <div key={o.id} className="bg-white border border-stone-100 rounded-2xl p-3 shadow-sm">
-                                                        <div className="flex items-center gap-2.5">
-                                                            <div className="w-11 shrink-0 text-center bg-stone-50 rounded-xl py-1">
-                                                                <p className="text-[8px] font-black uppercase text-stone-400 leading-none">{od.toLocaleDateString('en-US', { month: 'short' })}</p>
-                                                                <p className="text-base font-black text-brand-red leading-tight">{od.getDate()}</p>
-                                                                <p className="text-[8px] font-black uppercase text-stone-400 leading-none">{od.toLocaleDateString('en-US', { weekday: 'short' })}</p>
+                                                        <div className="flex items-start gap-3">
+                                                            {/* Entrée photo is the focal point; the date sits as a small badge on it */}
+                                                            <div className="relative w-16 h-16 rounded-2xl bg-stone-100 overflow-hidden shrink-0">
+                                                                {eimg ? <img src={eimg} alt="" className="w-full h-full object-cover" /> : <span className="w-full h-full flex items-center justify-center text-2xl">🍱</span>}
+                                                                <span className="absolute bottom-0 inset-x-0 bg-white/90 backdrop-blur-sm text-center py-0.5">
+                                                                    <span className="text-[10px] font-black text-brand-red leading-none">{od.toLocaleDateString('en-US', { month: 'short' })} {od.getDate()}</span>
+                                                                </span>
                                                             </div>
-                                                            <div className="w-11 h-11 rounded-xl bg-stone-100 overflow-hidden shrink-0">{eimg && <img src={eimg} alt="" className="w-full h-full object-cover" />}</div>
                                                             <div className="flex-1 min-w-0">
-                                                                <div className="flex items-center gap-1.5 mb-0.5">
+                                                                <div className="flex items-center gap-1.5 mb-1">
                                                                     {child && <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">{child.name?.split(' ')[0]}</span>}
                                                                     <span className="text-[9px] font-black uppercase bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full">{portionShort(o.portionSize)}</span>
                                                                 </div>
-                                                                <p className="font-black text-stone-800 text-[13px] leading-tight truncate">{o.entreeName || nameOf(o.entreeId)}</p>
-                                                                <p className="font-black text-stone-700 text-sm">${(o.totalPrice || 0).toFixed(2)}</p>
+                                                                <p className="font-black text-stone-800 text-[12px] leading-snug">{o.entreeName || nameOf(o.entreeId)}</p>
+                                                                <p className="font-black text-stone-700 text-sm mt-0.5">${(o.totalPrice || 0).toFixed(2)}</p>
                                                             </div>
                                                             {isOrderEditable(o.date) && (
                                                                 <div className="flex flex-col gap-1 shrink-0">
@@ -3772,7 +3829,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 </div>
                                                             )}
                                                         </div>
-                                                        {(() => { const sc = renderSelectedChips(o); return sc ? <div className="mt-2 pl-[3.25rem]">{sc}</div> : null; })()}
+                                                        {(() => { const sc = renderSelectedChips(o, { big: true }); return sc ? <div className="mt-2.5">{sc}</div> : null; })()}
                                                     </div>
                                                 );
                                             })}
