@@ -3345,20 +3345,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </button>
                         );
                     };
-                    // daysInMonth is Mon–Fri in order; start a fresh row each Monday.
-                    const monthWeeks: Date[][] = [];
-                    daysInMonth.forEach(d => {
-                        if (d.getDay() === 1 || monthWeeks.length === 0) monthWeeks.push([d]);
-                        else monthWeeks[monthWeeks.length - 1].push(d);
-                    });
+                    // All weekdays flow inline (wrapping across 2–3 lines) so they fill the
+                    // width instead of one short row per week.
                     return (
-                        <div className="mb-5 space-y-2">
-                            {monthWeeks.length === 0
+                        <div className="mb-5">
+                            {daysInMonth.length === 0
                                 ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
-                                : monthWeeks.map((wk, wi) => (
-                                    <div key={wi} className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
-                                ))}
-                            <div className="flex items-center gap-4 pt-1 pl-1">
+                                : <div className="flex gap-2 flex-wrap">{daysInMonth.map(chip)}</div>}
+                            <div className="flex items-center gap-4 pt-3 pl-1">
                                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
                             </div>
                         </div>
@@ -3472,7 +3466,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         </div>
                     </div>
 
-                    {/* Student header */}
+                    {/* Student header — v3 folds the name/school/Add/allergens into the hero
+                        header below, so this banner only shows in v1/v2. */}
+                    {!v3 && (
                     <div className="bg-emerald-50/60 border border-emerald-100 rounded-3xl px-5 py-4 mb-5 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                             <div className="w-12 h-12 rounded-full bg-pink-400 text-white font-black text-lg flex items-center justify-center shrink-0">{initial}</div>
@@ -3494,6 +3490,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             <span className={`text-[11px] font-black px-2.5 py-1 rounded-full ${(activeStudent?.allergies || []).length ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-700'}`}>{(activeStudent?.allergies || []).length ? `${activeStudent!.allergies!.length} allergen${activeStudent!.allergies!.length === 1 ? '' : 's'}` : 'No allergies'}</span>
                         </div>
                     </div>
+                    )}
 
                     {/* v3: full-width hero header (date range + red arrows + view toggle) and the
                         calendar board run edge-to-edge above the builder grid. */}
@@ -3533,6 +3530,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             </select>
                                             <svg className="w-4 h-4 text-stone-400 absolute right-2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                                         </div>
+                                        {/* Allergen badge + Add child (moved from the old banner) */}
+                                        {(activeStudent?.allergies || []).length > 0 && (
+                                            <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-rose-100 text-rose-600 whitespace-nowrap">{activeStudent!.allergies!.length} allergen{activeStudent!.allergies!.length === 1 ? '' : 's'}</span>
+                                        )}
+                                        <button onClick={() => setViewMode('onboarding')} title="Add a child" className="flex items-center gap-1 text-[12px] font-black text-brand-green bg-white border border-emerald-200 rounded-full px-3 py-2 hover:bg-emerald-50 transition-colors whitespace-nowrap shadow-sm"><span className="text-sm leading-none">＋</span> Add</button>
                                     </div>
                                 </div>
                                 {calendarEl}
