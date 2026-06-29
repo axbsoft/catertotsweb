@@ -2077,13 +2077,17 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               {/* Loyalty rewards */}
               <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
 
-              {/* Wallet credit */}
-              <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2rem] p-6 shadow-xl shadow-green-900/20 text-white relative overflow-hidden">
-                  <div className="absolute -top-8 -right-8 w-40 h-40 bg-white/10 rounded-full"></div>
+              {/* Wallet credit — styled as a dark "credit card" so it reads distinctly from the green Rewards card */}
+              <div className="bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 rounded-[2rem] p-6 shadow-xl shadow-stone-900/30 text-white relative overflow-hidden">
+                  <div className="absolute -top-10 -right-10 w-44 h-44 bg-lime-400/10 rounded-full blur-xl"></div>
+                  <div className="absolute -bottom-12 -left-8 w-40 h-40 bg-brand-green/15 rounded-full blur-xl"></div>
                   <div className="relative z-10">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-white/70">💎 Wallet Credit</p>
+                      <div className="flex items-center justify-between">
+                          <p className="text-[10px] font-black uppercase tracking-widest text-lime-300/90">💎 Wallet Credit</p>
+                          <span className="text-[9px] font-black uppercase tracking-widest text-white/40">CaterTots</span>
+                      </div>
                       <p className="text-4xl font-black font-display leading-none mt-1">${(user.creditBalance || 0).toFixed(2)}</p>
-                      <p className="text-[11px] font-medium text-white/70 mt-1.5">Applied automatically at checkout</p>
+                      <p className="text-[11px] font-medium text-white/60 mt-1.5">Applied automatically at checkout</p>
                       <WalletTopUp userId={user.id} />
                       <RedeemGiftCard />
                       <button onClick={() => setViewMode('history')} className="mt-4 text-[11px] font-black uppercase tracking-widest text-white/80 hover:text-white transition-colors">View wallet history →</button>
@@ -2980,10 +2984,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                           )}
                       </div>
 
-                      {/* Add money to the wallet (pre-load credit + bonus) */}
-                      <WalletTopUp userId={user.id} />
-                      {/* Redeem a gift card into the wallet */}
-                      <RedeemGiftCard />
+                      {/* Top-up & gift-card redemption live on the Rewards & Wallet page now;
+                          History stays a clean ledger. */}
+                      <button
+                          onClick={() => setViewMode('rewards')}
+                          className="mt-4 w-full bg-white/15 hover:bg-white/25 text-white font-black rounded-xl py-2.5 uppercase text-[11px] tracking-widest transition-colors"
+                      >
+                          + Add money &amp; gift cards
+                      </button>
 
                       {walletOpen && (
                           <div className="mt-5 pt-4 border-t border-white/20 space-y-1 animate-in slide-in-from-top-2 max-h-72 overflow-y-auto custom-scrollbar">
