@@ -452,11 +452,30 @@ const App: React.FC = () => {
       signOut(auth);
   };
 
+  // Firestore rejects `undefined` field values and throws synchronously, which previously
+  // surfaced as "Error saving student" whenever a student had an unset optional field
+  // (e.g. no taste profile → palette: undefined). Strip undefined deeply before writing;
+  // with merge:true those keys are simply left untouched.
+  const deepStripUndefined = (val: any): any => {
+      if (Array.isArray(val)) return val.map(deepStripUndefined);
+      if (val && typeof val === 'object') {
+          const out: any = {};
+          for (const [k, v] of Object.entries(val)) {
+              if (v === undefined) continue;
+              out[k] = deepStripUndefined(v);
+          }
+          return out;
+      }
+      return val;
+  };
+
   const handleUpdateUser = (updates: Partial<User>) => {
       if (user) {
           const updated = { ...user, ...updates };
           setUser(updated);
-          setDoc(doc(db, 'users', user.id), updates, { merge: true });
+          setDoc(doc(db, 'users', user.id), deepStripUndefined(updates), { merge: true }).catch(err => {
+              console.error('Failed to persist user update:', err);
+          });
       }
   };
 
