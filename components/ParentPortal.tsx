@@ -1598,8 +1598,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 
           const existing = orders.find(o => o.studentId === student.id && o.date === dateStr && o.status !== 'cancelled');
           const subscribed = student.subscription?.status === 'active' && !isEmergency;
-          // Editing a meal that's ALREADY PAID (confirmed, non-subscription).
-          const isPaidEdit = !!existing && existing.status === 'confirmed' && !subscribed;
+          // Any FINALIZED order (confirmed, delivered, …) must be edited through the
+          // server, which reprices and writes with admin rights. A direct client write
+          // would be rejected by Firestore rules — owners may only edit a *pending* order
+          // (or revert a covered $0 confirmed meal back to pending to add a billable tray).
+          // This matters most for same-day EMERGENCY orders, where the student often
+          // already has a finalized meal for today and the per-day order id would collide.
+          const isCoveredRevert = !!existing && existing.status === 'confirmed' && (existing.totalPrice || 0) === 0;
+          const isPaidEdit = !!existing
+              && existing.status !== 'pending'
+              && existing.status !== 'cancelled'
+              && !subscribed
+              && !isCoveredRevert;
           const oldTotal = existing?.totalPrice || 0;
           const delta = total - oldTotal; // >0 costs more, <0 cheaper, 0 like-for-like
 
