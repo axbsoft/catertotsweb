@@ -23,6 +23,11 @@ import { db, auth } from '../lib/firebase';
 // Dietary tags parents can filter entrees by (matched against item.tags, case-insensitive).
 const DIETARY_FILTERS = ['Vegetarian', 'Vegan', 'Gluten Free', 'Dairy Free', 'Nut Free', 'Halal'];
 
+// Loyalty display constants (mirror api/_lib/loyalty.ts). Points are awarded
+// server-side at checkout — 10 per meal, 100 pts = $1 in rewards.
+const POINTS_PER_MEAL = 10;
+const POINTS_PER_DOLLAR = 100;
+
 // --- CUSTOM DROPDOWN COMPONENT ---
 interface CustomFoodSelectProps {
     value: string;
@@ -3461,6 +3466,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     {renderSelectedChips(order, { center: true, imagesOnly: true })}
                                                     <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1 mt-0.5">{order.entreeName || nameOf(order.entreeId)}</span>
                                                     <span className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>🛍 {order.status === 'pending' ? 'In bag' : 'Ordered'}</span>
+                                                    {/* Reward points: future tense while still in the cart */}
+                                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase tracking-wide text-amber-500">{order.status === 'pending' ? `Earns +${POINTS_PER_MEAL}` : `+${POINTS_PER_MEAL}`} ⭐</span>
                                                     {isOrderEditable(ds) && (
                                                         <div className="flex items-center gap-1.5 mt-1.5">
                                                             <button onClick={e => { e.stopPropagation(); setSelectedDay(d); }} className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
@@ -3927,6 +3934,20 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <span className="text-[10px] text-stone-400 font-black uppercase tracking-widest">Total Due</span>
                                             <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
                                         </div>
+
+                                        {/* Rewards nudge — points are earned at checkout (10/meal) */}
+                                        {(() => {
+                                            const earns = pending.length * POINTS_PER_MEAL;
+                                            if (earns <= 0) return null;
+                                            const after = (user.points || 0) + earns;
+                                            const toNextDollar = POINTS_PER_DOLLAR - (after % POINTS_PER_DOLLAR);
+                                            return (
+                                                <div className="mt-4 rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3">
+                                                    <p className="text-[12px] font-black text-amber-700 leading-snug">⭐ This order earns <b>+{earns} pts</b> — you'll have <b>{after}</b>.</p>
+                                                    <p className="text-[11px] font-bold text-amber-600/80 mt-0.5">{after >= POINTS_PER_DOLLAR ? `That's $${Math.floor(after / POINTS_PER_DOLLAR)} ready to redeem in Rewards.` : `Just ${toNextDollar} more pts for your first $1 reward.`}</p>
+                                                </div>
+                                            );
+                                        })()}
 
                                         <button onClick={handlePaymentProcessing} disabled={isProcessingPayment} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
                                             {isProcessingPayment && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
