@@ -3454,7 +3454,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                 );
             })();
             return (
-                <div className={`mt-2 animate-in fade-in ${v3 && pending.length > 0 ? 'pb-28' : 'pb-16'}`}>
+                <div className="mt-2 animate-in fade-in pb-16">
                     {/* Beta bar */}
                     <div className="flex items-center justify-between gap-3 mb-5 bg-violet-50 border border-violet-100 rounded-2xl px-4 py-2.5">
                         <p className="text-[13px] font-bold text-violet-700">✨ You're trying the <b>{v3 ? 'v3 ordering layout' : 'new ordering experience'}</b> (beta).</p>
@@ -3672,7 +3672,42 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         </>
                                     )}
 
-                                    {/* Total + add — hidden in v3 (the CTA lives in the Day Summary panel) */}
+                                    {/* v3: portion size + notes + total + Add to Cart live here under
+                                        the drink, so the whole meal is built on the left. */}
+                                    {v3 && (() => {
+                                        const selEntree = findItem(mealSelection.entreeId);
+                                        const sizeOffered = (p: PortionSize) => p === 'Regular' || !selEntree ? true : p === 'Junior' ? !!selEntree.juniorPrice : !!selEntree.superPrice;
+                                        return (
+                                            <>
+                                                <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5 mt-2">4. Portion size</p>
+                                                <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 rounded-2xl mb-5 max-w-sm">
+                                                    {(['Junior', 'Regular', 'Super'] as const).map(p => {
+                                                        const on = (mealSelection.portionSize || 'Regular') === p;
+                                                        const offered = sizeOffered(p);
+                                                        return (
+                                                            <button key={p} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors flex flex-col items-center leading-tight ${on ? 'bg-white shadow-sm text-brand-green' : offered ? 'text-stone-400 hover:text-stone-600' : 'text-stone-300 cursor-not-allowed'}`} title={offered ? undefined : 'Not offered for this item'}>
+                                                                <span>{p}</span>
+                                                                {selEntree && offered && <span className="text-[9px] font-bold text-stone-400 normal-case">${portionPrice(selEntree, p).toFixed(2)}</span>}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5">5. Special instructions <span className="text-stone-300 normal-case tracking-normal">· optional</span></p>
+                                                <textarea value={mealSelection.notes || ''} onChange={e => setMealSelection(s => ({ ...s, notes: e.target.value }))} rows={2} placeholder="Allergies, preferences, or a note for the kitchen…" className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-medium text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green resize-none mb-4" />
+                                                <div className="flex items-center justify-between gap-3 bg-stone-50 rounded-2xl p-4 mt-2">
+                                                    <div>
+                                                        <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Meal total</p>
+                                                        <p className="text-2xl font-black text-stone-800 font-display">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</p>
+                                                    </div>
+                                                    <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy} className="px-5 py-3.5 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+                                                        {existingDayOrder ? 'Update Lunch' : <><span className="text-base leading-none">＋</span> Add to Cart</>}
+                                                    </button>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
+
+                                    {/* Total + add — v2 only (v3's CTA is the block above) */}
                                     {!v3 && (
                                     <div className="flex items-center justify-between gap-3 bg-stone-50 rounded-2xl p-4 mt-2">
                                         <div>
@@ -3693,71 +3728,120 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {v3 ? (
                           <div className="lg:sticky lg:top-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-6">
-                                <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Day Summary</h3>
-                                {(() => {
-                                  // Nothing to build → show an empty state instead of a dead $0.00 form.
-                                  const canBuild = win !== 'closed' && entrees.length > 0;
-                                  if (!canBuild) {
+                                <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Order Summary</h3>
+                                {pending.length === 0 ? (
+                                    <div className="text-center py-6">
+                                        <Mascot pose="menu" size={92} className="mx-auto mb-3" alt="" />
+                                        <p className="font-black text-stone-700 text-sm">Your cart is empty</p>
+                                        <p className="text-[12px] font-medium text-stone-400 mt-1">Build a lunch on the left and tap <b>Add to Cart</b> — it'll show up here.</p>
+                                    </div>
+                                ) : (() => {
+                                    const couponDiscount = couponDiscountFor(pendingTotal);
+                                    const discountedSubtotal = Math.max(0, pendingTotal - couponDiscount);
+                                    const creditApplied = useCredits ? Math.min(user.creditBalance || 0, discountedSubtotal) : 0;
+                                    const totalDue = Math.max(0, discountedSubtotal - creditApplied);
                                     return (
-                                        <div className="text-center py-6">
-                                            <Mascot pose="menu" size={92} className="mx-auto mb-3" alt="" />
-                                            <p className="font-black text-stone-700 text-sm">{win === 'closed' ? 'Ordering is closed' : 'No menu this day'}</p>
-                                            <p className="text-[12px] font-medium text-stone-400 mt-1">{win === 'closed' ? 'The cutoff has passed for the selected day.' : 'Pick another day on the board to start a lunch.'}</p>
-                                            {pending.length > 0 && (
-                                                <div className="mt-5 rounded-2xl bg-stone-50 border border-stone-100 px-4 py-3">
-                                                    <p className="text-[11px] font-bold text-stone-500">🛍 {pending.length} lunch{pending.length === 1 ? '' : 'es'} in your cart · <b className="text-stone-700">${pendingTotal.toFixed(2)}</b></p>
+                                    <>
+                                        {/* Cart items as small cards */}
+                                        <div className="space-y-2 mb-4">
+                                            {pending.map(o => {
+                                                const od = new Date(o.date + 'T00:00:00');
+                                                const child = students.find(s => s.id === o.studentId);
+                                                const eimg = findItem(o.entreeId)?.image;
+                                                return (
+                                                    <div key={o.id} className="bg-white border border-stone-100 rounded-2xl p-3 shadow-sm">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <div className="w-11 shrink-0 text-center bg-stone-50 rounded-xl py-1">
+                                                                <p className="text-[8px] font-black uppercase text-stone-400 leading-none">{od.toLocaleDateString('en-US', { month: 'short' })}</p>
+                                                                <p className="text-base font-black text-brand-red leading-tight">{od.getDate()}</p>
+                                                                <p className="text-[8px] font-black uppercase text-stone-400 leading-none">{od.toLocaleDateString('en-US', { weekday: 'short' })}</p>
+                                                            </div>
+                                                            <div className="w-11 h-11 rounded-xl bg-stone-100 overflow-hidden shrink-0">{eimg && <img src={eimg} alt="" className="w-full h-full object-cover" />}</div>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-1.5 mb-0.5">
+                                                                    {child && <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">{child.name?.split(' ')[0]}</span>}
+                                                                    <span className="text-[9px] font-black uppercase bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full">{portionShort(o.portionSize)}</span>
+                                                                </div>
+                                                                <p className="font-black text-stone-800 text-[13px] leading-tight truncate">{o.entreeName || nameOf(o.entreeId)}</p>
+                                                                <p className="font-black text-stone-700 text-sm">${(o.totalPrice || 0).toFixed(2)}</p>
+                                                            </div>
+                                                            {isOrderEditable(o.date) && (
+                                                                <div className="flex flex-col gap-1 shrink-0">
+                                                                    <button onClick={() => { setSelectedStudentId(o.studentId); setSelectedDay(new Date(o.date + 'T00:00:00')); }} className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[9px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                                    <button onClick={() => onCancelOrder(o.id, false, true)} className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-brand-red hover:text-white text-brand-red text-[9px] font-black uppercase tracking-wider transition-colors">Remove</button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        {(() => { const sc = renderSelectedChips(o); return sc ? <div className="mt-2 pl-[3.25rem]">{sc}</div> : null; })()}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Wallet credit */}
+                                        {(user.creditBalance || 0) > 0 && (
+                                            <div className="flex items-center justify-between p-3 bg-emerald-50 rounded-2xl border border-emerald-100 mb-3">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">💎</div>
+                                                    <div>
+                                                        <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none">Wallet Credit</p>
+                                                        <p className="text-base font-black text-emerald-800 leading-tight">${(user.creditBalance || 0).toFixed(2)}</p>
+                                                    </div>
+                                                </div>
+                                                <label className="flex items-center cursor-pointer gap-2">
+                                                    <span className="font-bold text-emerald-700 text-[11px] uppercase tracking-wide">Apply</span>
+                                                    <div className="relative">
+                                                        <input type="checkbox" className="sr-only" checked={useCredits} onChange={e => setUseCredits(e.target.checked)} />
+                                                        <div className={`block w-9 h-5 rounded-full transition-colors ${useCredits ? 'bg-emerald-500' : 'bg-stone-300'}`}></div>
+                                                        <div className={`absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${useCredits ? 'translate-x-4' : ''}`}></div>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                        )}
+
+                                        {/* Promo code */}
+                                        <div className="mb-4">
+                                            {appliedCoupon && couponDiscount > 0 ? (
+                                                <div className="flex items-center justify-between p-3 bg-orange-50 rounded-2xl border border-orange-100">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 shrink-0">🎟️</div>
+                                                        <div className="min-w-0">
+                                                            <p className="text-[9px] font-black text-orange-600 uppercase tracking-widest leading-none">Promo applied</p>
+                                                            <p className="text-sm font-black text-orange-800 leading-tight truncate">{appliedCoupon.code}</p>
+                                                        </div>
+                                                    </div>
+                                                    <button onClick={handleRemoveCoupon} className="text-[10px] font-black uppercase tracking-wider text-orange-400 hover:text-brand-red px-2 shrink-0">Remove</button>
+                                                </div>
+                                            ) : (
+                                                <div>
+                                                    <div className="flex items-center gap-2">
+                                                        <input type="text" value={couponInput} onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(''); }} onKeyDown={e => { if (e.key === 'Enter') handleApplyCoupon(pendingTotal); }} placeholder="Promo code" className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-stone-800 text-sm font-bold uppercase tracking-wide outline-none focus:border-orange-300 focus:ring-2 focus:ring-orange-100 transition-all placeholder:normal-case placeholder:tracking-normal placeholder:text-stone-400" />
+                                                        <button onClick={() => handleApplyCoupon(pendingTotal)} disabled={couponChecking || !couponInput.trim()} className="shrink-0 px-4 py-2.5 bg-stone-800 text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-stone-900 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">{couponChecking ? '…' : 'Apply'}</button>
+                                                    </div>
+                                                    {couponError && <p className="text-[11px] font-bold text-rose-500 mt-1.5 px-1">{couponError}</p>}
                                                 </div>
                                             )}
                                         </div>
+
+                                        {/* Breakdown */}
+                                        <div className="space-y-2 text-sm border-t border-dashed border-stone-200 pt-4">
+                                            <div className="flex justify-between text-stone-500 font-bold"><span>Subtotal ({pending.length})</span><span className="text-stone-800">${pendingTotal.toFixed(2)}</span></div>
+                                            {couponDiscount > 0 && <div className="flex justify-between text-orange-600 font-bold"><span>Promo ({appliedCoupon?.code})</span><span>−${couponDiscount.toFixed(2)}</span></div>}
+                                            {creditApplied > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Wallet credit</span><span>−${creditApplied.toFixed(2)}</span></div>}
+                                        </div>
+                                        <div className="flex justify-between items-end pt-3 mt-3 border-t border-stone-100">
+                                            <span className="text-[10px] text-stone-400 font-black uppercase tracking-widest">Total Due</span>
+                                            <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
+                                        </div>
+
+                                        <button onClick={handlePaymentProcessing} disabled={isProcessingPayment} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
+                                            {isProcessingPayment && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                                            {isProcessingPayment ? 'Processing…' : (totalDue <= 0 ? 'Confirm Order' : `Confirm Order · $${totalDue.toFixed(2)}`)}
+                                        </button>
+                                        {paymentError && <p className="text-[11px] font-bold text-rose-500 text-center mt-2">{paymentError}</p>}
+                                        <p className="text-[11px] font-medium text-stone-400 text-center mt-2">🔒 Secure checkout · edit free until 11:30 PM the night before</p>
+                                    </>
                                     );
-                                  }
-                                  // Portion pricing: a size an item doesn't offer is disabled; offered sizes
-                                  // show their actual price for the selected entrée.
-                                  const selEntree = findItem(mealSelection.entreeId);
-                                  const sizeOffered = (p: PortionSize) => p === 'Regular' || !selEntree ? true : p === 'Junior' ? !!selEntree.juniorPrice : !!selEntree.superPrice;
-                                  return (
-                                  <>
-                                {/* Portion size */}
-                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Portion size</p>
-                                <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 rounded-2xl mb-5">
-                                    {(['Junior', 'Regular', 'Super'] as const).map(p => {
-                                        const on = (mealSelection.portionSize || 'Regular') === p;
-                                        const offered = sizeOffered(p);
-                                        return (
-                                            <button key={p} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors flex flex-col items-center leading-tight ${on ? 'bg-white shadow-sm text-brand-green' : offered ? 'text-stone-400 hover:text-stone-600' : 'text-stone-300 cursor-not-allowed'}`} title={offered ? undefined : 'Not offered for this item'}>
-                                                <span>{p}</span>
-                                                {selEntree && offered && <span className="text-[9px] font-bold text-stone-400 normal-case">${portionPrice(selEntree, p).toFixed(2)}</span>}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-
-                                {/* Allergy reminder — the child is chosen in the header now. */}
-                                {(activeStudent?.allergies || []).length > 0
-                                    ? <p className="text-[11px] font-bold text-rose-500 mb-5">⚠ {activeStudent?.name?.split(' ')[0]}'s allergies: {activeStudent!.allergies!.join(', ')}</p>
-                                    : <div className="mb-1" />}
-
-                                {/* Special instructions */}
-                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Special instructions</p>
-                                <textarea value={mealSelection.notes || ''} onChange={e => setMealSelection(s => ({ ...s, notes: e.target.value }))} rows={3} placeholder="Allergies, preferences, or a note for the kitchen…" className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-medium text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green resize-none mb-5" />
-
-                                <div className="border-t border-dashed border-stone-200 pt-4">
-                                    <div className="flex items-center justify-between mb-1"><span className="font-bold text-stone-500 text-sm">Meal</span><span className="font-black text-stone-700 text-sm">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</span></div>
-                                    <div className="flex items-center justify-between mt-3">
-                                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Est. total</span>
-                                        <span className="text-3xl font-black text-stone-800 font-display leading-none">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</span>
-                                    </div>
-                                    {pending.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-2 text-right">+ {pending.length} already in your cart (${pendingTotal.toFixed(2)})</p>}
-                                </div>
-
-                                <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                                    {existingDayOrder ? 'Update Lunch' : 'Add Lunch'}
-                                </button>
-                                {blockedByAllergy ? <p className="text-[11px] font-bold text-rose-500 text-center mt-2">⚠ Contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>
-                                  : !mealSelection.entreeId ? <p className="text-[11px] font-medium text-stone-400 text-center mt-2">Pick an entrée on the left to add this lunch.</p>
-                                  : null}
-                                  </>
-                                  );
                                 })()}
                             </div>
                           </div>
@@ -3811,22 +3895,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         )}
                     </div>
 
-                    {/* v3: sticky bottom cart bar — keeps the cart one tap away while the
-                        right column is the Day Summary editor. */}
-                    {v3 && pending.length > 0 && (
-                        <div className="fixed bottom-0 inset-x-0 z-30 px-4 pb-4 pointer-events-none">
-                            <div className="max-w-3xl mx-auto pointer-events-auto bg-stone-900 text-white rounded-2xl shadow-2xl shadow-black/30 flex items-center justify-between gap-3 pl-5 pr-3 py-3">
-                                <div className="min-w-0">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Your cart</p>
-                                    <p className="font-black text-sm leading-tight truncate">{pending.length} lunch{pending.length === 1 ? '' : 'es'} · ${pendingTotal.toFixed(2)}</p>
-                                </div>
-                                <button onClick={() => handlePaymentProcessing()} disabled={isProcessingPayment} className="shrink-0 px-5 py-3 bg-brand-green hover:bg-brand-greenDark rounded-xl font-black uppercase text-[11px] tracking-widest transition-colors flex items-center gap-2 disabled:opacity-50">
-                                    {isProcessingPayment && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
-                                    {isProcessingPayment ? 'Processing…' : <>Review &amp; checkout <span>›</span></>}
-                                </button>
-                            </div>
-                        </div>
-                    )}
+                    {/* (v3 cart + checkout now live in the right-hand Order Summary panel.) */}
 
                     {/* Your Orders */}
                     {scheduled.length > 0 && (
