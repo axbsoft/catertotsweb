@@ -86,9 +86,10 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
       setMsg('Asking the AI to read the calendar…');
       const t = await token();
       const r = await fetch('/api/menu/extract-calendar', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ images }) });
-      const d = await r.json().catch(() => ({}));
+      const raw = await r.text();
+      let d: any = {}; try { d = JSON.parse(raw); } catch { /* non-JSON (platform error page) */ }
       if (d?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
-      if (!r.ok) throw new Error(d?.error || `Extraction failed (${r.status}).`);
+      if (!r.ok) throw new Error(d?.error || `Extraction failed (${r.status}). ${raw.slice(0, 200)}`);
       const gotDays: ExtractedDay[] = Array.isArray(d?.days) ? d.days : [];
       if (!gotDays.length) throw new Error('No menu days were found in that PDF.');
       // Seed resolutions: auto-match where possible, else default to "create as entrée".
