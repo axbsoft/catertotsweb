@@ -3331,6 +3331,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
       return currentItems;
   };
+  // How many times each item is scheduled across the visible planner month (current
+  // context) — drives the "Added ×N" badge on library items.
+  const scheduledCounts = useMemo(() => {
+      const m: Record<string, number> = {};
+      plannerDays.forEach(day => { effectiveItemsForDate(formatDateKey(day)).forEach(id => { m[id] = (m[id] || 0) + 1; }); });
+      return m;
+  }, [plannerDays, menuSchedule, menuContext]);
   const addItemToDay = (itemId: string, day: Date): boolean => {
       const dateStr = formatDateKey(day);
       const items = effectiveItemsForDate(dateStr);
@@ -4301,6 +4308,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                         ? <p className="text-[8px] font-black uppercase tracking-wider text-violet-600 leading-none mt-0.5">Family Tray</p>
                                                                         : null}
                                                             </div>
+                                                            {(scheduledCounts[item.id] || 0) > 0 && (
+                                                                <span title={`Scheduled on ${scheduledCounts[item.id]} day${scheduledCounts[item.id] > 1 ? 's' : ''} this month`} className="ml-auto shrink-0 text-[8px] font-black uppercase tracking-wide bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">✓ Added{scheduledCounts[item.id] > 1 ? ` ×${scheduledCounts[item.id]}` : ''}</span>
+                                                            )}
                                                         </div>
                                                     ))}
                                                 </div>
