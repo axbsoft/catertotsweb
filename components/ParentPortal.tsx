@@ -3447,6 +3447,60 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 // ----- WEEK view: a single Mon–Fri week as large day cards + legend. -----
                                 const sunday = new Date(currentMonth); sunday.setDate(currentMonth.getDate() - currentMonth.getDay()); sunday.setHours(0, 0, 0, 0);
                                 const weekDays = [1, 2, 3, 4, 5].map(i => { const d = new Date(sunday); d.setDate(sunday.getDate() + i); return d; });
+
+                                // ----- v3 WEEK BOARD: a tall status column per weekday (Mon–Fri). -----
+                                if (v3) {
+                                    return (
+                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-5">
+                                            {weekDays.map(d => {
+                                                const ds = formatDateKey(d); const on = dateStr === ds;
+                                                const w = getDayWindow(ds);
+                                                const dayOff = !hasMenuScheduled(ds);
+                                                const order = orders.find(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                                                const bday = !!celebrationFor(activeStudent?.id, ds);
+                                                const emergency = w === 'emergency' && !order;
+                                                const orderable = !order && !dayOff && w === 'normal';
+                                                const closed = !order && !dayOff && w === 'closed';
+                                                let frame = 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-stone-300';
+                                                if (on && emergency) frame = 'border-brand-red bg-rose-50 dark:bg-rose-950/20 ring-2 ring-rose-100';
+                                                else if (on) frame = 'border-brand-green bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-100';
+                                                else if (emergency) frame = 'border-rose-200 bg-rose-50/40';
+                                                else if (order) frame = 'border-emerald-200 bg-emerald-50/40';
+                                                else if (dayOff || closed) frame = 'border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900';
+                                                const dimNum = (dayOff || closed) && !on;
+                                                return (
+                                                    <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-3xl border p-4 min-h-[180px] sm:min-h-[230px] flex flex-col items-center text-center transition-all ${frame}`}>
+                                                        <span className="block text-[10px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'long' })}</span>
+                                                        <span className={`block text-4xl font-black font-display leading-none mt-1 ${dimNum ? 'text-stone-300 dark:text-stone-600' : 'text-stone-800 dark:text-stone-100'}`}>{d.getDate()}</span>
+                                                        {bday && <span className="absolute top-2 right-2 text-sm leading-none">🎂</span>}
+                                                        <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5">
+                                                            {order ? (
+                                                                <>
+                                                                    <span className="text-2xl leading-none">🍱</span>
+                                                                    <span className="text-[12px] font-black text-stone-700 dark:text-stone-200 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
+                                                                    <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-600' : 'bg-emerald-100 text-emerald-700'}`}>{order.status === 'pending' ? 'In cart' : 'Ordered'}</span>
+                                                                </>
+                                                            ) : emergency ? (
+                                                                <>
+                                                                    <span className="w-10 h-10 rounded-full bg-rose-100 text-brand-red flex items-center justify-center text-lg animate-pulse">🚨</span>
+                                                                    <span className="text-[9px] font-black uppercase tracking-widest bg-brand-red text-white px-2.5 py-1 rounded-full">Emergency</span>
+                                                                    <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">Tap to order</span>
+                                                                </>
+                                                            ) : orderable ? (
+                                                                <span className={`text-[10px] font-black uppercase tracking-widest ${on ? 'text-brand-green' : 'text-stone-400'}`}>+ Order</span>
+                                                            ) : dayOff ? (
+                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">No lunch</span>
+                                                            ) : (
+                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">Closed</span>
+                                                            )}
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                }
+
                                 return (
                                     <div className="mb-5">
                                         <div className="grid grid-cols-5 gap-2 sm:gap-3">
