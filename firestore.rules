@@ -29,16 +29,21 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('schoolId', request.auth.uid);
     }
 
+    // --- SCHOOL DIRECTORY ---
+    // Public, non-sensitive school info (name, join code, meal certs, school-year dates)
+    // used by the signup "find your school" picker and the parent's school badge. Read by
+    // anyone (incl. logged-out signup); written by staff or the school admin for their own
+    // school. Keeps the full SCHOOL_ADMIN user doc (email/phone/address/Stripe/coords) private.
+    match /school_directory/{schoolId} {
+      allow read: if true;
+      allow write: if isStaff() || (hasRole('SCHOOL_ADMIN') && schoolId == mySchoolId());
+    }
+
     // --- USERS ---
     match /users/{userId} {
-      // A SIGNED-IN user may read school-admin profiles (the app validates a school
-      // code at signup by looking them up). Gated behind auth so these records —
-      // school name, school code, admin email — are NOT world-readable to anonymous
-      // visitors. (Follow-up: move the public bits to a dedicated directory doc so
-      // only non-sensitive fields are exposed.)
-      allow read: if isOwner(userId)
-                  || isStaff()
-                  || (isSignedIn() && resource != null && resource.data.role == 'SCHOOL_ADMIN');
+      // Only the owner and staff may read a user doc. School-admin PUBLIC info is exposed
+      // via school_directory (above), so the full admin profile is no longer world-readable.
+      allow read: if isOwner(userId) || isStaff();
 
       allow create: if (isOwner(userId)
                         && request.resource.data.role == 'PARENT'

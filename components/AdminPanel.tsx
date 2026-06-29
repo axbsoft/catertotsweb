@@ -7,6 +7,7 @@ import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, o
 import { db, auth, storage } from '../lib/firebase';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { createNotification } from '../services/notificationService';
+import { ensureSchoolDirectory } from '../services/schoolService';
 import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '../services/lunchFundService';
 import { marketingService } from '../services/marketingService';
 import { reprintJob } from '../services/printService';
@@ -987,6 +988,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Customers Tab State
   const [users, setUsers] = useState<User[]>([]);
+  // Backfill/maintain the public school_directory from staff side: whenever the user list
+  // loads, upsert each school's directory entry (idempotent, once per id per session) so
+  // every school is findable at signup even before that admin logs in.
+  const dirSyncedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    users.forEach(u => {
+      if (u.role !== Role.SCHOOL_ADMIN || !u.schoolName || dirSyncedRef.current.has(u.id)) return;
+      dirSyncedRef.current.add(u.id);
+      ensureSchoolDirectory({ id: u.id, schoolName: u.schoolName, schoolCode: u.schoolCode, dietaryCertifications: u.dietaryCertifications, schoolYearStart: u.schoolYearStart, schoolYearEnd: u.schoolYearEnd });
+    });
+  }, [users]);
   const [userSearch, setUserSearch] = useState('');
   const [filterRole, setFilterRole] = useState<'ALL' | Role>('ALL');
   

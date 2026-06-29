@@ -5,6 +5,7 @@ import logo from '../src/assets/images/Webp.svg';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
 import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, PALETTE_OPTIONS, sortMenuForPalette, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
+import { listSchoolDirectory, getSchoolDirectoryEntry } from '../services/schoolService';
 import MembershipPage from './MembershipPage';
 import Announcements from './Announcements';
 import RewardsCard from './RewardsCard';
@@ -406,22 +407,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   useEffect(() => {
       const loadSchools = async () => {
           const loaded: {id: string, name: string, code: string}[] = [...SCHOOLS]; // Start with hardcoded
-          try {
-              const q = query(collection(db, 'users'), where('role', '==', 'SCHOOL_ADMIN'));
-              const snap = await getDocs(q);
-              snap.forEach(d => {
-                  const data = d.data();
-                  if (data.schoolName && data.schoolCode) {
-                      loaded.push({ 
-                          id: d.id, 
-                          name: data.schoolName, 
-                          code: data.schoolCode 
-                      });
-                  }
-              });
-          } catch (e) {
-              console.error("Error loading dynamic schools", e);
-          }
+          // Read the public school directory (not the full SCHOOL_ADMIN user docs).
+          const dir = await listSchoolDirectory();
+          dir.forEach(s => { if (s.name && s.code) loaded.push({ id: s.id, name: s.name, code: s.code }); });
           const unique = loaded.filter((v, i, a) => a.findIndex(t => t.code === v.code) === i);
           setAvailableSchools(unique);
       };
@@ -734,7 +722,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                       </>
                                   ) : (
                                       <>
-                                          <h4 className="font-black text-stone-800 text-lg font-display">How was it?</h4>
+                                          <Mascot pose="eating" size={96} className="mx-auto mb-1" alt="" />
+                                          <h4 className="font-black text-stone-800 text-lg font-display">How was lunch?</h4>
                                           <div className="flex justify-center gap-4 mt-3">
                                               {RATING_OPTIONS.map(opt => (
                                                   <button key={opt.v} onClick={() => { rateMeal(o, opt.v); setFbThanks(true); }} className="flex flex-col items-center gap-2 group">
@@ -897,13 +886,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           }
           if (activeStudent.schoolId) {
               try {
-                  const snap = await getDoc(doc(db, 'users', activeStudent.schoolId));
-                  if (snap.exists()) {
-                      const userData = snap.data() as User;
-                      setActiveSchoolName(userData.schoolName || 'Custom School');
-                  } else {
-                      setActiveSchoolName(activeStudent.schoolCode || 'Unknown School');
-                  }
+                  const entry = await getSchoolDirectoryEntry(activeStudent.schoolId);
+                  setActiveSchoolName(entry?.name || activeStudent.schoolCode || 'Unknown School');
               } catch (e) {
                   console.error("Error fetching school name", e);
                   setActiveSchoolName(activeStudent.schoolCode || 'Unknown School');
@@ -920,9 +904,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const loadSchool = async () => {
           if (!activeStudent?.schoolId) { setActiveSchoolBreak(false); setActiveSchoolDiet([]); return; }
           try {
-              const snap = await getDoc(doc(db, 'users', activeStudent.schoolId));
+              const s = await getSchoolDirectoryEntry(activeStudent.schoolId);
               if (cancelled) return;
-              const s = snap.exists() ? (snap.data() as User) : null;
               setActiveSchoolBreak(s ? isSchoolOnBreak(s.schoolYearStart, s.schoolYearEnd) : false);
               setActiveSchoolDiet(s?.dietaryCertifications || []);
           } catch {

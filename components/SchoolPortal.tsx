@@ -4,7 +4,7 @@ import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announ
 import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines, CARD_SURCHARGE_PCT, REMIT_TO } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
-import { validateSchoolCode } from '../services/schoolService';
+import { validateSchoolCode, ensureSchoolDirectory } from '../services/schoolService';
 import Announcements from './Announcements';
 import SchoolTeam from './SchoolTeam';
 import SchoolAgreementModal, { printAgreement } from './SchoolAgreement';
@@ -224,6 +224,21 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
       } catch { /* ignore */ }
   };
   useEffect(() => { loadAgreement(); }, [user?.id]);
+
+  // Keep this school's PUBLIC directory entry in sync (name/code/certs/year) so parents
+  // can find & verify it at signup without reading the full admin profile. Self-heals
+  // existing schools on login and updates whenever these fields change.
+  useEffect(() => {
+    if (!user.schoolName) return;
+    ensureSchoolDirectory({
+      id: user.schoolId || user.id,
+      schoolName: user.schoolName,
+      schoolCode: user.schoolCode,
+      dietaryCertifications: user.dietaryCertifications,
+      schoolYearStart: user.schoolYearStart,
+      schoolYearEnd: user.schoolYearEnd,
+    });
+  }, [user.id, user.schoolId, user.schoolName, user.schoolCode, user.schoolYearStart, user.schoolYearEnd, JSON.stringify(user.dietaryCertifications || [])]);
   const signAgreement = async (signerName: string, signerTitle: string) => {
       setSigningAgreement(true);
       try {
