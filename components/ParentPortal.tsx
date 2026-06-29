@@ -3403,8 +3403,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5">
                                             {order ? (
                                                 <>
-                                                    <div className="w-16 h-16 rounded-full bg-stone-100 overflow-hidden shrink-0 mb-0.5">{img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="w-full h-full flex items-center justify-center text-2xl">🍱</span>}</div>
-                                                    <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
+                                                    {img ? <img src={img} alt="" className="w-16 h-16 rounded-full object-cover shadow-sm bg-white border-2 border-white shrink-0" /> : <div className="w-16 h-16 rounded-full bg-stone-100 flex items-center justify-center text-2xl shrink-0">🍱</div>}
+                                                    {/* Sides & drink as v1 ringed photo circles */}
+                                                    {renderSelectedChips(order, { center: true, imagesOnly: true })}
+                                                    <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1 mt-0.5">{order.entreeName || nameOf(order.entreeId)}</span>
                                                     <span className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>🛍 {order.status === 'pending' ? 'In bag' : 'Ordered'}</span>
                                                     {isOrderEditable(ds) && (
                                                         <div className="flex items-center gap-1.5 mt-1.5">
@@ -3480,7 +3482,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                            {students.length > 1 && (
+                            {/* Child picker lives in the calendar header now (v3); keep Add + allergens here. */}
+                            {!v3 && students.length > 1 && (
                                 <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="text-[12px] font-bold text-stone-600 bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 outline-none">
                                     {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                 </select>
@@ -3510,10 +3513,26 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         </div>
                                         <button onClick={() => nav(1)} className="w-11 h-11 rounded-full bg-brand-red hover:bg-red-600 text-white font-black flex items-center justify-center shadow-md shadow-red-500/20 transition-colors shrink-0">›</button>
                                     </div>
-                                    <div className="relative flex p-0.5 bg-stone-100 rounded-xl shrink-0">
-                                        {(['week', 'month'] as const).map(v => (
-                                            <button key={v} onClick={() => setCalendarView(v)} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${calendarView === v ? 'bg-white shadow-sm text-brand-green' : 'text-stone-400 hover:text-stone-600'}`}>{v}</button>
-                                        ))}
+                                    <div className="relative flex items-center gap-3 shrink-0">
+                                        {/* v1-style icon view switcher + quick fill */}
+                                        <div className="flex items-center gap-1 p-1 bg-stone-100 rounded-xl">
+                                            {[
+                                                { id: 'month', label: 'Month', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M3 10h18M8 3v4M16 3v4" /></svg> },
+                                                { id: 'week', label: 'Week', icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path strokeLinecap="round" d="M9 5v16M15 5v16" /></svg> },
+                                            ].map(it => (
+                                                <button key={it.id} onClick={() => setCalendarView(it.id as any)} title={it.label} className={`p-2 rounded-lg transition-all ${calendarView === it.id ? 'bg-brand-green text-white shadow-sm' : 'text-stone-400 hover:text-stone-600'}`}>{it.icon}</button>
+                                            ))}
+                                            <div className="w-px h-6 bg-stone-200 mx-0.5" />
+                                            <button onClick={() => { setQfStep(1); setViewMode('quick-fill'); }} title="Quick Fill" className="p-2 rounded-lg text-brand-red hover:bg-rose-50 hover:text-red-600 transition-all"><svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg></button>
+                                        </div>
+                                        {/* Kid selector (v1 pill look) */}
+                                        <div className="relative flex items-center gap-2 bg-white border border-stone-200 rounded-full pl-3 pr-7 py-2 shadow-sm">
+                                            <span className="w-2 h-2 rounded-full bg-brand-green shrink-0" />
+                                            <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="appearance-none bg-transparent font-black text-stone-800 text-sm outline-none cursor-pointer max-w-[8rem] truncate">
+                                                {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                            </select>
+                                            <svg className="w-4 h-4 text-stone-400 absolute right-2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                                        </div>
                                     </div>
                                 </div>
                                 {calendarEl}
@@ -3711,19 +3730,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                     })}
                                 </div>
 
-                                {/* Who it's for */}
-                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">This meal is for</p>
-                                {students.length > 1 ? (
-                                    <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green mb-2">
-                                        {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                    </select>
-                                ) : (
-                                    <div className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm mb-2">{activeStudent?.name || 'Your child'}</div>
-                                )}
-                                {(activeStudent?.allergies || []).length > 0 && (
-                                    <p className="text-[11px] font-bold text-rose-500 mb-5">⚠ Allergies on file: {activeStudent!.allergies!.join(', ')}</p>
-                                )}
-                                {(activeStudent?.allergies || []).length === 0 && <div className="mb-5" />}
+                                {/* Allergy reminder — the child is chosen in the header now. */}
+                                {(activeStudent?.allergies || []).length > 0
+                                    ? <p className="text-[11px] font-bold text-rose-500 mb-5">⚠ {activeStudent?.name?.split(' ')[0]}'s allergies: {activeStudent!.allergies!.join(', ')}</p>
+                                    : <div className="mb-1" />}
 
                                 {/* Special instructions */}
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Special instructions</p>
