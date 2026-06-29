@@ -3324,6 +3324,139 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             // In v3 the Day Summary CTA either adds a new lunch or updates the one already
             // pending/scheduled for this child on this day.
             const existingDayOrder = orders.find(o => o.studentId === activeStudent?.id && o.date === dateStr && o.status !== 'cancelled');
+            // The calendar (month chips / week board) is rendered as a value so it can sit
+            // in the left card (v2) or full-width above the grid (v3).
+            const calendarEl = (() => {
+                const today = new Date(); today.setHours(0, 0, 0, 0);
+
+                // ----- MONTH view: every weekday of the month as chips, grouped into
+                // week rows but WITHOUT the "Week of …" separators. -----
+                if (calendarView === 'month') {
+                    const chip = (d: Date) => {
+                        const ds = formatDateKey(d); const on = dateStr === ds;
+                        const bday = !!celebrationFor(activeStudent?.id, ds);
+                        const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                        return (
+                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
+                                <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                {hasOrder && <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
+                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
+                            </button>
+                        );
+                    };
+                    // daysInMonth is Mon–Fri in order; start a fresh row each Monday.
+                    const monthWeeks: Date[][] = [];
+                    daysInMonth.forEach(d => {
+                        if (d.getDay() === 1 || monthWeeks.length === 0) monthWeeks.push([d]);
+                        else monthWeeks[monthWeeks.length - 1].push(d);
+                    });
+                    return (
+                        <div className="mb-5 space-y-2">
+                            {monthWeeks.length === 0
+                                ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
+                                : monthWeeks.map((wk, wi) => (
+                                    <div key={wi} className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
+                                ))}
+                            <div className="flex items-center gap-4 pt-1 pl-1">
+                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
+                            </div>
+                        </div>
+                    );
+                }
+
+                // ----- WEEK view: a single Mon–Fri week as large day cards + legend. -----
+                const sunday = new Date(currentMonth); sunday.setDate(currentMonth.getDate() - currentMonth.getDay()); sunday.setHours(0, 0, 0, 0);
+                const weekDays = [1, 2, 3, 4, 5].map(i => { const d = new Date(sunday); d.setDate(sunday.getDate() + i); return d; });
+
+                // ----- v3 WEEK BOARD: a tall status column per weekday (Mon–Fri). -----
+                if (v3) {
+                    return (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-5">
+                            {weekDays.map(d => {
+                                const ds = formatDateKey(d); const on = dateStr === ds;
+                                const w = getDayWindow(ds);
+                                const order = orders.find(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                                const bday = !!celebrationFor(activeStudent?.id, ds);
+                                // A day is only truly orderable when its schedule actually has visible
+                                // entrées — a scheduled-but-empty day is "no lunch", not "+ Order".
+                                const dayEntrees = getDailyMenu(d).filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
+                                const emergency = w === 'emergency' && !order;
+                                const orderable = !order && w === 'normal' && dayEntrees.length > 0;
+                                // Past-cutoff with a real menu reads "Closed"; everything else (no menu,
+                                // holiday, weekend, menu-not-published) uses the shared empty-day label.
+                                const closedWithMenu = !order && !emergency && !orderable && w === 'closed' && hasMenuScheduled(ds);
+                                const emptyLabel = closedWithMenu ? 'Closed' : emptyDayLabel(d);
+                                const muted = !order && !emergency && !orderable;
+                                let frame = 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-stone-300 cursor-pointer';
+                                if (on && emergency) frame = 'border-brand-red bg-rose-50 dark:bg-rose-950/20 ring-2 ring-rose-100 cursor-pointer';
+                                else if (on) frame = 'border-brand-green bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-100 cursor-pointer';
+                                else if (emergency) frame = 'border-rose-200 bg-rose-50/40 cursor-pointer';
+                                else if (order) frame = 'border-emerald-200 bg-emerald-50/40 cursor-pointer';
+                                else if (muted) frame = 'border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 cursor-pointer';
+                                const img = order ? findItem(order.entreeId)?.image : undefined;
+                                return (
+                                    <div key={ds} onClick={() => setSelectedDay(d)} role="button" title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-3xl border p-4 min-h-[180px] sm:min-h-[230px] flex flex-col items-center text-center transition-all ${frame}`}>
+                                        <span className="block text-[10px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'long' })}</span>
+                                        <span className={`block text-4xl font-black font-display leading-none mt-1 ${muted && !on ? 'text-stone-300 dark:text-stone-600' : 'text-stone-800 dark:text-stone-100'}`}>{d.getDate()}</span>
+                                        {bday && <span className="absolute top-2 right-2 text-sm leading-none">🎂</span>}
+                                        <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5">
+                                            {order ? (
+                                                <>
+                                                    <div className="w-16 h-16 rounded-full bg-stone-100 overflow-hidden shrink-0 mb-0.5">{img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="w-full h-full flex items-center justify-center text-2xl">🍱</span>}</div>
+                                                    <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
+                                                    <span className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>🛍 {order.status === 'pending' ? 'In bag' : 'Ordered'}</span>
+                                                    {isOrderEditable(ds) && (
+                                                        <div className="flex items-center gap-1.5 mt-1.5">
+                                                            <button onClick={e => { e.stopPropagation(); setSelectedDay(d); }} className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                            <button onClick={e => { e.stopPropagation(); if (order.status === 'pending') onCancelOrder(order.id, false, true); else if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }} className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-brand-red hover:text-white text-brand-red text-[10px] font-black uppercase tracking-wider transition-colors">Remove</button>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : emergency ? (
+                                                <>
+                                                    <span className="w-10 h-10 rounded-full bg-rose-100 text-brand-red flex items-center justify-center text-lg animate-pulse">🚨</span>
+                                                    <span className="text-[9px] font-black uppercase tracking-widest bg-brand-red text-white px-2.5 py-1 rounded-full">Emergency</span>
+                                                    <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">Tap to order</span>
+                                                </>
+                                            ) : orderable ? (
+                                                <span className={`text-[10px] font-black uppercase tracking-widest ${on ? 'text-brand-green' : 'text-stone-400'}`}>+ Order</span>
+                                            ) : (
+                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">{emptyLabel}</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    );
+                }
+
+                return (
+                    <div className="mb-5">
+                        <div className="grid grid-cols-5 gap-2 sm:gap-3">
+                            {weekDays.map(d => {
+                                const ds = formatDateKey(d); const on = dateStr === ds;
+                                const isToday = d.getTime() === today.getTime();
+                                const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                                const bday = !!celebrationFor(activeStudent?.id, ds);
+                                return (
+                                    <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-2xl py-4 sm:py-5 text-center border transition-all ${on ? 'bg-brand-green text-white border-brand-green shadow-md shadow-brand-green/20' : `bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-700 ${isToday ? 'border-brand-green/50' : 'border-stone-200 dark:border-stone-700'}`}`}>
+                                        <span className="block text-[10px] sm:text-[11px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                        <span className="block text-lg sm:text-2xl font-black font-display mt-0.5 leading-none">{d.getDate()}</span>
+                                        {hasOrder && <span className={`absolute top-2 right-2 w-2 h-2 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
+                                        {bday && <span className="absolute top-1.5 left-1.5 text-[11px] leading-none">🎂</span>}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="flex items-center gap-4 mt-3 pl-1">
+                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
+                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-3 h-3 rounded-full border-2 border-brand-green/50" /> Today</span>
+                        </div>
+                    </div>
+                );
+            })();
             return (
                 <div className={`mt-2 animate-in fade-in ${v3 && pending.length > 0 ? 'pb-28' : 'pb-16'}`}>
                     {/* Beta bar */}
@@ -3359,9 +3492,40 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         </div>
                     </div>
 
+                    {/* v3: full-width hero header (date range + red arrows + view toggle) and the
+                        calendar board run edge-to-edge above the builder grid. */}
+                    {v3 && (() => {
+                        const yr = (calendarView === 'month' ? currentMonth : (daysInWeek[0] || currentMonth)).getFullYear();
+                        const nav = (dir: number) => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() + dir); else n.setDate(n.getDate() + dir * 7); return n; }); setSelectedDay(null); };
+                        return (
+                            <div className="mb-5">
+                                <div className="relative bg-white rounded-[2rem] border border-stone-100 shadow-sm px-5 sm:px-7 py-5 mb-5 flex items-center justify-between gap-4 overflow-hidden">
+                                    <div className="absolute -top-12 -right-10 w-44 h-44 bg-lime-100/60 rounded-full blur-2xl pointer-events-none" />
+                                    <div className="relative flex items-center gap-3 sm:gap-4 min-w-0">
+                                        <button onClick={() => nav(-1)} disabled={isPrevDisabled} className="w-11 h-11 rounded-full bg-brand-red hover:bg-red-600 disabled:opacity-30 text-white font-black flex items-center justify-center shadow-md shadow-red-500/20 transition-colors shrink-0">‹</button>
+                                        <div className="min-w-0">
+                                            <p className="text-[11px] font-black uppercase tracking-widest text-stone-400 leading-none">{yr}</p>
+                                            <h2 className="text-2xl sm:text-3xl font-black font-display text-stone-800 leading-none mt-1 truncate">{calendarView === 'month' ? currentMonth.toLocaleDateString('en-US', { month: 'long' }) : viewTitle}</h2>
+                                            <p className="text-[10px] font-black uppercase tracking-widest text-stone-400 mt-1 flex items-center gap-1 truncate"><span>📍</span>{activeStudent?.schoolName || activeSchoolName || 'School'}</p>
+                                        </div>
+                                        <button onClick={() => nav(1)} className="w-11 h-11 rounded-full bg-brand-red hover:bg-red-600 text-white font-black flex items-center justify-center shadow-md shadow-red-500/20 transition-colors shrink-0">›</button>
+                                    </div>
+                                    <div className="relative flex p-0.5 bg-stone-100 rounded-xl shrink-0">
+                                        {(['week', 'month'] as const).map(v => (
+                                            <button key={v} onClick={() => setCalendarView(v)} className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${calendarView === v ? 'bg-white shadow-sm text-brand-green' : 'text-stone-400 hover:text-stone-600'}`}>{v}</button>
+                                        ))}
+                                    </div>
+                                </div>
+                                {calendarEl}
+                            </div>
+                        );
+                    })()}
+
                     <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-5 items-start">
                         {/* LEFT — build a lunch */}
                         <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-5 sm:p-6">
+                            {v3 && <h2 className="text-lg font-black text-stone-800 font-display mb-4">{selectedDay ? `${selectedDay.toLocaleDateString('en-US', { weekday: 'long' })}'s lunch` : 'Build a Lunch'}</h2>}
+                            {!v3 && (<>
                             <div className="flex items-center justify-between mb-3">
                                 <h2 className="text-lg font-black text-stone-800 font-display flex items-center gap-2">📅 Build a Lunch</h2>
                                 <div className="flex p-0.5 bg-stone-100 rounded-xl">
@@ -3376,6 +3540,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 <span className="text-sm font-black text-stone-700">{calendarView === 'month' ? currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : `Week of ${viewTitle}`}</span>
                                 <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() + 1); else n.setDate(n.getDate() + 7); return n; }); setSelectedDay(null); }} className="w-8 h-8 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-500 font-black flex items-center justify-center">›</button>
                             </div>
+                            </>)}
                             {/* Mascot moment — Too celebrates a birthday or a lunch streak for the active child */}
                             {(() => {
                                 const firstName = activeStudent?.name?.split(' ')[0] || 'your child';
@@ -3405,137 +3570,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 }
                                 return null;
                             })()}
-                            {(() => {
-                                const today = new Date(); today.setHours(0, 0, 0, 0);
-
-                                // ----- MONTH view: every weekday of the month as chips, grouped into
-                                // week rows but WITHOUT the "Week of …" separators. -----
-                                if (calendarView === 'month') {
-                                    const chip = (d: Date) => {
-                                        const ds = formatDateKey(d); const on = dateStr === ds;
-                                        const bday = !!celebrationFor(activeStudent?.id, ds);
-                                        const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
-                                        return (
-                                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
-                                                <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                                                {hasOrder && <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
-                                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
-                                            </button>
-                                        );
-                                    };
-                                    // daysInMonth is Mon–Fri in order; start a fresh row each Monday.
-                                    const monthWeeks: Date[][] = [];
-                                    daysInMonth.forEach(d => {
-                                        if (d.getDay() === 1 || monthWeeks.length === 0) monthWeeks.push([d]);
-                                        else monthWeeks[monthWeeks.length - 1].push(d);
-                                    });
-                                    return (
-                                        <div className="mb-5 space-y-2">
-                                            {monthWeeks.length === 0
-                                                ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
-                                                : monthWeeks.map((wk, wi) => (
-                                                    <div key={wi} className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
-                                                ))}
-                                            <div className="flex items-center gap-4 pt-1 pl-1">
-                                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
-                                            </div>
-                                        </div>
-                                    );
-                                }
-
-                                // ----- WEEK view: a single Mon–Fri week as large day cards + legend. -----
-                                const sunday = new Date(currentMonth); sunday.setDate(currentMonth.getDate() - currentMonth.getDay()); sunday.setHours(0, 0, 0, 0);
-                                const weekDays = [1, 2, 3, 4, 5].map(i => { const d = new Date(sunday); d.setDate(sunday.getDate() + i); return d; });
-
-                                // ----- v3 WEEK BOARD: a tall status column per weekday (Mon–Fri). -----
-                                if (v3) {
-                                    return (
-                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-5">
-                                            {weekDays.map(d => {
-                                                const ds = formatDateKey(d); const on = dateStr === ds;
-                                                const w = getDayWindow(ds);
-                                                const order = orders.find(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
-                                                const bday = !!celebrationFor(activeStudent?.id, ds);
-                                                // A day is only truly orderable when its schedule actually has visible
-                                                // entrées — a scheduled-but-empty day is "no lunch", not "+ Order".
-                                                const dayEntrees = getDailyMenu(d).filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
-                                                const emergency = w === 'emergency' && !order;
-                                                const orderable = !order && w === 'normal' && dayEntrees.length > 0;
-                                                // Past-cutoff with a real menu reads "Closed"; everything else (no menu,
-                                                // holiday, weekend, menu-not-published) uses the shared empty-day label.
-                                                const closedWithMenu = !order && !emergency && !orderable && w === 'closed' && hasMenuScheduled(ds);
-                                                const emptyLabel = closedWithMenu ? 'Closed' : emptyDayLabel(d);
-                                                const muted = !order && !emergency && !orderable;
-                                                let frame = 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-stone-300 cursor-pointer';
-                                                if (on && emergency) frame = 'border-brand-red bg-rose-50 dark:bg-rose-950/20 ring-2 ring-rose-100 cursor-pointer';
-                                                else if (on) frame = 'border-brand-green bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-100 cursor-pointer';
-                                                else if (emergency) frame = 'border-rose-200 bg-rose-50/40 cursor-pointer';
-                                                else if (order) frame = 'border-emerald-200 bg-emerald-50/40 cursor-pointer';
-                                                else if (muted) frame = 'border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 cursor-pointer';
-                                                const img = order ? findItem(order.entreeId)?.image : undefined;
-                                                return (
-                                                    <div key={ds} onClick={() => setSelectedDay(d)} role="button" title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-3xl border p-4 min-h-[180px] sm:min-h-[230px] flex flex-col items-center text-center transition-all ${frame}`}>
-                                                        <span className="block text-[10px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'long' })}</span>
-                                                        <span className={`block text-4xl font-black font-display leading-none mt-1 ${muted && !on ? 'text-stone-300 dark:text-stone-600' : 'text-stone-800 dark:text-stone-100'}`}>{d.getDate()}</span>
-                                                        {bday && <span className="absolute top-2 right-2 text-sm leading-none">🎂</span>}
-                                                        <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5">
-                                                            {order ? (
-                                                                <>
-                                                                    <div className="w-16 h-16 rounded-full bg-stone-100 overflow-hidden shrink-0 mb-0.5">{img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="w-full h-full flex items-center justify-center text-2xl">🍱</span>}</div>
-                                                                    <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
-                                                                    <span className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>🛍 {order.status === 'pending' ? 'In bag' : 'Ordered'}</span>
-                                                                    {isOrderEditable(ds) && (
-                                                                        <div className="flex items-center gap-1.5 mt-1.5">
-                                                                            <button onClick={e => { e.stopPropagation(); setSelectedDay(d); }} className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
-                                                                            <button onClick={e => { e.stopPropagation(); if (order.status === 'pending') onCancelOrder(order.id, false, true); else if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }} className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-brand-red hover:text-white text-brand-red text-[10px] font-black uppercase tracking-wider transition-colors">Remove</button>
-                                                                        </div>
-                                                                    )}
-                                                                </>
-                                                            ) : emergency ? (
-                                                                <>
-                                                                    <span className="w-10 h-10 rounded-full bg-rose-100 text-brand-red flex items-center justify-center text-lg animate-pulse">🚨</span>
-                                                                    <span className="text-[9px] font-black uppercase tracking-widest bg-brand-red text-white px-2.5 py-1 rounded-full">Emergency</span>
-                                                                    <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">Tap to order</span>
-                                                                </>
-                                                            ) : orderable ? (
-                                                                <span className={`text-[10px] font-black uppercase tracking-widest ${on ? 'text-brand-green' : 'text-stone-400'}`}>+ Order</span>
-                                                            ) : (
-                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">{emptyLabel}</span>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    );
-                                }
-
-                                return (
-                                    <div className="mb-5">
-                                        <div className="grid grid-cols-5 gap-2 sm:gap-3">
-                                            {weekDays.map(d => {
-                                                const ds = formatDateKey(d); const on = dateStr === ds;
-                                                const isToday = d.getTime() === today.getTime();
-                                                const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
-                                                const bday = !!celebrationFor(activeStudent?.id, ds);
-                                                return (
-                                                    <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-2xl py-4 sm:py-5 text-center border transition-all ${on ? 'bg-brand-green text-white border-brand-green shadow-md shadow-brand-green/20' : `bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-700 ${isToday ? 'border-brand-green/50' : 'border-stone-200 dark:border-stone-700'}`}`}>
-                                                        <span className="block text-[10px] sm:text-[11px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                        <span className="block text-lg sm:text-2xl font-black font-display mt-0.5 leading-none">{d.getDate()}</span>
-                                                        {hasOrder && <span className={`absolute top-2 right-2 w-2 h-2 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
-                                                        {bday && <span className="absolute top-1.5 left-1.5 text-[11px] leading-none">🎂</span>}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <div className="flex items-center gap-4 mt-3 pl-1">
-                                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
-                                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-3 h-3 rounded-full border-2 border-brand-green/50" /> Today</span>
-                                        </div>
-                                    </div>
-                                );
-                            })()}
+                            {!v3 && calendarEl}
 
                             {win === 'closed' ? (
                                 <p className="text-center text-stone-400 font-bold py-10">Ordering is closed for this day.</p>
