@@ -3935,16 +3935,19 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <span className="text-3xl font-black text-stone-800 font-display leading-none">${totalDue.toFixed(2)}</span>
                                         </div>
 
-                                        {/* Rewards nudge — points are earned at checkout (10/meal) */}
+                                        {/* Rewards nudge — points are earned at checkout (10/meal), even on
+                                            membership-covered $0 meals. */}
                                         {(() => {
                                             const earns = pending.length * POINTS_PER_MEAL;
                                             if (earns <= 0) return null;
                                             const after = (user.points || 0) + earns;
                                             const toNextDollar = POINTS_PER_DOLLAR - (after % POINTS_PER_DOLLAR);
+                                            // Members checking out covered meals still earn — clarify what points buy.
+                                            const covered = totalDue <= 0 && pending.some(o => o.subscription);
                                             return (
                                                 <div className="mt-4 rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3">
-                                                    <p className="text-[12px] font-black text-amber-700 leading-snug">⭐ This order earns <b>+{earns} pts</b> — you'll have <b>{after}</b>.</p>
-                                                    <p className="text-[11px] font-bold text-amber-600/80 mt-0.5">{after >= POINTS_PER_DOLLAR ? `That's $${Math.floor(after / POINTS_PER_DOLLAR)} ready to redeem in Rewards.` : `Just ${toNextDollar} more pts for your first $1 reward.`}</p>
+                                                    <p className="text-[12px] font-black text-amber-700 leading-snug">⭐ {covered ? 'Covered — and still earns' : 'This order earns'} <b>+{earns} pts</b> — you'll have <b>{after}</b>.</p>
+                                                    <p className="text-[11px] font-bold text-amber-600/80 mt-0.5">{covered ? 'Points become wallet credit for trays, upgrades & treats.' : (after >= POINTS_PER_DOLLAR ? `That's $${Math.floor(after / POINTS_PER_DOLLAR)} ready to redeem in Rewards.` : `Just ${toNextDollar} more pts for your first $1 reward.`)}</p>
                                                 </div>
                                             );
                                         })()}
