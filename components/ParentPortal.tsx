@@ -183,6 +183,14 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 }) => {
   const students = user.students || [];
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
+  // Bumped when the header Rewards icon asks to open the catalog; first switch to the
+  // planner so the RewardsCard is mounted, then signal it to open.
+  const [rewardsOpenSignal, setRewardsOpenSignal] = useState(0);
+  useEffect(() => {
+    const open = () => { setViewMode('planner'); setRewardsOpenSignal(s => s + 1); };
+    window.addEventListener('catertots:open-rewards', open);
+    return () => window.removeEventListener('catertots:open-rewards', open);
+  }, []);
   
   // Student Dropdown State
   const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
@@ -3547,7 +3555,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                      Always shown (even at 0 pts) so new families discover the rewards store and
                      see what they're working toward. */}
                  <div className="mb-6">
-                     <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
+                     <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} openSignal={rewardsOpenSignal} />
                  </div>
                  {/* Pay it forward — community Lunch Fund impact (hidden until the fund has money) */}
                  <LunchFundCard />

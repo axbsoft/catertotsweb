@@ -6,6 +6,7 @@ import { sendPasswordResetEmail, updateEmail } from 'firebase/auth';
 import { stripeService } from '../services/stripeService';
 import { uploadAvatar } from '../services/chatService';
 import SupportChat from './SupportChat';
+import { LOYALTY_REWARDS } from '../shared/loyaltyCatalog';
 import SupportInboxButton from './SupportInboxButton';
 import PushOptIn from './PushOptIn';
 import PushSettings from './PushSettings';
@@ -114,9 +115,11 @@ const Layout: React.FC<LayoutProps> = ({
   });
   const [codeCopied, setCodeCopied] = useState(false);
   const [isBellOpen, setIsBellOpen] = useState(false);
+  const [isRewardsOpen, setIsRewardsOpen] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const avatarFileRef = useRef<HTMLInputElement>(null);
   const bellRef = useRef<HTMLDivElement>(null);
+  const rewardsRef = useRef<HTMLDivElement>(null);
 
   const onPickAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -129,6 +132,12 @@ const Layout: React.FC<LayoutProps> = ({
   };
   const unreadCount = notifications.filter(n => !n.read).length;
 
+  // Rewards / wallet quick-view (parents).
+  const rewardsPoints = user.points || 0;
+  const walletCredit = user.creditBalance || 0;
+  const CHEAPEST_REWARD = Math.min(...LOYALTY_REWARDS.map(r => r.cost));
+  const canRedeem = rewardsPoints >= CHEAPEST_REWARD;
+
   // Close the notification dropdown on outside click.
   useEffect(() => {
     if (!isBellOpen) return;
@@ -138,6 +147,16 @@ const Layout: React.FC<LayoutProps> = ({
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [isBellOpen]);
+
+  // Close the rewards popover on outside click.
+  useEffect(() => {
+    if (!isRewardsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (rewardsRef.current && !rewardsRef.current.contains(e.target as Node)) setIsRewardsOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [isRewardsOpen]);
 
   const timeAgo = (iso?: string): string => {
     if (!iso) return '';
@@ -374,6 +393,51 @@ const Layout: React.FC<LayoutProps> = ({
       {item.icon && <span className="shrink-0">{item.icon}</span>}
       {item.label}
     </button>
+  );
+
+  // Rewards + wallet quick-view (parents) — sits next to the chat bubble.
+  const rewardsEl = (
+    <div className="relative" ref={rewardsRef}>
+      <button
+        onClick={() => setIsRewardsOpen(o => !o)}
+        className="relative w-11 h-11 rounded-2xl bg-stone-100 hover:bg-stone-200 dark:bg-stone-700 dark:hover:bg-stone-600 text-stone-600 dark:text-stone-200 flex items-center justify-center transition-colors"
+        title="CaterTots Rewards & wallet"
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.5a.562.562 0 011.04 0l2.06 4.18 4.61.67c.5.07.7.69.34 1.04l-3.34 3.25.79 4.59c.09.5-.44.88-.88.64L12 15.9l-4.12 2.16c-.45.24-.97-.14-.88-.64l.79-4.59-3.34-3.25c-.36-.35-.16-.97.34-1.04l4.61-.67L11.48 3.5z" /></svg>
+        {canRedeem && <span className="absolute -top-1 -right-1 w-3 h-3 bg-brand-green rounded-full border-2 border-white shadow-sm" />}
+      </button>
+
+      {isRewardsOpen && (
+        <div className="fixed left-1/2 -translate-x-1/2 top-20 w-[calc(100vw-1.5rem)] max-w-xs sm:absolute sm:left-auto sm:right-0 sm:translate-x-0 sm:top-full sm:mt-3 sm:w-72 bg-white dark:bg-stone-800 rounded-3xl shadow-xl border border-stone-100 dark:border-stone-700 z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+          <div className="px-5 py-4 bg-gradient-to-r from-brand-greenDark to-brand-green text-white">
+            <p className="font-black font-display leading-tight">CaterTots Rewards 🌟</p>
+          </div>
+          <div className="p-5 space-y-3">
+            <div className="flex items-end justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">Points</p>
+                <p className="text-2xl font-black text-stone-800 dark:text-white leading-none mt-1">{rewardsPoints.toLocaleString()} <span className="text-sm font-bold text-stone-400">pts</span></p>
+              </div>
+              <p className="text-sm font-bold text-stone-400">≈ ${(rewardsPoints / 100).toFixed(2)}</p>
+            </div>
+            <div className="flex items-end justify-between border-t border-stone-100 dark:border-stone-700 pt-3">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-stone-400">Wallet credit 💳</p>
+                <p className="text-2xl font-black text-brand-green leading-none mt-1">${walletCredit.toFixed(2)}</p>
+              </div>
+              <p className="text-[10px] font-bold text-stone-400 text-right max-w-[110px]">Applies automatically at checkout</p>
+            </div>
+            <button
+              onClick={() => { setIsRewardsOpen(false); window.dispatchEvent(new CustomEvent('catertots:open-rewards')); }}
+              className="w-full mt-1 px-4 py-2.5 rounded-2xl bg-brand-green hover:bg-brand-greenDark text-white font-black uppercase text-[11px] tracking-widest transition-colors"
+            >
+              {canRedeem ? '🎁 Spend points' : 'See rewards'}
+            </button>
+            {!canRedeem && <p className="text-[10px] font-bold text-stone-400 text-center">Earn 10 pts on every lunch.</p>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 
   // Notification bell (shared by the customer top bar and the internal top bar).
@@ -826,6 +890,7 @@ const Layout: React.FC<LayoutProps> = ({
             {/* Live-support chat: customers get the chat bubble; admins get the inbox bubble.
                 Kitchen staff handle no customer support, so they get neither. */}
             <SupportChat user={user} userRole={userRole} />
+            {userRole === Role.PARENT && rewardsEl}
             {(userRole as Role) !== Role.STAFF && <SupportInboxButton userRole={userRole} onOpen={() => onSetAdminView?.('support')} />}
 
             {bellEl}

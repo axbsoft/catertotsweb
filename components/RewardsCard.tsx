@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { redeemReward, LOYALTY_REWARDS, CHEAPEST_REWARD } from '../services/loyaltyService';
 
 // Parent-facing loyalty card: points balance, weekly streak, and a rewards catalog
 // (spend points on a free drink, side, treat, $-off, or a free lunch). Earning happens
 // server-side on order confirm; redeeming credits the wallet, and the balance updates
 // live via the user-doc subscription, so after a redeem we just show a toast.
-const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number }> = ({ points, streak, lifetime }) => {
+const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number; openSignal?: number }> = ({ points, streak, lifetime, openSignal }) => {
   const [open, setOpen] = useState(false);          // catalog modal
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Open the catalog when the header rewards icon asks for it (openSignal bumps).
+  useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
 
   const canRedeem = points >= CHEAPEST_REWARD;
   // Progress toward the first affordable reward (purely motivational).
