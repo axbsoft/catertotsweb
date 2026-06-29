@@ -768,6 +768,7 @@ const Layout: React.FC<LayoutProps> = ({
 
           <footer className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 text-center">
             <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
+            <p className="text-[11px] text-stone-400 font-bold mt-1.5"><a href="/privacy" className="hover:text-brand-green">Privacy</a> · <a href="/terms" className="hover:text-brand-green">Terms</a></p>
             <SystemStatusLink />
           </footer>
         </div>
@@ -905,6 +906,7 @@ const Layout: React.FC<LayoutProps> = ({
         <img src={logo} alt="CaterTots" className="h-9 w-auto object-contain mx-auto mb-2 dark:hidden" referrerPolicy="no-referrer" />
         <img src={logoKnockout} alt="CaterTots" className="hidden dark:block h-9 w-auto object-contain mx-auto mb-2" referrerPolicy="no-referrer" />
         <p className="text-xs text-stone-400 font-bold">Healthy school lunches, sorted. 🍎</p>
+        <p className="text-[11px] text-stone-400 font-bold mt-1.5"><a href="/privacy" className="hover:text-brand-green">Privacy</a> · <a href="/terms" className="hover:text-brand-green">Terms</a></p>
         <SystemStatusLink />
       </footer>
     </div>

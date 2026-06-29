@@ -9,6 +9,7 @@ import GiftRevealPage from './components/GiftReveal';
 import KitchenDisplay from './components/KitchenDisplay';
 import TimeKiosk from './components/TimeKiosk';
 import ForSchools from './components/ForSchools';
+import { PrivacyPolicy, Terms } from './components/Legal';
 import { autoEnablePush } from './services/pushService';
 import AuthPage from './components/AuthPage';
 // Role portals are code-split — a parent never downloads the admin panel (or recharts),
@@ -806,6 +807,9 @@ const App: React.FC = () => {
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/timeclock')) return <TimeKiosk />;
   // Public "digital sales room" for schools — marketing page, works logged-out.
   if (typeof window !== 'undefined' && window.location.pathname.startsWith('/for-schools')) return <ForSchools />;
+  // Public legal pages — works logged-out (linked from the footer + emails).
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/privacy')) return <PrivacyPolicy />;
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/terms')) return <Terms />;
 
   if (loading) return (
     <div className="h-screen flex flex-col items-center justify-center bg-stone-50 gap-3">
