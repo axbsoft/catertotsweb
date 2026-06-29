@@ -8,7 +8,7 @@ export enum Role {
   DRIVER = 'DRIVER' // Delivery driver — clocks in, runs the route, logs expenses
 }
 
-export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition' | 'help';
+export type ViewMode = 'planner' | 'onboarding' | 'menu-view' | 'edit-student' | 'history' | 'checkout' | 'membership' | 'quick-fill' | 'nutrition' | 'help' | 'rewards';
 export type AdminTab = 'dashboard' | 'kitchen' | 'drivers' | 'menu' | 'leads' | 'customers' | 'administration' | 'reports' | 'marketing' | 'support' | 'mytime' | 'integrations' | 'admin' | 'guide';
 export type PortionSize = 'Regular' | 'Junior' | 'Super';
 export type MealRating = 'liked' | 'neutral' | 'disliked';

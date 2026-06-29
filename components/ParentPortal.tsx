@@ -183,11 +183,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
 }) => {
   const students = user.students || [];
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
-  // Bumped when the header Rewards icon asks to open the catalog; first switch to the
-  // planner so the RewardsCard is mounted, then signal it to open.
-  const [rewardsOpenSignal, setRewardsOpenSignal] = useState(0);
+  // The header ⭐ Rewards icon opens the dedicated Rewards & Wallet page.
+  const [refCopied, setRefCopied] = useState(false);
   useEffect(() => {
-    const open = () => { setViewMode('planner'); setRewardsOpenSignal(s => s + 1); };
+    const open = () => setViewMode('rewards');
     window.addEventListener('catertots:open-rewards', open);
     return () => window.removeEventListener('catertots:open-rewards', open);
   }, []);
@@ -2064,6 +2063,55 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       );
   }
 
+  if (viewMode === 'rewards') {
+      const refLink = `${window.location.origin}/?ref=${user.id}`;
+      return (
+          <div className="max-w-2xl mx-auto w-full pt-6 pb-16 px-1 space-y-6 animate-in fade-in slide-in-from-bottom-4">
+              <div className="flex items-center gap-3">
+                  <button onClick={() => setViewMode('planner')} className="w-10 h-10 rounded-full bg-white dark:bg-stone-850 border border-stone-100 dark:border-stone-800 shadow-sm flex items-center justify-center text-stone-500 hover:text-brand-red hover:border-red-100 transition-colors shrink-0" title="Back">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                  </button>
+                  <h1 className="text-2xl font-black text-stone-800 dark:text-white font-display">Rewards &amp; Wallet</h1>
+              </div>
+
+              {/* Loyalty rewards */}
+              <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} />
+
+              {/* Wallet credit */}
+              <div className="bg-gradient-to-br from-brand-greenDark to-brand-green rounded-[2rem] p-6 shadow-xl shadow-green-900/20 text-white relative overflow-hidden">
+                  <div className="absolute -top-8 -right-8 w-40 h-40 bg-white/10 rounded-full"></div>
+                  <div className="relative z-10">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-white/70">💎 Wallet Credit</p>
+                      <p className="text-4xl font-black font-display leading-none mt-1">${(user.creditBalance || 0).toFixed(2)}</p>
+                      <p className="text-[11px] font-medium text-white/70 mt-1.5">Applied automatically at checkout</p>
+                      <WalletTopUp userId={user.id} />
+                      <RedeemGiftCard />
+                      <button onClick={() => setViewMode('history')} className="mt-4 text-[11px] font-black uppercase tracking-widest text-white/80 hover:text-white transition-colors">View wallet history →</button>
+                  </div>
+              </div>
+
+              {/* Affiliate / referral invites */}
+              <div className="bg-white dark:bg-stone-850 rounded-[2rem] border border-stone-100 dark:border-stone-800 shadow-sm p-6">
+                  <div className="flex items-center gap-2 mb-1">
+                      <span className="text-2xl">🤝</span>
+                      <h3 className="text-sm font-black text-stone-800 dark:text-stone-200 uppercase tracking-widest">Invite friends</h3>
+                  </div>
+                  <p className="text-sm text-stone-500 dark:text-stone-400 font-medium mb-4">Share your link — your friend gets <b className="text-brand-green">$5</b> off their first order, and you get <b className="text-brand-green">$10</b> in wallet credit once they order.</p>
+                  <div className="flex items-center gap-2">
+                      <input readOnly value={refLink} onFocus={e => e.currentTarget.select()} className="flex-1 min-w-0 bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl py-2.5 px-3 font-bold text-stone-700 dark:text-stone-300 text-sm outline-none" />
+                      <button onClick={() => { navigator.clipboard?.writeText(refLink).catch(() => {}); setRefCopied(true); setTimeout(() => setRefCopied(false), 2000); }} className="shrink-0 px-4 py-2.5 bg-brand-green hover:bg-brand-greenDark text-white font-black rounded-xl uppercase text-[11px] tracking-widest transition-colors">{refCopied ? 'Copied!' : 'Copy'}</button>
+                      {typeof navigator !== 'undefined' && (navigator as any).share && (
+                          <button onClick={() => (navigator as any).share({ title: 'CaterTots', text: 'Get $5 off school lunches with CaterTots!', url: refLink }).catch(() => {})} className="shrink-0 px-4 py-2.5 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 text-stone-600 dark:text-stone-300 font-black rounded-xl uppercase text-[11px] tracking-widest transition-colors">Share</button>
+                      )}
+                  </div>
+              </div>
+
+              {/* Pay it forward — community Lunch Fund */}
+              <LunchFundCard />
+          </div>
+      );
+  }
+
   if (viewMode === 'help') {
       return (
           <HelpCenter
@@ -3581,14 +3629,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                      onStartOrder={startFirstOrder}
                      onOpenHelp={() => setViewMode('help')}
                  />
-                 {/* Loyalty / rewards — points earned per confirmed lunch, redeemable for credit.
-                     Always shown (even at 0 pts) so new families discover the rewards store and
-                     see what they're working toward. */}
-                 <div className="mb-6">
-                     <RewardsCard points={user.points || 0} streak={user.streakCount || 0} lifetime={user.pointsLifetime || 0} openSignal={rewardsOpenSignal} />
-                 </div>
-                 {/* Pay it forward — community Lunch Fund impact (hidden until the fund has money) */}
-                 <LunchFundCard />
+                 {/* Loyalty rewards, wallet & referrals live on their own page now (⭐ icon) to
+                     keep the home calendar uncluttered. */}
                  {/* BIRTHDAY TREATS — a child's birthday is coming up; nudge to add their treat */}
                  {(() => {
                      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
