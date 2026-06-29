@@ -19,7 +19,7 @@ export interface AiConfig {
 
 const DEFAULT_MODELS: Record<string, string> = {
   openai: "gpt-4o-mini",
-  anthropic: "claude-3-5-sonnet-latest",
+  anthropic: "claude-sonnet-4-6",
   openrouter: "openai/gpt-4o-mini",
   gemini: "gemini-1.5-flash",
   straico: "openai/gpt-4o-mini",
