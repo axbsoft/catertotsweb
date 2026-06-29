@@ -801,7 +801,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // Colour-coded chips (small thumbnail + name) for an order's sides / drink / family
   // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
   // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
-  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean; big?: boolean } = {}) => {
+  const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean; big?: boolean; textOnly?: boolean } = {}) => {
       const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
       (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
       if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
@@ -809,6 +809,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       if (chips.length === 0) return null;
       // Per-category fallback emoji so an item with no photo (e.g. drinks) still reads.
       const fallback: Record<string, string> = { side: '🥗', drink: '🥤', tray: '🍱' };
+      const color: Record<string, string> = {
+          side: 'bg-lime-50 border-lime-100 text-lime-700',
+          drink: 'bg-sky-50 border-sky-100 text-sky-700',
+          tray: 'bg-rose-50 border-rose-100 text-rose-700',
+      };
+      // Tight, label-only colored tags (no photos) — used in the Order Summary.
+      if (opts.textOnly) {
+          return (
+              <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
+                  {chips.map((c, i) => (
+                      <span key={i} className={`border rounded-lg px-2 py-0.5 text-[11px] font-bold ${color[c.kind]}`}>{c.item.name}</span>
+                  ))}
+              </div>
+          );
+      }
       // Compact, label-free variant for tight spaces (week cards): just thumbnails with a
       // category-colored ring, so the card isn't cluttered with text tags.
       if (opts.imagesOnly) {
@@ -823,11 +838,6 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               </div>
           );
       }
-      const color: Record<string, string> = {
-          side: 'bg-lime-50 border-lime-100 text-lime-700',
-          drink: 'bg-sky-50 border-sky-100 text-sky-700',
-          tray: 'bg-rose-50 border-rose-100 text-rose-700',
-      };
       const imgSize = opts.big ? 'w-9 h-9' : 'w-6 h-6';
       return (
           <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
@@ -3367,16 +3377,23 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             </button>
                         );
                     };
-                    // All weekdays as equal tiles that fill the width (auto-fill grid).
+                    // All weekdays as equal tiles that fill the width (auto-fill grid). The
+                    // mascot tip is a grid item after the last day, so it sits in line with it.
                     return (
                         <div className="mb-5">
                             {daysInMonth.length === 0
                                 ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
-                                : <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(82px, 1fr))' }}>{daysInMonth.map(chip)}</div>}
+                                : (
+                                    <div className="grid gap-2 items-stretch" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(82px, 1fr))' }}>
+                                        {daysInMonth.map(chip)}
+                                        <div style={{ gridColumn: 'span 3' }} className="hidden sm:flex items-center justify-center gap-2 text-[12px] font-bold text-stone-400">
+                                            <Mascot pose="menu" size={52} bob alt="" /> Tap a day to build lunch
+                                        </div>
+                                    </div>
+                                )}
                             <div className="flex items-center gap-4 pt-3 pl-1">
                                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2.5 h-2.5 rounded-full ring-2 ring-emerald-300 inline-block" /> Ordered</span>
                                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="text-brand-green text-[11px] font-black">＋</span> Available</span>
-                                <span className="ml-auto hidden sm:flex items-center gap-2 text-[11px] font-bold text-stone-400"><Mascot pose="menu" size={40} alt="" /> Tap a day to build lunch</span>
                             </div>
                         </div>
                     );
@@ -3522,8 +3539,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         const nav = (dir: number) => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() + dir); else n.setDate(n.getDate() + dir * 7); return n; }); setSelectedDay(null); };
                         return (
                             <div className="mb-5">
-                                <div className="relative bg-white rounded-[2rem] border border-stone-100 shadow-sm px-5 sm:px-7 py-5 mb-5 flex items-center justify-between gap-4 overflow-hidden">
-                                    <div className="absolute -top-12 -right-10 w-44 h-44 bg-lime-100/60 rounded-full blur-2xl pointer-events-none" />
+                                <div className="relative bg-white rounded-[2rem] border border-stone-100 shadow-sm px-5 sm:px-7 py-5 mb-5 flex items-center justify-between gap-4">
+                                    {/* Decorative blob clipped in its own layer so the student dropdown isn't cut off */}
+                                    <div className="absolute inset-0 overflow-hidden rounded-[2rem] pointer-events-none"><div className="absolute -top-12 -right-10 w-44 h-44 bg-lime-100/60 rounded-full blur-2xl" /></div>
                                     <div className="relative flex items-center gap-3 sm:gap-4 min-w-0">
                                         <button onClick={() => nav(-1)} disabled={isPrevDisabled} className="w-11 h-11 rounded-full bg-brand-red hover:bg-red-600 disabled:opacity-30 text-white font-black flex items-center justify-center shadow-md shadow-red-500/20 transition-colors shrink-0">‹</button>
                                         <div className="min-w-0">
@@ -3731,16 +3749,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5 mt-2">4. Portion size</p>
                                                 <div className="grid grid-cols-3 gap-2.5 mb-5 max-w-md">
                                                     {([
-                                                        { id: 'Junior', emoji: '🐣', tag: 'Small', scale: 'text-2xl' },
-                                                        { id: 'Regular', emoji: '🍽️', tag: 'Just right', scale: 'text-3xl' },
-                                                        { id: 'Super', emoji: '🦖', tag: 'Big appetite', scale: 'text-4xl' },
+                                                        { id: 'Junior', pose: 'menu', size: 34, tag: 'Small' },
+                                                        { id: 'Regular', pose: 'welcome', size: 46, tag: 'Just right' },
+                                                        { id: 'Super', pose: 'strong', size: 58, tag: 'Big appetite' },
                                                     ] as const).map(p => {
                                                         const on = (mealSelection.portionSize || 'Regular') === p.id;
                                                         const offered = sizeOffered(p.id);
                                                         return (
                                                             <button key={p.id} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p.id }))} title={offered ? undefined : 'Not offered for this item'} className={`relative rounded-2xl border-2 p-3 flex flex-col items-center text-center transition-all ${on ? 'border-brand-green bg-emerald-50 ring-2 ring-emerald-100 -translate-y-0.5 shadow-md shadow-brand-green/10' : offered ? 'border-stone-100 bg-white hover:border-stone-200 hover:-translate-y-0.5' : 'border-stone-100 bg-stone-50 opacity-50 cursor-not-allowed'}`}>
-                                                                {on && <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-brand-green text-white text-[9px] flex items-center justify-center">✓</span>}
-                                                                <span className={`${p.scale} leading-none mb-1`}>{p.emoji}</span>
+                                                                {on && <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-brand-green text-white text-[9px] flex items-center justify-center z-10">✓</span>}
+                                                                <span className="h-16 flex items-end justify-center mb-1"><Mascot pose={p.pose} size={p.size} bob={on} alt="" /></span>
                                                                 <span className={`text-[11px] font-black uppercase tracking-wide ${on ? 'text-brand-green' : 'text-stone-600'}`}>{p.id}</span>
                                                                 <span className="text-[9px] font-bold text-stone-400 leading-tight">{p.tag}</span>
                                                                 {selEntree && offered && <span className={`text-[11px] font-black mt-1 ${on ? 'text-brand-green' : 'text-stone-500'}`}>${portionPrice(selEntree, p.id).toFixed(2)}</span>}
@@ -3784,7 +3802,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         {v3 ? (
                           <div className="lg:sticky lg:top-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-6">
-                                <h3 className="flex items-center justify-center gap-2 text-sm font-black text-stone-800 uppercase tracking-widest mb-5"><Mascot pose="strong" size={32} alt="" />Order Summary</h3>
+                                <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Order Summary</h3>
                                 {pending.length === 0 ? (
                                     <div className="text-center py-6">
                                         <Mascot pose="menu" size={92} className="mx-auto mb-3" alt="" />
@@ -3829,7 +3847,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 </div>
                                                             )}
                                                         </div>
-                                                        {(() => { const sc = renderSelectedChips(o, { big: true }); return sc ? <div className="mt-2.5">{sc}</div> : null; })()}
+                                                        {(() => { const sc = renderSelectedChips(o, { textOnly: true }); return sc ? <div className="mt-2.5">{sc}</div> : null; })()}
                                                     </div>
                                                 );
                                             })}
