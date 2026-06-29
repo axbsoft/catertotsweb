@@ -20,6 +20,7 @@ const MenuPdfImporter = lazy(() => import('./MenuPdfImporter'));
 const MenuCalendarImporter = lazy(() => import('./MenuCalendarImporter'));
 const MenuPhotoUploader = lazy(() => import('./MenuPhotoUploader'));
 const MenuMediaLibrary = lazy(() => import('./MenuMediaLibrary'));
+import RewardsCatalogEditor from './RewardsCatalogEditor';
 import ChatText from './ChatText';
 import MascotEmojiPicker from './MascotEmojiPicker';
 const ImageCropper = lazy(() => import('./ImageCropper'));
@@ -1284,7 +1285,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [expandedOrderMonths, setExpandedOrderMonths] = useState<Set<string>>(new Set());
 
   // --- MARKETING TAB STATE ---
-  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help'>('coupons');
+  const [marketingView, setMarketingView] = useState<'coupons' | 'announcements' | 'campaigns' | 'email' | 'help' | 'rewards'>('coupons');
   // Email blast composer (real email to a customer audience — announcements/operational).
   const [emailBlast, setEmailBlast] = useState<{ subject: string; body: string; audience: MarketingAudience; schoolIds: string[] }>({ subject: '', body: '', audience: 'all', schoolIds: [] });
   // Manual recipients — typed into the To/Cc fields, or added via a mail icon on a
@@ -7567,6 +7568,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             { id: 'campaigns', label: 'Notifications', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /> },
                             { id: 'email', label: 'Email Blast', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /> },
                             { id: 'help', label: 'Help Center', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /> },
+                            { id: 'rewards', label: 'Rewards', icon: <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.5a.562.562 0 011.04 0l2.06 4.18 4.61.67c.5.07.7.69.34 1.04l-3.34 3.25.79 4.59c.09.5-.44.88-.88.64L12 15.9l-4.12 2.16c-.45.24-.97-.14-.88-.64l.79-4.59-3.34-3.25c-.36-.35-.16-.97.34-1.04l4.61-.67L11.48 3.5z" /> },
                         ] as const).map(v => (
                             <button
                                 key={v.id}
@@ -7578,6 +7580,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         ))}
                     </div>
                 </div>
+
+                {/* REWARDS CATALOG */}
+                {marketingView === 'rewards' && <RewardsCatalogEditor />}
 
                 {/* COUPONS */}
                 {marketingView === 'coupons' && (

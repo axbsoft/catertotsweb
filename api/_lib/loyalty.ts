@@ -105,10 +105,33 @@ export interface RedeemResult {
 // forged. The catalog itself lives in shared/loyaltyCatalog so client + server share one
 // source of truth (imported and re-exported above).
 
+// Load the live, admin-editable catalog from app_config/loyalty (set in Marketing →
+// Rewards), falling back to the shared default. Normalised so a malformed doc can't
+// break redemption. This is the authoritative source for cost/credit.
+export async function getLoyaltyCatalog(adminSdk: any): Promise<LoyaltyReward[]> {
+  try {
+    const snap = await adminSdk.firestore().collection("app_config").doc("loyalty").get();
+    const arr = snap.exists ? (snap.data() as any)?.rewards : null;
+    if (Array.isArray(arr)) {
+      const clean = arr.map((r: any) => ({
+        id: String(r?.id || "").trim(),
+        emoji: String(r?.emoji || "🎁").slice(0, 8),
+        label: String(r?.label || "").slice(0, 60).trim(),
+        blurb: String(r?.blurb || "").slice(0, 140).trim(),
+        cost: Math.max(1, Math.round(Number(r?.cost) || 0)),
+        credit: Math.max(0, Math.round((Number(r?.credit) || 0) * 100) / 100),
+      })).filter((r: LoyaltyReward) => r.id && r.label && r.cost > 0);
+      if (clean.length) return clean;
+    }
+  } catch (e) { console.warn("getLoyaltyCatalog failed, using default:", e); }
+  return LOYALTY_REWARDS;
+}
+
 // Redeem a catalog reward by id. Server-authoritative: looks up the reward's real
 // cost/credit, debits points and credits the wallet atomically, then logs + notifies.
 export async function redeemReward(adminSdk: any, uid: string, rewardId: string): Promise<RedeemResult & { label: string }> {
-  const reward = LOYALTY_REWARDS.find((r) => r.id === rewardId);
+  const catalog = await getLoyaltyCatalog(adminSdk);
+  const reward = catalog.find((r) => r.id === rewardId);
   if (!reward) throw new Error("That reward isn't available.");
   const db = adminSdk.firestore();
   const userRef = db.collection("users").doc(uid);

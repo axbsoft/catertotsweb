@@ -38,3 +38,32 @@ const callRedeem = async (body: Record<string, unknown>): Promise<RedeemResult> 
 };
 
 export const redeemReward = (rewardId: string): Promise<RedeemResult> => callRedeem({ rewardId });
+
+// Live catalog (admin-editable via Marketing → Rewards). Falls back to the bundled
+// default so display never breaks.
+export const fetchLoyaltyCatalog = async (): Promise<import('../shared/loyaltyCatalog').LoyaltyReward[]> => {
+  try {
+    const resp = await fetch('/api/loyalty/catalog');
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && Array.isArray(data?.rewards) && data.rewards.length) return data.rewards;
+  } catch { /* fall through */ }
+  return LOYALTY_REWARDS;
+};
+
+// Save the catalog (staff/admin). Returns { ok, error? }.
+export const saveLoyaltyCatalog = async (rewards: import('../shared/loyaltyCatalog').LoyaltyReward[]): Promise<{ ok: boolean; error?: string; rewards?: any[] }> => {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { ok: false, error: 'Please sign in again.' };
+    const resp = await fetch('/api/loyalty/catalog', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ rewards }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) return { ok: false, error: data.error || 'Could not save the catalog.' };
+    return { ok: true, rewards: data.rewards };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Could not save the catalog.' };
+  }
+};
