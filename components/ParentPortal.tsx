@@ -328,6 +328,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
     window.addEventListener('ct:planner-v2', h as EventListener);
     return () => window.removeEventListener('ct:planner-v2', h as EventListener);
   }, []);
+  // v3 (experimental): same week layout, but the right column becomes a per-day "Day
+  // Summary" editor (portion / who / notes / total) and the cart drops to a sticky bottom
+  // bar. It reuses the entire v2 render block, so v3 implies v2.
+  const [plannerV3, setPlannerV3] = useState<boolean>(() => { try { return localStorage.getItem('ct_planner_v3') === '1'; } catch { return false; } });
+  const togglePlannerV3 = (on: boolean) => {
+    setPlannerV3(on);
+    try { localStorage.setItem('ct_planner_v3', on ? '1' : '0'); } catch { /* ignore */ }
+    // v3 builds on the v2 layout — make sure v2 is on when entering v3.
+    if (on) togglePlannerV2(true);
+  };
 
   // Opening a day's build-a-lunch should start at the top of the page (not wherever
   // the calendar was scrolled). Same when switching major views.
@@ -3310,12 +3320,21 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
             const sidesPicked = mealSelection.sideIds.length;
             const drinkIncluded = (() => { const dr = findItem(mealSelection.drinkId); return dr ? getPrice(dr) === 0 : false; })();
             const initial = (activeStudent?.name || '?').charAt(0).toUpperCase();
+            const v3 = plannerV3;
+            // In v3 the Day Summary CTA either adds a new lunch or updates the one already
+            // pending/scheduled for this child on this day.
+            const existingDayOrder = orders.find(o => o.studentId === activeStudent?.id && o.date === dateStr && o.status !== 'cancelled');
             return (
-                <div className="mt-2 animate-in fade-in pb-16">
+                <div className={`mt-2 animate-in fade-in ${v3 && pending.length > 0 ? 'pb-28' : 'pb-16'}`}>
                     {/* Beta bar */}
                     <div className="flex items-center justify-between gap-3 mb-5 bg-violet-50 border border-violet-100 rounded-2xl px-4 py-2.5">
-                        <p className="text-[13px] font-bold text-violet-700">✨ You're trying the <b>new ordering experience</b> (beta).</p>
-                        <button onClick={() => togglePlannerV2(false)} className="text-[11px] font-black uppercase tracking-wide text-violet-500 hover:text-violet-700 whitespace-nowrap">Switch to classic</button>
+                        <p className="text-[13px] font-bold text-violet-700">✨ You're trying the <b>{v3 ? 'v3 ordering layout' : 'new ordering experience'}</b> (beta).</p>
+                        <div className="flex items-center gap-3 shrink-0">
+                            {v3
+                                ? <button onClick={() => togglePlannerV3(false)} className="text-[11px] font-black uppercase tracking-wide text-violet-500 hover:text-violet-700 whitespace-nowrap">Back to v2</button>
+                                : <button onClick={() => togglePlannerV3(true)} className="text-[11px] font-black uppercase tracking-wide text-violet-600 hover:text-violet-800 whitespace-nowrap">Try v3 (Day Summary) →</button>}
+                            <button onClick={() => { togglePlannerV3(false); togglePlannerV2(false); }} className="text-[11px] font-black uppercase tracking-wide text-violet-500 hover:text-violet-700 whitespace-nowrap">Switch to classic</button>
+                        </div>
                     </div>
 
                     {/* Student header */}
@@ -3533,7 +3552,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         </>
                                     )}
 
-                                    {/* Total + add */}
+                                    {/* Total + add — hidden in v3 (the CTA lives in the Day Summary panel) */}
+                                    {!v3 && (
                                     <div className="flex items-center justify-between gap-3 bg-stone-50 rounded-2xl p-4 mt-2">
                                         <div>
                                             <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Meal total</p>
@@ -3543,12 +3563,59 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             <span className="text-base leading-none">＋</span> Add to Cart
                                         </button>
                                     </div>
+                                    )}
                                     {blockedByAllergy && <p className="text-[12px] font-bold text-rose-500 mt-2">⚠ This meal contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>}
                                 </>
                             )}
                         </div>
 
-                        {/* RIGHT — cart */}
+                        {/* RIGHT — v3: a per-day "Day Summary" editor; v2: the cross-day cart */}
+                        {v3 ? (
+                          <div className="lg:sticky lg:top-4">
+                            <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-6">
+                                <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Day Summary</h3>
+
+                                {/* Portion size */}
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Portion size</p>
+                                <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 rounded-2xl mb-5">
+                                    {(['Junior', 'Regular', 'Super'] as const).map(p => {
+                                        const on = (mealSelection.portionSize || 'Regular') === p;
+                                        return (
+                                            <button key={p} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${on ? 'bg-white shadow-sm text-brand-green' : 'text-stone-400 hover:text-stone-600'}`}>{p}</button>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Who it's for */}
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">This meal is for</p>
+                                {students.length > 1 ? (
+                                    <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green mb-5">
+                                        {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                    </select>
+                                ) : (
+                                    <div className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm mb-5">{activeStudent?.name || 'Your child'}</div>
+                                )}
+
+                                {/* Special instructions */}
+                                <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Special instructions</p>
+                                <textarea value={mealSelection.notes || ''} onChange={e => setMealSelection(s => ({ ...s, notes: e.target.value }))} rows={3} placeholder="Allergies, preferences, or a note for the kitchen…" className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-medium text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green resize-none mb-5" />
+
+                                <div className="border-t border-dashed border-stone-200 pt-4">
+                                    <div className="flex items-center justify-between mb-1"><span className="font-bold text-stone-500 text-sm">Meal</span><span className="font-black text-stone-700 text-sm">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</span></div>
+                                    <div className="flex items-center justify-between mt-3">
+                                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Est. total</span>
+                                        <span className="text-3xl font-black text-stone-800 font-display leading-none">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</span>
+                                    </div>
+                                </div>
+
+                                <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy || win === 'closed'} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                    {existingDayOrder ? 'Update Lunch' : 'Add Lunch'}
+                                </button>
+                                {blockedByAllergy && <p className="text-[11px] font-bold text-rose-500 text-center mt-2">⚠ Contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>}
+                                {win === 'closed' && <p className="text-[11px] font-medium text-stone-400 text-center mt-2">Ordering is closed for this day.</p>}
+                            </div>
+                          </div>
+                        ) : (
                         <div className="lg:sticky lg:top-4 space-y-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm overflow-hidden">
                                 <div className="bg-brand-green text-white px-5 py-3 flex items-center justify-between">
@@ -3595,7 +3662,25 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 )}
                             </div>
                         </div>
+                        )}
                     </div>
+
+                    {/* v3: sticky bottom cart bar — keeps the cart one tap away while the
+                        right column is the Day Summary editor. */}
+                    {v3 && pending.length > 0 && (
+                        <div className="fixed bottom-0 inset-x-0 z-30 px-4 pb-4 pointer-events-none">
+                            <div className="max-w-3xl mx-auto pointer-events-auto bg-stone-900 text-white rounded-2xl shadow-2xl shadow-black/30 flex items-center justify-between gap-3 pl-5 pr-3 py-3">
+                                <div className="min-w-0">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-white/50">Your cart</p>
+                                    <p className="font-black text-sm leading-tight truncate">{pending.length} lunch{pending.length === 1 ? '' : 'es'} · ${pendingTotal.toFixed(2)}</p>
+                                </div>
+                                <button onClick={() => handlePaymentProcessing()} disabled={isProcessingPayment} className="shrink-0 px-5 py-3 bg-brand-green hover:bg-brand-greenDark rounded-xl font-black uppercase text-[11px] tracking-widest transition-colors flex items-center gap-2 disabled:opacity-50">
+                                    {isProcessingPayment && <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>}
+                                    {isProcessingPayment ? 'Processing…' : <>Review &amp; checkout <span>›</span></>}
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Your Orders */}
                     {scheduled.length > 0 && (
