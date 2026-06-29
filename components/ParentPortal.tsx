@@ -3354,7 +3354,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                             {/* Period nav — arrows move between weeks (or months) */}
                             <div className="flex items-center justify-between mb-3">
                                 <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() - 1); else n.setDate(n.getDate() - 7); return n; }); setSelectedDay(null); }} className="w-8 h-8 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-500 font-black flex items-center justify-center">‹</button>
-                                <span className="text-sm font-black text-stone-700">{calendarView === 'month' ? currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : `Week of ${daysInWeek[0] ? daysInWeek[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}`}</span>
+                                <span className="text-sm font-black text-stone-700">{calendarView === 'month' ? currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : `Week of ${viewTitle}`}</span>
                                 <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); if (calendarView === 'month') n.setMonth(n.getMonth() + 1); else n.setDate(n.getDate() + 7); return n; }); setSelectedDay(null); }} className="w-8 h-8 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-500 font-black flex items-center justify-center">›</button>
                             </div>
                             {/* Mascot moment — Too celebrates a birthday or a lunch streak for the active child */}
@@ -3386,78 +3386,71 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 }
                                 return null;
                             })()}
-                            {calendarView === 'month' ? (
-                                <div className="grid grid-cols-7 gap-1 mb-5">
-                                    {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <div key={i} className="text-center text-[9px] font-black text-stone-300 uppercase py-1">{d}</div>)}
-                                    {(() => {
-                                        const y = currentMonth.getFullYear(), m = currentMonth.getMonth();
-                                        const firstDow = new Date(y, m, 1).getDay();
-                                        const count = new Date(y, m + 1, 0).getDate();
-                                        const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
-                                        const cells: React.ReactNode[] = [];
-                                        for (let i = 0; i < firstDow; i++) cells.push(<div key={'b' + i} />);
-                                        for (let n = 1; n <= count; n++) {
-                                            const d = new Date(y, m, n); const ds = formatDateKey(d);
-                                            const weekend = d.getDay() === 0 || d.getDay() === 6;
-                                            const past = d < todayMid; const sel = dateStr === ds;
-                                            const disabled = weekend || past;
-                                            const hasMenu = !disabled && getDailyMenu(d).some(i => i.category === 'entree');
-                                            const bday = !disabled && !!celebrationFor(activeStudent?.id, ds);
-                                            cells.push(
-                                                <button key={ds} disabled={disabled} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative aspect-square rounded-xl text-sm font-bold flex flex-col items-center justify-center transition-colors ${sel ? 'bg-brand-green text-white' : disabled ? 'text-stone-200' : 'text-stone-600 hover:bg-stone-100'}`}>
-                                                    {bday && <span className="absolute top-0.5 right-0.5 text-[10px] leading-none">🎂</span>}
-                                                    {n}{hasMenu && !sel && <span className="w-1 h-1 rounded-full bg-brand-green mt-0.5" />}
-                                                </button>
-                                            );
-                                        }
-                                        return cells;
-                                    })()}
-                                </div>
-                            ) : (() => {
-                                // One reusable day chip.
-                                const chip = (d: Date) => {
-                                    const ds = formatDateKey(d); const on = dateStr === ds;
-                                    const bday = !!celebrationFor(activeStudent?.id, ds);
-                                    return (
-                                        <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
-                                            <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                            <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                                            {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
-                                        </button>
-                                    );
-                                };
-                                // Desktop: this week + the next few, grouped by week so the space isn't empty.
+                            {(() => {
                                 const today = new Date(); today.setHours(0, 0, 0, 0);
-                                const start = new Date(currentMonth); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - start.getDay());
-                                const weeks: Date[][] = [];
-                                for (let w = 0; w < 4; w++) {
-                                    const wk: Date[] = [];
-                                    for (let i = 1; i <= 5; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); if (d >= today) wk.push(d); }
-                                    if (wk.length) weeks.push(wk);
-                                }
-                                return (
-                                    <>
-                                        {/* MOBILE: just the current week (only room for one) */}
-                                        <div className="flex sm:hidden gap-2 flex-wrap mb-5">
-                                            {daysInWeek.length === 0
-                                                ? <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays — use › to go forward.</p>
-                                                : daysInWeek.map(chip)}
-                                        </div>
-                                        {/* DESKTOP: several weeks, split by a "Week of …" separator */}
-                                        <div className="hidden sm:block mb-5 space-y-3">
-                                            {weeks.length === 0
-                                                ? <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays — use › to go forward.</p>
-                                                : weeks.map((wk, wi) => (
-                                                    <div key={wi}>
-                                                        <div className="flex items-center gap-2 mb-1.5">
-                                                            <span className="text-[9px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600 shrink-0">Week of {wk[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                                                            <span className="flex-1 h-px bg-stone-100 dark:bg-stone-800" />
-                                                        </div>
-                                                        <div className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
-                                                    </div>
+
+                                // ----- MONTH view: every weekday of the month as chips, grouped into
+                                // week rows but WITHOUT the "Week of …" separators. -----
+                                if (calendarView === 'month') {
+                                    const chip = (d: Date) => {
+                                        const ds = formatDateKey(d); const on = dateStr === ds;
+                                        const bday = !!celebrationFor(activeStudent?.id, ds);
+                                        const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                                        return (
+                                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
+                                                <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                                {hasOrder && <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
+                                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
+                                            </button>
+                                        );
+                                    };
+                                    // daysInMonth is Mon–Fri in order; start a fresh row each Monday.
+                                    const monthWeeks: Date[][] = [];
+                                    daysInMonth.forEach(d => {
+                                        if (d.getDay() === 1 || monthWeeks.length === 0) monthWeeks.push([d]);
+                                        else monthWeeks[monthWeeks.length - 1].push(d);
+                                    });
+                                    return (
+                                        <div className="mb-5 space-y-2">
+                                            {monthWeeks.length === 0
+                                                ? <p className="text-sm font-medium text-stone-400 py-2">No weekdays this month.</p>
+                                                : monthWeeks.map((wk, wi) => (
+                                                    <div key={wi} className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
                                                 ))}
+                                            <div className="flex items-center gap-4 pt-1 pl-1">
+                                                <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
+                                            </div>
                                         </div>
-                                    </>
+                                    );
+                                }
+
+                                // ----- WEEK view: a single Mon–Fri week as large day cards + legend. -----
+                                const sunday = new Date(currentMonth); sunday.setDate(currentMonth.getDate() - currentMonth.getDay()); sunday.setHours(0, 0, 0, 0);
+                                const weekDays = [1, 2, 3, 4, 5].map(i => { const d = new Date(sunday); d.setDate(sunday.getDate() + i); return d; });
+                                return (
+                                    <div className="mb-5">
+                                        <div className="grid grid-cols-5 gap-2 sm:gap-3">
+                                            {weekDays.map(d => {
+                                                const ds = formatDateKey(d); const on = dateStr === ds;
+                                                const isToday = d.getTime() === today.getTime();
+                                                const hasOrder = orders.some(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
+                                                const bday = !!celebrationFor(activeStudent?.id, ds);
+                                                return (
+                                                    <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-2xl py-4 sm:py-5 text-center border transition-all ${on ? 'bg-brand-green text-white border-brand-green shadow-md shadow-brand-green/20' : `bg-white dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-700 ${isToday ? 'border-brand-green/50' : 'border-stone-200 dark:border-stone-700'}`}`}>
+                                                        <span className="block text-[10px] sm:text-[11px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                                        <span className="block text-lg sm:text-2xl font-black font-display mt-0.5 leading-none">{d.getDate()}</span>
+                                                        {hasOrder && <span className={`absolute top-2 right-2 w-2 h-2 rounded-full ${on ? 'bg-white' : 'bg-brand-red'}`} />}
+                                                        {bday && <span className="absolute top-1.5 left-1.5 text-[11px] leading-none">🎂</span>}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="flex items-center gap-4 mt-3 pl-1">
+                                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-2 h-2 rounded-full bg-brand-red" /> Has order</span>
+                                            <span className="flex items-center gap-1.5 text-[11px] font-bold text-stone-400"><span className="w-3 h-3 rounded-full border-2 border-brand-green/50" /> Today</span>
+                                        </div>
+                                    </div>
                                 );
                             })()}
 
