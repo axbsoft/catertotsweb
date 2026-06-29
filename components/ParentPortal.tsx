@@ -3357,23 +3357,53 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         return cells;
                                     })()}
                                 </div>
-                            ) : (
-                                <div className="flex gap-2 flex-wrap mb-5">
-                                    {daysInWeek.length === 0 ? (
-                                        <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays this week — use › to go forward.</p>
-                                    ) : daysInWeek.map(d => {
-                                        const ds = formatDateKey(d); const on = dateStr === ds;
-                                        const bday = !!celebrationFor(activeStudent?.id, ds);
-                                        return (
-                                            <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 text-stone-600 hover:bg-stone-100'}`}>
-                                                <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                                <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                                                {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                            ) : (() => {
+                                // One reusable day chip.
+                                const chip = (d: Date) => {
+                                    const ds = formatDateKey(d); const on = dateStr === ds;
+                                    const bday = !!celebrationFor(activeStudent?.id, ds);
+                                    return (
+                                        <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`px-4 py-2 rounded-2xl text-center transition-colors ${on ? 'bg-brand-green text-white' : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-700'}`}>
+                                            <span className="block text-[9px] font-black uppercase tracking-widest opacity-70">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                                            <span className="block text-sm font-black">{d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                            {bday && <span className="block text-base leading-none mt-0.5">🎂</span>}
+                                        </button>
+                                    );
+                                };
+                                // Desktop: this week + the next few, grouped by week so the space isn't empty.
+                                const today = new Date(); today.setHours(0, 0, 0, 0);
+                                const start = new Date(currentMonth); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - start.getDay());
+                                const weeks: Date[][] = [];
+                                for (let w = 0; w < 4; w++) {
+                                    const wk: Date[] = [];
+                                    for (let i = 1; i <= 5; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); if (d >= today) wk.push(d); }
+                                    if (wk.length) weeks.push(wk);
+                                }
+                                return (
+                                    <>
+                                        {/* MOBILE: just the current week (only room for one) */}
+                                        <div className="flex sm:hidden gap-2 flex-wrap mb-5">
+                                            {daysInWeek.length === 0
+                                                ? <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays — use › to go forward.</p>
+                                                : daysInWeek.map(chip)}
+                                        </div>
+                                        {/* DESKTOP: several weeks, split by a "Week of …" separator */}
+                                        <div className="hidden sm:block mb-5 space-y-3">
+                                            {weeks.length === 0
+                                                ? <p className="text-sm font-medium text-stone-400 py-2">No upcoming weekdays — use › to go forward.</p>
+                                                : weeks.map((wk, wi) => (
+                                                    <div key={wi}>
+                                                        <div className="flex items-center gap-2 mb-1.5">
+                                                            <span className="text-[9px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600 shrink-0">Week of {wk[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                                                            <span className="flex-1 h-px bg-stone-100 dark:bg-stone-800" />
+                                                        </div>
+                                                        <div className="flex gap-2 flex-wrap">{wk.map(chip)}</div>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </>
+                                );
+                            })()}
 
                             {win === 'closed' ? (
                                 <p className="text-center text-stone-400 font-bold py-10">Ordering is closed for this day.</p>
