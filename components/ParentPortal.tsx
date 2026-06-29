@@ -3749,8 +3749,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                 <p className="text-[11px] font-black text-brand-green uppercase tracking-widest mb-2.5 mt-2">4. Portion size</p>
                                                 <div className="grid grid-cols-3 gap-2.5 mb-5 max-w-md">
                                                     {([
-                                                        { id: 'Junior', pose: 'menu', size: 34, tag: 'Small' },
-                                                        { id: 'Regular', pose: 'welcome', size: 46, tag: 'Just right' },
+                                                        { id: 'Junior', pose: 'welcome', size: 34, tag: 'Small' },
+                                                        { id: 'Regular', pose: 'eating', size: 46, tag: 'Just right' },
                                                         { id: 'Super', pose: 'strong', size: 58, tag: 'Big appetite' },
                                                     ] as const).map(p => {
                                                         const on = (mealSelection.portionSize || 'Regular') === p.id;
