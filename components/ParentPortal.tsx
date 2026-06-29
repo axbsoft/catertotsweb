@@ -3455,30 +3455,42 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             {weekDays.map(d => {
                                                 const ds = formatDateKey(d); const on = dateStr === ds;
                                                 const w = getDayWindow(ds);
-                                                const dayOff = !hasMenuScheduled(ds);
                                                 const order = orders.find(o => o.studentId === activeStudent?.id && o.date === ds && o.status !== 'cancelled');
                                                 const bday = !!celebrationFor(activeStudent?.id, ds);
+                                                // A day is only truly orderable when its schedule actually has visible
+                                                // entrées — a scheduled-but-empty day is "no lunch", not "+ Order".
+                                                const dayEntrees = getDailyMenu(d).filter(i => i.category === 'entree').filter(e => !isHidden(e.id));
                                                 const emergency = w === 'emergency' && !order;
-                                                const orderable = !order && !dayOff && w === 'normal';
-                                                const closed = !order && !dayOff && w === 'closed';
-                                                let frame = 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-stone-300';
-                                                if (on && emergency) frame = 'border-brand-red bg-rose-50 dark:bg-rose-950/20 ring-2 ring-rose-100';
-                                                else if (on) frame = 'border-brand-green bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-100';
-                                                else if (emergency) frame = 'border-rose-200 bg-rose-50/40';
-                                                else if (order) frame = 'border-emerald-200 bg-emerald-50/40';
-                                                else if (dayOff || closed) frame = 'border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900';
-                                                const dimNum = (dayOff || closed) && !on;
+                                                const orderable = !order && w === 'normal' && dayEntrees.length > 0;
+                                                // Past-cutoff with a real menu reads "Closed"; everything else (no menu,
+                                                // holiday, weekend, menu-not-published) uses the shared empty-day label.
+                                                const closedWithMenu = !order && !emergency && !orderable && w === 'closed' && hasMenuScheduled(ds);
+                                                const emptyLabel = closedWithMenu ? 'Closed' : emptyDayLabel(d);
+                                                const muted = !order && !emergency && !orderable;
+                                                let frame = 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-stone-300 cursor-pointer';
+                                                if (on && emergency) frame = 'border-brand-red bg-rose-50 dark:bg-rose-950/20 ring-2 ring-rose-100 cursor-pointer';
+                                                else if (on) frame = 'border-brand-green bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-100 cursor-pointer';
+                                                else if (emergency) frame = 'border-rose-200 bg-rose-50/40 cursor-pointer';
+                                                else if (order) frame = 'border-emerald-200 bg-emerald-50/40 cursor-pointer';
+                                                else if (muted) frame = 'border-stone-100 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 cursor-pointer';
+                                                const img = order ? findItem(order.entreeId)?.image : undefined;
                                                 return (
-                                                    <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-3xl border p-4 min-h-[180px] sm:min-h-[230px] flex flex-col items-center text-center transition-all ${frame}`}>
+                                                    <div key={ds} onClick={() => setSelectedDay(d)} role="button" title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-3xl border p-4 min-h-[180px] sm:min-h-[230px] flex flex-col items-center text-center transition-all ${frame}`}>
                                                         <span className="block text-[10px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'long' })}</span>
-                                                        <span className={`block text-4xl font-black font-display leading-none mt-1 ${dimNum ? 'text-stone-300 dark:text-stone-600' : 'text-stone-800 dark:text-stone-100'}`}>{d.getDate()}</span>
+                                                        <span className={`block text-4xl font-black font-display leading-none mt-1 ${muted && !on ? 'text-stone-300 dark:text-stone-600' : 'text-stone-800 dark:text-stone-100'}`}>{d.getDate()}</span>
                                                         {bday && <span className="absolute top-2 right-2 text-sm leading-none">🎂</span>}
                                                         <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5">
                                                             {order ? (
                                                                 <>
-                                                                    <span className="text-2xl leading-none">🍱</span>
-                                                                    <span className="text-[12px] font-black text-stone-700 dark:text-stone-200 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
-                                                                    <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-orange-100 text-orange-600' : 'bg-emerald-100 text-emerald-700'}`}>{order.status === 'pending' ? 'In cart' : 'Ordered'}</span>
+                                                                    <div className="w-16 h-16 rounded-full bg-stone-100 overflow-hidden shrink-0 mb-0.5">{img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="w-full h-full flex items-center justify-center text-2xl">🍱</span>}</div>
+                                                                    <span className="text-[13px] font-black text-stone-800 dark:text-stone-100 leading-tight line-clamp-2 px-1">{order.entreeName || nameOf(order.entreeId)}</span>
+                                                                    <span className={`inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${order.status === 'pending' ? 'bg-emerald-100 text-emerald-700' : 'bg-emerald-100 text-emerald-700'}`}>🛍 {order.status === 'pending' ? 'In bag' : 'Ordered'}</span>
+                                                                    {isOrderEditable(ds) && (
+                                                                        <div className="flex items-center gap-1.5 mt-1.5">
+                                                                            <button onClick={e => { e.stopPropagation(); setSelectedDay(d); }} className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-black uppercase tracking-wider transition-colors">Edit</button>
+                                                                            <button onClick={e => { e.stopPropagation(); if (order.status === 'pending') onCancelOrder(order.id, false, true); else if (window.confirm(cancelConfirmMessage(order))) onCancelOrder(order.id); }} className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-brand-red hover:text-white text-brand-red text-[10px] font-black uppercase tracking-wider transition-colors">Remove</button>
+                                                                        </div>
+                                                                    )}
                                                                 </>
                                                             ) : emergency ? (
                                                                 <>
@@ -3488,13 +3500,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                 </>
                                                             ) : orderable ? (
                                                                 <span className={`text-[10px] font-black uppercase tracking-widest ${on ? 'text-brand-green' : 'text-stone-400'}`}>+ Order</span>
-                                                            ) : dayOff ? (
-                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">No lunch</span>
                                                             ) : (
-                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">Closed</span>
+                                                                <span className="text-[10px] font-black uppercase tracking-widest text-stone-300 dark:text-stone-600">{emptyLabel}</span>
                                                             )}
                                                         </div>
-                                                    </button>
+                                                    </div>
                                                 );
                                             })}
                                         </div>
@@ -3628,14 +3638,40 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                           <div className="lg:sticky lg:top-4">
                             <div className="bg-white rounded-[2rem] border border-stone-100 shadow-sm p-6">
                                 <h3 className="text-center text-sm font-black text-stone-800 uppercase tracking-widest mb-5">Day Summary</h3>
-
+                                {(() => {
+                                  // Nothing to build → show an empty state instead of a dead $0.00 form.
+                                  const canBuild = win !== 'closed' && entrees.length > 0;
+                                  if (!canBuild) {
+                                    return (
+                                        <div className="text-center py-6">
+                                            <Mascot pose="menu" size={92} className="mx-auto mb-3" alt="" />
+                                            <p className="font-black text-stone-700 text-sm">{win === 'closed' ? 'Ordering is closed' : 'No menu this day'}</p>
+                                            <p className="text-[12px] font-medium text-stone-400 mt-1">{win === 'closed' ? 'The cutoff has passed for the selected day.' : 'Pick another day on the board to start a lunch.'}</p>
+                                            {pending.length > 0 && (
+                                                <div className="mt-5 rounded-2xl bg-stone-50 border border-stone-100 px-4 py-3">
+                                                    <p className="text-[11px] font-bold text-stone-500">🛍 {pending.length} lunch{pending.length === 1 ? '' : 'es'} in your cart · <b className="text-stone-700">${pendingTotal.toFixed(2)}</b></p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                  }
+                                  // Portion pricing: a size an item doesn't offer is disabled; offered sizes
+                                  // show their actual price for the selected entrée.
+                                  const selEntree = findItem(mealSelection.entreeId);
+                                  const sizeOffered = (p: PortionSize) => p === 'Regular' || !selEntree ? true : p === 'Junior' ? !!selEntree.juniorPrice : !!selEntree.superPrice;
+                                  return (
+                                  <>
                                 {/* Portion size */}
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Portion size</p>
                                 <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 rounded-2xl mb-5">
                                     {(['Junior', 'Regular', 'Super'] as const).map(p => {
                                         const on = (mealSelection.portionSize || 'Regular') === p;
+                                        const offered = sizeOffered(p);
                                         return (
-                                            <button key={p} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${on ? 'bg-white shadow-sm text-brand-green' : 'text-stone-400 hover:text-stone-600'}`}>{p}</button>
+                                            <button key={p} disabled={!offered} onClick={() => setMealSelection(s => ({ ...s, portionSize: p }))} className={`py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors flex flex-col items-center leading-tight ${on ? 'bg-white shadow-sm text-brand-green' : offered ? 'text-stone-400 hover:text-stone-600' : 'text-stone-300 cursor-not-allowed'}`} title={offered ? undefined : 'Not offered for this item'}>
+                                                <span>{p}</span>
+                                                {selEntree && offered && <span className="text-[9px] font-bold text-stone-400 normal-case">${portionPrice(selEntree, p).toFixed(2)}</span>}
+                                            </button>
                                         );
                                     })}
                                 </div>
@@ -3643,12 +3679,16 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                 {/* Who it's for */}
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">This meal is for</p>
                                 {students.length > 1 ? (
-                                    <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green mb-5">
+                                    <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-brand-green mb-2">
                                         {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                     </select>
                                 ) : (
-                                    <div className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm mb-5">{activeStudent?.name || 'Your child'}</div>
+                                    <div className="w-full bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 font-bold text-stone-700 text-sm mb-2">{activeStudent?.name || 'Your child'}</div>
                                 )}
+                                {(activeStudent?.allergies || []).length > 0 && (
+                                    <p className="text-[11px] font-bold text-rose-500 mb-5">⚠ Allergies on file: {activeStudent!.allergies!.join(', ')}</p>
+                                )}
+                                {(activeStudent?.allergies || []).length === 0 && <div className="mb-5" />}
 
                                 {/* Special instructions */}
                                 <p className="text-[10px] font-black text-stone-400 uppercase tracking-widest mb-2">Special instructions</p>
@@ -3660,13 +3700,18 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                         <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Est. total</span>
                                         <span className="text-3xl font-black text-stone-800 font-display leading-none">{mealCovered ? 'Included' : `$${mealTotal.toFixed(2)}`}</span>
                                     </div>
+                                    {pending.length > 0 && <p className="text-[11px] font-bold text-stone-400 mt-2 text-right">+ {pending.length} already in your cart (${pendingTotal.toFixed(2)})</p>}
                                 </div>
 
-                                <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy || win === 'closed'} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                                <button onClick={handleSaveOrder} disabled={!mealSelection.entreeId || blockedByAllergy} className="w-full mt-5 py-4 bg-brand-green text-white rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                                     {existingDayOrder ? 'Update Lunch' : 'Add Lunch'}
                                 </button>
-                                {blockedByAllergy && <p className="text-[11px] font-bold text-rose-500 text-center mt-2">⚠ Contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>}
-                                {win === 'closed' && <p className="text-[11px] font-medium text-stone-400 text-center mt-2">Ordering is closed for this day.</p>}
+                                {blockedByAllergy ? <p className="text-[11px] font-bold text-rose-500 text-center mt-2">⚠ Contains {mealConflicts.join(', ')} — blocked by strict allergy mode.</p>
+                                  : !mealSelection.entreeId ? <p className="text-[11px] font-medium text-stone-400 text-center mt-2">Pick an entrée on the left to add this lunch.</p>
+                                  : null}
+                                  </>
+                                  );
+                                })()}
                             </div>
                           </div>
                         ) : (
