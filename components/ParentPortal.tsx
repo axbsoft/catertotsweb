@@ -2455,12 +2455,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   <div className="w-9 h-9 rounded-xl bg-rose-100 flex items-center justify-center text-brand-red font-bold text-lg shadow-sm border border-rose-200 shrink-0">⚡</div>
                   <div className="min-w-0">
                       <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
-                      <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
-                  </div>
-                  {/* Plan ahead — jump between months (back to step 1 so defaults re-apply) */}
-                  <div className="ml-auto flex items-center gap-1.5 shrink-0">
-                      <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() - 1); return n; }); setQfStep(1); }} disabled={isPrevDisabled} title="Previous month" className="w-9 h-9 rounded-full bg-white border border-stone-200 shadow-sm text-stone-500 font-black flex items-center justify-center hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">‹</button>
-                      <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() + 1); return n; }); setQfStep(1); }} title="Next month" className="w-9 h-9 rounded-full bg-white border border-stone-200 shadow-sm text-stone-500 font-black flex items-center justify-center hover:bg-stone-50 transition-colors">›</button>
+                      {/* Month switcher — arrows flank the month so it's clearly a month picker.
+                          Changing month jumps back to step 1 so the defaults re-apply. */}
+                      <div className="flex items-center gap-1 mt-0.5">
+                          <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() - 1); return n; }); setQfStep(1); }} disabled={isPrevDisabled} title="Previous month" className="w-5 h-5 rounded-full bg-stone-100 text-stone-500 font-black flex items-center justify-center hover:bg-stone-200 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-xs leading-none">‹</button>
+                          <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
+                          <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() + 1); return n; }); setQfStep(1); }} title="Next month" className="w-5 h-5 rounded-full bg-stone-100 text-stone-500 font-black flex items-center justify-center hover:bg-stone-200 transition-colors text-xs leading-none">›</button>
+                      </div>
                   </div>
               </div>
 
