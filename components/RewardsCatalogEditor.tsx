@@ -12,12 +12,19 @@ const RewardsCatalogEditor: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
 
   useEffect(() => { fetchLoyaltyCatalog().then(r => { setRows(r); setLoading(false); }).catch(() => setLoading(false)); }, []);
 
   const update = (i: number, patch: Partial<LoyaltyReward>) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, ...patch } : r));
   const remove = (i: number) => setRows(rs => rs.filter((_, idx) => idx !== i));
   const add = () => setRows(rs => [...rs, blank()]);
+  // Reorder by dragging the grip handle — the catalog is an ordered array, so this is the
+  // order parents see, and it persists on Save.
+  const moveRow = (from: number, to: number) => setRows(rs => {
+    if (from === to || from < 0 || to < 0 || from >= rs.length || to >= rs.length) return rs;
+    const next = [...rs]; const [m] = next.splice(from, 1); next.splice(to, 0, m); return next;
+  });
 
   const save = async () => {
     setSaving(true); setMsg(null);
@@ -38,7 +45,20 @@ const RewardsCatalogEditor: React.FC = () => {
 
       <div className="space-y-2">
         {rows.map((r, i) => (
-          <div key={i} className="flex flex-wrap items-end gap-2 bg-white border border-stone-200 rounded-2xl p-3">
+          <div
+            key={i}
+            onDragOver={e => { e.preventDefault(); }}
+            onDrop={() => { if (dragIdx !== null) moveRow(dragIdx, i); setDragIdx(null); }}
+            className={`flex flex-wrap items-end gap-2 bg-white border rounded-2xl p-3 transition-colors ${dragIdx === i ? 'opacity-50 border-brand-green' : 'border-stone-200'}`}
+          >
+            <span
+              draggable
+              onDragStart={() => setDragIdx(i)}
+              onDragEnd={() => setDragIdx(null)}
+              title="Drag to reorder"
+              className="self-stretch flex items-center px-1 text-lg text-stone-300 hover:text-stone-500 cursor-grab active:cursor-grabbing select-none"
+              aria-hidden
+            >⠿</span>
             <label className="flex flex-col">
               <span className="text-[9px] font-black uppercase tracking-widest text-stone-400 mb-1">Icon</span>
               <input value={r.emoji} onChange={e => update(i, { emoji: e.target.value })} className="w-14 text-center bg-stone-50 border border-stone-200 rounded-lg py-2 text-lg outline-none focus:ring-2 focus:ring-brand-green" />
