@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { redeemReward, LOYALTY_REWARDS, CHEAPEST_REWARD } from '../services/loyaltyService';
 
 // Parent-facing loyalty card: points balance, weekly streak, and a rewards catalog
@@ -10,8 +10,13 @@ const RewardsCard: React.FC<{ points: number; streak: number; lifetime: number; 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Open the catalog when the header rewards icon asks for it (openSignal bumps).
-  useEffect(() => { if (openSignal) setOpen(true); }, [openSignal]);
+  // Open the catalog only when the header rewards icon actually bumps the signal —
+  // NOT on mount/remount (which happens on cart changes) where a stale non-zero
+  // signal would otherwise reopen it every time you add to the bag.
+  const lastOpenSignal = useRef(openSignal);
+  useEffect(() => {
+    if (openSignal !== lastOpenSignal.current) { lastOpenSignal.current = openSignal; setOpen(true); }
+  }, [openSignal]);
 
   const canRedeem = points >= CHEAPEST_REWARD;
   // Progress toward the first affordable reward (purely motivational).
