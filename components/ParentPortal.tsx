@@ -2442,6 +2442,11 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       <p className="font-black text-stone-800 text-lg leading-none font-display">Easy Fill</p>
                       <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · {activeStudent?.name?.split(' ')[0] || 'your child'}</p>
                   </div>
+                  {/* Plan ahead — jump between months (back to step 1 so defaults re-apply) */}
+                  <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                      <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() - 1); return n; }); setQfStep(1); }} disabled={isPrevDisabled} title="Previous month" className="w-9 h-9 rounded-full bg-white border border-stone-200 shadow-sm text-stone-500 font-black flex items-center justify-center hover:bg-stone-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">‹</button>
+                      <button onClick={() => { setCurrentMonth(p => { const n = new Date(p); n.setMonth(n.getMonth() + 1); return n; }); setQfStep(1); }} title="Next month" className="w-9 h-9 rounded-full bg-white border border-stone-200 shadow-sm text-stone-500 font-black flex items-center justify-center hover:bg-stone-50 transition-colors">›</button>
+                  </div>
               </div>
 
               {/* Step indicator */}
@@ -2461,7 +2466,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                   <div className="bg-white rounded-[2.5rem] p-12 text-center shadow-xl shadow-stone-200/50 border border-stone-100">
                       <div className="text-3xl mb-2">📅</div>
                       <p className="font-black text-stone-500">No open ordering days left this month</p>
-                      <p className="text-sm text-stone-400 font-medium mt-1">Flip to next month from the calendar to plan ahead.</p>
+                      <p className="text-sm text-stone-400 font-medium mt-1">Use the <b>›</b> arrow above to plan a future month.</p>
                   </div>
               ) : (
               <>
@@ -3366,6 +3371,10 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                         return (
                             <button key={ds} onClick={() => setSelectedDay(d)} title={bday ? `🎂 ${activeStudent?.name?.split(' ')[0]}'s birthday treat day!` : undefined} className={`relative rounded-2xl border p-2 flex flex-col items-center text-center transition-all ${frame}`}>
                                 {bday && <span className="absolute top-1 right-1 text-xs leading-none">🎂</span>}
+                                {/* In cart → bag; purchased/scheduled → green check */}
+                                {order && (order.status === 'pending'
+                                    ? <span className="absolute top-1 left-1 text-[11px] leading-none" title="In your cart">🛍️</span>
+                                    : <span className="absolute top-1 left-1 w-4 h-4 rounded-full bg-brand-green text-white flex items-center justify-center" title="Ordered"><svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="4"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg></span>)}
                                 <span className="text-[9px] font-black uppercase tracking-widest text-stone-400">{d.toLocaleDateString('en-US', { weekday: 'short' })}</span>
                                 <span className={`text-xl font-black font-display leading-none mt-0.5 ${dim ? 'text-stone-300' : 'text-stone-800'}`}>{d.getDate()}</span>
                                 <span className="h-7 mt-1 flex items-center justify-center">
