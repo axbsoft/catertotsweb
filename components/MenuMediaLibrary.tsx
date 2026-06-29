@@ -117,24 +117,6 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
     setItemBusy(item.id, false);
   };
 
-  // Generate an AI photo for one item; returns true on success. Shared by the single
-  // ✨ button and the bulk action (which suppresses the alert and tracks progress).
-  const genPhotoFor = async (item: MenuItem, t: string | undefined, silent = false): Promise<boolean> => {
-    try {
-      const gen = await fetch('/api/menu/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ name: item.name, description: item.description }) });
-      const gd = await gen.json().catch(() => ({}));
-      if (!gen.ok) throw new Error(gd?.error || ((gen.status === 502 || gen.status === 504) ? 'image service timed out' : `failed (${gen.status})`));
-      if (gd?.configured === false) throw new Error('No AI key configured (Integrations → AI).');
-      const up = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl: gd.dataUrl }) });
-      const ud = await up.json().catch(() => ({}));
-      if (!up.ok || !ud?.url) throw new Error(ud?.error || 'could not host image');
-      onUpdateMenuItem({ ...item, image: ud.url });
-      setBroken(b => ({ ...b, [item.id]: false }));
-      return true;
-    } catch (e: any) { if (!silent) alert(`AI photo: ${e?.message || 'failed'}`); return false; }
-  };
-
-  const generate = async (item: MenuItem) => { setItemBusy(item.id, true); await genPhotoFor(item, await token()); setItemBusy(item.id, false); };
   const clearImg = (item: MenuItem) => { if (confirm(`Remove the photo for "${item.name}"?`)) onUpdateMenuItem({ ...item, image: '' }); };
 
   // ---- nutrition: AI + manual edit ----
@@ -239,23 +221,6 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
     setBulkBusy(false);
   };
 
-  const bulkPhotos = async () => {
-    if (!selectedCount) return;
-    if (!confirm(`Generate AI photos for ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}? This costs ~$0.04 each.`)) return;
-    setBulkBusy(true); setBulkMsg('');
-    let done = 0, failed = 0;
-    try {
-      const t = await token();
-      const targets = selectedItems;
-      for (let i = 0; i < targets.length; i++) {
-        setBulkMsg(`Generating photo ${i + 1} of ${targets.length} (${targets[i].name})…`);
-        if (await genPhotoFor(targets[i], t, true)) done++; else failed++;
-      }
-      setBulkMsg(`Done — generated ${done} photo${done === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}.`);
-    } catch (e: any) { setBulkMsg(`Stopped: ${e?.message || 'failed'} (generated ${done}).`); }
-    setBulkBusy(false);
-  };
-
   const bulkClearPhotos = () => {
     if (!selectedCount) return;
     if (!confirm(`Remove the photo from ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}?`)) return;
@@ -294,7 +259,6 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
           <div className="px-6 py-2.5 bg-brand-green/5 border-b border-brand-green/20 flex items-center gap-2 flex-wrap">
             <span className="text-[12px] font-black text-brand-greenDark">{selectedCount} selected</span>
             <button onClick={bulkNutrition} disabled={bulkBusy} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1.5">🥗 Generate nutrition</button>
-            <button onClick={bulkPhotos} disabled={bulkBusy} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold rounded-lg text-[11px] inline-flex items-center gap-1.5">✨ Generate photos</button>
             <button onClick={bulkClearPhotos} disabled={bulkBusy} className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 disabled:opacity-50 text-rose-700 font-bold rounded-lg text-[11px]">🗑 Clear photos</button>
             <button onClick={clearSelection} disabled={bulkBusy} className="ml-auto px-3 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]">Deselect</button>
           </div>
@@ -401,7 +365,6 @@ export const MenuMediaLibrary: React.FC<Props> = ({ menuItems, onUpdateMenuItem,
                           <input ref={el => { fileInputs.current[item.id] = el; }} type="file" accept="image/*" className="hidden" onChange={e => replace(item, e.target.files?.[0])} />
                           <button onClick={() => fileInputs.current[item.id]?.click()} disabled={isBusy} title="Upload / replace photo" className="flex-1 px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 font-bold rounded-lg text-[11px]">Replace</button>
                           {item.image && <button onClick={() => setCropItem(item)} disabled={isBusy} title="Crop / center" className="px-2 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-600 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" /></svg></button>}
-                          <button onClick={() => generate(item)} disabled={isBusy} title="Generate photo with AI" className="px-2 py-1.5 bg-purple-100 hover:bg-purple-200 disabled:opacity-50 text-purple-700 font-bold rounded-lg text-[11px]">✨</button>
                           {item.image && <button onClick={() => clearImg(item)} disabled={isBusy} title="Remove photo" className="px-2 py-1.5 bg-stone-100 hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 text-stone-500 font-bold rounded-lg text-[11px]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>}
                         </div>
 

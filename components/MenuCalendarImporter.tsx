@@ -8,9 +8,12 @@ import { auth } from '../lib/firebase';
 import { fileToImages } from '../lib/pdfToImages';
 import Mascot from './Mascot';
 
-interface ExtractedDay { month: number; day: number; weekday: string; items: string[] }
+interface ExtractedItem { name: string; bold: boolean }
+interface ExtractedDay { month: number; day: number; weekday: string; items: ExtractedItem[] }
 type Mode = 'use' | 'create' | 'skip';
 interface Resolution { mode: Mode; id?: string; category: MenuItem['category'] }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 interface Props {
   menuItems: MenuItem[];
@@ -49,8 +52,14 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
   const [err, setErr] = useState('');
   const [days, setDays] = useState<ExtractedDay[]>([]);
   const [year, setYear] = useState(defaultYear);
+  const [month, setMonth] = useState<number>(new Date().getMonth() + 1); // 1-12, the month this menu deploys into
+  const [dateOverride, setDateOverride] = useState<Record<number, string>>({}); // per-day ISO override
   const [res, setRes] = useState<Record<string, Resolution>>({});
   const [doneCount, setDoneCount] = useState(0);
+
+  // The ISO date a given day resolves to: a manual per-day override, else the global
+  // year + month combined with that day's day-of-month.
+  const effectiveISO = (i: number, d: ExtractedDay) => dateOverride[i] || isoOf(year, month, d.day);
 
   const token = async () => auth.currentUser?.getIdToken();
 
@@ -73,8 +82,14 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
     return best;
   };
 
-  // All distinct dish names across the calendar, with their default resolution.
-  const uniqueNames = useMemo(() => Array.from(new Set(days.flatMap(d => d.items))), [days]);
+  // All distinct dish names across the calendar.
+  const uniqueNames = useMemo(() => Array.from(new Set(days.flatMap(d => d.items.map(it => it.name)))), [days]);
+  // A dish is an entrée if it's bold in any cell it appears in; otherwise a side.
+  const boldByName = useMemo(() => {
+    const m: Record<string, boolean> = {};
+    days.forEach(d => d.items.forEach(it => { if (it.bold) m[it.name] = true; else if (!(it.name in m)) m[it.name] = false; }));
+    return m;
+  }, [days]);
 
   const start = async (file: File) => {
     setErr(''); setStage('working'); setMsg('Reading the PDF…');
@@ -92,12 +107,23 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
       if (!r.ok) throw new Error(d?.error || `Extraction failed (${r.status}). ${raw.slice(0, 200)}`);
       const gotDays: ExtractedDay[] = Array.isArray(d?.days) ? d.days : [];
       if (!gotDays.length) throw new Error('No menu days were found in that PDF.');
-      // Seed resolutions: auto-match where possible, else default to "create as entrée".
+      // Bold = entrée, regular = side (per the printed menu's typography).
+      const bold: Record<string, boolean> = {};
+      gotDays.forEach(x => x.items.forEach(it => { if (it.bold) bold[it.name] = true; else if (!(it.name in bold)) bold[it.name] = false; }));
+      // Seed resolutions: auto-match where possible, else create with the bold-derived category.
       const seed: Record<string, Resolution> = {};
-      Array.from(new Set(gotDays.flatMap(x => x.items))).forEach(name => {
+      Array.from(new Set(gotDays.flatMap(x => x.items.map(it => it.name)))).forEach(name => {
         const m = autoMatch(name);
-        seed[name] = m ? { mode: 'use', id: m.id, category: m.category } : { mode: 'create', category: 'entree' };
+        seed[name] = m ? { mode: 'use', id: m.id, category: m.category } : { mode: 'create', category: bold[name] ? 'entree' : 'side' };
       });
+      // Default the deploy month/year to what the PDF shows (most common month; year pinned
+      // by the first dated cell's weekday).
+      const monthCounts: Record<number, number> = {};
+      gotDays.forEach(x => { monthCounts[x.month] = (monthCounts[x.month] || 0) + 1; });
+      const topMonth = Number(Object.entries(monthCounts).sort((a, b) => b[1] - a[1])[0]?.[0]) || (new Date().getMonth() + 1);
+      const first = gotDays[0];
+      const yr = Number(resolveISO(first.month, first.day, first.weekday, defaultYear).slice(0, 4)) || defaultYear;
+      setMonth(topMonth); setYear(yr); setDateOverride({});
       setDays(gotDays); setRes(seed); setStage('review');
     } catch (e: any) { setErr(e?.message || 'Import failed.'); setStage('upload'); }
   };
@@ -139,9 +165,9 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
     });
     // 2) Write each day's schedule for the current context.
     let written = 0;
-    days.forEach(d => {
-      const iso = resolveISO(d.month, d.day, d.weekday, year);
-      const ids = Array.from(new Set(d.items.map(name => nameToId[name]).filter(Boolean) as string[]));
+    days.forEach((d, i) => {
+      const iso = effectiveISO(i, d);
+      const ids = Array.from(new Set(d.items.map(it => nameToId[it.name]).filter(Boolean) as string[]));
       if (!ids.length) return;
       const key = menuContext === 'GLOBAL' ? iso : `${iso}::${menuContext}`;
       onUpdateSchedule(key, ids);
@@ -192,8 +218,13 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
               <span className="text-[11px] font-bold text-emerald-600">✓ {counts.matched} matched</span>
               <span className="text-[11px] font-bold text-indigo-600">✚ {counts.create} new</span>
               <span className="text-[11px] font-bold text-stone-400">⊘ {counts.skip} skipped</span>
-              <label className="ml-auto flex items-center gap-1.5 text-[11px] font-bold text-stone-500">Year
-                <input type="number" value={year} onChange={e => setYear(Number(e.target.value) || defaultYear)} className="w-20 bg-stone-50 border border-stone-200 rounded-lg py-1 px-2 font-black text-stone-700 outline-none focus:ring-2 focus:ring-brand-green" />
+              <label className="ml-auto flex items-center gap-1.5 text-[11px] font-bold text-stone-500">Deploy month
+                <select value={month} onChange={e => { setMonth(Number(e.target.value)); setDateOverride({}); }} className="bg-stone-50 border border-stone-200 rounded-lg py-1 px-2 font-black text-stone-700 outline-none focus:ring-2 focus:ring-brand-green">
+                  {MONTHS.map((mn, i) => <option key={mn} value={i + 1}>{mn}</option>)}
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500">Year
+                <input type="number" value={year} onChange={e => { setYear(Number(e.target.value) || defaultYear); setDateOverride({}); }} className="w-20 bg-stone-50 border border-stone-200 rounded-lg py-1 px-2 font-black text-stone-700 outline-none focus:ring-2 focus:ring-brand-green" />
               </label>
             </div>
             <div className="overflow-auto flex-1 p-5 space-y-5">
@@ -206,7 +237,8 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
                     const value = r.mode === 'skip' ? '__skip' : r.mode === 'create' ? '__create' : (r.id || '__skip');
                     return (
                       <div key={name} className="flex items-center gap-2 flex-wrap">
-                        <span className={`text-sm font-bold flex-1 min-w-[140px] truncate ${r.mode === 'skip' ? 'text-stone-400 line-through' : 'text-stone-800'}`} title={name}>{name}</span>
+                        <span className={`text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0 ${boldByName[name] ? 'bg-orange-100 text-orange-700' : 'bg-lime-100 text-lime-700'}`}>{boldByName[name] ? 'entrée' : 'side'}</span>
+                        <span className={`text-sm font-bold flex-1 min-w-[120px] truncate ${r.mode === 'skip' ? 'text-stone-400 line-through' : 'text-stone-800'}`} title={name}>{name}</span>
                         <select value={value} onChange={e => setMode(name, e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 text-xs font-bold text-stone-700 outline-none focus:ring-2 focus:ring-brand-green max-w-[220px]">
                           <option value="__create">✚ Create new item</option>
                           <option value="__skip">⊘ Skip</option>
@@ -228,14 +260,18 @@ const MenuCalendarImporter: React.FC<Props> = ({ menuItems, menuContext, context
               {/* Per-day preview */}
               <div>
                 <h3 className="text-[11px] font-black uppercase tracking-widest text-stone-400 mb-2">Calendar preview</h3>
+                <p className="text-[11px] text-stone-400 font-medium mb-2">Each day defaults to the deploy month/year above — tweak any individual date here if needed.</p>
                 <div className="grid sm:grid-cols-2 gap-2">
                   {days.map((d, i) => {
-                    const iso = resolveISO(d.month, d.day, d.weekday, year);
-                    const kept = d.items.filter(n => res[n] && res[n].mode !== 'skip');
+                    const iso = effectiveISO(i, d);
+                    const kept = d.items.filter(it => res[it.name] && res[it.name].mode !== 'skip').map(it => it.name);
                     return (
                       <div key={i} className="rounded-xl border border-stone-100 p-2.5">
-                        <p className="text-[11px] font-black text-stone-500">{new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</p>
-                        <p className="text-[11px] text-stone-600 font-medium mt-0.5">{kept.length ? kept.join(', ') : <span className="text-stone-300">— nothing (all skipped) —</span>}</p>
+                        <div className="flex items-center gap-2">
+                          <input type="date" value={iso} onChange={e => setDateOverride(prev => ({ ...prev, [i]: e.target.value }))} className="text-[11px] font-black text-stone-600 bg-stone-50 border border-stone-200 rounded-lg py-1 px-1.5 outline-none focus:ring-2 focus:ring-brand-green" />
+                          <span className="text-[10px] font-bold text-stone-400">{new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' })}</span>
+                        </div>
+                        <p className="text-[11px] text-stone-600 font-medium mt-1">{kept.length ? kept.join(', ') : <span className="text-stone-300">— nothing (all skipped) —</span>}</p>
                       </div>
                     );
                   })}

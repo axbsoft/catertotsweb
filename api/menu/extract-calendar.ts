@@ -16,9 +16,10 @@ export const config = { maxDuration: 60 };
 const SYSTEM = `You read photos of a printed school-lunch menu laid out as a WEEKLY or MONTHLY CALENDAR GRID. Each cell is one service day with a date header (e.g. "Aug 04 Mon" or "Aug 01 Fri") and a list of dish choices for that day. Extract the schedule.
 
 Rules:
-- Respond with ONLY valid JSON: {"days": [{"month": number, "day": number, "weekday": string, "items": string[]}]}.
+- Respond with ONLY valid JSON: {"days": [{"month": number, "day": number, "weekday": string, "items": [{"name": string, "bold": boolean}]}]}.
 - "month" is 1-12 and "day" is 1-31, read from the cell's date header. "weekday" is the 3-letter day shown next to the date (e.g. "Mon", "Fri"); use "" if none is shown.
-- "items" is the list of dish names in that cell, in printed order (top to bottom). Keep EACH dish as its own separate string. A cell may have several dishes (entrées plus subs/salads).
+- "items" is the list of dishes in that cell, in printed order (top to bottom). Keep EACH dish as its own object. A cell may have several dishes.
+- "bold": true if the dish is printed in BOLD/heavy type, false if it's regular weight. On these menus the BOLD dishes are the entrées (mains) and the regular-weight dishes are the sides — read the typography carefully and set this per dish.
 - Clean each dish name: REMOVE trailing parenthetical menu codes like "(V)", "(CH)", "(B/CH)", "(Pepp/Ch)", "(Turk/Ch)". Keep the rest of the name intact.
 - Include EVERY service day that has at least one dish. Skip empty cells, header rows, and non-service days.
 - Do NOT deduplicate across days — each day reports its own dishes even when a dish repeats on other days.
@@ -70,8 +71,13 @@ export default async function handler(req: any, res: any) {
       const day = clamp(row?.day, 1, 31);
       const weekday = String(row?.weekday || "").slice(0, 3);
       const items = (Array.isArray(row?.items) ? row.items : [])
-        .map((s: any) => String(s || "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120))
-        .filter(Boolean)
+        .map((it: any) => {
+          // Accept either {name,bold} objects or bare strings (older shape / fallback).
+          const name = String((it && typeof it === "object" ? it.name : it) || "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+          const bold = !!(it && typeof it === "object" && it.bold);
+          return { name, bold };
+        })
+        .filter((it: any) => it.name)
         .slice(0, 12);
       return { month, day, weekday, items };
     }).filter((d: any) => d.month && d.day && d.items.length);
