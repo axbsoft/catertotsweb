@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { computePackingPlan } from '../shared/packingGuide';
 
 // Full-screen, PIN-gated kitchen production board for a wall-mounted tablet/TV.
 // Logged-out: it polls /api/kitchen/production (server-aggregated) every ~20s so the
@@ -331,6 +332,50 @@ const KitchenDisplay: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Packing plan — pans / oven loads / Cambros for the day's hot entrée portions.
+          Ratios digitized from the laminated hot-pan marking guide (shared/packingGuide.ts):
+          Junior → 5oz cups (24/full pan, 3-high), Regular & Super → 8oz (16/full pan, 2-high). */}
+      {(station === 'all' || station === 'entree') && (() => {
+        const hot = allItems.filter(it => it.category === 'entree' && !it.prePacked);
+        if (hot.length === 0) return null;
+        const jr = hot.reduce((s, it) => s + it.junior, 0);
+        const reg = hot.reduce((s, it) => s + it.regular, 0);
+        const sup = hot.reduce((s, it) => s + it.super, 0);
+        const plan = computePackingPlan(jr, reg, sup);
+        if (plan.containers.length === 0) return null;
+        const pans = [
+          plan.totalFullPans > 0 ? `${plan.totalFullPans} full` : '',
+          plan.totalHalfPans > 0 ? `${plan.totalHalfPans} half` : '',
+        ].filter(Boolean).join(' + ') || '—';
+        return (
+          <section className={`mb-6 border rounded-3xl p-5 ${t.tile}`}>
+            <p className="text-[11px] font-black uppercase tracking-[0.25em] mb-3 text-brand-green">📦 Packing Plan — Hot Entrées</p>
+            <div className="flex flex-wrap gap-x-8 gap-y-3">
+              {plan.containers.map(c => (
+                <div key={c.size}>
+                  <p className="text-3xl font-black font-display leading-none">{c.count}</p>
+                  <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>{c.label}s</p>
+                  <p className={`text-[11px] font-bold mt-0.5 ${t.faint}`}>{c.fullPans > 0 ? `${c.fullPans} full pan${c.fullPans === 1 ? '' : 's'}` : ''}{c.fullPans > 0 && c.halfPans > 0 ? ' + ' : ''}{c.halfPans > 0 ? `${c.halfPans} half` : c.fullPans === 0 ? '—' : ''}</p>
+                </div>
+              ))}
+              <div>
+                <p className="text-3xl font-black font-display leading-none">{pans}</p>
+                <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>400 pans total</p>
+              </div>
+              <div>
+                <p className="text-3xl font-black font-display leading-none">{plan.ovenLoads}</p>
+                <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>oven load{plan.ovenLoads === 1 ? '' : 's'}</p>
+                <p className={`text-[11px] font-bold mt-0.5 ${t.faint}`}>max 90×5oz · 56×8oz</p>
+              </div>
+              <div>
+                <p className="text-3xl font-black font-display leading-none">{plan.cambros.map(c => `${c.count}× ${c.model.replace('Cambro ', '')}`).join(' + ') || '—'}</p>
+                <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>Cambros ({plan.halfPanSlots} half-pan slots)</p>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Pack by school */}
       {view === 'pack' && (
