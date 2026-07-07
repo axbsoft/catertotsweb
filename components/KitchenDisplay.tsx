@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { computePackingPlan } from '../shared/packingGuide';
+import { computePackingPlanForItems } from '../shared/packingGuide';
 
 // Full-screen, PIN-gated kitchen production board for a wall-mounted tablet/TV.
 // Logged-out: it polls /api/kitchen/production (server-aggregated) every ~20s so the
@@ -12,7 +12,7 @@ import { computePackingPlan } from '../shared/packingGuide';
 interface Tally {
   id: string; name: string; category: string;
   regular: number; junior: number; super: number; total: number;
-  status?: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean;
+  status?: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean; packStyle?: string;
 }
 interface AllergyMeal { child: string; allergies: string[]; meal: string; school: string; strict: boolean; }
 interface SchoolGroup { schoolId: string; school: string; meals: number; items: Tally[]; }
@@ -335,15 +335,14 @@ const KitchenDisplay: React.FC = () => {
 
       {/* Packing plan — pans / oven loads / Cambros for the day's hot entrée portions.
           Ratios digitized from the laminated hot-pan marking guide (shared/packingGuide.ts):
-          Junior → 5oz cups (24/full pan, 3-high), Regular & Super → 8oz (16/full pan, 2-high). */}
+          cup items by portion size (Junior→5oz, Regular/Super→8oz); items with a special
+          packStyle (hot dogs, burgers, burritos, potatoes, rectangles) use their own
+          per-pan counts from the sheet. */}
       {(station === 'all' || station === 'entree') && (() => {
         const hot = allItems.filter(it => it.category === 'entree' && !it.prePacked);
         if (hot.length === 0) return null;
-        const jr = hot.reduce((s, it) => s + it.junior, 0);
-        const reg = hot.reduce((s, it) => s + it.regular, 0);
-        const sup = hot.reduce((s, it) => s + it.super, 0);
-        const plan = computePackingPlan(jr, reg, sup);
-        if (plan.containers.length === 0) return null;
+        const plan = computePackingPlanForItems(hot);
+        if (plan.containers.length === 0 && plan.specials.length === 0) return null;
         const pans = [
           plan.totalFullPans > 0 ? `${plan.totalFullPans} full` : '',
           plan.totalHalfPans > 0 ? `${plan.totalHalfPans} half` : '',
@@ -357,6 +356,13 @@ const KitchenDisplay: React.FC = () => {
                   <p className="text-3xl font-black font-display leading-none">{c.count}</p>
                   <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>{c.label}s</p>
                   <p className={`text-[11px] font-bold mt-0.5 ${t.faint}`}>{c.fullPans > 0 ? `${c.fullPans} full pan${c.fullPans === 1 ? '' : 's'}` : ''}{c.fullPans > 0 && c.halfPans > 0 ? ' + ' : ''}{c.halfPans > 0 ? `${c.halfPans} half` : c.fullPans === 0 ? '—' : ''}</p>
+                </div>
+              ))}
+              {plan.specials.map(s => (
+                <div key={s.style}>
+                  <p className="text-3xl font-black font-display leading-none">{s.count}</p>
+                  <p className={`text-[11px] font-black uppercase tracking-widest mt-1 ${t.muted}`}>{s.label}</p>
+                  <p className={`text-[11px] font-bold mt-0.5 ${t.faint}`}>{s.fullPans > 0 ? `${s.fullPans} full pan${s.fullPans === 1 ? '' : 's'}` : ''}{s.fullPans > 0 && s.halfPans > 0 ? ' + ' : ''}{s.halfPans > 0 ? `${s.halfPans} half` : s.fullPans === 0 ? '—' : ''}</p>
                 </div>
               ))}
               <div>

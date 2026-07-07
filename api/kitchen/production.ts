@@ -50,7 +50,7 @@ export default async function handler(req: any, res: any) {
 
     const statusById: Record<string, string> = (statusSnap.exists && statusSnap.data()?.items) || {};
 
-    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean }>();
+    const menuById = new Map<string, { name: string; category: string; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean; packStyle?: string }>();
     menuSnap.forEach((d: any) => {
       const m = d.data() || {};
       const category = m.category || "other";
@@ -60,6 +60,8 @@ export default async function handler(req: any, res: any) {
         parLevel: Number.isFinite(m.parLevel) ? Number(m.parLevel) : undefined,
         emergency: !!m.isEmergency,
         prePacked: typeof m.prePacked === "boolean" ? m.prePacked : !COOKED_BY_DEFAULT.has(category),
+        // Pan-packing style for the board's packing plan (see shared/packingGuide.ts).
+        packStyle: typeof m.packStyle === "string" ? m.packStyle : undefined,
       });
     });
     const schoolNameById = new Map<string, string>();
@@ -76,7 +78,7 @@ export default async function handler(req: any, res: any) {
       parentSnaps.forEach((s: any) => { if (s.exists) usersById.set(s.id, s.data() || {}); });
     }
 
-    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean };
+    type Tally = { id: string; name: string; category: string; regular: number; junior: number; super: number; total: number; recipe?: string; parLevel?: number; emergency?: boolean; prePacked?: boolean; packStyle?: string };
     const items = new Map<string, Tally>();
     // Per-school packing breakdown (what goes in each school's delivery).
     type SchoolBucket = { schoolId: string; school: string; meals: number; items: Map<string, Tally> };
@@ -90,7 +92,7 @@ export default async function handler(req: any, res: any) {
       if (!itemId || qty <= 0) return;
       const mi = menuById.get(itemId);
       const p = portion === "Junior" ? "junior" : portion === "Super" ? "super" : "regular";
-      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel, emergency: mi?.emergency, prePacked: mi?.prePacked };
+      const e = items.get(itemId) || { id: itemId, name: mi?.name || "Item", category: mi?.category || "other", regular: 0, junior: 0, super: 0, total: 0, recipe: mi?.recipe, parLevel: mi?.parLevel, emergency: mi?.emergency, prePacked: mi?.prePacked, packStyle: mi?.packStyle };
       (e as any)[p] += qty; e.total += qty; items.set(itemId, e);
       if (schoolId) {
         const sb = ensureSchool(schoolId);

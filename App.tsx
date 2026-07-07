@@ -740,12 +740,14 @@ const App: React.FC = () => {
       return res;
   };
 
+  // Strip undefined (setDoc throws on it) — optional editor fields like portion,
+  // kitchenNotes, parLevel, packStyle are undefined when unset.
   const handleUpdateMenuItem = async (item: MenuItem) => {
-      await setDoc(doc(db, 'menu_items', item.id), item, { merge: true });
+      await setDoc(doc(db, 'menu_items', item.id), deepStripUndefined(item), { merge: true });
   };
 
   const handleAddMenuItem = async (item: MenuItem) => {
-      await setDoc(doc(db, 'menu_items', item.id), item);
+      await setDoc(doc(db, 'menu_items', item.id), deepStripUndefined(item));
   };
 
   const handleDeleteMenuItem = async (id: string) => {

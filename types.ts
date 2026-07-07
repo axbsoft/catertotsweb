@@ -60,6 +60,11 @@ export interface MenuItem {
   // the kitchen board assumes it from the category (drinks/snacks/condiments = packed).
   // An explicit value overrides that default (e.g. a hot side that does need cooking).
   prePacked?: boolean;
+  // How this item packs into steam pans on the kitchen board's packing plan:
+  // unset/'cup' = portion cups (5oz Junior / 8oz Regular); 'hotdog'|'hamburger'|
+  // 'burrito'|'potato'|'rectangle' = the loose per-pan counts from the hot-pan
+  // marking guide (see shared/packingGuide.ts PACK_STYLES).
+  packStyle?: string;
   // Visibility flag. Undefined/true = live; false = hidden from parents (the
   // soft "Active" toggle used by the Google Sheets sync — set FALSE in the sheet
   // to retire an item without deleting it or losing its history). Filtered out at

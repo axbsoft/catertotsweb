@@ -3712,6 +3712,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           kitchenNotes: item.kitchenNotes || '',
           parLevel: item.parLevel,
           prePacked: item.prePacked,
+          packStyle: item.packStyle,
           portion: item.portion || '',
           options: Array.isArray(item.options) ? item.options.map(o => ({
               id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0,
@@ -3777,6 +3778,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           kitchenNotes: ['entree', 'family_tray'].includes(editingItem.category || '') ? ((editingItem.kitchenNotes || '').trim() || undefined) : undefined,
           parLevel: ['entree', 'family_tray'].includes(editingItem.category || '') ? (editingItem.parLevel != null && Number(editingItem.parLevel) > 0 ? Math.round(Number(editingItem.parLevel)) : undefined) : undefined,
           prePacked: ['entree', 'family_tray'].includes(editingItem.category || '') ? editingItem.prePacked : true,
+          // Persist whatever the editor set (incl. an explicit 'cup' so merge-saves can
+          // switch a special item back to cups); untouched stays undefined → unchanged.
+          packStyle: ['entree', 'family_tray'].includes(editingItem.category || '') ? (editingItem.packStyle || undefined) : undefined,
           options: cleanOptions,
           // Safety-first: an allergen always wins over a contradicting dietary claim,
           // so drop any tag that conflicts with a selected allergen (e.g. Nut Free + Peanuts).
@@ -4601,6 +4605,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 </label>
                                                             );
                                                         })()}
+                                                        {/* Packing style — how this item packs into steam pans (drives the board's
+                                                            packing plan). Cups is right for most meals; the special styles use the
+                                                            hot-pan marking guide's per-pan counts (hot dogs 36, burgers 30, …). */}
+                                                        <div className="flex items-center gap-2 mt-4">
+                                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Packing</label>
+                                                            <select value={editingItem.packStyle || 'cup'} onChange={e => setEditingItem({ ...editingItem, packStyle: e.target.value })} className="bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm focus:ring-2 focus:ring-stone-200 outline-none">
+                                                                <option value="cup">Portion cups (default)</option>
+                                                                <option value="hotdog">Hot dogs — 36/pan</option>
+                                                                <option value="hamburger">Hamburgers — 30/pan</option>
+                                                                <option value="burrito">Burritos — 28/pan</option>
+                                                                <option value="potato">Baked potatoes — 28/pan</option>
+                                                                <option value="rectangle">Rectangle (chx legs) — 14/pan</option>
+                                                            </select>
+                                                            <span className="text-[11px] text-stone-400 font-medium">how it packs into pans on the kitchen board</span>
+                                                        </div>
                                                     </>
                                                 ) : (
                                                     <div className="bg-white p-3 rounded-xl border border-stone-100 flex items-center gap-2">
