@@ -3731,7 +3731,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const saveItem = (e: React.FormEvent) => {
       e.preventDefault();
-      if (wizardStep < 2) {
+      if (wizardStep < 3) {
           stepAdvancedAtRef.current = Date.now();
           setWizardStep(prev => prev + 1);
           return;
@@ -4519,10 +4519,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div className="w-full md:w-7/12 bg-white p-6 md:p-12 flex flex-col min-h-0 overflow-hidden">
                             <div className="flex justify-between items-center mb-8 shrink-0">
                                 <div>
-                                    <h2 className="text-3xl font-black text-stone-800 font-display mb-1">{wizardStep === 1 && "The Dish"}{wizardStep === 2 && "The Business"}</h2>
-                                    <p className="text-stone-400 text-sm font-medium">{wizardStep === 1 && "Describe the item for the menu."}{wizardStep === 2 && "Set price and dietary rules."}</p>
+                                    <h2 className="text-3xl font-black text-stone-800 font-display mb-1">{wizardStep === 1 && "The Dish"}{wizardStep === 2 && "The Business"}{wizardStep === 3 && "The Kitchen"}</h2>
+                                    <p className="text-stone-400 text-sm font-medium">{wizardStep === 1 && "Describe the item for the menu."}{wizardStep === 2 && "Set price and dietary rules."}{wizardStep === 3 && "Prep, serve temperature & nutrition."}</p>
                                 </div>
-                                <div className="flex gap-2">{[1, 2].map(step => <div key={step} className={`w-3 h-3 rounded-full transition-all duration-300 ${wizardStep === step ? 'bg-stone-800 scale-125' : wizardStep > step ? 'bg-stone-800' : 'bg-stone-200'}`}></div>)}</div>
+                                <div className="flex gap-2">{[1, 2, 3].map(step => <div key={step} className={`w-3 h-3 rounded-full transition-all duration-300 ${wizardStep === step ? 'bg-stone-800 scale-125' : wizardStep > step ? 'bg-stone-800' : 'bg-stone-200'}`}></div>)}</div>
                             </div>
                             <form onSubmit={saveItem} className="flex-1 flex flex-col min-h-0">
                                 <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-2">
@@ -4575,80 +4575,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
                                             
-                                            {/* Kitchen prep (under Basic Details) — serving size for all items (guides prep
-                                                + anchors the AI nutrition estimate); cook notes & par for cooked items, a
-                                                pre-packed note for the rest. Cooks-only, never shown to parents. */}
-                                            <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
-                                                <label className="text-[10px] font-black text-stone-500 uppercase tracking-widest mb-3 block">🍳 Kitchen prep <span className="text-stone-400 normal-case font-bold tracking-normal">· cooks only, not shown to parents</span></label>
-                                                <div className="mb-3">
-                                                    <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Serving size / portion</label>
-                                                    <input value={editingItem.portion || ''} onChange={e => setEditingItem({ ...editingItem, portion: e.target.value })} placeholder="e.g. 1 cup · 1/2 cup · 8 oz" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm focus:ring-2 focus:ring-stone-200 outline-none" />
-                                                    <p className="text-[11px] text-stone-400 font-medium mt-1 ml-1">How much per order — guides the chef's prep, and makes the AI nutrition estimate match this portion.</p>
-                                                </div>
-                                                {['entree', 'family_tray'].includes(editingItem.category || '') ? (
-                                                    <>
-                                                        <textarea placeholder="Recipe / prep notes for the cook plan (e.g. bake 20 min at 375°)…" value={editingItem.kitchenNotes || ''} onChange={e => setEditingItem({ ...editingItem, kitchenNotes: e.target.value })} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200 mb-3" />
-                                                        <div className="flex items-center gap-2 mb-4">
-                                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Par level</label>
-                                                            <input type="number" min="0" placeholder="—" value={editingItem.parLevel ?? ''} onChange={e => setEditingItem({ ...editingItem, parLevel: e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0) })} className="w-24 bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-center focus:ring-2 focus:ring-stone-200 outline-none" />
-                                                            <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
-                                                        </div>
-                                                        {(() => {
-                                                            const cat = editingItem.category || '';
-                                                            const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : !['entree', 'family_tray'].includes(cat);
-                                                            return (
-                                                                <label className="flex items-center gap-3 cursor-pointer select-none">
-                                                                    <button type="button" onClick={() => setEditingItem({ ...editingItem, prePacked: !effPacked })} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${effPacked ? 'bg-brand-green' : 'bg-stone-300'}`}>
-                                                                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${effPacked ? 'translate-x-5' : ''}`} />
-                                                                    </button>
-                                                                    <span className="text-xs font-bold text-stone-600">📦 Pre-packed — no cooking <span className="text-stone-400 font-medium">(shows under “Grab &amp; pack” on the board)</span></span>
-                                                                </label>
-                                                            );
-                                                        })()}
-                                                        {/* Packing style — how this item packs into steam pans (drives the board's
-                                                            packing plan). Cups is right for most meals; the special styles use the
-                                                            hot-pan marking guide's per-pan counts (hot dogs 36, burgers 30, …). */}
-                                                        <div className="flex items-center gap-2 mt-4">
-                                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Packing</label>
-                                                            <select value={editingItem.packStyle || 'cup'} onChange={e => setEditingItem({ ...editingItem, packStyle: e.target.value })} className="bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm focus:ring-2 focus:ring-stone-200 outline-none">
-                                                                <option value="cup">Portion cups (default)</option>
-                                                                <option value="hotdog">Hot dogs — 36/pan</option>
-                                                                <option value="hamburger">Hamburgers — 30/pan</option>
-                                                                <option value="burrito">Burritos — 28/pan</option>
-                                                                <option value="potato">Baked potatoes — 28/pan</option>
-                                                                <option value="rectangle">Rectangle (chx legs) — 14/pan</option>
-                                                            </select>
-                                                            <span className="text-[11px] text-stone-400 font-medium">how it packs into pans on the kitchen board</span>
-                                                        </div>
-                                                    </>
-                                                ) : (
-                                                    <div className="bg-white p-3 rounded-xl border border-stone-100 flex items-center gap-2">
-                                                        <span className="text-lg">📦</span>
-                                                        <span className="text-xs font-bold text-stone-600">Pre-packed — drinks, sides &amp; snacks are grab &amp; pack <span className="text-stone-400 font-medium">(no cooking)</span></span>
-                                                    </div>
-                                                )}
-                                            </div>
-
                                             {/* Tags */}
                                             <div className="bg-orange-50 p-5 rounded-[2rem] border border-orange-100">
-                                                {/* Serve temperature — entrées only (hot vs cold dish), exclusive */}
-                                                {editingItem.category === 'entree' && (
-                                                    <div className="mb-4">
-                                                        <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-2 block">Serve temperature</label>
-                                                        <div className="flex gap-2">
-                                                            {(['Hot', 'Cold'] as const).map(t => {
-                                                                const on = editingItem.tags?.includes(t);
-                                                                return (
-                                                                    <button key={t} type="button"
-                                                                        onClick={() => setEditingItem(prev => { const base = (prev.tags || []).filter(x => x !== 'Hot' && x !== 'Cold'); return { ...prev, tags: on ? base : [...base, t] }; })}
-                                                                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${on ? (t === 'Hot' ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/30' : 'bg-sky-500 text-white border-sky-500 shadow-md shadow-sky-500/30') : 'bg-white text-stone-400 border-stone-200 hover:border-stone-300'}`}>
-                                                                        {t === 'Hot' ? '🔥 Hot' : '❄️ Cold'}
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                )}
                                                 <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-4 block">Dietary Tags</label>
                                                 <div className="flex flex-wrap gap-2">
                                                     {DIETARY_TAGS.map(tag => {
@@ -4672,72 +4600,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                 </div>
                                             </div>
 
-                                            {/* Nutrition Facts — under Dietary Tags */}
-                                            <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
-                                                <div className="flex items-center justify-between mb-4">
-                                                    <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest block">Nutrition Facts</label>
-                                                    <button type="button" onClick={generateItemNutrition} disabled={!!itemAiBusy} title="Estimate nutrition from the dish name with AI" className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50">{itemAiBusy === 'nutrition' ? '✨ Filling…' : '✨ AI'}</button>
-                                                </div>
-                                                {(() => {
-                                                    const n = editingItem.nutrition;
-                                                    const macro = (key: 'proteinG'|'carbsG'|'fatG'|'fiberG'|'sugarG'|'sodiumMg', legacy: 'protein'|'carbs'|'fat'|null, label: string, unit: string) => {
-                                                        const numVal = (n as any)?.[key];
-                                                        const display = (numVal ?? (legacy && (n as any)?.[legacy] ? parseNutrientNumber((n as any)[legacy]) : '')) as number | '';
-                                                        return (
-                                                            <div className="text-center">
-                                                                <input
-                                                                    type="number" step="0.1" min="0" placeholder="0"
-                                                                    value={display}
-                                                                    onChange={e => {
-                                                                        const v = e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0);
-                                                                        const next: any = { ...editingItem.nutrition!, [key]: v };
-                                                                        if (legacy) next[legacy] = v == null ? '' : `${v}${unit}`;
-                                                                        setEditingItem({ ...editingItem, nutrition: next });
-                                                                    }}
-                                                                    className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none"
-                                                                />
-                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">{label}</span>
-                                                            </div>
-                                                        );
-                                                    };
-                                                    return (
-                                                        <div className="grid grid-cols-4 gap-2 mb-4">
-                                                            <div className="text-center">
-                                                                <input placeholder="0" type="number" min="0" value={n?.calories ?? ''} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, calories: parseInt(e.target.value) || 0}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
-                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">Cal</span>
-                                                            </div>
-                                                            {macro('proteinG', 'protein', 'Prot (g)', 'g')}
-                                                            {macro('carbsG', 'carbs', 'Carb (g)', 'g')}
-                                                            {macro('fatG', 'fat', 'Fat (g)', 'g')}
-                                                            {macro('fiberG', null, 'Fiber (g)', 'g')}
-                                                            {macro('sugarG', null, 'Sugar (g)', 'g')}
-                                                            {macro('sodiumMg', null, 'Sodium (mg)', 'mg')}
-                                                        </div>
-                                                    );
-                                                })()}
-                                                <div className="flex flex-wrap gap-2">
-                                                    {ALLERGEN_LIST.map(a => {
-                                                        const selected = editingItem.nutrition?.allergens?.includes(a);
-                                                        const blocked = !selected && allergenConflictsWithTags(a, editingItem.tags || []);
-                                                        return (
-                                                        <button
-                                                            key={a}
-                                                            type="button"
-                                                            disabled={blocked}
-                                                            title={blocked ? "Remove the conflicting dietary tag first" : undefined}
-                                                            onClick={() => {
-                                                                const current = editingItem.nutrition?.allergens || [];
-                                                                const next = current.includes(a) ? current.filter(x => x !== a) : [...current, a];
-                                                                setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, allergens: next}});
-                                                            }}
-                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all border ${selected ? 'bg-rose-50 border-rose-200 text-rose-600' : blocked ? 'bg-stone-50 border-stone-100 text-stone-300 cursor-not-allowed line-through' : 'bg-white border-emerald-100 text-emerald-600/60 hover:text-emerald-600'}`}
-                                                        >
-                                                            {a}
-                                                        </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
                                         </div>
                                     )}
                                     {wizardStep === 2 && (
@@ -4812,10 +4674,149 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                                         </div>
                                     )}
+                                    {/* STEP 3 — The Kitchen: prep, serve temperature & nutrition together */}
+                                    {wizardStep === 3 && (
+                                        <div className="space-y-6 animate-in slide-in-from-right-4">
+                                            {/* Kitchen prep — cooks-only, never shown to parents */}
+                                            <div className="bg-stone-50 p-5 rounded-[2rem] border border-stone-100">
+                                                <label className="text-[10px] font-black text-stone-500 uppercase tracking-widest mb-3 block">🍳 Kitchen prep <span className="text-stone-400 normal-case font-bold tracking-normal">· cooks only, not shown to parents</span></label>
+                                                <div className="mb-3">
+                                                    <label className="text-[9px] font-bold text-stone-400 uppercase tracking-widest ml-1 mb-1 block">Serving size / portion</label>
+                                                    <input value={editingItem.portion || ''} onChange={e => setEditingItem({ ...editingItem, portion: e.target.value })} placeholder="e.g. 1 cup · 1/2 cup · 8 oz" className="w-full bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm focus:ring-2 focus:ring-stone-200 outline-none" />
+                                                    <p className="text-[11px] text-stone-400 font-medium mt-1 ml-1">How much per order — guides the chef's prep, and makes the AI nutrition estimate match this portion.</p>
+                                                </div>
+                                                {['entree', 'family_tray'].includes(editingItem.category || '') ? (
+                                                    <>
+                                                        <textarea placeholder="Recipe / prep notes for the cook plan (e.g. bake 20 min at 375°)…" value={editingItem.kitchenNotes || ''} onChange={e => setEditingItem({ ...editingItem, kitchenNotes: e.target.value })} className="w-full h-20 bg-white border border-stone-200 rounded-xl py-3 px-4 font-medium text-stone-600 resize-none focus:ring-2 focus:ring-stone-200 mb-3" />
+                                                        <div className="flex items-center gap-2 mb-4">
+                                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Par level</label>
+                                                            <input type="number" min="0" placeholder="—" value={editingItem.parLevel ?? ''} onChange={e => setEditingItem({ ...editingItem, parLevel: e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0) })} className="w-24 bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-center focus:ring-2 focus:ring-stone-200 outline-none" />
+                                                            <span className="text-[11px] text-stone-400 font-medium">min count to keep ready — the board flags days that run below it</span>
+                                                        </div>
+                                                        {(() => {
+                                                            const cat = editingItem.category || '';
+                                                            const effPacked = typeof editingItem.prePacked === 'boolean' ? editingItem.prePacked : !['entree', 'family_tray'].includes(cat);
+                                                            return (
+                                                                <label className="flex items-center gap-3 cursor-pointer select-none">
+                                                                    <button type="button" onClick={() => setEditingItem({ ...editingItem, prePacked: !effPacked })} className={`w-11 h-6 rounded-full transition-colors relative shrink-0 ${effPacked ? 'bg-brand-green' : 'bg-stone-300'}`}>
+                                                                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${effPacked ? 'translate-x-5' : ''}`} />
+                                                                    </button>
+                                                                    <span className="text-xs font-bold text-stone-600">📦 Pre-packed — no cooking <span className="text-stone-400 font-medium">(shows under “Grab &amp; pack” on the board)</span></span>
+                                                                </label>
+                                                            );
+                                                        })()}
+                                                        <div className="flex items-center gap-2 mt-4">
+                                                            <label className="text-[10px] font-black text-stone-400 uppercase tracking-widest">Packing</label>
+                                                            <select value={editingItem.packStyle || 'cup'} onChange={e => setEditingItem({ ...editingItem, packStyle: e.target.value })} className="bg-white border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm focus:ring-2 focus:ring-stone-200 outline-none">
+                                                                <option value="cup">Portion cups (default)</option>
+                                                                <option value="hotdog">Hot dogs — 36/pan</option>
+                                                                <option value="hamburger">Hamburgers — 30/pan</option>
+                                                                <option value="burrito">Burritos — 28/pan</option>
+                                                                <option value="potato">Baked potatoes — 28/pan</option>
+                                                                <option value="rectangle">Rectangle (chx legs) — 14/pan</option>
+                                                            </select>
+                                                            <span className="text-[11px] text-stone-400 font-medium">how it packs into pans on the kitchen board</span>
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <div className="bg-white p-3 rounded-xl border border-stone-100 flex items-center gap-2">
+                                                        <span className="text-lg">📦</span>
+                                                        <span className="text-xs font-bold text-stone-600">Pre-packed — drinks, sides &amp; snacks are grab &amp; pack <span className="text-stone-400 font-medium">(no cooking)</span></span>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {/* Serve temperature — entrées only (hot vs cold dish), exclusive */}
+                                            {editingItem.category === 'entree' && (
+                                                <div className="bg-orange-50 p-5 rounded-[2rem] border border-orange-100">
+                                                    <label className="text-[10px] font-black text-orange-400 uppercase tracking-widest mb-2 block">Serve temperature</label>
+                                                    <div className="flex gap-2">
+                                                        {(['Hot', 'Cold'] as const).map(tmp => {
+                                                            const on = editingItem.tags?.includes(tmp);
+                                                            return (
+                                                                <button key={tmp} type="button"
+                                                                    onClick={() => setEditingItem(prev => { const base = (prev.tags || []).filter(x => x !== 'Hot' && x !== 'Cold'); return { ...prev, tags: on ? base : [...base, tmp] }; })}
+                                                                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${on ? (tmp === 'Hot' ? 'bg-rose-500 text-white border-rose-500 shadow-md shadow-rose-500/30' : 'bg-sky-500 text-white border-sky-500 shadow-md shadow-sky-500/30') : 'bg-white text-stone-400 border-stone-200 hover:border-stone-300'}`}>
+                                                                    {tmp === 'Hot' ? '🔥 Hot' : '❄️ Cold'}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Nutrition Facts */}
+                                            <div className="bg-emerald-50 p-5 rounded-[2rem] border border-emerald-100">
+                                                <div className="flex items-center justify-between mb-4">
+                                                    <label className="text-[10px] font-black text-emerald-600 uppercase tracking-widest block">Nutrition Facts</label>
+                                                    <button type="button" onClick={generateItemNutrition} disabled={!!itemAiBusy} title="Estimate nutrition from the dish name with AI" className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50">{itemAiBusy === 'nutrition' ? '✨ Filling…' : '✨ AI'}</button>
+                                                </div>
+                                                {(() => {
+                                                    const n = editingItem.nutrition;
+                                                    const macro = (key: 'proteinG'|'carbsG'|'fatG'|'fiberG'|'sugarG'|'sodiumMg', legacy: 'protein'|'carbs'|'fat'|null, label: string, unit: string) => {
+                                                        const numVal = (n as any)?.[key];
+                                                        const display = (numVal ?? (legacy && (n as any)?.[legacy] ? parseNutrientNumber((n as any)[legacy]) : '')) as number | '';
+                                                        return (
+                                                            <div className="text-center">
+                                                                <input
+                                                                    type="number" step="0.1" min="0" placeholder="0"
+                                                                    value={display}
+                                                                    onChange={e => {
+                                                                        const v = e.target.value === '' ? undefined : (parseFloat(e.target.value) || 0);
+                                                                        const next: any = { ...editingItem.nutrition!, [key]: v };
+                                                                        if (legacy) next[legacy] = v == null ? '' : `${v}${unit}`;
+                                                                        setEditingItem({ ...editingItem, nutrition: next });
+                                                                    }}
+                                                                    className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none"
+                                                                />
+                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">{label}</span>
+                                                            </div>
+                                                        );
+                                                    };
+                                                    return (
+                                                        <div className="grid grid-cols-4 gap-2 mb-4">
+                                                            <div className="text-center">
+                                                                <input placeholder="0" type="number" min="0" value={n?.calories ?? ''} onChange={e => setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, calories: parseInt(e.target.value) || 0}})} className="w-full bg-white rounded-xl p-2 text-xs font-bold text-center border border-emerald-100 text-emerald-800 mb-1 focus:ring-2 focus:ring-emerald-200 outline-none" />
+                                                                <span className="text-[9px] font-bold text-emerald-400 uppercase">Cal</span>
+                                                            </div>
+                                                            {macro('proteinG', 'protein', 'Prot (g)', 'g')}
+                                                            {macro('carbsG', 'carbs', 'Carb (g)', 'g')}
+                                                            {macro('fatG', 'fat', 'Fat (g)', 'g')}
+                                                            {macro('fiberG', null, 'Fiber (g)', 'g')}
+                                                            {macro('sugarG', null, 'Sugar (g)', 'g')}
+                                                            {macro('sodiumMg', null, 'Sodium (mg)', 'mg')}
+                                                        </div>
+                                                    );
+                                                })()}
+                                                <div className="flex flex-wrap gap-2">
+                                                    {ALLERGEN_LIST.map(a => {
+                                                        const selected = editingItem.nutrition?.allergens?.includes(a);
+                                                        const blocked = !selected && allergenConflictsWithTags(a, editingItem.tags || []);
+                                                        return (
+                                                        <button
+                                                            key={a}
+                                                            type="button"
+                                                            disabled={blocked}
+                                                            title={blocked ? "Remove the conflicting dietary tag first" : undefined}
+                                                            onClick={() => {
+                                                                const current = editingItem.nutrition?.allergens || [];
+                                                                const next = current.includes(a) ? current.filter(x => x !== a) : [...current, a];
+                                                                setEditingItem({...editingItem, nutrition: {...editingItem.nutrition!, allergens: next}});
+                                                            }}
+                                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all border ${selected ? 'bg-rose-50 border-rose-200 text-rose-600' : blocked ? 'bg-stone-50 border-stone-100 text-stone-300 cursor-not-allowed line-through' : 'bg-white border-emerald-100 text-emerald-600/60 hover:text-emerald-600'}`}
+                                                        >
+                                                            {a}
+                                                        </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="pt-6 mt-4 border-t border-stone-100 flex justify-between gap-4 shrink-0">
                                     {wizardStep > 1 ? <button type="button" onClick={() => setWizardStep(prev => prev - 1)} className="px-8 py-4 bg-stone-100 text-stone-600 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Back</button> : <button type="button" onClick={() => setShowItemModal(false)} className="px-8 py-4 bg-stone-100 text-stone-500 font-bold rounded-2xl uppercase text-xs hover:bg-stone-200 transition-colors">Cancel</button>}
-                                    {wizardStep < 2 ? <button type="button" onClick={() => { stepAdvancedAtRef.current = Date.now(); setWizardStep(prev => prev + 1); }} className="flex-1 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black shadow-xl transition-all">Next Step</button> : <button type="submit" className="flex-1 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-200 transition-all">Finish & Save</button>}
+                                    {wizardStep < 3 ? <button type="button" onClick={() => { stepAdvancedAtRef.current = Date.now(); setWizardStep(prev => prev + 1); }} className="flex-1 py-4 bg-stone-900 text-white font-black rounded-2xl uppercase text-xs hover:bg-black shadow-xl transition-all">Next Step</button> : <button type="submit" className="flex-1 py-4 bg-emerald-500 text-white font-black rounded-2xl uppercase text-xs hover:bg-emerald-600 shadow-xl shadow-emerald-200 transition-all">Finish & Save</button>}
                                 </div>
                             </form>
                         </div>
