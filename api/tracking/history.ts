@@ -4,19 +4,39 @@
 // always fetched live (still in progress).
 //   GET /api/tracking/history?deviceId=...&date=YYYY-MM-DD
 import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
-import { tuqiangConfigured, fetchDeviceHistory, fetchDeviceHistoryRaw, listDevicesForMapping } from "../_lib/tuqiang.js";
+import { tuqiangConfigured, fetchDeviceHistoryRaw, listDevicesForMapping, normalizeHistory } from "../_lib/tuqiang.js";
 import { getSavedRoute, saveRoute } from "../_lib/routeHistory.js";
 
+const TZ = () => process.env.APP_TZ || "America/New_York";
 function addDaysStr(dateStr: string, n: number): string {
   const d = new Date(dateStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-
-const TZ = () => process.env.APP_TZ || "America/New_York";
-function todayStr(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+// The calendar date (in the app timezone) for an epoch — so we can keep only the
+// points that fall on the requested LOCAL day, regardless of the API's own tz.
+function localDate(epochMs: number): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TZ(), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(epochMs));
   const g = (t: string) => parts.find((p) => p.type === t)?.value || "";
   return `${g("year")}-${g("month")}-${g("day")}`;
+}
+
+// Fetch a device's route for a LOCAL calendar day. We query a WIDE window
+// (day−1 … day+1) because Tuqiang reads the query times in its own timezone —
+// then keep only the points whose absolute timestamp lands on the requested
+// local day. If timestamps can't be parsed, fall back to the full window so a
+// route still shows rather than nothing.
+async function historyForLocalDay(deviceId: string, date: string) {
+  const from = `${addDaysStr(date, -1)} 00:00:00`;
+  const to = `${addDaysStr(date, 1)} 23:59:59`;
+  const raw = await fetchDeviceHistoryRaw(deviceId, from, to);
+  const all = normalizeHistory(raw);
+  const parseable = all.filter((p) => p.t != null);
+  if (!parseable.length) return all; // can't filter by day → return what we got
+  return parseable.filter((p) => localDate(p.t as number) === date);
+}
+
+function todayStr(): string {
+  return localDate(Date.now());
 }
 
 export default async function handler(req: any, res: any) {
@@ -65,7 +85,7 @@ export default async function handler(req: any, res: any) {
 
     if (!tuqiangConfigured()) { res.status(200).json({ configured: false, points: [] }); return; }
 
-    const points = await fetchDeviceHistory(deviceId, `${date} 00:00:00`, `${date} 23:59:59`);
+    const points = await historyForLocalDay(deviceId, date);
 
     // Persist a completed (past) day we just fetched, so it's permanent from now on.
     if (sdk && !isToday && points.length) {

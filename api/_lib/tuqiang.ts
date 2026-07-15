@@ -87,9 +87,21 @@ export async function listDevicesForMapping(): Promise<any[]> {
   }));
 }
 
+// Best-effort convert a Tuqiang time field to epoch milliseconds. Handles epoch
+// ms, epoch seconds, and "YYYY-MM-DD HH:mm:ss" strings. Returns null if unparseable.
+export function toEpochMs(t: any): number | null {
+  if (t == null) return null;
+  if (typeof t === "number") return t > 1e12 ? t : t > 1e9 ? t * 1000 : null;
+  const s = String(t).trim();
+  if (/^\d+$/.test(s)) { const n = Number(s); return n > 1e12 ? n : n > 1e9 ? n * 1000 : null; }
+  const p = Date.parse(s.includes("T") ? s : s.replace(" ", "T"));
+  return isNaN(p) ? null : p;
+}
+
 // Tuqiang's track points can arrive under a few shapes depending on the endpoint
-// version — normalize them all to our {lat,lng,speed,time} points.
-function normalizeHistory(d: any): { lat: number; lng: number; speed: number; time: any }[] {
+// version — normalize them all to {lat,lng,speed,time,t}, sorted by time. `t` is
+// epoch ms (absolute, timezone-independent) so callers can filter/animate reliably.
+export function normalizeHistory(d: any): { lat: number; lng: number; speed: number; time: any; t: number | null }[] {
   const arr = Array.isArray(d?.data) ? d.data
             : Array.isArray(d?.data?.list) ? d.data.list
             : Array.isArray(d?.data?.records) ? d.data.records
@@ -98,13 +110,18 @@ function normalizeHistory(d: any): { lat: number; lng: number; speed: number; ti
             : Array.isArray(d) ? d
             : [];
   return arr
-    .map((p: any) => ({
-      lat: p.lat ?? p.latitude ?? p.wgsLat ?? p.gpsLat ?? null,
-      lng: p.lng ?? p.lon ?? p.longitude ?? p.wgsLng ?? p.gpsLng ?? null,
-      speed: p.speed ?? 0,
-      time: p.deviceTime ?? p.gpsTime ?? p.time ?? p.posTime ?? p.locationTime ?? null,
-    }))
-    .filter((p: any) => p.lat != null && p.lng != null);
+    .map((p: any) => {
+      const time = p.deviceTime ?? p.gpsTime ?? p.time ?? p.posTime ?? p.locationTime ?? null;
+      return {
+        lat: p.lat ?? p.latitude ?? p.wgsLat ?? p.gpsLat ?? null,
+        lng: p.lng ?? p.lon ?? p.longitude ?? p.wgsLng ?? p.gpsLng ?? null,
+        speed: p.speed ?? 0,
+        time,
+        t: toEpochMs(time),
+      };
+    })
+    .filter((p: any) => p.lat != null && p.lng != null)
+    .sort((a: any, b: any) => (a.t ?? 0) - (b.t ?? 0));
 }
 
 // Raw call (for the debug endpoint) — returns Tuqiang's untouched response.

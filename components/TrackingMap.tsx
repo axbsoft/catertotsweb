@@ -29,6 +29,67 @@ const TrackingMap: React.FC = () => {
 
   const ROUTE_COLORS = ['#2F8F4F', '#E23B2E', '#1A73E8', '#8E44AD', '#E67E22', '#16A085', '#C0392B', '#2C3E50', '#D35400', '#27AE60'];
 
+  // --- Single-day route playback (▶ / ⏸ scrubber like the Tuqiang app) ---
+  const playMarkerRef = useRef<any>(null);        // the moving 🚚
+  const traveledRef = useRef<any>(null);          // the growing "already driven" trail
+  const playPathRef = useRef<{ lat: number; lng: number; time?: any; t?: number | null }[]>([]);
+  const playTimerRef = useRef<any>(null);
+  const playIdxFloat = useRef(0);                 // fractional index for smooth stepping
+  const playSpeedRef = useRef(4);                 // points advanced per tick (synced to state)
+  const [playing, setPlaying] = useState(false);
+  const [playIdx, setPlayIdx] = useState(0);
+  const [playLen, setPlayLen] = useState(0);
+  const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 1 }, { label: 'Medium', v: 4 }, { label: 'Fast', v: 12 }, { label: 'Turbo', v: 40 }];
+  const [speedLabel, setSpeedLabel] = useState('Medium');
+
+  const stopTimer = () => { if (playTimerRef.current) { clearInterval(playTimerRef.current); playTimerRef.current = null; } };
+  const teardownPlayback = () => {
+    stopTimer();
+    if (playMarkerRef.current) { try { playMarkerRef.current.setMap(null); } catch { /* noop */ } playMarkerRef.current = null; }
+    if (traveledRef.current) { try { traveledRef.current.setMap(null); } catch { /* noop */ } traveledRef.current = null; }
+    playPathRef.current = [];
+    playIdxFloat.current = 0;
+    setPlaying(false); setPlayIdx(0); setPlayLen(0);
+  };
+  const ptTimeLabel = (i: number) => {
+    const p = playPathRef.current[i]; if (!p) return '';
+    if (p.t) return new Date(p.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    return String(p.time ?? '');
+  };
+  // Move the 🚚 to point i and grow the traveled trail up to it.
+  const movePlayhead = (i: number) => {
+    const maps = (window as any).google?.maps; const map = mapRef.current;
+    const path = playPathRef.current;
+    if (!maps || !map || !path.length) return;
+    const idx = Math.max(0, Math.min(path.length - 1, Math.round(i)));
+    const pos = { lat: path[idx].lat, lng: path[idx].lng };
+    if (!playMarkerRef.current) {
+      playMarkerRef.current = new maps.Marker({ position: pos, map, label: { text: '🚚', fontSize: '26px' }, icon: { path: maps.SymbolPath.CIRCLE, scale: 0, fillOpacity: 0, strokeOpacity: 0 }, zIndex: 9999 });
+    } else playMarkerRef.current.setPosition(pos);
+    const trail = path.slice(0, idx + 1).map(p => ({ lat: p.lat, lng: p.lng }));
+    if (!traveledRef.current) {
+      traveledRef.current = new maps.Polyline({ path: trail, strokeColor: '#1A73E8', strokeWeight: 6, strokeOpacity: 0.95, map, zIndex: 5 });
+    } else traveledRef.current.setPath(trail);
+  };
+  const pausePlay = () => { stopTimer(); setPlaying(false); };
+  const playRoute = () => {
+    const path = playPathRef.current;
+    if (path.length < 2) return;
+    if (playIdxFloat.current >= path.length - 1) playIdxFloat.current = 0; // restart if at end
+    setPlaying(true); stopTimer();
+    playTimerRef.current = setInterval(() => {
+      playIdxFloat.current += playSpeedRef.current;
+      const last = path.length - 1;
+      if (playIdxFloat.current >= last) {
+        playIdxFloat.current = last; movePlayhead(last); setPlayIdx(last); pausePlay(); return;
+      }
+      movePlayhead(playIdxFloat.current);
+      setPlayIdx(Math.round(playIdxFloat.current));
+    }, 50);
+  };
+  const seekTo = (i: number) => { pausePlay(); playIdxFloat.current = i; setPlayIdx(Math.round(i)); movePlayhead(i); };
+  const setSpeed = (label: string, v: number) => { playSpeedRef.current = v; setSpeedLabel(label); };
+
   const authedFetch = useCallback(async (url: string) => {
     const token = await auth.currentUser?.getIdToken();
     return fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
@@ -54,6 +115,9 @@ const TrackingMap: React.FC = () => {
     }).catch(() => setError('Could not load the map.'));
     return () => {
       cancelled = true;
+      stopTimer();
+      if (playMarkerRef.current) { try { playMarkerRef.current.setMap(null); } catch { /* noop */ } playMarkerRef.current = null; }
+      if (traveledRef.current) { try { traveledRef.current.setMap(null); } catch { /* noop */ } traveledRef.current = null; }
       Object.values(markersRef.current).forEach((m: any) => { try { m.setMap(null); } catch { /* noop */ } });
       markersRef.current = {};
       if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
@@ -147,6 +211,7 @@ const TrackingMap: React.FC = () => {
     if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
     routeLayersRef.current.forEach(l => { try { l.setMap(null); } catch { /* noop */ } });
     routeLayersRef.current = [];
+    teardownPlayback();
     setLegend([]);
   };
 
@@ -159,12 +224,19 @@ const TrackingMap: React.FC = () => {
       const maps = (window as any).google?.maps; const map = mapRef.current;
       if (!maps || !map) return;
       clearRoutes();
-      const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
+      const pts = (d.points || []);
+      const path = pts.map((p: any) => ({ lat: p.lat, lng: p.lng }));
       if (!path.length) { setRouteInfo(''); alert('No track points for that day.'); return; }
-      routeRef.current = new maps.Polyline({ path, strokeColor: '#2F8F4F', strokeWeight: 4, strokeOpacity: 0.85, map });
+      // Full route, dimmed, so the bright "traveled" trail stands out during playback.
+      routeRef.current = new maps.Polyline({ path, strokeColor: '#94a3b8', strokeWeight: 4, strokeOpacity: 0.7, map });
       const bounds = new maps.LatLngBounds();
       path.forEach((p: any) => bounds.extend(p));
       map.fitBounds(bounds, 40);
+      // Arm playback: keep the full points (with timestamps), park the 🚚 at the start.
+      playPathRef.current = pts;
+      playIdxFloat.current = 0;
+      setPlayLen(pts.length); setPlayIdx(0); setPlaying(false);
+      movePlayhead(0);
       setRouteInfo(`${date} · ${path.length} points · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
     } catch { alert('Could not load the route.'); }
   };
@@ -268,6 +340,23 @@ const TrackingMap: React.FC = () => {
               <span className="w-3.5 h-1.5 rounded-full" style={{ backgroundColor: l.color }} />{l.date}
             </span>
           ))}
+        </div>
+      )}
+      {/* Route playback scrubber — appears once a single day's route is loaded */}
+      {playLen > 1 && (
+        <div className="mx-2 mb-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-3 flex flex-wrap items-center gap-3">
+          <button onClick={() => (playing ? pausePlay() : playRoute())} className="w-10 h-10 rounded-full bg-brand-green hover:bg-brand-greenDark text-white flex items-center justify-center shrink-0 shadow-sm" title={playing ? 'Pause' : 'Play'}>
+            {playing
+              ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+              : <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>}
+          </button>
+          <input type="range" min={0} max={playLen - 1} value={playIdx} onChange={e => seekTo(Number(e.target.value))} className="flex-1 min-w-[160px] accent-brand-green" />
+          <span className="text-[12px] font-black text-stone-600 tabular-nums shrink-0 w-20 text-center">{ptTimeLabel(playIdx) || `${playIdx + 1}/${playLen}`}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            {SPEEDS.map(s => (
+              <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>
+            ))}
+          </div>
         </div>
       )}
       <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
