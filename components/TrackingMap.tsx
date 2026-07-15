@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
+import { BUSINESS_TZ } from '../constants';
 
 // Haversine distance in meters between two lat/lng points.
 const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
@@ -58,11 +59,13 @@ const TrackingMap: React.FC = () => {
   const [mapsReady, setMapsReady] = useState(false);
   const [error, setError] = useState('');
   const [sel, setSel] = useState('');
-  const [histDate, setHistDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  // "Today" means the kitchen's day (Pacific), not the admin's browser day — an
+  // admin viewing from another timezone must still see the business calendar.
+  const bizToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const dateOffset = (n: number) => { const d = new Date(bizToday() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const [histDate, setHistDate] = useState(() => bizToday());
   const [startTime, setStartTime] = useState(''); // "HH:MM" — optional time-of-day window
   const [endTime, setEndTime] = useState('');
-  // Local YYYY-MM-DD, n days ago (for the Today / Yesterday / 2 days ago buttons).
-  const dateOffset = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
   const toMin = (hhmm: string) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [routeInfo, setRouteInfo] = useState<string>('');
@@ -89,7 +92,9 @@ const TrackingMap: React.FC = () => {
   // Distinct trips within the day (split where the van sat still > 15 min), each
   // with its start→end clock time — so you can see WHEN the van was out.
   const [trips, setTrips] = useState<{ startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters?: number }[]>([]);
-  const fmtClock = (t?: number | null) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+  // Route/trip times are always shown in the kitchen's timezone (Pacific), so a
+  // drive reads the same clock the driver saw regardless of the admin's browser.
+  const fmtClock = (t?: number | null) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: BUSINESS_TZ }) : '');
   const fmtMiles = (m?: number) => (m ? `${(m / 1609.34).toFixed(1)} mi` : '');
 
   const stopTimer = () => { if (playTimerRef.current) { clearInterval(playTimerRef.current); playTimerRef.current = null; } };
@@ -103,7 +108,7 @@ const TrackingMap: React.FC = () => {
   };
   const ptTimeLabel = (i: number) => {
     const p = playPathRef.current[i]; if (!p) return '';
-    if (p.t) return new Date(p.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    if (p.t) return new Date(p.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: BUSINESS_TZ });
     return String(p.time ?? '');
   };
   // Move the 🚚 to point i and grow the traveled trail up to it.

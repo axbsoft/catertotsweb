@@ -157,7 +157,10 @@ export async function fetchLocalDayHistory(deviceId: string, date: string, tz: s
   const raw = await fetchDeviceHistoryRaw(deviceId, `${date} 00:00:00`, `${addDays(date, 1)} 08:00:00`);
   const all = normalizeHistory(raw);
   const parseable = all.filter((p) => p.t != null);
+  // Only when NO timestamp is parseable do we hand back the raw window (better a
+  // route than nothing). Otherwise return exactly the points on the requested
+  // local day — never fall back to the whole window, which would mis-file a
+  // neighboring day's drive (e.g. last night's) under the day being viewed.
   if (!parseable.length) return all;
-  const sameDay = parseable.filter((p) => localDate(p.t as number) === date);
-  return sameDay.length ? sameDay : parseable;
+  return parseable.filter((p) => localDate(p.t as number) === date);
 }
