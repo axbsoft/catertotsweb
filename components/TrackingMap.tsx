@@ -123,7 +123,8 @@ const TrackingMap: React.FC = () => {
     } else playMarkerRef.current.setPosition(pos);
     const trail = path.slice(0, idx + 1).map(p => ({ lat: p.lat, lng: p.lng }));
     if (!traveledRef.current) {
-      traveledRef.current = new maps.Polyline({ path: trail, strokeColor: '#1A73E8', strokeWeight: 6, strokeOpacity: 0.95, map, zIndex: 5 });
+      // A thin translucent casing marks "driven so far" without hiding the speed colors.
+      traveledRef.current = new maps.Polyline({ path: trail, strokeColor: '#1A73E8', strokeWeight: 3, strokeOpacity: 0.5, map, zIndex: 3 });
     } else traveledRef.current.setPath(trail);
   };
   const pausePlay = () => { stopTimer(); setPlaying(false); };
@@ -270,6 +271,48 @@ const TrackingMap: React.FC = () => {
     setLegend([]);
   };
 
+  // Traffic-style color by speed (km/h): red = stopped/jam … green = flowing.
+  const speedColor = (kmh: number) => {
+    if (kmh <= 4) return '#E23B2E';   // stopped / jam
+    if (kmh <= 12) return '#F5921B';  // crawling
+    if (kmh <= 24) return '#F5C518';  // slow
+    if (kmh <= 45) return '#8FD14F';  // moving
+    return '#2F8F4F';                 // flowing
+  };
+  // Speed for a leg between two points — the reported GPS speed if we have one,
+  // otherwise derived from distance / time (so the colors work even when the
+  // tracker doesn't report speed in its history).
+  const segSpeed = (a: any, b: any) => {
+    const reported = Math.max(a.speed || 0, b.speed || 0);
+    if (reported > 0) return reported;
+    const dt = (a.t && b.t) ? (b.t - a.t) / 1000 : 0;
+    return dt > 0 ? (distM(a, b) / dt) * 3.6 : 0;
+  };
+  // Draw one leg as a speed-colored line (consecutive same-color points merged into
+  // one polyline to keep the count down) with white direction arrows on top.
+  const drawColoredLeg = (maps: any, map: any, seg: any[], bounds: any) => {
+    if (!seg?.length) return;
+    seg.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
+    if (seg.length < 2) return;
+    let runStart = 0;
+    let runColor = speedColor(segSpeed(seg[0], seg[1]));
+    const flush = (end: number) => {
+      const path = seg.slice(runStart, end + 1).map((p) => ({ lat: p.lat, lng: p.lng }));
+      if (path.length >= 2) routeLayersRef.current.push(new maps.Polyline({ path, strokeColor: runColor, strokeWeight: 6, strokeOpacity: 0.95, map, zIndex: 1 }));
+    };
+    for (let i = 2; i < seg.length; i++) {
+      const c = speedColor(segSpeed(seg[i - 1], seg[i]));
+      if (c !== runColor) { flush(i - 1); runStart = i - 1; runColor = c; }
+    }
+    flush(seg.length - 1);
+    // White chevrons pointing in the direction of travel (icons on a hidden line).
+    const arrow = { path: maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2, strokeColor: '#ffffff', strokeWeight: 2, strokeOpacity: 1 };
+    routeLayersRef.current.push(new maps.Polyline({
+      path: seg.map((p) => ({ lat: p.lat, lng: p.lng })),
+      strokeOpacity: 0, map, zIndex: 4, icons: [{ icon: arrow, offset: '0', repeat: '70px' }],
+    }));
+  };
+
   // Replay a single day's route.
   const drawSingle = async (date: string) => {
     if (!sel || !date) return;
@@ -302,31 +345,25 @@ const TrackingMap: React.FC = () => {
       // the replay and the trip list are about when it MOVED, A→B→C, not idle pings.
       const rawTrips = buildTrips(pts);
       const drivePts: any[] = [];
-      const segments: { lat: number; lng: number }[][] = [];
+      const legPts: any[][] = [];   // raw points (lat,lng,t,speed) per leg — for coloring
       const legs: { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters?: number }[] = [];
       if (rawTrips.length) {
         for (const tp of rawTrips) {
           const seg = pts.slice(tp.startIdx, tp.endIdx + 1);
           const seekIdx = drivePts.length;
           for (const p of seg) drivePts.push(p);
-          segments.push(seg.map((p: any) => ({ lat: p.lat, lng: p.lng })));
+          legPts.push(seg);
           legs.push({ startIdx: seekIdx, endIdx: seekIdx + seg.length - 1, startT: tp.startT, endT: tp.endT, meters: tp.meters });
         }
       } else {
         // No movement detected — show the raw points so the map is never blank.
         for (const p of pts) drivePts.push(p);
-        segments.push(pts.map((p: any) => ({ lat: p.lat, lng: p.lng })));
+        legPts.push(pts);
       }
 
-      // Dim base route, one line per leg (legs meet where the van stopped, so the
-      // bright "traveled" trail still flows continuously during playback).
+      // Draw each leg speed-colored (traffic style) with white direction arrows.
       const bounds = new maps.LatLngBounds();
-      for (const seg of segments) {
-        if (seg.length < 2) continue;
-        const pl = new maps.Polyline({ path: seg, strokeColor: '#94a3b8', strokeWeight: 4, strokeOpacity: 0.7, map });
-        routeLayersRef.current.push(pl);
-        seg.forEach((p) => bounds.extend(p));
-      }
+      for (const seg of legPts) drawColoredLeg(maps, map, seg, bounds);
       if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
 
       // Arm playback over the driving points; park the 🚚 at the start.
