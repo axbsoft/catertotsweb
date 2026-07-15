@@ -28,6 +28,17 @@ export function segSpeed(a: any, b: any): number {
   return dt > 0 ? (distM(a, b) / dt) * 3.6 : 0;
 }
 
+// Speed (km/h) recorded at point i — the tracker's reported speed if present, else
+// derived from the neighbouring points. Used for the live readout and the colors.
+export function speedAtKmh(points: any[], i: number): number {
+  const p = points[i];
+  if (!p) return 0;
+  if ((p.speed || 0) > 0) return p.speed;
+  const a = points[i - 1] || p, b = points[i + 1] || p;
+  return segSpeed(a, b);
+}
+export const kmhToMph = (kmh: number) => Math.round(kmh * 0.621371);
+
 // Draw one leg as a speed-colored line (consecutive same-color points merged into one
 // polyline to keep the count down) with white direction arrows on top.
 export function drawColoredLeg(maps: any, map: any, seg: any[], layers: any[], bounds: any): void {

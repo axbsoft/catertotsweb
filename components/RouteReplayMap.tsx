@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
-import { drawColoredLeg, SPEED_LEGEND } from '../lib/routeRender';
+import { drawColoredLeg, SPEED_LEGEND, speedAtKmh, kmhToMph } from '../lib/routeRender';
 import { BUSINESS_TZ } from '../constants';
 
 // Small speed-color legend shown over the map (matches the Tuqiang Track view).
@@ -105,7 +105,7 @@ const RouteReplayMap: React.FC<{ points: any[] }> = ({ points }) => {
               : <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>}
           </button>
           <input type="range" min={0} max={points.length - 1} value={idx} onChange={(e) => seekTo(Number(e.target.value))} className="flex-1 min-w-[160px] accent-brand-green" />
-          <span className="text-[12px] font-black text-stone-600 tabular-nums shrink-0 w-24 text-center">{fmtClock(points[idx]?.t) || `${idx + 1}/${points.length}`}</span>
+          <span className="text-[12px] font-black text-stone-600 tabular-nums shrink-0 text-center">{fmtClock(points[idx]?.t) || `${idx + 1}/${points.length}`}<span className="text-stone-400"> · {kmhToMph(speedAtKmh(points, idx))} mph</span></span>
           <div className="flex items-center gap-1 shrink-0">
             {SPEEDS.map((s) => (
               <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>

@@ -3,7 +3,7 @@ import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 import { BUSINESS_TZ } from '../constants';
 import { buildTrips } from '../shared/trackTrips';
-import { drawColoredLeg } from '../lib/routeRender';
+import { drawColoredLeg, speedAtKmh, kmhToMph } from '../lib/routeRender';
 import SavedTripsPage from './SavedTripsPage';
 import { SpeedLegend } from './RouteReplayMap';
 
@@ -351,7 +351,7 @@ const TrackingMap: React.FC = () => {
                 <input type="range" min={0} max={playLen - 1} value={playIdx} onChange={e => seekTo(Number(e.target.value))} className="flex-1 accent-brand-green" />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-black text-stone-600 tabular-nums">{ptTimeLabel(playIdx) || `${playIdx + 1}/${playLen}`}</span>
+                <span className="text-[12px] font-black text-stone-600 tabular-nums">{ptTimeLabel(playIdx) || `${playIdx + 1}/${playLen}`}<span className="text-stone-400"> · {kmhToMph(speedAtKmh(playPathRef.current, playIdx))} mph</span></span>
                 <div className="flex items-center gap-1">
                   {SPEEDS.map(s => (
                     <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-1.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>
