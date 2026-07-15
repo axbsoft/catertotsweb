@@ -134,3 +134,23 @@ export async function fetchDeviceHistory(deviceId: string, fromTime: string, toT
   const d = await fetchDeviceHistoryRaw(deviceId, fromTime, toTime);
   return normalizeHistory(d);
 }
+
+// Fetch a device's points for a LOCAL calendar day (`date` in `tz`). Robust to
+// Tuqiang reading the query window in its OWN timezone: we query a wide
+// day−1…day+1 window, then keep only the points whose absolute timestamp lands
+// on the requested local day. Falls back to the whole window if timestamps
+// can't be parsed (so a route still shows). Shared by the live endpoint and the
+// nightly snapshot cron so both agree on what "a day" means.
+export async function fetchLocalDayHistory(deviceId: string, date: string, tz: string): Promise<any[]> {
+  const addDays = (ds: string, n: number) => { const d = new Date(ds + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const localDate = (ms: number) => {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ms));
+    const g = (t: string) => p.find((x) => x.type === t)?.value || "";
+    return `${g("year")}-${g("month")}-${g("day")}`;
+  };
+  const raw = await fetchDeviceHistoryRaw(deviceId, `${addDays(date, -1)} 00:00:00`, `${addDays(date, 1)} 23:59:59`);
+  const all = normalizeHistory(raw);
+  const parseable = all.filter((p) => p.t != null);
+  if (!parseable.length) return all;
+  return parseable.filter((p) => localDate(p.t as number) === date);
+}

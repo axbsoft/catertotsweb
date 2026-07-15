@@ -41,6 +41,10 @@ const TrackingMap: React.FC = () => {
   const [playLen, setPlayLen] = useState(0);
   const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 1 }, { label: 'Medium', v: 4 }, { label: 'Fast', v: 12 }, { label: 'Turbo', v: 40 }];
   const [speedLabel, setSpeedLabel] = useState('Medium');
+  // Distinct trips within the day (split where the van sat still > 15 min), each
+  // with its start→end clock time — so you can see WHEN the van was out.
+  const [trips, setTrips] = useState<{ startIdx: number; endIdx: number; startT?: number | null; endT?: number | null }[]>([]);
+  const fmtClock = (t?: number | null) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
 
   const stopTimer = () => { if (playTimerRef.current) { clearInterval(playTimerRef.current); playTimerRef.current = null; } };
   const teardownPlayback = () => {
@@ -49,7 +53,7 @@ const TrackingMap: React.FC = () => {
     if (traveledRef.current) { try { traveledRef.current.setMap(null); } catch { /* noop */ } traveledRef.current = null; }
     playPathRef.current = [];
     playIdxFloat.current = 0;
-    setPlaying(false); setPlayIdx(0); setPlayLen(0);
+    setPlaying(false); setPlayIdx(0); setPlayLen(0); setTrips([]);
   };
   const ptTimeLabel = (i: number) => {
     const p = playPathRef.current[i]; if (!p) return '';
@@ -237,7 +241,19 @@ const TrackingMap: React.FC = () => {
       playIdxFloat.current = 0;
       setPlayLen(pts.length); setPlayIdx(0); setPlaying(false);
       movePlayhead(0);
-      setRouteInfo(`${date} · ${path.length} points · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
+      // Split the day into trips wherever the van sat still > 15 min (engine off).
+      const TRIP_GAP = 15 * 60 * 1000;
+      const tps: { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null }[] = [];
+      let start = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1].t, cur = pts[i].t;
+        if (prev && cur && cur - prev > TRIP_GAP) { tps.push({ startIdx: start, endIdx: i - 1, startT: pts[start].t, endT: pts[i - 1].t }); start = i; }
+      }
+      if (pts.length) tps.push({ startIdx: start, endIdx: pts.length - 1, startT: pts[start].t, endT: pts[pts.length - 1].t });
+      setTrips(tps);
+      const first = pts[0]?.t, last = pts[pts.length - 1]?.t;
+      const range = first && last ? ` · ${fmtClock(first)}–${fmtClock(last)}` : '';
+      setRouteInfo(`${date} · ${path.length} pts${range} · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
     } catch { alert('Could not load the route.'); }
   };
 
@@ -357,6 +373,17 @@ const TrackingMap: React.FC = () => {
               <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>
             ))}
           </div>
+          {/* Trips within the day — click a time window to jump the playhead there */}
+          {trips.length > 0 && (
+            <div className="w-full flex flex-wrap items-center gap-2 pt-1 border-t border-stone-200/70">
+              <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">{trips.length === 1 ? 'Trip' : `${trips.length} trips`}:</span>
+              {trips.map((tp, i) => (
+                <button key={i} onClick={() => seekTo(tp.startIdx)} className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white text-stone-600 border-stone-200 hover:border-brand-green hover:text-brand-green transition-colors" title="Jump the playhead to this trip">
+                  {trips.length > 1 ? `#${i + 1} · ` : ''}{fmtClock(tp.startT)}–{fmtClock(tp.endT)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />

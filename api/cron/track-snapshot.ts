@@ -3,10 +3,10 @@
 // drops them (~7-day live window). No-ops gracefully when GPS isn't configured.
 // Security: same CRON_SECRET gate as the other cron jobs (Bearer header or ?key=).
 import { getAdmin } from "../_lib/firebaseAdmin.js";
-import { tuqiangConfigured, listDevicesForMapping, fetchDeviceHistory } from "../_lib/tuqiang.js";
+import { tuqiangConfigured, listDevicesForMapping, fetchLocalDayHistory } from "../_lib/tuqiang.js";
 import { saveRoute } from "../_lib/routeHistory.js";
 
-const TZ = () => process.env.APP_TZ || "America/New_York";
+const TZ = () => process.env.APP_TZ || "America/Los_Angeles";
 function dateNDaysAgo(n: number): string {
   // Compute the date in APP_TZ, n days back, as YYYY-MM-DD.
   const now = new Date();
@@ -37,7 +37,7 @@ export default async function handler(req: any, res: any) {
     const devices = await listDevicesForMapping();
     for (const dev of devices) {
       try {
-        const points = await fetchDeviceHistory(dev.deviceId, `${date} 00:00:00`, `${date} 23:59:59`);
+        const points = await fetchLocalDayHistory(dev.deviceId, date, TZ());
         if (points.length) { await saveRoute(sdk, dev.deviceId, date, points, { imei: dev.imei || "" }); saved++; }
       } catch { failed++; }
     }
