@@ -3,10 +3,11 @@ import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 import { drawColoredLeg, SPEED_LEGEND, speedAtKmh, kmhToMph } from '../lib/routeRender';
 import { BUSINESS_TZ } from '../constants';
 
-// Small speed-color legend shown over the map (matches the Tuqiang Track view).
-export const SpeedLegend: React.FC = () => (
+// Small color legend shown over the map (speed by default, or a passed-in scheme
+// such as the congestion legend).
+export const SpeedLegend: React.FC<{ items?: { color: string; label: string }[] }> = ({ items = SPEED_LEGEND }) => (
   <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur rounded-lg shadow px-2.5 py-1.5 flex items-center gap-3 pointer-events-none">
-    {SPEED_LEGEND.map((s) => (
+    {items.map((s) => (
       <span key={s.label} className="inline-flex items-center gap-1 text-[10px] font-black text-stone-600">
         <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
       </span>

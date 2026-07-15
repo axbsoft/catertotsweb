@@ -3,7 +3,7 @@ import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 import { BUSINESS_TZ } from '../constants';
 import { buildTrips } from '../shared/trackTrips';
-import { drawColoredLeg, speedAtKmh, kmhToMph } from '../lib/routeRender';
+import { drawColoredLeg, speedAtKmh, kmhToMph, segSpeed, congestionColor, nearestFreeKmh, CONGESTION_LEGEND, SPEED_LEGEND } from '../lib/routeRender';
 import SavedTripsPage from './SavedTripsPage';
 import { SpeedLegend } from './RouteReplayMap';
 
@@ -34,6 +34,12 @@ const TrackingMap: React.FC = () => {
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [routeInfo, setRouteInfo] = useState<string>('');
   const [showSaved, setShowSaved] = useState(false); // the Saved Trips page overlay
+  // Traffic (congestion) analysis for the loaded route.
+  const lastLegPtsRef = useRef<any[][]>([]);   // per-leg points of the drawn route (to recolor)
+  const lastDateRef = useRef('');              // date of the drawn route
+  const [trafficMode, setTrafficMode] = useState(false);
+  const [trafficLoading, setTrafficLoading] = useState(false);
+  const [trafficMsg, setTrafficMsg] = useState('');
 
   // --- Single-day route playback (▶ / ⏸ scrubber like the Tuqiang app) ---
   const playMarkerRef = useRef<any>(null);        // the moving 🚚
@@ -261,6 +267,10 @@ const TrackingMap: React.FC = () => {
       const bounds = new maps.LatLngBounds();
       for (const seg of legPts) drawColoredLeg(maps, map, seg, routeLayersRef.current, bounds);
       if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
+      // Remember what we drew (to recolor for traffic) and reset any prior analysis.
+      lastLegPtsRef.current = legPts;
+      lastDateRef.current = date;
+      setTrafficMode(false); setTrafficMsg('');
 
       // Arm playback over the driving points; park the 🚚 at the start.
       playPathRef.current = drivePts;
@@ -282,6 +292,41 @@ const TrackingMap: React.FC = () => {
   // Today / Yesterday / 2 days ago quick-select — clears any time window and,
   // if a van is picked, immediately replays that day.
   const quickDay = (n: number) => { const dt = dateOffset(n); setStartTime(''); setEndTime(''); setHistDate(dt); if (sel) drawSingle(dt); };
+
+  // Recolor the already-drawn route (keeps the playhead/view) with a color function.
+  const redrawRoute = (colorOf?: (a: any, b: any) => string) => {
+    const maps = (window as any).google?.maps; const map = mapRef.current;
+    if (!maps || !map) return;
+    routeLayersRef.current.forEach(l => { try { l.setMap(null); } catch { /* noop */ } });
+    routeLayersRef.current = [];
+    const bounds = new maps.LatLngBounds();
+    for (const seg of lastLegPtsRef.current) drawColoredLeg(maps, map, seg, routeLayersRef.current, bounds, colorOf);
+  };
+
+  // Ask Google how fast each road normally moves, then recolor by congestion
+  // (green = free-flowing … red = well below normal) and summarize time lost.
+  const checkTraffic = async () => {
+    if (!sel || !lastDateRef.current) return;
+    setTrafficLoading(true); setTrafficMsg('');
+    try {
+      const r = await authedFetch(`/api/tracking/traffic?deviceId=${encodeURIComponent(sel)}&date=${lastDateRef.current}`);
+      const d = await r.json();
+      if (d?.configured === false || d?.error) { setTrafficMsg(d.error || 'Traffic analysis is not configured.'); return; }
+      const legs = (d.legs || []).filter((l: any) => !l.error);
+      if (!legs.length) { setTrafficMsg('Could not analyze this route for traffic.'); return; }
+      const steps = legs.flatMap((l: any) => l.steps || []);
+      redrawRoute((a, b) => congestionColor(segSpeed(a, b), nearestFreeKmh(steps, (a.lat + b.lat) / 2, (a.lng + b.lng) / 2)));
+      setTrafficMode(true);
+      const totalDelay = legs.reduce((s: number, l: any) => s + (l.delaySec || 0), 0);
+      const hit = legs.filter((l: any) => l.verdict === 'congested' || l.verdict === 'some').length;
+      const mins = Math.round(totalDelay / 60);
+      setTrafficMsg(mins >= 1
+        ? `🚦 ~${mins} min lost to traffic${legs.length > 1 ? ` (on ${hit} of ${legs.length} trips)` : ''}`
+        : '✅ Clear run — no real traffic detected');
+    } catch { setTrafficMsg('Could not check traffic.'); }
+    finally { setTrafficLoading(false); }
+  };
+  const showSpeedColors = () => { redrawRoute(); setTrafficMode(false); setTrafficMsg(''); };
 
   if (configured === false) {
     return (
@@ -339,6 +384,18 @@ const TrackingMap: React.FC = () => {
           {routeInfo && <p className="text-[11px] font-bold text-stone-400">{routeInfo}</p>}
           {error && <p className="text-rose-500 text-xs font-bold">{error}</p>}
 
+          {/* Traffic (congestion) analysis — recolors the route red where the van was
+              well below the road's normal speed */}
+          {playLen > 1 && (
+            <div className="space-y-1.5">
+              <button onClick={trafficMode ? showSpeedColors : checkTraffic} disabled={trafficLoading}
+                className={`w-full py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors disabled:opacity-50 ${trafficMode ? 'bg-stone-100 text-stone-600 hover:bg-stone-200' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'}`}>
+                {trafficLoading ? 'Checking traffic…' : trafficMode ? 'Show speed colors' : '🚦 Check traffic'}
+              </button>
+              {trafficMsg && <p className="text-[12px] font-black text-stone-700">{trafficMsg}</p>}
+            </div>
+          )}
+
           {/* Route playback scrubber — appears once a route is loaded */}
           {playLen > 1 && (
             <div className="rounded-2xl border border-stone-100 bg-stone-50/70 p-3 space-y-2">
@@ -376,7 +433,7 @@ const TrackingMap: React.FC = () => {
         {/* RIGHT MAP with the speed legend overlaid */}
         <div className="flex-1 relative min-h-[420px]">
           <div ref={mapEl} className="w-full h-full rounded-2xl overflow-hidden bg-stone-100" style={{ minHeight: 420 }} />
-          {playLen > 1 && <SpeedLegend />}
+          {playLen > 1 && <SpeedLegend items={trafficMode ? CONGESTION_LEGEND : SPEED_LEGEND} />}
         </div>
       </div>
       {showSaved && <SavedTripsPage onClose={() => setShowSaved(false)} authedFetch={authedFetch} />}

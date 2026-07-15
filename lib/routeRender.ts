@@ -19,6 +19,27 @@ export const SPEED_LEGEND: { color: string; label: string }[] = [
   { color: '#EF4444', label: '62+ mph' },
 ];
 
+// Congestion coloring: how fast the van moved vs how fast the road NORMALLY moves
+// (free-flow speed from Google Directions). Red = well below normal = a jam.
+export const CONGESTION_LEGEND: { color: string; label: string }[] = [
+  { color: '#22C55E', label: 'Free-flowing' },
+  { color: '#FACC15', label: 'Slow' },
+  { color: '#EF4444', label: 'Congested' },
+];
+export function congestionColor(actualKmh: number, freeKmh: number): string {
+  if (!freeKmh || freeKmh < 1) return '#9CA3AF';   // no reference speed → grey
+  const r = actualKmh / freeKmh;
+  if (r >= 0.7) return '#22C55E';                   // ~normal
+  if (r >= 0.45) return '#FACC15';                  // noticeably slow
+  return '#EF4444';                                 // crawling — congestion
+}
+// Free-flow speed (km/h) of the traffic step nearest a coordinate.
+export function nearestFreeKmh(steps: { lat: number; lng: number; freeKmh: number }[], lat: number, lng: number): number {
+  let best = 0, bestD = Infinity;
+  for (const s of steps) { const d = (s.lat - lat) ** 2 + (s.lng - lng) ** 2; if (d < bestD) { bestD = d; best = s.freeKmh; } }
+  return best;
+}
+
 // Speed for a leg between two points — the reported GPS speed if we have one, otherwise
 // derived from distance / time (so colors work even when the tracker logs no speed).
 export function segSpeed(a: any, b: any): number {
@@ -41,18 +62,19 @@ export const kmhToMph = (kmh: number) => Math.round(kmh * 0.621371);
 
 // Draw one leg as a speed-colored line (consecutive same-color points merged into one
 // polyline to keep the count down) with white direction arrows on top.
-export function drawColoredLeg(maps: any, map: any, seg: any[], layers: any[], bounds: any): void {
+export function drawColoredLeg(maps: any, map: any, seg: any[], layers: any[], bounds: any, colorOf?: (a: any, b: any) => string): void {
   if (!seg?.length) return;
   seg.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
   if (seg.length < 2) return;
+  const colorAt = colorOf || ((a: any, b: any) => speedColor(segSpeed(a, b)));
   let runStart = 0;
-  let runColor = speedColor(segSpeed(seg[0], seg[1]));
+  let runColor = colorAt(seg[0], seg[1]);
   const flush = (end: number) => {
     const path = seg.slice(runStart, end + 1).map((p) => ({ lat: p.lat, lng: p.lng }));
     if (path.length >= 2) layers.push(new maps.Polyline({ path, strokeColor: runColor, strokeWeight: 6, strokeOpacity: 0.95, map, zIndex: 1 }));
   };
   for (let i = 2; i < seg.length; i++) {
-    const c = speedColor(segSpeed(seg[i - 1], seg[i]));
+    const c = colorAt(seg[i - 1], seg[i]);
     if (c !== runColor) { flush(i - 1); runStart = i - 1; runColor = c; }
   }
   flush(seg.length - 1);
