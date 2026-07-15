@@ -4,8 +4,13 @@
 // always fetched live (still in progress).
 //   GET /api/tracking/history?deviceId=...&date=YYYY-MM-DD
 import { getAdmin, getCaller } from "../_lib/firebaseAdmin.js";
-import { tuqiangConfigured, fetchDeviceHistory } from "../_lib/tuqiang.js";
+import { tuqiangConfigured, fetchDeviceHistory, fetchDeviceHistoryRaw, listDevicesForMapping } from "../_lib/tuqiang.js";
 import { getSavedRoute, saveRoute } from "../_lib/routeHistory.js";
+
+function addDaysStr(dateStr: string, n: number): string {
+  const d = new Date(dateStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
 
 const TZ = () => process.env.APP_TZ || "America/New_York";
 function todayStr(): string {
@@ -23,6 +28,31 @@ export default async function handler(req: any, res: any) {
     const deviceId = String(req.query?.deviceId || "").trim();
     const date = String(req.query?.date || "").trim();
     if (!deviceId || !date) { res.status(400).json({ error: "Missing deviceId or date." }); return; }
+
+    // DIAGNOSTIC: ?debug=1 returns the raw Tuqiang response over a WIDE window
+    // (date−1 … date+1, to catch a timezone offset) tried with both the device id
+    // and the IMEI, so we can see exactly what the API sends back and why the day
+    // window comes up empty. Staff-only (already gated above).
+    if (String(req.query?.debug || "") === "1") {
+      if (!tuqiangConfigured()) { res.status(200).json({ configured: false }); return; }
+      const from = `${addDaysStr(date, -1)} 00:00:00`;
+      const to = `${addDaysStr(date, 1)} 23:59:59`;
+      // Find this device's IMEI (locationList may key on IMEI, not deviceId).
+      let imei = "";
+      try { imei = (await listDevicesForMapping()).find((d: any) => String(d.deviceId) === deviceId)?.imei || ""; } catch { /* ignore */ }
+      const summarize = (raw: any) => {
+        const arr = Array.isArray(raw?.data) ? raw.data : Array.isArray(raw?.data?.list) ? raw.data.list : Array.isArray(raw?.data?.records) ? raw.data.records : [];
+        return { code: raw?.code ?? raw?.status, msg: raw?.msg ?? raw?.desc, dataType: Array.isArray(raw?.data) ? "array" : typeof raw?.data, count: Array.isArray(arr) ? arr.length : 0, firstPoint: arr?.[0], lastPoint: arr?.[arr.length - 1] };
+      };
+      const byDeviceId = await fetchDeviceHistoryRaw(deviceId, from, to).catch((e: any) => ({ error: e?.message }));
+      const byImei = imei && imei !== deviceId ? await fetchDeviceHistoryRaw(imei, from, to).catch((e: any) => ({ error: e?.message })) : { skipped: "imei == deviceId or not found" };
+      res.status(200).json({
+        debug: true, deviceId, imei, window: { from, to },
+        byDeviceId: { summary: summarize(byDeviceId), raw: byDeviceId },
+        byImei: imei && imei !== deviceId ? { summary: summarize(byImei), raw: byImei } : byImei,
+      });
+      return;
+    }
 
     const sdk = getAdmin();
     const isToday = date === todayStr();

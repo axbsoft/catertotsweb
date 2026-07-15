@@ -87,11 +87,33 @@ export async function listDevicesForMapping(): Promise<any[]> {
   }));
 }
 
+// Tuqiang's track points can arrive under a few shapes depending on the endpoint
+// version — normalize them all to our {lat,lng,speed,time} points.
+function normalizeHistory(d: any): { lat: number; lng: number; speed: number; time: any }[] {
+  const arr = Array.isArray(d?.data) ? d.data
+            : Array.isArray(d?.data?.list) ? d.data.list
+            : Array.isArray(d?.data?.records) ? d.data.records
+            : Array.isArray(d?.data?.points) ? d.data.points
+            : Array.isArray(d?.records) ? d.records
+            : Array.isArray(d) ? d
+            : [];
+  return arr
+    .map((p: any) => ({
+      lat: p.lat ?? p.latitude ?? p.wgsLat ?? p.gpsLat ?? null,
+      lng: p.lng ?? p.lon ?? p.longitude ?? p.wgsLng ?? p.gpsLng ?? null,
+      speed: p.speed ?? 0,
+      time: p.deviceTime ?? p.gpsTime ?? p.time ?? p.posTime ?? p.locationTime ?? null,
+    }))
+    .filter((p: any) => p.lat != null && p.lng != null);
+}
+
+// Raw call (for the debug endpoint) — returns Tuqiang's untouched response.
+export async function fetchDeviceHistoryRaw(deviceId: string, fromTime: string, toTime: string, extra: Record<string, any> = {}): Promise<any> {
+  return tuqiangPost("/api/paas-biz/tenant/v1/locationList", { fromTime, toTime, posTypeList: [1, 2, 3, 4, 5], ...extra }, { deviceId });
+}
+
 // A device's track points for a time window (≤7 days per the API).
 export async function fetchDeviceHistory(deviceId: string, fromTime: string, toTime: string): Promise<any[]> {
-  const d = await tuqiangPost("/api/paas-biz/tenant/v1/locationList", { fromTime, toTime, posTypeList: [1, 2, 3, 4, 5] }, { deviceId });
-  const points = Array.isArray(d?.data) ? d.data : [];
-  return points
-    .filter((p: any) => p.lat != null && p.lng != null)
-    .map((p: any) => ({ lat: p.lat, lng: p.lng, speed: p.speed ?? 0, time: p.deviceTime }));
+  const d = await fetchDeviceHistoryRaw(deviceId, fromTime, toTime);
+  return normalizeHistory(d);
 }
