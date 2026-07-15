@@ -15,10 +15,28 @@ export const GpsSettingsPanel: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
 
   const authedFetch = async (init?: RequestInit) => {
     const token = await auth.currentUser?.getIdToken();
     return fetch('/api/tracking/vans', { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init?.headers || {}) } });
+  };
+
+  // Real authenticated round-trip to Tuqiang — proves the keys actually work
+  // (the "Configured" badge only checks the env vars exist).
+  const runTest = async () => {
+    setTesting(true); setTest(null);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/tracking/health', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const d = await r.json();
+      if (d?.ok) setTest({ ok: true, text: `✓ Connected — ${d.deviceCount} tracker${d.deviceCount === 1 ? '' : 's'} on the account (${d.online} online).${d.note ? ' ' + d.note : ''}` });
+      else if (d?.configured === false) setTest({ ok: false, text: 'Keys not set in Vercel yet.' });
+      else setTest({ ok: false, text: `✗ ${d?.error || 'Connection failed.'}${d?.hint ? ' — ' + d.hint : ''}` });
+      if (d?.ok) load();
+    } catch { setTest({ ok: false, text: 'Could not reach the diagnostic.' }); }
+    setTesting(false);
   };
 
   const load = async () => {
@@ -74,7 +92,11 @@ export const GpsSettingsPanel: React.FC = () => {
           <h3 className="font-black text-stone-800 flex items-center gap-2">🛰️ Van names</h3>
           <p className="text-[13px] font-medium text-stone-500 mt-0.5">Give each GPS tracker a van name. The live map shows the <b>van</b>, so it stays right even when a driver switches vans.</p>
         </div>
+        <button onClick={runTest} disabled={testing} className="shrink-0 px-4 py-2 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 text-sky-700 font-black uppercase text-[11px] tracking-widest rounded-xl border border-sky-100">{testing ? 'Testing…' : 'Test connection'}</button>
       </div>
+      {test && (
+        <div className={`mt-3 rounded-2xl px-4 py-3 text-[12px] font-semibold ${test.ok ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-rose-50 border border-rose-200 text-rose-700'}`}>{test.text}</div>
+      )}
 
       {configured === false && (
         <div className="mt-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-[12px] font-semibold px-4 py-3">
