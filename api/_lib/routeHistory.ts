@@ -19,11 +19,16 @@ export function downsampleTrack(points: TrackPoint[], max = MAX_POINTS): TrackPo
 
 export const routeDocId = (deviceId: string, date: string) => `${deviceId}__${date}`;
 
-export async function getSavedRoute(sdk: any, deviceId: string, date: string): Promise<TrackPoint[] | null> {
+// Bump when the saved-point format changes so stale docs are ignored/re-fetched.
+// v2: timestamps corrected to UTC+8 and days fetched in Tuqiang's own clock.
+export const ROUTE_SCHEMA_V = 2;
+
+export async function getSavedRoute(sdk: any, deviceId: string, date: string, minV = ROUTE_SCHEMA_V): Promise<TrackPoint[] | null> {
   try {
     const snap = await sdk.firestore().collection("route_history").doc(routeDocId(deviceId, date)).get();
     if (!snap.exists) return null;
     const d = snap.data() || {};
+    if ((d.v || 0) < minV) return null; // stale format — let the caller re-fetch it
     return Array.isArray(d.points) ? d.points : [];
   } catch { return null; }
 }
@@ -35,6 +40,7 @@ export async function saveRoute(sdk: any, deviceId: string, date: string, points
     deviceId, date,
     points: reduced,
     count: points.length,
+    v: ROUTE_SCHEMA_V,
     savedAt: new Date().toISOString(),
     ...extra,
   }, { merge: true });

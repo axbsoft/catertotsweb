@@ -55,6 +55,7 @@ export default async function handler(req: any, res: any) {
     const rows: any[] = [];
     snap.forEach((doc: any) => {
       const d = doc.data() || {};
+      if ((d.v || 0) < 2) return; // skip stale-format days (wrong timestamps) — re-saved on replay
       const pts: TripPoint[] = Array.isArray(d.points) ? d.points : [];
       if (!pts.length) return;
       const van = vanNameFor(vans, d.imei || imeiOf[String(d.deviceId)], d.deviceId) || d.deviceId;

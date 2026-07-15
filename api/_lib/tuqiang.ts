@@ -87,15 +87,38 @@ export async function listDevicesForMapping(): Promise<any[]> {
   }));
 }
 
-// Best-effort convert a Tuqiang time field to epoch milliseconds. Handles epoch
-// ms, epoch seconds, and "YYYY-MM-DD HH:mm:ss" strings. Returns null if unparseable.
+// Tuqiang (a Chinese platform) returns timestamps as China-time (UTC+8) wall-clock
+// strings with NO timezone marker, and reads query windows in the same clock. We tag
+// bare strings as +08:00 so epochs are absolute, and convert business days into the
+// UTC+8 clock for queries — so nothing depends on the server's own timezone.
+const TUQIANG_TZ = "Asia/Shanghai"; // UTC+8, no DST
+
+// Best-effort convert a Tuqiang time field to epoch milliseconds. Handles epoch ms,
+// epoch seconds, and "YYYY-MM-DD HH:mm:ss" strings (treated as UTC+8). null if bad.
 export function toEpochMs(t: any): number | null {
   if (t == null) return null;
   if (typeof t === "number") return t > 1e12 ? t : t > 1e9 ? t * 1000 : null;
   const s = String(t).trim();
   if (/^\d+$/.test(s)) { const n = Number(s); return n > 1e12 ? n : n > 1e9 ? n * 1000 : null; }
-  const p = Date.parse(s.includes("T") ? s : s.replace(" ", "T"));
+  let iso = s.includes("T") ? s : s.replace(" ", "T");
+  // No zone designator → it's China local time; tag it so it isn't misread as UTC.
+  if (!/(z|[+-]\d{2}:?\d{2})$/i.test(iso)) iso += "+08:00";
+  const p = Date.parse(iso);
   return isNaN(p) ? null : p;
+}
+
+// "YYYY-MM-DD HH:mm:ss" wall-clock for an absolute instant, in a given IANA tz.
+function wallClock(ms: number, tz: string): string {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(ms));
+  const g = (t: string) => p.find((x) => x.type === t)?.value || "00";
+  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}`;
+}
+
+// Epoch ms for local midnight of `date` (YYYY-MM-DD) in `tz` (DST-safe).
+function dayStartMs(date: string, tz: string): number {
+  const utcGuess = Date.parse(date + "T00:00:00Z");
+  const offset = Date.parse(wallClock(utcGuess, tz).replace(" ", "T") + "Z") - utcGuess; // tz offset at that instant
+  return utcGuess - offset;
 }
 
 // Tuqiang's track points can arrive under a few shapes depending on the endpoint
@@ -154,7 +177,15 @@ export async function fetchLocalDayHistory(deviceId: string, date: string, tz: s
     const g = (t: string) => p.find((x) => x.type === t)?.value || "";
     return `${g("year")}-${g("month")}-${g("day")}`;
   };
-  const raw = await fetchDeviceHistoryRaw(deviceId, `${date} 00:00:00`, `${addDays(date, 1)} 08:00:00`);
+  // The business day as absolute instants, expressed in Tuqiang's own (UTC+8) clock
+  // for the query, with a margin so boundary points aren't missed. This targets the
+  // exact local day regardless of the server's timezone or Tuqiang's query clock.
+  const dayStart = dayStartMs(date, tz);
+  const dayEnd = dayStartMs(addDays(date, 1), tz);
+  const MARGIN = 3 * 60 * 60 * 1000;
+  const from = wallClock(dayStart - MARGIN, TUQIANG_TZ);
+  const to = wallClock(dayEnd + MARGIN, TUQIANG_TZ);
+  const raw = await fetchDeviceHistoryRaw(deviceId, from, to);
   const all = normalizeHistory(raw);
   const parseable = all.filter((p) => p.t != null);
   // Only when NO timestamp is parseable do we hand back the raw window (better a
