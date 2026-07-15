@@ -19,6 +19,11 @@ const TrackingMap: React.FC = () => {
   const [error, setError] = useState('');
   const [sel, setSel] = useState('');
   const [histDate, setHistDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [startTime, setStartTime] = useState(''); // "HH:MM" — optional time-of-day window
+  const [endTime, setEndTime] = useState('');
+  // Local YYYY-MM-DD, n days ago (for the Today / Yesterday / 2 days ago buttons).
+  const dateOffset = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
+  const toMin = (hhmm: string) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [routeInfo, setRouteInfo] = useState<string>('');
   const [savedDates, setSavedDates] = useState<{ date: string; count: number }[]>([]);
@@ -228,9 +233,26 @@ const TrackingMap: React.FC = () => {
       const maps = (window as any).google?.maps; const map = mapRef.current;
       if (!maps || !map) return;
       clearRoutes();
-      const pts = (d.points || []);
+      let pts = (d.points || []);
+      if (!pts.length) { setRouteInfo(''); alert('No track points for that day.'); return; }
+      // Optional time-of-day window (Start–End, like the Tuqiang Track screen). Keep
+      // only points whose local clock time falls inside [start, end]. Each point's
+      // absolute epoch `t` is rendered to the viewer's local time — same clock the
+      // Start/End inputs use — so the window matches what the user typed.
+      const startMin = toMin(startTime), endMin = toMin(endTime);
+      if (startMin != null || endMin != null) {
+        const inWindow = (p: any) => {
+          if (p.t == null) return true; // keep unparseable points rather than drop the route
+          const dt = new Date(p.t); const mins = dt.getHours() * 60 + dt.getMinutes();
+          if (startMin != null && mins < startMin) return false;
+          if (endMin != null && mins > endMin) return false;
+          return true;
+        };
+        const filtered = pts.filter(inWindow);
+        if (!filtered.length) { setRouteInfo(''); alert('No track points in that time window.'); return; }
+        pts = filtered;
+      }
       const path = pts.map((p: any) => ({ lat: p.lat, lng: p.lng }));
-      if (!path.length) { setRouteInfo(''); alert('No track points for that day.'); return; }
       // Full route, dimmed, so the bright "traveled" trail stands out during playback.
       routeRef.current = new maps.Polyline({ path, strokeColor: '#94a3b8', strokeWeight: 4, strokeOpacity: 0.7, map });
       const bounds = new maps.LatLngBounds();
@@ -259,6 +281,9 @@ const TrackingMap: React.FC = () => {
 
   const showRoute = () => drawSingle(histDate);
   const replaySaved = (date: string) => { setHistDate(date); drawSingle(date); };
+  // Today / Yesterday / 2 days ago quick-select — clears any time window and,
+  // if a van is picked, immediately replays that day.
+  const quickDay = (n: number) => { const dt = dateOffset(n); setStartTime(''); setEndTime(''); setHistDate(dt); if (sel) drawSingle(dt); };
 
   // Overlay every saved day within the from/to range (each day a distinct color).
   const showRange = async () => {
@@ -319,6 +344,25 @@ const TrackingMap: React.FC = () => {
           {sel && <button onClick={() => setShowSaved(v => !v)} className="px-3 py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved{savedDates.length ? ` (${savedDates.length})` : ''}</button>}
           {routeInfo && <span className="text-[11px] font-bold text-stone-400">{routeInfo}</span>}
         </div>
+      </div>
+
+      {/* Quick day-select + time-of-day window (mirrors the Tuqiang Track screen) */}
+      <div className="flex flex-wrap items-center gap-2 mb-3 px-2">
+        <div className="flex items-center gap-1">
+          {[{ label: 'Today', n: 0 }, { label: 'Yesterday', n: 1 }, { label: '2 days ago', n: 2 }].map(q => (
+            <button key={q.n} onClick={() => quickDay(q.n)}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide border transition-colors ${histDate === dateOffset(q.n) ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-500 border-stone-200 hover:bg-stone-100'}`}>
+              {q.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-stone-300">·</span>
+        <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">Time:</span>
+        <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+        <span className="text-stone-400 text-xs font-bold">→</span>
+        <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+        {(startTime || endTime) && <button onClick={() => { setStartTime(''); setEndTime(''); }} className="text-[10px] font-bold text-stone-400 hover:text-stone-600 underline">clear</button>}
+        <span className="text-[10px] text-stone-400 font-medium">optional — narrow the replay to a time window</span>
       </div>
 
       {/* Saved routes browser + date-range overlay (per selected van) */}
