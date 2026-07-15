@@ -12,6 +12,17 @@ import { buildTrips, type TripPoint } from "../../shared/trackTrips.js";
 // covering months of history for a small fleet.
 const MAX_DAYS = 180;
 
+// A tiny downsampled [lat,lng] path for the row's route-shape thumbnail (drawn as an
+// SVG client-side, so no extra map calls). Rounded to ~1 m to keep the payload small.
+function thumbPath(seg: TripPoint[], max = 40): number[][] {
+  const r = (n: number) => Math.round(n * 1e5) / 1e5;
+  if (seg.length <= max) return seg.map((p) => [r(p.lat), r(p.lng)]);
+  const out: number[][] = [];
+  const step = (seg.length - 1) / (max - 1);
+  for (let i = 0; i < max; i++) { const p = seg[Math.round(i * step)]; out.push([r(p.lat), r(p.lng)]); }
+  return out;
+}
+
 export default async function handler(req: any, res: any) {
   try {
     const caller = await getCaller(req);
@@ -53,6 +64,7 @@ export default async function handler(req: any, res: any) {
           deviceId: d.deviceId, van, date: d.date,
           startT: leg.startT ?? null, endT: leg.endT ?? null,
           meters: Math.round(leg.meters), legIndex: i, legCount: legs.length,
+          path: thumbPath(pts.slice(leg.startIdx, leg.endIdx + 1)),
         });
       });
     });

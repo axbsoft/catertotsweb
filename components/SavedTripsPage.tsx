@@ -6,9 +6,43 @@ import RouteReplayMap from './RouteReplayMap';
 // Full-page overlay listing past DRIVING trips across all vans, newest first, with a
 // date-range filter and "load more". Each row is one trip (date · time · van · distance)
 // with a Play button that opens a map modal replaying that trip's trajectory.
-interface TripRow { deviceId: string; van: string; date: string; startT: number | null; endT: number | null; meters: number; legIndex: number; legCount: number; }
+interface TripRow { deviceId: string; van: string; date: string; startT: number | null; endT: number | null; meters: number; legIndex: number; legCount: number; path?: number[][]; }
 
 const PAGE = 30;
+
+// A tiny SVG route-shape preview for a row — no map tiles, so it's instant and free.
+// Doubles as the Play button (▶ overlay). Green dot = start, red dot = end.
+const RouteThumb: React.FC<{ path?: number[][]; onClick: () => void; loading: boolean }> = ({ path, onClick, loading }) => {
+  const W = 76, H = 58, pad = 7;
+  let d = '', start: { x: number; y: number } | null = null, end: { x: number; y: number } | null = null;
+  if (path && path.length > 1) {
+    const lats = path.map((p) => p[0]), lngs = path.map((p) => p[1]);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+    const latSpan = Math.max(maxLat - minLat, 1e-5), lngSpan = Math.max(maxLng - minLng, 1e-5);
+    const s = Math.min((W - 2 * pad) / lngSpan, (H - 2 * pad) / latSpan);
+    const offX = (W - lngSpan * s) / 2, offY = (H - latSpan * s) / 2;
+    const xy = (lat: number, lng: number) => ({ x: offX + (lng - minLng) * s, y: H - (offY + (lat - minLat) * s) });
+    const pts = path.map((p) => xy(p[0], p[1]));
+    d = pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+    start = pts[0]; end = pts[pts.length - 1];
+  }
+  return (
+    <button onClick={onClick} disabled={loading} className="group relative shrink-0 rounded-xl overflow-hidden border border-stone-200 bg-stone-50" style={{ width: W, height: H }} title="Play this trip">
+      {d && (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+          <path d={d} fill="none" stroke="#2F8F4F" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+          {start && <circle cx={start.x} cy={start.y} r={3.2} fill="#16A34A" stroke="#fff" strokeWidth={1} />}
+          {end && <circle cx={end.x} cy={end.y} r={3.2} fill="#E23B2E" stroke="#fff" strokeWidth={1} />}
+        </svg>
+      )}
+      <span className="absolute inset-0 flex items-center justify-center bg-stone-900/0 group-hover:bg-stone-900/25 transition-colors">
+        {loading
+          ? <svg className="w-5 h-5 animate-spin text-white" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeOpacity="0.3" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+          : <span className="w-7 h-7 rounded-full bg-white/90 flex items-center justify-center shadow opacity-90 group-hover:opacity-100"><svg className="w-3.5 h-3.5 ml-0.5 text-stone-800" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span>}
+      </span>
+    </button>
+  );
+};
 
 const SavedTripsPage: React.FC<{ onClose: () => void; authedFetch: (url: string) => Promise<Response> }> = ({ onClose, authedFetch }) => {
   const [trips, setTrips] = useState<TripRow[]>([]);
@@ -91,11 +125,7 @@ const SavedTripsPage: React.FC<{ onClose: () => void; authedFetch: (url: string)
             const rowId = `${row.deviceId}_${row.date}_${row.legIndex}`;
             return (
               <div key={`${rowId}_${i}`} className="flex items-center gap-3 rounded-2xl border border-stone-100 bg-white hover:border-stone-200 hover:shadow-sm transition-all p-3">
-                <button onClick={() => playRow(row)} disabled={!!loadingRow} className="w-11 h-11 rounded-full bg-brand-green hover:bg-brand-greenDark text-white flex items-center justify-center shrink-0 shadow-sm disabled:opacity-50" title="Play this trip">
-                  {loadingRow === rowId
-                    ? <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" strokeOpacity="0.3" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
-                    : <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>}
-                </button>
+                <RouteThumb path={row.path} loading={loadingRow === rowId} onClick={() => playRow(row)} />
                 <div className="min-w-0 flex-1">
                   <p className="font-black text-stone-800 text-sm truncate">{row.van}{row.legCount > 1 ? <span className="text-stone-400 font-bold"> · trip {row.legIndex + 1}/{row.legCount}</span> : null}</p>
                   <p className="text-xs font-bold text-stone-500">{fmtDay(row.date)}{row.startT ? ` · ${fmtClock(row.startT)}–${fmtClock(row.endT)}` : ''}</p>
