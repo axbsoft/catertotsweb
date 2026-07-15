@@ -150,8 +150,31 @@ const TrackingMap: React.FC = () => {
   // Device fields come from the external (Tuqiang) tracking API, so escape any string
   // we drop into this raw HTML set via InfoWindow.setContent.
   const escHtml = (s: any) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
-  const popupHtml = (dev: any) =>
-    `<div style="font-family:system-ui;min-width:140px"><b>${escHtml(dev.name)}</b><br>${dev.online ? 'Online' : 'Offline'} · ${Math.round(dev.speed)} km/h${dev.battery != null ? ` · 🔋${escHtml(dev.battery)}%` : ''}<br><span style="color:#888">${escHtml(dev.lastPosTime || '')}</span></div>`;
+  const popupHtml = (dev: any) => {
+    const d = dev.detail || {};
+    const rows: [string, string][] = [];
+    const add = (label: string, val: any) => { if (val != null && val !== '') rows.push([label, String(val)]); };
+    const onOff = (v: any, on: string, off: string) => { if (v == null || v === '') return null; const n = Number(v); if (n === 1) return on; if (n === 0) return off; return String(v); };
+    // Voltage sometimes arrives in tenths (e.g. 126 = 12.6 V) — normalize plausibly.
+    let volt: string | null = null;
+    if (d.voltage != null && d.voltage !== '') { const n = Number(d.voltage); volt = isFinite(n) ? `${(n > 60 ? n / 10 : n).toFixed(1)} V` : String(d.voltage); }
+    add('Speed', `${kmhToMph(dev.speed || 0)} mph`);
+    add('Ignition', onOff(d.acc, 'On', 'Off'));
+    add('Armed', onOff(d.armed, 'Yes', 'No'));
+    add('Voltage', volt);
+    add('Battery', dev.battery != null ? `${dev.battery}%` : null);
+    add('Model', d.model);
+    add('Type', d.deviceType);
+    add('Total mileage', d.totalMileage);
+    add("Today's mileage", d.todayMileage);
+    add('Positioning time', d.posTime || dev.lastPosTime);
+    add('Comm. time', d.commTime);
+    add('ICCID', d.iccid);
+    add('Location', d.address);
+    const status = `${dev.online ? '<span style="color:#16a34a;font-weight:700">Online</span>' : '<span style="color:#9ca3af;font-weight:700">Offline</span>'} · ${dev.moving ? 'Moving' : 'Stationary'}`;
+    const body = rows.map(([l, v]) => `<tr><td style="color:#8a8a8a;padding:2px 10px 2px 0;white-space:nowrap;vertical-align:top">${escHtml(l)}</td><td style="font-weight:600;color:#1c1917">${escHtml(v)}</td></tr>`).join('');
+    return `<div style="font-family:system-ui;min-width:210px;max-width:290px"><div style="font-weight:800;font-size:14px;color:#1c1917">${escHtml(dev.name)}</div><div style="font-size:12px;margin:2px 0 7px">${status}</div><table style="font-size:12px;border-collapse:collapse">${body}</table></div>`;
+  };
 
   const refresh = useCallback(async () => {
     try {

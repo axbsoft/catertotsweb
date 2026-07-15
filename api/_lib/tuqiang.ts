@@ -55,6 +55,8 @@ export async function fetchDevicePositions(): Promise<any[]> {
   const records = d?.data?.records || [];
   const vans = await getGpsVans();
   return records.map((r: any) => {
+    // Tuqiang field names vary by account/firmware, so try several candidates each.
+    const pick = (...keys: string[]) => { for (const k of keys) { const v = r[k]; if (v != null && v !== "") return v; } return null; };
     const imei = r.imei || r.deviceImei || "";
     const deviceId = r.deviceId;
     const van = vanNameFor(vans, imei, deviceId);
@@ -71,8 +73,31 @@ export async function fetchDevicePositions(): Promise<any[]> {
       moving: r.motionState === 1,
       battery: r.powerPercent ?? null,
       lastPosTime: r.lastPosTime || null,
+      // Richer device details for the click popup (best-effort; omitted if absent).
+      detail: {
+        model: pick("deviceModel", "productModel", "model", "modelName"),
+        deviceType: pick("deviceType", "typeName", "networkType"),
+        category: pick("deviceCategory", "categoryName", "category"),
+        voltage: pick("voltage", "vol", "powerVoltage", "externalVoltage", "batteryVoltage"),
+        acc: pick("acc", "accStatus", "accState"),
+        armed: pick("defenseStatus", "armStatus", "fortifyState", "defence", "defense"),
+        iccid: pick("iccid", "sim", "simNo", "simIccid", "simCard"),
+        totalMileage: pick("totalMileage", "mileage", "totalMile"),
+        todayMileage: pick("todayMileage", "dayMileage", "todayMile"),
+        posTime: pick("gpsTime", "posTime", "positionTime", "locationTime") || r.lastPosTime || null,
+        commTime: pick("lastComTime", "commTime", "heartTime", "communicationTime", "lastOnlineTime"),
+        address: pick("address", "location", "addr", "currentAddress"),
+        posType: pick("posType", "locationType", "positionType", "posMode"),
+        stopDuration: pick("stopTime", "staticTime", "stayTime", "stopDuration", "statusDuration"),
+      },
     };
   }).filter((d: any) => d.lat != null && d.lng != null);
+}
+
+// Raw first device record — for confirming exact field names (staff debug only).
+export async function fetchRawDeviceSample(): Promise<any> {
+  const d = await tuqiangPost("/api/ent-manager/tenant/device/list", { pageSize: 1, pageIndex: 1, data: { deviceIds: [] } });
+  return d?.data?.records?.[0] || null;
 }
 
 // Raw device list (incl. those without a fix yet) for the van-mapping UI.
