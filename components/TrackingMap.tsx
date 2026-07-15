@@ -5,6 +5,7 @@ import { BUSINESS_TZ } from '../constants';
 import { buildTrips } from '../shared/trackTrips';
 import { drawColoredLeg } from '../lib/routeRender';
 import SavedTripsPage from './SavedTripsPage';
+import { SpeedLegend } from './RouteReplayMap';
 
 // Live van tracking map for admins. Renders with the Google Maps JS API and reads
 // positions from /api/tracking/positions (Tuqiang, polled on-demand only while this
@@ -68,7 +69,7 @@ const TrackingMap: React.FC = () => {
     if (p.t) return new Date(p.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: BUSINESS_TZ });
     return String(p.time ?? '');
   };
-  // Move the 🚚 to point i and grow the traveled trail up to it.
+  // Move the 🚚 to point i (the route itself stays fully speed-colored, like Tuqiang).
   const movePlayhead = (i: number) => {
     const maps = (window as any).google?.maps; const map = mapRef.current;
     const path = playPathRef.current;
@@ -78,11 +79,6 @@ const TrackingMap: React.FC = () => {
     if (!playMarkerRef.current) {
       playMarkerRef.current = new maps.Marker({ position: pos, map, label: { text: '🚚', fontSize: '26px' }, icon: { path: maps.SymbolPath.CIRCLE, scale: 0, fillOpacity: 0, strokeOpacity: 0 }, zIndex: 9999 });
     } else playMarkerRef.current.setPosition(pos);
-    const trail = path.slice(0, idx + 1).map(p => ({ lat: p.lat, lng: p.lng }));
-    if (!traveledRef.current) {
-      // A thin translucent casing marks "driven so far" without hiding the speed colors.
-      traveledRef.current = new maps.Polyline({ path: trail, strokeColor: '#1A73E8', strokeWeight: 3, strokeOpacity: 0.5, map, zIndex: 3 });
-    } else traveledRef.current.setPath(trail);
   };
   const pausePlay = () => { stopTimer(); setPlaying(false); };
   const playRoute = () => {
@@ -299,69 +295,90 @@ const TrackingMap: React.FC = () => {
 
   return (
     <div className="bg-white rounded-[2rem] border border-stone-100 p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3 px-2">
-        <p className="text-sm font-black text-stone-800 uppercase tracking-wide">Live map <span className="text-stone-400 normal-case font-bold tracking-normal">· {devices.length} van{devices.length === 1 ? '' : 's'}{updatedAt ? ` · ${updatedAt}` : ''}</span></p>
-        <div className="flex items-center gap-2">
-          <select value={sel} onChange={e => setSel(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200">
+      <div className="flex flex-col lg:flex-row gap-4">
+        {/* LEFT CONTROL PANEL (mirrors the Tuqiang Track panel) */}
+        <div className="lg:w-72 shrink-0 space-y-3">
+          <p className="text-sm font-black text-stone-800 uppercase tracking-wide">Live map <span className="text-stone-400 normal-case font-bold tracking-normal">· {devices.length} van{devices.length === 1 ? '' : 's'}{updatedAt ? ` · ${updatedAt}` : ''}</span></p>
+
+          <select value={sel} onChange={e => setSel(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200">
             <option value="">Route replay — pick a van</option>
             {devices.map(d => <option key={d.deviceId} value={d.deviceId}>{d.name}</option>)}
           </select>
-          <input type="date" value={histDate} onChange={e => setHistDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
-          <button onClick={showRoute} disabled={!sel} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors disabled:opacity-40">Show route</button>
-          <button onClick={() => setShowSaved(true)} className="px-3 py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved trips</button>
-          {routeInfo && <span className="text-[11px] font-bold text-stone-400">{routeInfo}</span>}
-        </div>
-      </div>
 
-      {/* Quick day-select + time-of-day window (mirrors the Tuqiang Track screen) */}
-      <div className="flex flex-wrap items-center gap-2 mb-3 px-2">
-        <div className="flex items-center gap-1">
-          {[{ label: 'Today', n: 0 }, { label: 'Yesterday', n: 1 }, { label: '2 days ago', n: 2 }].map(q => (
-            <button key={q.n} onClick={() => quickDay(q.n)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide border transition-colors ${histDate === dateOffset(q.n) ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-500 border-stone-200 hover:bg-stone-100'}`}>
-              {q.label}
-            </button>
-          ))}
-        </div>
-        <span className="text-stone-300">·</span>
-        <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">Time:</span>
-        <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
-        <span className="text-stone-400 text-xs font-bold">→</span>
-        <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
-        {(startTime || endTime) && <button onClick={() => { setStartTime(''); setEndTime(''); }} className="text-[10px] font-bold text-stone-400 hover:text-stone-600 underline">clear</button>}
-        <span className="text-[10px] text-stone-400 font-medium">optional — narrow the replay to a time window</span>
-      </div>
-
-      {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
-      {/* Route playback scrubber — appears once a single day's route is loaded */}
-      {playLen > 1 && (
-        <div className="mx-2 mb-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-3 flex flex-wrap items-center gap-3">
-          <button onClick={() => (playing ? pausePlay() : playRoute())} className="w-10 h-10 rounded-full bg-brand-green hover:bg-brand-greenDark text-white flex items-center justify-center shrink-0 shadow-sm" title={playing ? 'Pause' : 'Play'}>
-            {playing
-              ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-              : <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>}
-          </button>
-          <input type="range" min={0} max={playLen - 1} value={playIdx} onChange={e => seekTo(Number(e.target.value))} className="flex-1 min-w-[160px] accent-brand-green" />
-          <span className="text-[12px] font-black text-stone-600 tabular-nums shrink-0 w-20 text-center">{ptTimeLabel(playIdx) || `${playIdx + 1}/${playLen}`}</span>
-          <div className="flex items-center gap-1 shrink-0">
-            {SPEEDS.map(s => (
-              <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>
-            ))}
-          </div>
-          {/* Trips within the day — click a time window to jump the playhead there */}
-          {trips.length > 0 && (
-            <div className="w-full flex flex-wrap items-center gap-2 pt-1 border-t border-stone-200/70">
-              <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">{trips.length === 1 ? 'Trip' : `${trips.length} trips`}:</span>
-              {trips.map((tp, i) => (
-                <button key={i} onClick={() => seekTo(tp.startIdx)} className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white text-stone-600 border-stone-200 hover:border-brand-green hover:text-brand-green transition-colors" title="Jump the playhead to this trip">
-                  {trips.length > 1 ? `#${i + 1} · ` : ''}{fmtClock(tp.startT)}–{fmtClock(tp.endT)}{tp.meters ? ` · ${fmtMiles(tp.meters)}` : ''}
+          {/* Select time */}
+          <div>
+            <p className="text-[11px] font-black text-stone-500 uppercase tracking-wide mb-1.5">Select time</p>
+            <div className="grid grid-cols-3 gap-1">
+              {[{ label: 'Today', n: 0 }, { label: 'Yesterday', n: 1 }, { label: '2 days ago', n: 2 }].map(q => (
+                <button key={q.n} onClick={() => quickDay(q.n)}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-black tracking-wide border transition-colors ${histDate === dateOffset(q.n) ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-500 border-stone-200 hover:bg-stone-100'}`}>
+                  {q.label}
                 </button>
               ))}
             </div>
+          </div>
+
+          <input type="date" value={histDate} onChange={e => setHistDate(e.target.value)} className="w-full bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-sm outline-none focus:ring-2 focus:ring-emerald-200" />
+
+          {/* Start / End time window (optional) */}
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="text-[10px] font-black text-stone-400 uppercase tracking-wide">Start time</span>
+              <input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full mt-0.5 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-black text-stone-400 uppercase tracking-wide">End time</span>
+              <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full mt-0.5 bg-stone-50 border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
+            </label>
+          </div>
+          {(startTime || endTime) && <button onClick={() => { setStartTime(''); setEndTime(''); }} className="text-[10px] font-bold text-stone-400 hover:text-stone-600 underline">clear time window</button>}
+
+          <button onClick={showRoute} disabled={!sel} className="w-full py-2.5 bg-brand-green text-white rounded-xl text-sm font-black uppercase tracking-wide hover:bg-brand-greenDark transition-colors disabled:opacity-40">Show route</button>
+          <button onClick={() => setShowSaved(true)} className="w-full py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved trips</button>
+
+          {routeInfo && <p className="text-[11px] font-bold text-stone-400">{routeInfo}</p>}
+          {error && <p className="text-rose-500 text-xs font-bold">{error}</p>}
+
+          {/* Route playback scrubber — appears once a route is loaded */}
+          {playLen > 1 && (
+            <div className="rounded-2xl border border-stone-100 bg-stone-50/70 p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <button onClick={() => (playing ? pausePlay() : playRoute())} className="w-9 h-9 rounded-full bg-brand-green hover:bg-brand-greenDark text-white flex items-center justify-center shrink-0 shadow-sm" title={playing ? 'Pause' : 'Play'}>
+                  {playing
+                    ? <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+                    : <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>}
+                </button>
+                <input type="range" min={0} max={playLen - 1} value={playIdx} onChange={e => seekTo(Number(e.target.value))} className="flex-1 accent-brand-green" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] font-black text-stone-600 tabular-nums">{ptTimeLabel(playIdx) || `${playIdx + 1}/${playLen}`}</span>
+                <div className="flex items-center gap-1">
+                  {SPEEDS.map(s => (
+                    <button key={s.label} onClick={() => setSpeed(s.label, s.v)} className={`px-1.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wide transition-colors ${speedLabel === s.label ? 'bg-stone-900 text-white' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-100'}`}>{s.label}</button>
+                  ))}
+                </div>
+              </div>
+              {/* Trips — click one to jump the playhead there */}
+              {trips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-stone-200/70">
+                  <span className="w-full text-[11px] font-black text-stone-500 uppercase tracking-wide">{trips.length === 1 ? 'Trip' : `${trips.length} trips`}</span>
+                  {trips.map((tp, i) => (
+                    <button key={i} onClick={() => seekTo(tp.startIdx)} className="px-2 py-1 rounded-lg text-[11px] font-bold border bg-white text-stone-600 border-stone-200 hover:border-brand-green hover:text-brand-green transition-colors" title="Jump the playhead to this trip">
+                      {trips.length > 1 ? `#${i + 1} · ` : ''}{fmtClock(tp.startT)}–{fmtClock(tp.endT)}{tp.meters ? ` · ${fmtMiles(tp.meters)}` : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
-      )}
-      <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
+
+        {/* RIGHT MAP with the speed legend overlaid */}
+        <div className="flex-1 relative min-h-[420px]">
+          <div ref={mapEl} className="w-full h-full rounded-2xl overflow-hidden bg-stone-100" style={{ minHeight: 420 }} />
+          {playLen > 1 && <SpeedLegend />}
+        </div>
+      </div>
       {showSaved && <SavedTripsPage onClose={() => setShowSaved(false)} authedFetch={authedFetch} />}
     </div>
   );

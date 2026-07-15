@@ -4,14 +4,20 @@
 // the caller can clear them, and extends `bounds` to frame the route.
 import { distM } from '../shared/trackTrips';
 
-// Traffic-style color by speed (km/h): red = stopped/jam … green = flowing.
+// Color by speed, matching the Tuqiang Track view's bands (mph): 0–37 green,
+// 37–62 yellow, 62+ red. Thresholds in km/h (37 mph ≈ 60, 62 mph ≈ 100).
 export function speedColor(kmh: number): string {
-  if (kmh <= 4) return '#E23B2E';   // stopped / jam
-  if (kmh <= 12) return '#F5921B';  // crawling
-  if (kmh <= 24) return '#F5C518';  // slow
-  if (kmh <= 45) return '#8FD14F';  // moving
-  return '#2F8F4F';                 // flowing
+  if (kmh < 60) return '#22C55E';   // 0–37 mph
+  if (kmh < 100) return '#FACC15';  // 37–62 mph
+  return '#EF4444';                 // 62+ mph
 }
+
+// Legend rows for the speed colors (shown on the map, like Tuqiang's).
+export const SPEED_LEGEND: { color: string; label: string }[] = [
+  { color: '#22C55E', label: '0–37 mph' },
+  { color: '#FACC15', label: '37–62 mph' },
+  { color: '#EF4444', label: '62+ mph' },
+];
 
 // Speed for a leg between two points — the reported GPS speed if we have one, otherwise
 // derived from distance / time (so colors work even when the tracker logs no speed).

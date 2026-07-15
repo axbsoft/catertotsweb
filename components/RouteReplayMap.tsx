@@ -1,7 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
-import { drawColoredLeg } from '../lib/routeRender';
+import { drawColoredLeg, SPEED_LEGEND } from '../lib/routeRender';
 import { BUSINESS_TZ } from '../constants';
+
+// Small speed-color legend shown over the map (matches the Tuqiang Track view).
+export const SpeedLegend: React.FC = () => (
+  <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur rounded-lg shadow px-2.5 py-1.5 flex items-center gap-3 pointer-events-none">
+    {SPEED_LEGEND.map((s) => (
+      <span key={s.label} className="inline-flex items-center gap-1 text-[10px] font-black text-stone-600">
+        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: s.color }} />{s.label}
+      </span>
+    ))}
+  </div>
+);
 
 // A self-contained map that replays one trip: the speed-colored route with white
 // direction arrows plus a ▶ / ⏸ scrubber. Used by the Saved Trips page's play modal.
@@ -34,10 +45,6 @@ const RouteReplayMap: React.FC<{ points: any[] }> = ({ points }) => {
     if (!markerRef.current) {
       markerRef.current = new maps.Marker({ position: pos, map, label: { text: '🚚', fontSize: '26px' }, icon: { path: maps.SymbolPath.CIRCLE, scale: 0, fillOpacity: 0, strokeOpacity: 0 }, zIndex: 9999 });
     } else markerRef.current.setPosition(pos);
-    const trail = points.slice(0, j + 1).map((p) => ({ lat: p.lat, lng: p.lng }));
-    if (!trailRef.current) {
-      trailRef.current = new maps.Polyline({ path: trail, strokeColor: '#1A73E8', strokeWeight: 3, strokeOpacity: 0.5, map, zIndex: 3 });
-    } else trailRef.current.setPath(trail);
   };
 
   const pause = () => { stopTimer(); setPlaying(false); };
@@ -86,7 +93,10 @@ const RouteReplayMap: React.FC<{ points: any[] }> = ({ points }) => {
 
   return (
     <div>
-      <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 380 }} />
+      <div className="relative">
+        <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 380 }} />
+        <SpeedLegend />
+      </div>
       {points.length > 1 && (
         <div className="mt-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-3 flex flex-wrap items-center gap-3">
           <button onClick={() => (playing ? pause() : play())} disabled={!ready} className="w-10 h-10 rounded-full bg-brand-green hover:bg-brand-greenDark text-white flex items-center justify-center shrink-0 shadow-sm disabled:opacity-40" title={playing ? 'Pause' : 'Play'}>
