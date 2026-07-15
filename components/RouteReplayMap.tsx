@@ -17,7 +17,7 @@ export const SpeedLegend: React.FC = () => (
 // A self-contained map that replays one trip: the speed-colored route with white
 // direction arrows plus a ▶ / ⏸ scrubber. Used by the Saved Trips page's play modal.
 // Takes a plain array of points ({lat,lng,speed?,t?}) so it needs no map/auth of its own.
-const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 1 }, { label: 'Medium', v: 4 }, { label: 'Fast', v: 12 }, { label: 'Turbo', v: 40 }];
+const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 0.5 }, { label: 'Medium', v: 2 }, { label: 'Fast', v: 6 }, { label: 'Turbo', v: 20 }];
 
 const RouteReplayMap: React.FC<{ points: any[] }> = ({ points }) => {
   const mapEl = useRef<HTMLDivElement>(null);
@@ -27,7 +27,7 @@ const RouteReplayMap: React.FC<{ points: any[] }> = ({ points }) => {
   const trailRef = useRef<any>(null);
   const timerRef = useRef<any>(null);
   const idxFloat = useRef(0);
-  const speedRef = useRef(4);
+  const speedRef = useRef(2);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [playing, setPlaying] = useState(false);

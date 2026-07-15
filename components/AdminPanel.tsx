@@ -1020,7 +1020,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [driverExpenses, setDriverExpenses] = useState<any[]>([]);
   const [routeAssign, setRouteAssign] = useState<{ schools: any[]; allSchools: any[]; drivers: any[]; assignments: Record<string, string>; standing: Record<string, string>; dayOverrides: Record<string, string> }>({ schools: [], allSchools: [], drivers: [], assignments: {}, standing: {}, dayOverrides: {} });
   const [assignTab, setAssignTab] = useState<'today' | 'standing'>('today');
-  const [showTrackingMap, setShowTrackingMap] = useState(false);
   const [costFrom, setCostFrom] = useState<string>(() => { const d = new Date(); d.setDate(d.getDate() - 29); return d.toLocaleDateString('en-CA'); });
   const [costTo, setCostTo] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [costData, setCostData] = useState<any | null>(null);
@@ -5410,7 +5409,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <p className="text-stone-500 font-medium text-sm">Live fleet status, routes and runs for the day.</p>
                         </div>
                         <div className="flex items-end gap-2">
-                            <button onClick={() => setShowTrackingMap(v => !v)} className={`px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-colors ${showTrackingMap ? 'bg-stone-900 text-white' : 'bg-sky-50 text-sky-700 hover:bg-sky-100'}`}>🛰️ {showTrackingMap ? 'Hide map' : 'Live map'}</button>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
                         </div>
                     </div>
@@ -5481,7 +5479,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </div>
                         )}
 
-                        {showTrackingMap && <TrackingMap />}
+                        <TrackingMap />
 
                         {/* Route assignment — standing route (default) + per-day overrides */}
                         <div className="bg-white rounded-[2rem] border border-stone-100 p-6 shadow-sm">

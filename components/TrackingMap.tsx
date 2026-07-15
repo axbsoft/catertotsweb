@@ -41,11 +41,11 @@ const TrackingMap: React.FC = () => {
   const playPathRef = useRef<{ lat: number; lng: number; time?: any; t?: number | null }[]>([]);
   const playTimerRef = useRef<any>(null);
   const playIdxFloat = useRef(0);                 // fractional index for smooth stepping
-  const playSpeedRef = useRef(4);                 // points advanced per tick (synced to state)
+  const playSpeedRef = useRef(2);                 // points advanced per tick (synced to state)
   const [playing, setPlaying] = useState(false);
   const [playIdx, setPlayIdx] = useState(0);
   const [playLen, setPlayLen] = useState(0);
-  const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 1 }, { label: 'Medium', v: 4 }, { label: 'Fast', v: 12 }, { label: 'Turbo', v: 40 }];
+  const SPEEDS: { label: string; v: number }[] = [{ label: 'Slow', v: 0.5 }, { label: 'Medium', v: 2 }, { label: 'Fast', v: 6 }, { label: 'Turbo', v: 20 }];
   const [speedLabel, setSpeedLabel] = useState('Medium');
   // Distinct trips within the day (split where the van sat still > 15 min), each
   // with its start→end clock time — so you can see WHEN the van was out.
