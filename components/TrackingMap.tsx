@@ -2,46 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 import { BUSINESS_TZ } from '../constants';
-
-// Haversine distance in meters between two lat/lng points.
-const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
-  const R = 6371000, toRad = (x: number) => (x * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-};
-
-// Split a day's points into real DRIVING legs, dropping the stretches where the van
-// sat parked/idle (engine off, but the tracker still pings every so often). A leg is
-// a continuous run of movement; it ends once the van stays put for STOP_MS. Legs that
-// barely move (< MIN_TRIP_M — GPS jitter while parked) are ignored. This is what makes
-// the trip list show WHEN the van actually drove, not every idle heartbeat.
-type Leg = { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters: number };
-const buildTrips = (pts: any[]): Leg[] => {
-  const MOVE_M = 30;                 // > 30 m between pings = the van actually moved
-  const SPEED_KMH = 3;               // ...or a nonzero reported speed
-  const STOP_MS = 4 * 60 * 1000;     // parked ≥ 4 min ends the current leg
-  const MIN_TRIP_M = 150;            // ignore jitter — a real leg covers ≥ 150 m
-  const moved = (i: number) => i > 0 && (((pts[i].speed || 0) > SPEED_KMH) || distM(pts[i - 1], pts[i]) > MOVE_M);
-  const legs: Leg[] = [];
-  let s = -1, lastMove = -1, meters = 0;
-  const close = () => {
-    if (s >= 0 && meters >= MIN_TRIP_M) legs.push({ startIdx: s, endIdx: lastMove, startT: pts[s].t, endT: pts[lastMove].t, meters });
-    s = -1; lastMove = -1; meters = 0;
-  };
-  for (let i = 0; i < pts.length; i++) {
-    if (moved(i)) {
-      if (s < 0) { s = i - 1; meters = 0; }   // the leg starts at the spot we drove away from
-      meters += distM(pts[i - 1], pts[i]);
-      lastMove = i;
-    } else if (s >= 0) {
-      const idle = (pts[i].t && pts[lastMove].t) ? pts[i].t - pts[lastMove].t : 0;
-      if (idle > STOP_MS) close();            // sat still long enough — leg over
-    }
-  }
-  close();
-  return legs;
-};
+import { buildTrips } from '../shared/trackTrips';
+import { drawColoredLeg } from '../lib/routeRender';
+import SavedTripsPage from './SavedTripsPage';
 
 // Live van tracking map for admins. Renders with the Google Maps JS API and reads
 // positions from /api/tracking/positions (Tuqiang, polled on-demand only while this
@@ -69,13 +32,7 @@ const TrackingMap: React.FC = () => {
   const toMin = (hhmm: string) => { if (!hhmm) return null; const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [routeInfo, setRouteInfo] = useState<string>('');
-  const [savedDates, setSavedDates] = useState<{ date: string; count: number }[]>([]);
-  const [rangeFrom, setRangeFrom] = useState('');
-  const [rangeTo, setRangeTo] = useState('');
-  const [showSaved, setShowSaved] = useState(false);
-  const [legend, setLegend] = useState<{ date: string; color: string }[]>([]);
-
-  const ROUTE_COLORS = ['#2F8F4F', '#E23B2E', '#1A73E8', '#8E44AD', '#E67E22', '#16A085', '#C0392B', '#2C3E50', '#D35400', '#27AE60'];
+  const [showSaved, setShowSaved] = useState(false); // the Saved Trips page overlay
 
   // --- Single-day route playback (▶ / ⏸ scrubber like the Tuqiang app) ---
   const playMarkerRef = useRef<any>(null);        // the moving 🚚
@@ -249,68 +206,11 @@ const TrackingMap: React.FC = () => {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [refresh, mapsReady]);
 
-  // Load the list of saved (archived) days whenever the selected van changes.
-  useEffect(() => {
-    if (!sel) { setSavedDates([]); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const r = await authedFetch(`/api/tracking/saved?deviceId=${encodeURIComponent(sel)}`);
-        const d = await r.json();
-        if (!cancelled) setSavedDates(Array.isArray(d?.dates) ? d.dates : []);
-      } catch { if (!cancelled) setSavedDates([]); }
-    })();
-    return () => { cancelled = true; };
-  }, [sel, authedFetch]);
-
   const clearRoutes = () => {
     if (routeRef.current) { try { routeRef.current.setMap(null); } catch { /* noop */ } routeRef.current = null; }
     routeLayersRef.current.forEach(l => { try { l.setMap(null); } catch { /* noop */ } });
     routeLayersRef.current = [];
     teardownPlayback();
-    setLegend([]);
-  };
-
-  // Traffic-style color by speed (km/h): red = stopped/jam … green = flowing.
-  const speedColor = (kmh: number) => {
-    if (kmh <= 4) return '#E23B2E';   // stopped / jam
-    if (kmh <= 12) return '#F5921B';  // crawling
-    if (kmh <= 24) return '#F5C518';  // slow
-    if (kmh <= 45) return '#8FD14F';  // moving
-    return '#2F8F4F';                 // flowing
-  };
-  // Speed for a leg between two points — the reported GPS speed if we have one,
-  // otherwise derived from distance / time (so the colors work even when the
-  // tracker doesn't report speed in its history).
-  const segSpeed = (a: any, b: any) => {
-    const reported = Math.max(a.speed || 0, b.speed || 0);
-    if (reported > 0) return reported;
-    const dt = (a.t && b.t) ? (b.t - a.t) / 1000 : 0;
-    return dt > 0 ? (distM(a, b) / dt) * 3.6 : 0;
-  };
-  // Draw one leg as a speed-colored line (consecutive same-color points merged into
-  // one polyline to keep the count down) with white direction arrows on top.
-  const drawColoredLeg = (maps: any, map: any, seg: any[], bounds: any) => {
-    if (!seg?.length) return;
-    seg.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
-    if (seg.length < 2) return;
-    let runStart = 0;
-    let runColor = speedColor(segSpeed(seg[0], seg[1]));
-    const flush = (end: number) => {
-      const path = seg.slice(runStart, end + 1).map((p) => ({ lat: p.lat, lng: p.lng }));
-      if (path.length >= 2) routeLayersRef.current.push(new maps.Polyline({ path, strokeColor: runColor, strokeWeight: 6, strokeOpacity: 0.95, map, zIndex: 1 }));
-    };
-    for (let i = 2; i < seg.length; i++) {
-      const c = speedColor(segSpeed(seg[i - 1], seg[i]));
-      if (c !== runColor) { flush(i - 1); runStart = i - 1; runColor = c; }
-    }
-    flush(seg.length - 1);
-    // White chevrons pointing in the direction of travel (icons on a hidden line).
-    const arrow = { path: maps.SymbolPath.FORWARD_OPEN_ARROW, scale: 2, strokeColor: '#ffffff', strokeWeight: 2, strokeOpacity: 1 };
-    routeLayersRef.current.push(new maps.Polyline({
-      path: seg.map((p) => ({ lat: p.lat, lng: p.lng })),
-      strokeOpacity: 0, map, zIndex: 4, icons: [{ icon: arrow, offset: '0', repeat: '70px' }],
-    }));
   };
 
   // Replay a single day's route.
@@ -363,7 +263,7 @@ const TrackingMap: React.FC = () => {
 
       // Draw each leg speed-colored (traffic style) with white direction arrows.
       const bounds = new maps.LatLngBounds();
-      for (const seg of legPts) drawColoredLeg(maps, map, seg, bounds);
+      for (const seg of legPts) drawColoredLeg(maps, map, seg, routeLayersRef.current, bounds);
       if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
 
       // Arm playback over the driving points; park the 🚚 at the start.
@@ -383,45 +283,9 @@ const TrackingMap: React.FC = () => {
   };
 
   const showRoute = () => drawSingle(histDate);
-  const replaySaved = (date: string) => { setHistDate(date); drawSingle(date); };
   // Today / Yesterday / 2 days ago quick-select — clears any time window and,
   // if a van is picked, immediately replays that day.
   const quickDay = (n: number) => { const dt = dateOffset(n); setStartTime(''); setEndTime(''); setHistDate(dt); if (sel) drawSingle(dt); };
-
-  // Overlay every saved day within the from/to range (each day a distinct color).
-  const showRange = async () => {
-    if (!sel) return;
-    const inRange = savedDates
-      .map(s => s.date)
-      .filter(dt => (!rangeFrom || dt >= rangeFrom) && (!rangeTo || dt <= rangeTo))
-      .slice(0, ROUTE_COLORS.length); // cap so the map stays readable
-    if (!inRange.length) { alert('No saved routes in that range.'); return; }
-    const maps = (window as any).google?.maps; const map = mapRef.current;
-    if (!maps || !map) return;
-    clearRoutes();
-    setLegend([]);
-    const bounds = new maps.LatLngBounds();
-    const leg: { date: string; color: string }[] = [];
-    let total = 0, drawn = 0;
-    for (let i = 0; i < inRange.length; i++) {
-      try {
-        const r = await authedFetch(`/api/tracking/history?deviceId=${encodeURIComponent(sel)}&date=${inRange[i]}`);
-        const d = await r.json();
-        const path = (d.points || []).map((p: any) => ({ lat: p.lat, lng: p.lng }));
-        if (!path.length) continue;
-        const color = ROUTE_COLORS[i % ROUTE_COLORS.length];
-        const pl = new maps.Polyline({ path, strokeColor: color, strokeWeight: 4, strokeOpacity: 0.8, map });
-        routeLayersRef.current.push(pl);
-        path.forEach((p: any) => bounds.extend(p));
-        leg.push({ date: inRange[i], color });
-        total += path.length; drawn++;
-      } catch { /* skip a bad day */ }
-    }
-    if (!drawn) { setRouteInfo(''); alert('No track points in that range.'); return; }
-    map.fitBounds(bounds, 40);
-    setLegend(leg);
-    setRouteInfo(`${drawn} day${drawn === 1 ? '' : 's'} · ${total} points`);
-  };
 
   if (configured === false) {
     return (
@@ -444,7 +308,7 @@ const TrackingMap: React.FC = () => {
           </select>
           <input type="date" value={histDate} onChange={e => setHistDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2 px-3 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
           <button onClick={showRoute} disabled={!sel} className="px-3 py-2 bg-stone-900 text-white rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-black transition-colors disabled:opacity-40">Show route</button>
-          {sel && <button onClick={() => setShowSaved(v => !v)} className="px-3 py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved{savedDates.length ? ` (${savedDates.length})` : ''}</button>}
+          <button onClick={() => setShowSaved(true)} className="px-3 py-2 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-wide hover:bg-stone-200 transition-colors">📁 Saved trips</button>
           {routeInfo && <span className="text-[11px] font-bold text-stone-400">{routeInfo}</span>}
         </div>
       </div>
@@ -468,43 +332,7 @@ const TrackingMap: React.FC = () => {
         <span className="text-[10px] text-stone-400 font-medium">optional — narrow the replay to a time window</span>
       </div>
 
-      {/* Saved routes browser + date-range overlay (per selected van) */}
-      {sel && showSaved && (
-        <div className="mx-2 mb-3 rounded-2xl border border-stone-100 bg-stone-50/60 p-3">
-          <div className="flex items-center flex-wrap gap-2 mb-2">
-            <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">Range:</span>
-            <input type="date" value={rangeFrom} onChange={e => setRangeFrom(e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
-            <span className="text-stone-400 text-xs font-bold">→</span>
-            <input type="date" value={rangeTo} onChange={e => setRangeTo(e.target.value)} className="bg-white border border-stone-200 rounded-lg py-1.5 px-2 font-bold text-stone-700 text-xs outline-none focus:ring-2 focus:ring-emerald-200" />
-            <button onClick={showRange} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-emerald-700 transition-colors">Overlay range</button>
-            <button onClick={() => { clearRoutes(); setRouteInfo(''); }} className="px-3 py-1.5 bg-white border border-stone-200 text-stone-500 rounded-lg text-[11px] font-black uppercase tracking-wide hover:bg-stone-100 transition-colors">Clear</button>
-            <span className="text-[10px] text-stone-400 font-medium">overlays up to {ROUTE_COLORS.length} days, each a different color</span>
-          </div>
-          {savedDates.length === 0 ? (
-            <p className="text-[12px] text-stone-400 font-medium py-1">No saved routes yet for this van. They're archived nightly once GPS is connected (and any past day you replay gets saved).</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-              {savedDates.map(s => (
-                <button key={s.date} onClick={() => replaySaved(s.date)} title={`${s.count} points`}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${histDate === s.date ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:border-stone-300'}`}>
-                  {s.date}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
       {error && <p className="text-rose-500 text-xs font-bold px-2 mb-2">{error}</p>}
-      {legend.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 mb-2">
-          {legend.map(l => (
-            <span key={l.date} className="inline-flex items-center gap-1.5 text-[11px] font-bold text-stone-600">
-              <span className="w-3.5 h-1.5 rounded-full" style={{ backgroundColor: l.color }} />{l.date}
-            </span>
-          ))}
-        </div>
-      )}
       {/* Route playback scrubber — appears once a single day's route is loaded */}
       {playLen > 1 && (
         <div className="mx-2 mb-3 rounded-2xl border border-stone-100 bg-stone-50/70 p-3 flex flex-wrap items-center gap-3">
@@ -534,6 +362,7 @@ const TrackingMap: React.FC = () => {
         </div>
       )}
       <div ref={mapEl} className="w-full rounded-2xl overflow-hidden bg-stone-100" style={{ height: 420 }} />
+      {showSaved && <SavedTripsPage onClose={() => setShowSaved(false)} authedFetch={authedFetch} />}
     </div>
   );
 };
