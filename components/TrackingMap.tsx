@@ -2,6 +2,46 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from '../lib/firebase';
 import { loadGoogleMaps, googleMapsConfigured } from '../lib/googleMaps';
 
+// Haversine distance in meters between two lat/lng points.
+const distM = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const R = 6371000, toRad = (x: number) => (x * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+// Split a day's points into real DRIVING legs, dropping the stretches where the van
+// sat parked/idle (engine off, but the tracker still pings every so often). A leg is
+// a continuous run of movement; it ends once the van stays put for STOP_MS. Legs that
+// barely move (< MIN_TRIP_M — GPS jitter while parked) are ignored. This is what makes
+// the trip list show WHEN the van actually drove, not every idle heartbeat.
+type Leg = { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters: number };
+const buildTrips = (pts: any[]): Leg[] => {
+  const MOVE_M = 30;                 // > 30 m between pings = the van actually moved
+  const SPEED_KMH = 3;               // ...or a nonzero reported speed
+  const STOP_MS = 4 * 60 * 1000;     // parked ≥ 4 min ends the current leg
+  const MIN_TRIP_M = 150;            // ignore jitter — a real leg covers ≥ 150 m
+  const moved = (i: number) => i > 0 && (((pts[i].speed || 0) > SPEED_KMH) || distM(pts[i - 1], pts[i]) > MOVE_M);
+  const legs: Leg[] = [];
+  let s = -1, lastMove = -1, meters = 0;
+  const close = () => {
+    if (s >= 0 && meters >= MIN_TRIP_M) legs.push({ startIdx: s, endIdx: lastMove, startT: pts[s].t, endT: pts[lastMove].t, meters });
+    s = -1; lastMove = -1; meters = 0;
+  };
+  for (let i = 0; i < pts.length; i++) {
+    if (moved(i)) {
+      if (s < 0) { s = i - 1; meters = 0; }   // the leg starts at the spot we drove away from
+      meters += distM(pts[i - 1], pts[i]);
+      lastMove = i;
+    } else if (s >= 0) {
+      const idle = (pts[i].t && pts[lastMove].t) ? pts[i].t - pts[lastMove].t : 0;
+      if (idle > STOP_MS) close();            // sat still long enough — leg over
+    }
+  }
+  close();
+  return legs;
+};
+
 // Live van tracking map for admins. Renders with the Google Maps JS API and reads
 // positions from /api/tracking/positions (Tuqiang, polled on-demand only while this
 // is open). Also replays a van's route for a chosen day via /api/tracking/history.
@@ -48,8 +88,9 @@ const TrackingMap: React.FC = () => {
   const [speedLabel, setSpeedLabel] = useState('Medium');
   // Distinct trips within the day (split where the van sat still > 15 min), each
   // with its start→end clock time — so you can see WHEN the van was out.
-  const [trips, setTrips] = useState<{ startIdx: number; endIdx: number; startT?: number | null; endT?: number | null }[]>([]);
+  const [trips, setTrips] = useState<{ startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters?: number }[]>([]);
   const fmtClock = (t?: number | null) => (t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+  const fmtMiles = (m?: number) => (m ? `${(m / 1609.34).toFixed(1)} mi` : '');
 
   const stopTimer = () => { if (playTimerRef.current) { clearInterval(playTimerRef.current); playTimerRef.current = null; } };
   const teardownPlayback = () => {
@@ -252,30 +293,50 @@ const TrackingMap: React.FC = () => {
         if (!filtered.length) { setRouteInfo(''); alert('No track points in that time window.'); return; }
         pts = filtered;
       }
-      const path = pts.map((p: any) => ({ lat: p.lat, lng: p.lng }));
-      // Full route, dimmed, so the bright "traveled" trail stands out during playback.
-      routeRef.current = new maps.Polyline({ path, strokeColor: '#94a3b8', strokeWeight: 4, strokeOpacity: 0.7, map });
-      const bounds = new maps.LatLngBounds();
-      path.forEach((p: any) => bounds.extend(p));
-      map.fitBounds(bounds, 40);
-      // Arm playback: keep the full points (with timestamps), park the 🚚 at the start.
-      playPathRef.current = pts;
-      playIdxFloat.current = 0;
-      setPlayLen(pts.length); setPlayIdx(0); setPlaying(false);
-      movePlayhead(0);
-      // Split the day into trips wherever the van sat still > 15 min (engine off).
-      const TRIP_GAP = 15 * 60 * 1000;
-      const tps: { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null }[] = [];
-      let start = 0;
-      for (let i = 1; i < pts.length; i++) {
-        const prev = pts[i - 1].t, cur = pts[i].t;
-        if (prev && cur && cur - prev > TRIP_GAP) { tps.push({ startIdx: start, endIdx: i - 1, startT: pts[start].t, endT: pts[i - 1].t }); start = i; }
+      // Reduce the day to actual DRIVING legs — drop the time the van sat parked so
+      // the replay and the trip list are about when it MOVED, A→B→C, not idle pings.
+      const rawTrips = buildTrips(pts);
+      const drivePts: any[] = [];
+      const segments: { lat: number; lng: number }[][] = [];
+      const legs: { startIdx: number; endIdx: number; startT?: number | null; endT?: number | null; meters?: number }[] = [];
+      if (rawTrips.length) {
+        for (const tp of rawTrips) {
+          const seg = pts.slice(tp.startIdx, tp.endIdx + 1);
+          const seekIdx = drivePts.length;
+          for (const p of seg) drivePts.push(p);
+          segments.push(seg.map((p: any) => ({ lat: p.lat, lng: p.lng })));
+          legs.push({ startIdx: seekIdx, endIdx: seekIdx + seg.length - 1, startT: tp.startT, endT: tp.endT, meters: tp.meters });
+        }
+      } else {
+        // No movement detected — show the raw points so the map is never blank.
+        for (const p of pts) drivePts.push(p);
+        segments.push(pts.map((p: any) => ({ lat: p.lat, lng: p.lng })));
       }
-      if (pts.length) tps.push({ startIdx: start, endIdx: pts.length - 1, startT: pts[start].t, endT: pts[pts.length - 1].t });
-      setTrips(tps);
-      const first = pts[0]?.t, last = pts[pts.length - 1]?.t;
+
+      // Dim base route, one line per leg (legs meet where the van stopped, so the
+      // bright "traveled" trail still flows continuously during playback).
+      const bounds = new maps.LatLngBounds();
+      for (const seg of segments) {
+        if (seg.length < 2) continue;
+        const pl = new maps.Polyline({ path: seg, strokeColor: '#94a3b8', strokeWeight: 4, strokeOpacity: 0.7, map });
+        routeLayersRef.current.push(pl);
+        seg.forEach((p) => bounds.extend(p));
+      }
+      if (!bounds.isEmpty()) map.fitBounds(bounds, 40);
+
+      // Arm playback over the driving points; park the 🚚 at the start.
+      playPathRef.current = drivePts;
+      playIdxFloat.current = 0;
+      setPlayLen(drivePts.length); setPlayIdx(0); setPlaying(false);
+      movePlayhead(0);
+      setTrips(legs);
+
+      const first = drivePts[0]?.t, last = drivePts[drivePts.length - 1]?.t;
       const range = first && last ? ` · ${fmtClock(first)}–${fmtClock(last)}` : '';
-      setRouteInfo(`${date} · ${path.length} pts${range} · ${d.source === 'saved' ? 'saved ✓' : 'live'}`);
+      const src = d.source === 'saved' ? 'saved ✓' : 'live';
+      setRouteInfo(rawTrips.length
+        ? `${date} · ${legs.length} trip${legs.length === 1 ? '' : 's'}${range} · ${src}`
+        : `${date} · parked all day — no driving detected · ${src}`);
     } catch { alert('Could not load the route.'); }
   };
 
@@ -423,7 +484,7 @@ const TrackingMap: React.FC = () => {
               <span className="text-[11px] font-black text-stone-500 uppercase tracking-wide">{trips.length === 1 ? 'Trip' : `${trips.length} trips`}:</span>
               {trips.map((tp, i) => (
                 <button key={i} onClick={() => seekTo(tp.startIdx)} className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white text-stone-600 border-stone-200 hover:border-brand-green hover:text-brand-green transition-colors" title="Jump the playhead to this trip">
-                  {trips.length > 1 ? `#${i + 1} · ` : ''}{fmtClock(tp.startT)}–{fmtClock(tp.endT)}
+                  {trips.length > 1 ? `#${i + 1} · ` : ''}{fmtClock(tp.startT)}–{fmtClock(tp.endT)}{tp.meters ? ` · ${fmtMiles(tp.meters)}` : ''}
                 </button>
               ))}
             </div>

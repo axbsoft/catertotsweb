@@ -125,8 +125,10 @@ export function normalizeHistory(d: any): { lat: number; lng: number; speed: num
 }
 
 // Raw call (for the debug endpoint) — returns Tuqiang's untouched response.
+// pageSize is set high so a busy day (a moving van reports every few seconds) isn't
+// truncated to the API's small default page, which would drop the newest points.
 export async function fetchDeviceHistoryRaw(deviceId: string, fromTime: string, toTime: string, extra: Record<string, any> = {}): Promise<any> {
-  return tuqiangPost("/api/paas-biz/tenant/v1/locationList", { fromTime, toTime, posTypeList: [1, 2, 3, 4, 5], ...extra }, { deviceId });
+  return tuqiangPost("/api/paas-biz/tenant/v1/locationList", { fromTime, toTime, posTypeList: [1, 2, 3, 4, 5], pageSize: 5000, pageIndex: 1, ...extra }, { deviceId });
 }
 
 // A device's track points for a time window (≤7 days per the API).
@@ -135,12 +137,16 @@ export async function fetchDeviceHistory(deviceId: string, fromTime: string, toT
   return normalizeHistory(d);
 }
 
-// Fetch a device's points for a LOCAL calendar day (`date` in `tz`). Robust to
-// Tuqiang reading the query window in its OWN timezone: we query a wide
-// day−1…day+1 window, then keep only the points whose absolute timestamp lands
-// on the requested local day. Falls back to the whole window if timestamps
-// can't be parsed (so a route still shows). Shared by the live endpoint and the
-// nightly snapshot cron so both agree on what "a day" means.
+// Fetch a device's points for a LOCAL calendar day (`date` in `tz`). We query the
+// target day plus the following morning, then keep only the points whose absolute
+// timestamp lands on the requested local day. That window covers the whole local
+// day whether Tuqiang reads the query in the account's timezone OR in UTC, while
+// deliberately NOT pulling the prior day: a tracker that reports all day (parked
+// heartbeats + a dense stretch while driving) can otherwise overflow the API's
+// result page with older points and silently drop the newest ones — e.g. an
+// evening drive. Falls back to the whole window if timestamps can't be parsed (so
+// a route still shows). Shared by the live endpoint and the nightly snapshot cron
+// so both agree on what "a day" means.
 export async function fetchLocalDayHistory(deviceId: string, date: string, tz: string): Promise<any[]> {
   const addDays = (ds: string, n: number) => { const d = new Date(ds + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const localDate = (ms: number) => {
@@ -148,9 +154,10 @@ export async function fetchLocalDayHistory(deviceId: string, date: string, tz: s
     const g = (t: string) => p.find((x) => x.type === t)?.value || "";
     return `${g("year")}-${g("month")}-${g("day")}`;
   };
-  const raw = await fetchDeviceHistoryRaw(deviceId, `${addDays(date, -1)} 00:00:00`, `${addDays(date, 1)} 23:59:59`);
+  const raw = await fetchDeviceHistoryRaw(deviceId, `${date} 00:00:00`, `${addDays(date, 1)} 08:00:00`);
   const all = normalizeHistory(raw);
   const parseable = all.filter((p) => p.t != null);
   if (!parseable.length) return all;
-  return parseable.filter((p) => localDate(p.t as number) === date);
+  const sameDay = parseable.filter((p) => localDate(p.t as number) === date);
+  return sameDay.length ? sameDay : parseable;
 }
