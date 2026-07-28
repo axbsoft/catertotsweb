@@ -149,11 +149,48 @@ def _compose(lines, invert=False, qr=None, qr_caption=None, spine=None):
     return img
 
 
+# Oven pan label — its own size (a 2"x1" label = 600x300 @ 300dpi, landscape), separate
+# from the DK-1201 delivery labels. Big and legible from across the kitchen: the SCHOOL
+# name on top and the servings count as the hero line. Used for pans going in the oven,
+# so it's deliberately plain (no QR / spine) to keep the print simple on high-temp stock.
+def _render_pan(label: dict) -> Image.Image:
+    PW, PH, M = 600, 300, 18
+    img = Image.new("RGB", (PW, PH), "white")
+    draw = ImageDraw.Draw(img)
+    inner = PW - 2 * M
+    school = (label.get("schoolName") or "SCHOOL").upper()
+    meal = (label.get("meal") or "").upper()
+    date = label.get("deliveryDateLabel", "")
+    servings = label.get("servings")
+    serv_txt = f"{servings} SERVINGS" if servings not in (None, "") else "SERVINGS"
+
+    rows = [(school, _fit(draw, school, inner, 60, True, 22))]
+    if meal:
+        rows.append((meal, _fit(draw, meal, inner, 34, False, 14)))
+    rows.append((serv_txt, _fit(draw, serv_txt, inner, 96, True, 30)))  # hero
+    if date:
+        rows.append((date, _font(22, bold=False)))
+
+    heights = [sum(f.getmetrics()) for _, f in rows]
+    gap = 10
+    total = sum(heights) + gap * (len(rows) - 1)
+    y = max(M, (PH - total) // 2)
+    for (text, font), h in zip(rows, heights):
+        w = _text_w(draw, text, font)
+        draw.text(((PW - w) // 2, y), text, font=font, fill="black")
+        y += h + gap
+    return img
+
+
 def render(label: dict) -> Image.Image:
     kind = label.get("kind", "child")
     probe = ImageDraw.Draw(Image.new("RGB", (WIDTH, HEIGHT), "white"))
     date = label.get("deliveryDateLabel", "")
     school = label.get("schoolName", "")
+
+    # ---- Oven pan label (its own 2"x1" size — SCHOOL name + servings count) ----
+    if kind == "pan":
+        return _render_pan(label)
 
     # ---- School header / divider card (inverted) ----
     if kind == "school_header":

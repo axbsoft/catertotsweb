@@ -7,6 +7,7 @@
 #   python enqueue_test.py --emergency # an emergency label
 #   python enqueue_test.py --batch     # header card + 3 student labels (tests cutting)
 #   python enqueue_test.py --bulk      # header card + 5 numbered bulk boxes
+#   python enqueue_test.py --pan       # an oven pan label (school + servings) to bake-test
 #   python enqueue_test.py --qr        # a child label with a feedback QR to scan-test
 #   python enqueue_test.py --qr <orderId>   # QR for a REAL order (so it opens feedback)
 
@@ -25,6 +26,7 @@ tray = "--tray" in sys.argv
 emergency = "--emergency" in sys.argv
 batch = "--batch" in sys.argv
 bulk = "--bulk" in sys.argv
+pan = "--pan" in sys.argv
 qr = "--qr" in sys.argv
 today = datetime.now().strftime("%a, %b %-d")
 
@@ -66,6 +68,19 @@ if bulk:
         "schoolName": "Sunnybrook Elementary",
         "createdAt": datetime.now(timezone.utc).isoformat(), "attempts": 0,
         "labels": [header] + boxes,
+    }
+elif pan:
+    # An oven pan label — school name + servings count. Print it and bake it to check
+    # the thermal print survives the oven (this is just a test copy).
+    job = {
+        "status": "queued", "batch": "test", "copies": 1,
+        "printerTarget": config.PRINTER_TARGET or None,
+        "createdAt": datetime.now(timezone.utc).isoformat(), "attempts": 0,
+        "label": {
+            "kind": "pan", "deliveryDateLabel": today,
+            "schoolName": "Sunnybrook Elementary", "meal": "Macaroni & Cheese",
+            "servings": 24,
+        },
     }
 elif qr:
     # A single child label carrying a feedback QR. Pass a real order id to make the
