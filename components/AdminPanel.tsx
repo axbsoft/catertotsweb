@@ -798,8 +798,14 @@ const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
   const [pos, setPos] = React.useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const reposition = React.useCallback(() => {
     const r = btnRef.current?.getBoundingClientRect();
-    if (r) setPos({ top: r.bottom + 6, left: Math.max(8, r.right - 208) });
-  }, []);
+    if (!r) return;
+    // Open below the button, but FLIP upward when the menu would spill past the
+    // bottom of the viewport (e.g. the last row of a table) so it's never cut off.
+    const estH = Math.min(items.length * 38 + 14, window.innerHeight - 16);
+    const below = r.bottom + 6;
+    const top = below + estH > window.innerHeight - 8 ? Math.max(8, r.top - 6 - estH) : below;
+    setPos({ top, left: Math.max(8, r.right - 208) });
+  }, [items.length]);
   const toggle = () => {
     if (!open) reposition();
     setOpen(o => !o);
@@ -824,7 +830,7 @@ const RowActionsMenu: React.FC<{ items: RowAction[] }> = ({ items }) => {
       {open && createPortal(
         <>
           <div className="fixed inset-0 z-[200]" onClick={() => setOpen(false)} />
-          <div className="fixed z-[201] w-52 bg-white rounded-2xl shadow-xl border border-stone-100 p-1.5 animate-in fade-in zoom-in-95 origin-top-right" style={{ top: pos.top, left: pos.left }}>
+          <div className="fixed z-[201] w-52 bg-white rounded-2xl shadow-xl border border-stone-100 p-1.5 animate-in fade-in zoom-in-95 origin-top-right" style={{ top: pos.top, left: pos.left, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
             {items.map((it, i) => (
               <React.Fragment key={i}>
                 {it.divider && <div className="my-1 border-t border-stone-100" />}
@@ -2100,7 +2106,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // ... (Rest of subscriptions preserved) ...
   useEffect(() => {
-      if (activeTab === 'customers' || activeTab === 'reports' || activeTab === 'admin' || activeTab === 'kitchen' || activeTab === 'support' || activeTab === 'menu' || activeTab === 'marketing' || activeTab === 'leads') {
+      // Every tab that renders from `users` must be listed here — a missing tab shows
+      // an empty (or stale) list until some other tab happens to start the listener.
+      // 'administration' = Team; 'dashboard' needs it for pending school requests.
+      if (['customers', 'reports', 'admin', 'kitchen', 'support', 'menu', 'marketing', 'leads', 'administration', 'dashboard'].includes(activeTab)) {
           const q = query(collection(db, 'users'));
           const unsubscribe = onSnapshot(q, (snapshot) => {
               const loadedUsers: User[] = [];
