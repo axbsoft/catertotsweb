@@ -45,33 +45,6 @@ interface LayoutProps {
 
 type NavItem = { label: string; onClick: () => void; active: boolean; icon?: React.ReactNode; report?: boolean };
 
-// Opt-in toggle for the new (V2) parent ordering experience. Stored in localStorage
-// and broadcast via a window event so the planner (ParentPortal) reacts instantly.
-const PlannerBetaToggle: React.FC = () => {
-  const [on, setOn] = useState<boolean>(() => { try { return localStorage.getItem('ct_planner_v2') === '1'; } catch { return false; } });
-  useEffect(() => {
-    const h = () => { try { setOn(localStorage.getItem('ct_planner_v2') === '1'); } catch { /* ignore */ } };
-    window.addEventListener('ct:planner-v2', h as EventListener);
-    return () => window.removeEventListener('ct:planner-v2', h as EventListener);
-  }, []);
-  const flip = () => {
-    const next = !on; setOn(next);
-    try { localStorage.setItem('ct_planner_v2', next ? '1' : '0'); } catch { /* ignore */ }
-    window.dispatchEvent(new CustomEvent('ct:planner-v2', { detail: next }));
-  };
-  return (
-    <button onClick={flip} className="w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-bold text-stone-600 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-stone-700 transition-colors">
-      <span className="flex items-center gap-2.5">
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
-        New ordering <span className="text-[9px] font-black uppercase bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded">Beta</span>
-      </span>
-      <span className={`w-10 h-6 rounded-full p-0.5 flex items-center transition-colors ${on ? 'bg-brand-green justify-end' : 'bg-stone-200 dark:bg-stone-600 justify-start'}`}>
-        <span className="w-5 h-5 rounded-full bg-white shadow"></span>
-      </span>
-    </button>
-  );
-};
-
 const Layout: React.FC<LayoutProps> = ({
   children,
   userRole,
@@ -232,6 +205,9 @@ const Layout: React.FC<LayoutProps> = ({
   }, [user]);
 
   const hasStudents = user.students && user.students.length > 0;
+  // Tots Club: once any child has an active membership, the CTA flips from
+  // "join" to "manage" — members shouldn't be pitched a club they're already in.
+  const isClubMember = (user.students || []).some(s => s.subscription?.status === 'active');
 
   const isOrderMenuActive = userRole === Role.PARENT && !['menu-view', 'history', 'checkout', 'membership', 'nutrition'].includes(currentView);
   const isSchoolOrderActive = userRole === Role.SCHOOL_ADMIN && !['menu-view', 'history', 'checkout'].includes(currentView);
@@ -546,7 +522,6 @@ const Layout: React.FC<LayoutProps> = ({
             </button>
           )}
           <DarkModeToggle variant="menu" />
-          {userRole === Role.PARENT && <PlannerBetaToggle />}
           <div className="border-t border-stone-100 dark:border-stone-700 my-2"></div>
           <button onClick={() => { setIsProfileOpen(false); if (onLogout) onLogout(); }} className="w-full text-left px-4 py-3 rounded-2xl text-sm font-bold text-brand-red hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">Sign Out</button>
         </div>
@@ -934,14 +909,14 @@ const Layout: React.FC<LayoutProps> = ({
             {userRole === Role.PARENT && hasStudents && (
               <button
                 onClick={() => { onOpenMembership?.(); setIsMobileMenuOpen(false); }}
-                className="w-full text-left px-3 py-2.5 mt-1 rounded-2xl bg-gradient-to-r from-brand-red to-red-500 text-white flex items-center gap-3 shadow-md shadow-brand-red/20"
+                className={`w-full text-left px-3 py-2.5 mt-1 rounded-2xl bg-gradient-to-r text-white flex items-center gap-3 shadow-md ${isClubMember ? 'from-brand-green to-emerald-500 shadow-brand-green/20' : 'from-brand-red to-red-500 shadow-brand-red/20'}`}
               >
                 <span className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                   <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-black leading-tight">Join Tots Club</span>
-                  <span className="block text-[11px] font-bold text-white/80 leading-tight">Cover every lunch — one simple price</span>
+                  <span className="block text-sm font-black leading-tight">{isClubMember ? 'Tots Club' : 'Join Tots Club'}</span>
+                  <span className="block text-[11px] font-bold text-white/80 leading-tight">{isClubMember ? "You're a member — manage your plan" : 'Cover every lunch — one simple price'}</span>
                 </span>
                 <svg className="w-4 h-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
               </button>
