@@ -3439,6 +3439,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!res.ok) alert(res.error || 'Could not delete the customer.');
   };
 
+  // --- DANGER ZONE: factory-reset all accounts except Super Admins ---------
+  const [resetBusy, setResetBusy] = useState(false);
+  const handleResetAllUsers = async () => {
+      const phrase = window.prompt(
+          'FACTORY RESET — this permanently deletes EVERY account except Super Admins ' +
+          '(parents, schools, kitchen, drivers), their logins, orders, transactions, bulk orders and chats, ' +
+          'and cancels their live Stripe subscriptions. Menus and settings are kept.\n\n' +
+          'This cannot be undone. Type DELETE ALL USERS to continue:');
+      if (phrase === null) return;
+      if (phrase.trim() !== 'DELETE ALL USERS') { alert('Reset cancelled — the phrase did not match.'); return; }
+      setResetBusy(true);
+      try {
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/admin/reset-users', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ confirm: 'DELETE ALL USERS' }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) { alert(d.error || 'Reset failed.'); return; }
+          const purgedTotal = Object.values(d.purged || {}).reduce((a: number, b: any) => a + (b > 0 ? b : 0), 0);
+          alert(`Clean slate ✓\n\n${d.usersDeleted} account${d.usersDeleted === 1 ? '' : 's'} deleted (${d.keptSuperAdmins} Super Admin${d.keptSuperAdmins === 1 ? '' : 's'} kept)\n${d.subsCancelled} Stripe subscription${d.subsCancelled === 1 ? '' : 's'} cancelled${d.stripeErrors ? ` (${d.stripeErrors} Stripe lookups failed — check the Stripe dashboard)` : ''}${d.stripeConfigured ? '' : '\n⚠ Stripe key not configured — no subscriptions were cancelled'}\n${purgedTotal} data records purged`);
+      } catch (e: any) {
+          alert(e?.message || 'Reset failed.');
+      } finally { setResetBusy(false); }
+  };
+
   // --- BULK ACTIONS (multi-select) ---------------------------------------
   // Item database: delete every selected item in one go.
   const handleBulkDeleteItems = () => {
@@ -5238,6 +5265,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     </div>
                                 );
                             })()}
+                        </div>
+                    )}
+
+                    {/* Danger zone — pre-launch factory reset (Super Admin only; this whole tab is) */}
+                    {!integDetail && (
+                        <div className="mt-6 bg-white rounded-[2rem] border-2 border-rose-100 p-6 shadow-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div className="min-w-0">
+                                    <h3 className="font-black text-rose-600 flex items-center gap-2">⚠️ Danger zone</h3>
+                                    <p className="text-[13px] font-medium text-stone-500 mt-0.5 max-w-xl">Delete <b>every account except Super Admins</b> — parents, schools, kitchen &amp; drivers — plus their orders, transactions and chats, and cancel their live Stripe subscriptions. Menus, settings and van history are kept. For wiping test data before launch.</p>
+                                </div>
+                                <button onClick={handleResetAllUsers} disabled={resetBusy} className="px-5 py-3 bg-rose-50 text-brand-red border border-rose-200 rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-brand-red hover:text-white transition-colors disabled:opacity-50 whitespace-nowrap shrink-0">
+                                    {resetBusy ? 'Wiping…' : 'Reset all accounts…'}
+                                </button>
+                            </div>
                         </div>
                     )}
 
