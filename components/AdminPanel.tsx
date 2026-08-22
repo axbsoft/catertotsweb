@@ -3439,6 +3439,98 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (!res.ok) alert(res.error || 'Could not delete the customer.');
   };
 
+  // --- DRIVER PAPERWORK: printed run sheets + per-bin packing slips --------
+  // Two printouts from the Drivers tab, built from the same confirmed orders the
+  // kitchen cooks from: 'runsheets' = one page per driver (their stops + meal
+  // counts, with checkboxes); 'binslips' = one page per school that goes INSIDE
+  // that school's bin — big school name (so the bin is routable at a glance) and
+  // every item in the bin, so the contents can be double-checked against paper.
+  const printDriverPaperwork = (kind: 'runsheets' | 'binslips') => {
+      const esc = (s: any) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+      const date = driverDate;
+      const dateLabel = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const itemName = (id?: string) => (id ? menuItems.find(i => i.id === id)?.name || '' : '');
+      const dayOrders = orders.filter(o => o.date === date && (o.status === 'confirmed' || o.status === 'delivered'));
+      const dayBulk = bulkOrders.filter(o => o.date === date && o.status === 'confirmed');
+      const schoolName = (id: string) => { const u = users.find(x => x.id === id); return u?.schoolName || u?.name || 'School'; };
+      const driverName = (schoolId: string) => { const dId = routeAssign.assignments[schoolId]; return routeAssign.drivers.find((d: any) => d.id === dId)?.name || ''; };
+
+      // Group everything by school.
+      const bySchool = new Map<string, { orders: typeof dayOrders; bulk: typeof dayBulk }>();
+      dayOrders.forEach(o => { const g = bySchool.get(o.schoolId) || { orders: [], bulk: [] }; g.orders.push(o); bySchool.set(o.schoolId, g); });
+      dayBulk.forEach(o => { const g = bySchool.get(o.schoolId) || { orders: [], bulk: [] }; g.bulk.push(o); bySchool.set(o.schoolId, g); });
+      if (bySchool.size === 0) { alert(`No confirmed orders for ${dateLabel}.`); return; }
+      const mealsAt = (sid: string) => { const g = bySchool.get(sid)!; return g.orders.length + g.bulk.reduce((s, b) => s + b.items.reduce((a, i) => a + (menuItems.find(m => m.id === i.itemId)?.category === 'entree' ? i.quantity : 0), 0), 0); };
+
+      let pages = '';
+      if (kind === 'runsheets') {
+          // One page per driver; schools with no driver land on an "Unassigned" page.
+          const byDriver = new Map<string, string[]>();
+          Array.from(bySchool.keys()).forEach(sid => {
+              const dId = routeAssign.assignments[sid] || '';
+              const key = routeAssign.drivers.find((d: any) => d.id === dId)?.name || '⚠ Unassigned';
+              byDriver.set(key, [...(byDriver.get(key) || []), sid]);
+          });
+          byDriver.forEach((sids, drvName) => {
+              const rows = sids.map((sid, i) => `<tr><td class="num">${i + 1}</td><td class="school">${esc(schoolName(sid))}</td><td class="meals">${mealsAt(sid)}</td><td class="chk">☐</td></tr>`).join('');
+              const total = sids.reduce((s, sid) => s + mealsAt(sid), 0);
+              pages += `<div class="page"><p class="kicker">Delivery run · ${esc(dateLabel)}</p><h1>${esc(drvName)}</h1>
+                <table><thead><tr><th></th><th>School</th><th>Meals</th><th>Delivered</th></tr></thead><tbody>${rows}</tbody></table>
+                <p class="total">${sids.length} stop${sids.length === 1 ? '' : 's'} · ${total} meal${total === 1 ? '' : 's'}</p>
+                <p class="sign">Loaded by ______________&emsp;&emsp;Returned at ______________</p></div>`;
+          });
+      } else {
+          // One slip per school — goes inside the bin.
+          bySchool.forEach((g, sid) => {
+              const drv = driverName(sid);
+              let rows = '';
+              g.orders.forEach(o => {
+                  const opts = itemOptionLabels(menuItems.find(i => i.id === o.entreeId), (o.selectedOptions?.[o.entreeId]) || []);
+                  const parent = users.find(u => u.students?.some(s => s.id === o.studentId));
+                  const kid = parent?.students?.find(s => s.id === o.studentId);
+                  const extras = [
+                      ...o.sideIds.map(itemName).filter(Boolean),
+                      itemName(o.drinkId),
+                      o.familyTrayId ? `FAMILY TRAY: ${itemName(o.familyTrayId)}` : '',
+                      o.birthdayTreatId ? `🎂 ${itemName(o.birthdayTreatId)}` : '',
+                  ].filter(Boolean).join(' · ');
+                  rows += `<tr><td class="who">${esc(kid?.name || 'Student')}${kid?.grade ? ` <span class="sub">(${esc(kid.grade)})</span>` : ''}</td><td><b>${esc(o.entreeName || itemName(o.entreeId) || 'Meal')}</b>${opts.length ? ` · ${esc(opts.join(', '))}` : ''}<span class="sub">${extras ? `<br>${esc(extras)}` : ''}${o.notes ? `<br>✎ ${esc(o.notes)}` : ''}</span></td><td class="portion">${esc(o.portionSize || 'Regular')}</td><td class="chk">☐</td></tr>`;
+              });
+              g.bulk.forEach(b => {
+                  b.items.forEach(it => {
+                      rows += `<tr><td class="who">BULK${(b as any).serviceStyle === 'family' ? ' · family-style' : ''}</td><td><b>${esc(itemName(it.itemId) || 'Item')}</b></td><td class="portion">${esc(it.portionSize)} × ${it.quantity}</td><td class="chk">☐</td></tr>`;
+                  });
+              });
+              const total = mealsAt(sid);
+              pages += `<div class="page"><p class="kicker">Bin contents · ${esc(dateLabel)}${drv ? ` · Driver: ${esc(drv)}` : ''}</p><h1>${esc(schoolName(sid))}</h1>
+                <p class="total top">${total} meal${total === 1 ? '' : 's'}</p>
+                <table><thead><tr><th>For</th><th>Contents</th><th>Portion</th><th>✓</th></tr></thead><tbody>${rows}</tbody></table>
+                <p class="sign">Packed by ______________&emsp;&emsp;Checked by ______________</p></div>`;
+          });
+      }
+
+      const win = window.open('', '_blank', 'width=900,height=700');
+      if (!win) { alert('Pop-up blocked — allow pop-ups to print.'); return; }
+      win.document.write(`<!doctype html><html><head><title>${kind === 'runsheets' ? 'Driver run sheets' : 'Bin packing slips'} — ${esc(date)}</title><style>
+          @page { margin: 14mm; }
+          * { box-sizing: border-box; } body { font-family: system-ui, -apple-system, sans-serif; color: #111; margin: 0; }
+          .page { page-break-after: always; padding: 4mm 0; }
+          .kicker { font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #666; margin: 0 0 2mm; }
+          h1 { font-size: 26pt; font-weight: 900; margin: 0 0 4mm; }
+          table { width: 100%; border-collapse: collapse; }
+          th { text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; color: #666; border-bottom: 2px solid #111; padding: 2mm 2mm; }
+          td { border-bottom: 1px solid #ccc; padding: 2.5mm 2mm; font-size: 10.5pt; vertical-align: top; }
+          td.num { width: 8mm; font-weight: 800; color: #666; }
+          td.school, td.who { font-weight: 800; width: 34%; }
+          td.meals, td.portion { font-weight: 700; white-space: nowrap; }
+          td.chk { width: 12mm; font-size: 13pt; text-align: center; }
+          .sub { font-weight: 500; color: #555; font-size: 9pt; }
+          .total { font-weight: 900; font-size: 12pt; margin: 4mm 0 0; } .total.top { margin: 0 0 3mm; }
+          .sign { margin-top: 10mm; font-size: 10pt; color: #444; }
+      </style></head><body>${pages}<script>window.onload=function(){setTimeout(function(){window.print();},150);};</script></body></html>`);
+      win.document.close();
+  };
+
   // --- BULK ACTIONS (multi-select) ---------------------------------------
   // Item database: delete every selected item in one go.
   const handleBulkDeleteItems = () => {
@@ -5417,7 +5509,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <div>
                             <p className="text-stone-500 font-medium text-sm">Live fleet status, routes and runs for the day.</p>
                         </div>
-                        <div className="flex items-end gap-2">
+                        <div className="flex items-end gap-2 flex-wrap">
+                            <button onClick={() => printDriverPaperwork('runsheets')} title="One page per driver: their stops with meal counts and check-off boxes" className="px-4 py-2.5 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-stone-200 transition-colors whitespace-nowrap">🖨 Run sheets</button>
+                            <button onClick={() => printDriverPaperwork('binslips')} title="One page per school to put INSIDE its bin: the full contents list to double-check, with the school name big so the bin is routable" className="px-4 py-2.5 bg-stone-100 text-stone-600 rounded-xl text-[11px] font-black uppercase tracking-widest hover:bg-stone-200 transition-colors whitespace-nowrap">🖨 Bin slips</button>
                             <div><label className="text-[10px] font-black text-stone-400 uppercase tracking-widest block mb-1">Run date</label><input type="date" value={driverDate} onChange={e => setDriverDate(e.target.value)} className="bg-stone-50 border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" /></div>
                         </div>
                     </div>
