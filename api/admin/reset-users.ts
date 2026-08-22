@@ -20,8 +20,14 @@ const PURGE_COLLECTIONS = [
 ];
 
 async function purgeCollection(db: any, name: string): Promise<number> {
+  const count = (await db.collection(name).count().get()).data().count as number;
+  // recursiveDelete also removes SUBCOLLECTIONS (e.g. school_agreements/{id}/history),
+  // which plain batch deletes would orphan. Falls back to batches on older SDKs.
+  try {
+    await db.recursiveDelete(db.collection(name));
+    return count;
+  } catch { /* fall through to batch loop */ }
   let deleted = 0;
-  // Loop 400-doc pages until empty (Firestore batch limit is 500 writes).
   for (;;) {
     const snap = await db.collection(name).limit(400).get();
     if (snap.empty) break;
@@ -98,7 +104,18 @@ export default async function handler(req: any, res: any) {
       await batch.commit();
     }
 
-    // 4) Purge their data collections wholesale.
+    // 4) Zero the kept Super Admins' own test numbers (wallet balance, membership
+    // flags) so every counter in the app starts from zero.
+    try {
+      const keptBatch = db.batch();
+      all.forEach((d: any) => {
+        const u = d.data() || {};
+        if (String(u.role) === "SUPER_ADMIN") keptBatch.update(d.ref, { creditBalance: 0, memberStudentIds: [] });
+      });
+      await keptBatch.commit();
+    } catch (e) { console.warn("kept-admin zeroing failed:", e); }
+
+    // 5) Purge their data collections wholesale.
     const purged: Record<string, number> = {};
     for (const name of PURGE_COLLECTIONS) {
       try { purged[name] = await purgeCollection(db, name); } catch (e) { console.warn("purge failed:", name, e); purged[name] = -1; }
