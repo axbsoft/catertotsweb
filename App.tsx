@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { User, Role, OrderDetail, BulkOrder, MenuItem, ViewMode, AdminTab, MealRating, Coupon, Announcement, AppNotification } from './types';
-import { MENU_ITEMS, MENU_SCHEDULE, MOCK_USERS_SEED, MOCK_ORDERS_SEED, formatDateKey } from './constants';
+import { formatDateKey } from './constants';
 import Layout from './components/Layout';
 import Mascot from './components/Mascot';
 import InstallPrompt from './components/InstallPrompt';
@@ -189,37 +189,17 @@ const App: React.FC = () => {
   }, [user?.id]);
 
   // --- 2. DATA SUBSCRIPTIONS ---
+  // (Demo seeding removed — an empty collection stays empty in production. Menus
+  // are managed in the admin; users/orders only ever come from real signups.)
   useEffect(() => {
       if (!user) return;
-      const unsubscribe = onSnapshot(collection(db, "menu_items"), async (snapshot) => {
-          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
-              const batch = writeBatch(db);
-              MENU_ITEMS.forEach(item => batch.set(doc(db, "menu_items", item.id), item));
-              await batch.commit();
-          } else {
-              // Hide items the Sheets sync marked Active=FALSE (soft delete). This single
-              // filter point keeps retired items out of every parent-facing surface; the
-              // server (admin SDK) still reads the raw doc so historical orders price fine.
-              setMenuItems(snapshot.docs.map(d => d.data() as MenuItem).filter(i => i.active !== false));
-          }
+      const unsubscribe = onSnapshot(collection(db, "menu_items"), (snapshot) => {
+          // Hide items the Sheets sync marked Active=FALSE (soft delete). This single
+          // filter point keeps retired items out of every parent-facing surface; the
+          // server (admin SDK) still reads the raw doc so historical orders price fine.
+          setMenuItems(snapshot.docs.map(d => d.data() as MenuItem).filter(i => i.active !== false));
       });
       return () => unsubscribe();
-  }, [user]);
-
-  // One-time seed of demo orders (admins only) — kept out of the live listener so a
-  // bounded/empty recent window can never re-seed mock data over real orders.
-  useEffect(() => {
-      if (!user || (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF)) return;
-      (async () => {
-          try {
-              const probe = await getDocs(query(collection(db, "orders"), limit(1)));
-              if (probe.empty) {
-                  const batch = writeBatch(db);
-                  MOCK_ORDERS_SEED.forEach(o => batch.set(doc(db, "orders", o.id), o));
-                  await batch.commit();
-              }
-          } catch (e) { console.warn("orders seed check failed", e); }
-      })();
   }, [user]);
 
   useEffect(() => {
@@ -244,20 +224,6 @@ const App: React.FC = () => {
 
   useEffect(() => {
       if (!user) return;
-      if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF) return;
-      const seedUsersIfNeeded = async () => {
-          const snapshot = await getDocs(query(collection(db, "users"), limit(2)));
-          if (snapshot.size <= 1) {
-              const batch = writeBatch(db);
-              MOCK_USERS_SEED.forEach(u => batch.set(doc(db, "users", u.id), u));
-              await batch.commit();
-          }
-      };
-      seedUsersIfNeeded();
-  }, [user]);
-
-  useEffect(() => {
-      if (!user) return;
       if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN && user.role !== Role.STAFF && user.role !== Role.SCHOOL_ADMIN) return;
       
       let q;
@@ -277,24 +243,16 @@ const App: React.FC = () => {
 
   useEffect(() => {
       if (!user) return;
-      const unsubscribe = onSnapshot(collection(db, "daily_menus"), async (snapshot) => {
-          if (snapshot.empty && (user.role === Role.ADMIN || user.role === Role.SUPER_ADMIN || user.role === Role.STAFF)) {
-              const batch = writeBatch(db);
-              Object.entries(MENU_SCHEDULE).forEach(([date, items]) => {
-                  batch.set(doc(db, "daily_menus", date), { items });
-              });
-              await batch.commit();
-          } else {
-              const newSchedule: Record<string, string[]> = {};
-              const newHolidays: Record<string, string> = {};
-              snapshot.forEach(doc => {
-                  const data = doc.data();
-                  newSchedule[doc.id] = data.items || [];
-                  if (data.holiday) newHolidays[doc.id] = data.holidayLabel || 'Day Off';
-              });
-              setMenuSchedule(newSchedule);
-              setHolidays(newHolidays);
-          }
+      const unsubscribe = onSnapshot(collection(db, "daily_menus"), (snapshot) => {
+          const newSchedule: Record<string, string[]> = {};
+          const newHolidays: Record<string, string> = {};
+          snapshot.forEach(doc => {
+              const data = doc.data();
+              newSchedule[doc.id] = data.items || [];
+              if (data.holiday) newHolidays[doc.id] = data.holidayLabel || 'Day Off';
+          });
+          setMenuSchedule(newSchedule);
+          setHolidays(newHolidays);
       });
       return () => unsubscribe();
   }, [user]);
