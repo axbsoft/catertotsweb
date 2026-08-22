@@ -5,7 +5,6 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/admin/reset-users.ts": { "maxDuration": 300 },
     "api/menu/extract-calendar.ts": { "maxDuration": 60 },
     "api/menu/extract.ts": { "maxDuration": 60 },
     "api/menu/nutrition.ts": { "maxDuration": 60 },
