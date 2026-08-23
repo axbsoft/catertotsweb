@@ -188,6 +188,22 @@ const App: React.FC = () => {
       });
   }, [user?.id]);
 
+  // One-time cleanup of the OLD demo seed docs (the seeding code is gone, but docs
+  // it already wrote may still exist). Deletes ONLY these six fixed ids — real
+  // accounts/orders can never use them — and deleting a missing doc is a no-op,
+  // so this is safe to run on every admin login. Removable after launch.
+  useEffect(() => {
+      if (!user || (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN)) return;
+      const SEED_DOCS = [['users', 'seed-parent-1'], ['users', 'seed-parent-2'], ['orders', 'ord_1'], ['orders', 'ord_2'], ['orders', 'ord_3'], ['orders', 'ord_4']] as const;
+      (async () => {
+          try {
+              const batch = writeBatch(db);
+              SEED_DOCS.forEach(([col, id]) => batch.delete(doc(db, col, id)));
+              await batch.commit();
+          } catch (e) { console.warn('seed cleanup skipped:', e); }
+      })();
+  }, [user?.id]);
+
   // --- 2. DATA SUBSCRIPTIONS ---
   // (Demo seeding removed — an empty collection stays empty in production. Menus
   // are managed in the admin; users/orders only ever come from real signups.)
