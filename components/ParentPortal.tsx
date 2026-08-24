@@ -789,10 +789,12 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   // tray — drinks blue, sides lime, tray red. Shared by the bag, the week cards and the
   // mobile day detail. `center` centers them (week cards); `compact` shrinks the thumb.
   const renderSelectedChips = (order: OrderDetail, opts: { center?: boolean; imagesOnly?: boolean; big?: boolean; textOnly?: boolean } = {}) => {
-      const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray' }[] = [];
-      (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side' }); });
-      if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink' }); }
-      if (order.familyTrayId) { const it = menuItems.find(i => i.id === order.familyTrayId); if (it) chips.push({ item: it, kind: 'tray' }); }
+      const chips: { item: MenuItem; kind: 'side' | 'drink' | 'tray'; label: string }[] = [];
+      // Chip labels carry the item's chosen paid upgrades (e.g. "Chocolate Milk · Organic").
+      const chipLabel = (it: MenuItem) => { const u = itemOptionLabels(it, (order.selectedOptions?.[it.id]) || []); return u.length ? `${it.name} · ${u.join(', ')}` : it.name; };
+      (order.sideIds || []).forEach(id => { const it = menuItems.find(i => i.id === id); if (it) chips.push({ item: it, kind: 'side', label: chipLabel(it) }); });
+      if (order.drinkId) { const it = menuItems.find(i => i.id === order.drinkId); if (it) chips.push({ item: it, kind: 'drink', label: chipLabel(it) }); }
+      if (order.familyTrayId) { const it = menuItems.find(i => i.id === order.familyTrayId); if (it) chips.push({ item: it, kind: 'tray', label: chipLabel(it) }); }
       if (chips.length === 0) return null;
       // Per-category fallback emoji so an item with no photo (e.g. drinks) still reads.
       const fallback: Record<string, string> = { side: '🥗', drink: '🥤', tray: '🍱' };
@@ -806,7 +808,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           return (
               <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
                   {chips.map((c, i) => (
-                      <span key={i} className={`border rounded-lg px-2 py-0.5 text-[11px] font-bold ${color[c.kind]}`}>{c.item.name}</span>
+                      <span key={i} className={`border rounded-lg px-2 py-0.5 text-[11px] font-bold ${color[c.kind]}`}>{c.label}</span>
                   ))}
               </div>
           );
@@ -819,8 +821,8 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               <div className={`flex flex-wrap gap-1.5 ${opts.center ? 'justify-center' : ''}`}>
                   {chips.map((c, i) => (
                       c.item.image
-                        ? <img key={i} src={c.item.image} alt={c.item.name} title={c.item.name} className={`w-7 h-7 rounded-full object-cover ring-2 bg-white shrink-0 ${ring[c.kind]}`} />
-                        : <span key={i} title={c.item.name} className={`w-7 h-7 rounded-full ring-2 bg-white shrink-0 flex items-center justify-center text-sm ${ring[c.kind]}`}>{fallback[c.kind]}</span>
+                        ? <img key={i} src={c.item.image} alt={c.label} title={c.label} className={`w-7 h-7 rounded-full object-cover ring-2 bg-white shrink-0 ${ring[c.kind]}`} />
+                        : <span key={i} title={c.label} className={`w-7 h-7 rounded-full ring-2 bg-white shrink-0 flex items-center justify-center text-sm ${ring[c.kind]}`}>{fallback[c.kind]}</span>
                   ))}
               </div>
           );
@@ -833,7 +835,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                       {c.item.image
                         ? <img src={c.item.image} alt="" className={`${imgSize} rounded-lg object-cover bg-white/60 shrink-0`} />
                         : <span className={`${imgSize} rounded-lg bg-white/70 flex items-center justify-center shrink-0 ${opts.big ? 'text-base' : 'text-sm'}`}>{fallback[c.kind]}</span>}
-                      <span className={`${opts.big ? 'text-[12px]' : 'text-[10px]'} font-bold`}>{c.item.name}</span>
+                      <span className={`${opts.big ? 'text-[12px]' : 'text-[10px]'} font-bold`}>{c.label}</span>
                   </span>
               ))}
           </div>
@@ -1316,6 +1318,31 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
           const next = cur.includes(optionId) ? cur.filter(x => x !== optionId) : [...cur, optionId];
           return { ...prev, selectedOptions: { ...prev.selectedOptions, [itemId]: next } };
       });
+  };
+  // Add-on toggle chips for a picked item (e.g. Organic +$0.78 on the milk) — rendered
+  // right under each builder section so upgrades are chosen where the item was picked.
+  const upgradeChipsFor = (it?: MenuItem | null) => {
+      if (!it) return null;
+      const opts = availableItemOptions(it, activeSchoolDiet);
+      if (!opts.length) return null;
+      const chosen = mealSelection.selectedOptions[it.id] || [];
+      return (
+          <div key={`ups_${it.id}`} className="flex flex-wrap items-center gap-2 -mt-3 mb-6 pl-1">
+              <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">✨ {it.name} add-ons:</span>
+              {opts.map(o => {
+                  const on = chosen.includes(o.id);
+                  return (
+                      <button key={o.id} type="button" onClick={() => toggleMealOption(it.id, o.id)}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border-2 text-[12px] font-bold transition-all ${on ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-stone-100 bg-white text-stone-500 hover:border-stone-200'}`}>
+                          {o.image && <img src={o.image} alt="" className="w-5 h-5 rounded object-cover shrink-0" />}
+                          {o.label}
+                          <span className={`text-[10px] font-black ${on ? 'text-amber-600' : 'text-stone-400'}`}>{(Number(o.priceDelta) || 0) > 0 ? `+$${Number(o.priceDelta).toFixed(2)}` : 'Free'}</span>
+                          {on && <span className="w-4 h-4 rounded-full bg-amber-400 text-white text-[9px] flex items-center justify-center shrink-0">✓</span>}
+                      </button>
+                  );
+              })}
+          </div>
+      );
   };
 
   const handleUpdateSideQuantity = (id: string, change: number) => {
@@ -3582,6 +3609,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                             );
                                         })}
                                     </div>
+                                    {!isEmergency && upgradeChipsFor(findItem(mealSelection.entreeId))}
 
                                     {/* Emergency: fixed side + drink (not pickable) */}
                                     {isEmergency && (emgSides.length > 0 || emgDrink) && (
@@ -3611,6 +3639,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     );
                                                 })}
                                             </div>
+                                            {Array.from(new Set<string>(mealSelection.sideIds)).map(id => upgradeChipsFor(findItem(id)))}
                                         </>
                                     )}
 
@@ -3629,6 +3658,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                     );
                                                 })}
                                             </div>
+                                            {upgradeChipsFor(findItem(mealSelection.drinkId))}
                                         </>
                                     )}
 
@@ -3718,7 +3748,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
                                                                     {child && <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">{child.name?.split(' ')[0]}</span>}
                                                                     <span className="text-[9px] font-black uppercase bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full">{portionShort(o.portionSize)}</span>
                                                                 </div>
-                                                                <p className="font-black text-stone-800 text-[12px] leading-snug">{o.entreeName || nameOf(o.entreeId)}</p>
+                                                                <p className="font-black text-stone-800 text-[12px] leading-snug">{o.entreeName || nameOf(o.entreeId)}{(() => { const u = itemOptionLabels(findItem(o.entreeId), (o.selectedOptions?.[o.entreeId]) || []); return u.length ? <span className="text-amber-600"> · {u.join(', ')}</span> : null; })()}</p>
                                                                 <p className="font-black text-stone-700 text-sm mt-0.5">${(o.totalPrice || 0).toFixed(2)}</p>
                                                             </div>
                                                             {isOrderEditable(o.date) && (

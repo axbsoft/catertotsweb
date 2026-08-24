@@ -12,6 +12,38 @@
 // user-agent, the frozen terms snapshot, and the contract version).
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { sendEmail, emailLayout, escapeHtml, emailConfigured } from "../_lib/email.js";
+import { createNotification } from "../_lib/notify.js";
+
+const APP_URL = () => (process.env.APP_PUBLIC_URL || "https://app.catertots.com").replace(/\/$/, "");
+
+// Tell the school their agreement is waiting: in-app bell + push, and a best-effort
+// email with a sign link. Used when the agreement is (re)issued and by the 24h
+// reminder cron until it's signed.
+export async function notifySchoolAgreement(sdk: any, schoolId: string, opts: { reminder?: boolean } = {}): Promise<void> {
+  const db = sdk.firestore();
+  const uSnap = await db.collection("users").doc(schoolId).get();
+  const u = uSnap.exists ? (uSnap.data() as any) : null;
+  if (!u || u.archived) return;
+  const title = opts.reminder ? "Reminder: your service agreement is waiting" : "Your service agreement is ready to sign";
+  const message = opts.reminder
+    ? "Your CaterTots Food Service Agreement still needs your signature — it only takes a minute."
+    : "Please review and e-sign your CaterTots Food Service Agreement to finish setting up your account.";
+  await createNotification(sdk, { userId: schoolId, type: "agreement", title, message, icon: "\ud83d\udcdd" });
+  if (emailConfigured() && u.email) {
+    try {
+      await sendEmail({
+        to: u.email,
+        subject: opts.reminder ? "Reminder: please sign your CaterTots service agreement" : "Your CaterTots service agreement is ready to sign",
+        html: await emailLayout({
+          heading: title,
+          bodyHtml: `<p style="margin:0 0 14px">${escapeHtml(message)} Sign in and use the <b>Review &amp; Sign</b> banner on your home page.</p>`,
+          cta: { label: "Review & sign", url: APP_URL() },
+        }),
+        text: `${message} Sign in at ${APP_URL()} and use the Review & Sign banner.`,
+      });
+    } catch (e) { console.warn("agreement email failed:", e); }
+  }
+}
 
 const COMPANY = "Cater Tots Too, Inc.";
 const VERSION = "2026.1"; // keep in sync with SCHOOL_AGREEMENT_VERSION in constants
@@ -97,7 +129,10 @@ export default async function handler(req: any, res: any) {
           ...(prev.exists ? {} : { createdAt: nowIso }),
           // wipe a stale signature if re-issuing
           signerName: null, signerTitle: null, signerEmail: null, signedAt: null, ip: null, userAgent: null, termsSnapshot: null,
+          lastRemindedAt: nowIso, // the send itself counts as the first nudge
         }, { merge: true });
+        // Tell the school it's waiting (bell + push + email, best-effort).
+        try { await notifySchoolAgreement(adminSdk, schoolId); } catch (e) { console.warn("agreement notify failed:", e); }
         res.status(200).json({ ok: true });
         return;
       }
