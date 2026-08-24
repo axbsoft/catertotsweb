@@ -3618,7 +3618,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setInvBusy(false);
       if (!d.ok) { setInvMsg(d.error || 'Could not send the invite.'); return; }
       try { await navigator.clipboard.writeText(d.link); } catch { /* clipboard optional */ }
-      setInvMsg(d.emailed ? '✓ Invite emailed (link also copied to your clipboard).' : '✓ Invite created — link copied to your clipboard (email is not configured, so send it yourself).');
+      const whyNoEmail: Record<string, string> = {
+          not_configured: 'email isn’t configured — set ZEPTOMAIL_TOKEN and EMAIL_FROM in Vercel, then redeploy',
+          kill_switch: 'Outbound email is switched OFF — turn it on in Integrations',
+          send_failed: 'the email service rejected the send — check the EMAIL_FROM address/domain is verified in ZeptoMail',
+      };
+      setInvMsg(d.emailed
+          ? '✓ Invite emailed (link also copied to your clipboard).'
+          : `✓ Invite created — link copied to your clipboard. Email didn’t send: ${whyNoEmail[d.emailReason] || 'unknown error'}.`);
       setInvEmail('');
       loadInvites();
   };
@@ -5188,13 +5195,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <div key={iv.id} className="flex items-center gap-3 bg-white rounded-xl border border-stone-100 px-3 py-2">
                                         <span className="font-bold text-stone-700 text-sm flex-1 min-w-0 truncate">{iv.email}</span>
                                         <span className="text-[10px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-2 py-0.5 rounded">{iv.roleLabel}</span>
-                                        <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded ${iv.status === 'pending' ? 'bg-amber-50 text-amber-600' : iv.status === 'accepted' ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-400'}`}>{iv.status}</span>
+                                        <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded ${iv.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-stone-100 text-stone-400'}`}>{iv.status}</span>
                                         {iv.status === 'pending' && (
-                                            <>
-                                                <button onClick={() => { try { navigator.clipboard.writeText(`${window.location.origin}/?invite=${iv.id}`); setInvMsg('✓ Link copied.'); } catch { /* noop */ } }} className="text-[11px] font-black text-stone-400 hover:text-stone-700 uppercase tracking-wide">Copy link</button>
-                                                <button onClick={() => revokeInvite(iv.id)} className="text-[11px] font-black text-rose-400 hover:text-rose-600 uppercase tracking-wide">Revoke</button>
-                                            </>
+                                            <button onClick={() => { try { navigator.clipboard.writeText(`${window.location.origin}/?invite=${iv.id}`); setInvMsg('✓ Link copied.'); } catch { /* noop */ } }} className="text-[11px] font-black text-stone-400 hover:text-stone-700 uppercase tracking-wide">Copy link</button>
                                         )}
+                                        <button onClick={() => revokeInvite(iv.id)} className="text-[11px] font-black text-rose-400 hover:text-rose-600 uppercase tracking-wide">{iv.status === 'pending' ? 'Revoke' : 'Remove'}</button>
                                     </div>
                                 ))}
                             </div>

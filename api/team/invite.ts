@@ -16,6 +16,7 @@
 import { randomBytes } from "crypto";
 import { getAdmin, getCaller, parseBody } from "../_lib/firebaseAdmin.js";
 import { sendEmail, emailLayout, emailConfigured, escapeHtml } from "../_lib/email.js";
+import { emailsEnabled } from "../_lib/commsConfig.js";
 import { enforceRateLimit, clientIp } from "../_lib/rateLimit.js";
 
 const APP_URL = () => (process.env.APP_PUBLIC_URL || "https://app.catertots.com").replace(/\/$/, "");
@@ -88,11 +89,12 @@ export default async function handler(req: any, res: any) {
       const existing = await db.collection("users").where("email", "==", email).limit(1).get();
       if (!existing.empty) { res.status(409).json({ error: "That email already has an account." }); return; }
 
-      // One live invite per email — revoke older pending ones.
+      // One live invite per email — older unused invites are DELETED (not kept as
+      // "revoked" rows) so the list never grows.
       const prior = await invites.where("email", "==", email).get();
       const now = new Date().toISOString();
       const batch = db.batch();
-      prior.forEach((d: any) => { const v = d.data(); if (!v.usedAt && !v.revokedAt) batch.update(d.ref, { revokedAt: now }); });
+      prior.forEach((d: any) => { const v = d.data(); if (!v.usedAt) batch.delete(d.ref); });
       const token = randomBytes(16).toString("hex");
       const expiresAt = new Date(Date.now() + EXPIRES_DAYS * 86400000).toISOString();
       batch.set(invites.doc(token), {
@@ -102,8 +104,14 @@ export default async function handler(req: any, res: any) {
       await batch.commit();
 
       const link = `${APP_URL()}/?invite=${token}`;
+      // Send the invite email, and when it can't go out say exactly WHY, so the
+      // admin isn't told "not configured" when the real issue is the kill switch
+      // or the mail service rejecting the send.
       let emailed = false;
-      if (emailConfigured()) {
+      let emailReason = "";
+      if (!emailConfigured()) emailReason = "not_configured";
+      else if (!(await emailsEnabled())) emailReason = "kill_switch";
+      else {
         try {
           emailed = await sendEmail({
             to: email,
@@ -115,18 +123,23 @@ export default async function handler(req: any, res: any) {
             }),
             text: `You've been invited to CaterTots as ${ROLE_LABEL[role]}. Accept: ${link}`,
           });
-        } catch (e) { console.warn("invite email failed:", e); }
+          if (!emailed) emailReason = "send_failed";
+        } catch (e) { console.warn("invite email failed:", e); emailReason = "send_failed"; }
       }
-      res.status(200).json({ ok: true, link, emailed });
+      res.status(200).json({ ok: true, link, emailed, emailReason });
       return;
     }
 
     if (action === "list") {
+      // Only invites that still need attention: pending (waiting to be accepted)
+      // and expired (needs a re-send). Accepted people show in the Team table,
+      // and revoked invites are deleted outright — so the list can't keep growing.
       const snap = await invites.orderBy("createdAt", "desc").limit(50).get();
       const out: any[] = [];
       snap.forEach((d: any) => {
         const v = d.data();
-        const status = v.usedAt ? "accepted" : v.revokedAt ? "revoked" : (v.expiresAt && Date.parse(v.expiresAt) < Date.now()) ? "expired" : "pending";
+        if (v.usedAt || v.revokedAt) return;
+        const status = (v.expiresAt && Date.parse(v.expiresAt) < Date.now()) ? "expired" : "pending";
         out.push({ id: d.id, email: v.email, role: v.role, roleLabel: ROLE_LABEL[v.role] || v.role, status, createdAt: v.createdAt, expiresAt: v.expiresAt, invitedByName: v.invitedByName || "" });
       });
       res.status(200).json({ ok: true, invites: out });
@@ -136,7 +149,8 @@ export default async function handler(req: any, res: any) {
     if (action === "revoke") {
       const id = String(body.id || "");
       if (!id) { res.status(400).json({ error: "Missing invite id." }); return; }
-      await invites.doc(id).update({ revokedAt: new Date().toISOString() });
+      // Hard delete — the link stops working AND the row disappears from the list.
+      await invites.doc(id).delete();
       res.status(200).json({ ok: true });
       return;
     }
