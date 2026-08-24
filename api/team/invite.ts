@@ -146,6 +146,37 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
+    if (action === "resend") {
+      // Re-send the SAME invite's email (link unchanged, expiry refreshed).
+      const id = String(body.id || "");
+      const snap = await invites.doc(id).get();
+      const inv = snap.exists ? (snap.data() as any) : null;
+      if (!inv || inv.usedAt) { res.status(404).json({ error: "That invite is no longer pending." }); return; }
+      await invites.doc(id).update({ expiresAt: new Date(Date.now() + EXPIRES_DAYS * 86400000).toISOString() });
+      const link = `${APP_URL()}/?invite=${id}`;
+      let emailed = false;
+      let emailReason = "";
+      if (!emailConfigured()) emailReason = "not_configured";
+      else if (!(await emailsEnabled())) emailReason = "kill_switch";
+      else {
+        try {
+          emailed = await sendEmail({
+            to: inv.email,
+            subject: `You're invited to join CaterTots as ${ROLE_LABEL[inv.role] || inv.role}`,
+            html: await emailLayout({
+              heading: "Join the CaterTots team",
+              bodyHtml: `<p style="margin:0 0 14px">${escapeHtml(inv.invitedByName || "Your teammate")} invited you to CaterTots as <b>${ROLE_LABEL[inv.role] || inv.role}</b>. Tap below to set your password — the link works once and expires in ${EXPIRES_DAYS} days.</p>`,
+              cta: { label: "Accept invite", url: link },
+            }),
+            text: `You've been invited to CaterTots as ${ROLE_LABEL[inv.role] || inv.role}. Accept: ${link}`,
+          });
+          if (!emailed) emailReason = "send_failed";
+        } catch (e) { console.warn("invite resend failed:", e); emailReason = "send_failed"; }
+      }
+      res.status(200).json({ ok: true, link, emailed, emailReason });
+      return;
+    }
+
     if (action === "revoke") {
       const id = String(body.id || "");
       if (!id) { res.status(400).json({ error: "Missing invite id." }); return; }

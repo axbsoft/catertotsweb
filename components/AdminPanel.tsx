@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { AdminTab, MenuItem, OrderDetail, User, School, MenuTemplate, Role, BulkOrder, Coupon, Announcement, MarketingAudience, MealRating, PortionSize, HelpArticle, SchoolAgreement, SchoolAgreementTerms } from '../types';
-import { formatDateKey, SCHOOLS, ALLERGEN_LIST, MEAL_STANDARDS, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS, getFoodImage } from '../constants';
+import { formatDateKey, SCHOOLS, ALLERGEN_LIST, UPGRADE_PRESETS, slugifyOption, isItemSafe, itemOptionLabels, tagConflictsWithAllergens, allergenConflictsWithTags, parseNutrientNumber, MEMBERSHIP_MONTHLY_PRICE, DEFAULT_AGREEMENT_TERMS, getFoodImage } from '../constants';
 import { consolidateVariants } from '../lib/menuVariants';
 import { collection, query, where, getDocs, addDoc, deleteDoc, updateDoc, doc, onSnapshot, orderBy, limit } from 'firebase/firestore';
 import { db, auth, storage } from '../lib/firebase';
@@ -1003,7 +1003,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     users.forEach(u => {
       if (u.role !== Role.SCHOOL_ADMIN || !u.schoolName || dirSyncedRef.current.has(u.id)) return;
       dirSyncedRef.current.add(u.id);
-      ensureSchoolDirectory({ id: u.id, schoolName: u.schoolName, schoolCode: u.schoolCode, dietaryCertifications: u.dietaryCertifications, schoolYearStart: u.schoolYearStart, schoolYearEnd: u.schoolYearEnd });
+      ensureSchoolDirectory({ id: u.id, schoolName: u.schoolName, schoolCode: u.schoolCode, schoolYearStart: u.schoolYearStart, schoolYearEnd: u.schoolYearEnd });
     });
   }, [users]);
   const [userSearch, setUserSearch] = useState('');
@@ -3634,6 +3634,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const d = await teamInviteApi({ action: 'revoke', id });
       if (d.ok) loadInvites(); else alert(d.error || 'Could not revoke.');
   };
+  const resendInvite = async (id: string) => {
+      setInvBusy(true); setInvMsg('');
+      const d = await teamInviteApi({ action: 'resend', id });
+      setInvBusy(false);
+      if (!d.ok) { setInvMsg(d.error || 'Could not resend.'); return; }
+      const whyNoEmail: Record<string, string> = {
+          not_configured: 'email isn’t configured — set ZEPTOMAIL_TOKEN and EMAIL_FROM in Vercel, then redeploy',
+          kill_switch: 'Outbound email is switched OFF — turn it on in Integrations',
+          send_failed: 'the email service rejected the send — check the EMAIL_FROM address/domain is verified in ZeptoMail',
+      };
+      setInvMsg(d.emailed ? '✓ Invite re-emailed.' : `Email didn’t send: ${whyNoEmail[d.emailReason] || 'unknown error'}.`);
+      loadInvites();
+  };
   const [staffLinkCopied, setStaffLinkCopied] = useState(false);
   const copyStaffSignupLink = () => {
       const code = window.prompt('Enter the staff signup code (set as STAFF_SIGNUP_CODE on the server). This goes in the private link.');
@@ -3683,10 +3696,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // --- SCHOOL MEAL STANDARD (Halal / Kosher certification) ---
   const [dietSchool, setDietSchool] = useState<User | null>(null);
-  const [dietSel, setDietSel] = useState<string[]>([]);
   const [dietFlatPrice, setDietFlatPrice] = useState<string>('');
   const [dietRebate, setDietRebate] = useState<string>('');
-  const openDietModal = (u: User) => { setDietSel(u.dietaryCertifications || []); setDietFlatPrice(u.flatMealPrice && u.flatMealPrice > 0 ? String(u.flatMealPrice) : ''); setDietRebate(u.rebatePercent && u.rebatePercent > 0 ? String(u.rebatePercent) : ''); setDietSchool(u); };
+  const openDietModal = (u: User) => { setDietFlatPrice(u.flatMealPrice && u.flatMealPrice > 0 ? String(u.flatMealPrice) : ''); setDietRebate(u.rebatePercent && u.rebatePercent > 0 ? String(u.rebatePercent) : ''); setDietSchool(u); };
   const saveDietStandard = async () => {
       if (!dietSchool) return;
       const flat = parseFloat(dietFlatPrice);
@@ -3694,7 +3706,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const reb = parseFloat(dietRebate);
       const rebatePercent = dietRebate.trim() !== '' && !Number.isNaN(reb) && reb > 0 ? Math.min(100, Math.round(reb * 100) / 100) : 0;
       try {
-          await updateDoc(doc(db, 'users', dietSchool.id), { dietaryCertifications: dietSel, flatMealPrice, rebatePercent });
+          await updateDoc(doc(db, 'users', dietSchool.id), { flatMealPrice, rebatePercent });
           setDietSchool(null);
       } catch (e) { console.error('Save meal standard failed', e); alert('Failed to save the meal standard.'); }
   };
@@ -3852,7 +3864,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           portion: item.portion || '',
           options: Array.isArray(item.options) ? item.options.map(o => ({
               id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0,
-              ...(Array.isArray(o.excludeStandards) && o.excludeStandards.length ? { excludeStandards: [...o.excludeStandards] } : {}),
               ...(o.image ? { image: o.image } : {})
           })) : [],
           nutrition: item.nutrition ? {
@@ -3878,14 +3889,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (Date.now() - stepAdvancedAtRef.current < 700) return;
       if (!editingItem.name || !editingItem.id) return;
       const allergensSel = editingItem.nutrition?.allergens || [];
-      // Normalize upgrades so Firestore never sees `undefined` (it rejects it) — omit
-      // excludeStandards entirely when empty rather than writing undefined.
+      // Normalize upgrades so Firestore never sees `undefined` (it rejects it).
       const cleanOptions = (editingItem.options || [])
           .filter(o => o && o.id && o.label)
           .map(o => {
-              const base: { id: string; label: string; priceDelta: number; excludeStandards?: string[]; image?: string } =
+              const base: { id: string; label: string; priceDelta: number; image?: string } =
                   { id: o.id, label: o.label, priceDelta: Number(o.priceDelta) || 0 };
-              if (Array.isArray(o.excludeStandards) && o.excludeStandards.length) base.excludeStandards = o.excludeStandards;
               if (o.image) base.image = o.image;
               return base;
           });
@@ -3943,19 +3952,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const removeItemOption = (id: string) => setEditingItem(prev => ({ ...prev, options: (prev.options || []).filter(o => o.id !== id) }));
   const setItemOptionPrice = (id: string, price: number) =>
       setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, priceDelta: price } : o) }));
-  // Optional product photo for a standard upgrade (e.g. the organic carton) — shown in place
-  // of the base image at schools certified to that standard.
+  // Optional product photo for an upgrade (e.g. the organic carton) — shown to parents
+  // when they pick that version of the item.
   const setItemOptionImage = (id: string, image: string) =>
       setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, image: image || undefined } : o) }));
-  // Mark an upgrade as unavailable at schools certified to a given standard (e.g. hide
-  // 'Organic Grass Fed' from Halal schools where it can't be sourced).
-  const toggleItemOptionExclude = (id: string, standard: string) =>
-      setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => {
-          if (o.id !== id) return o;
-          const ex = o.excludeStandards || [];
-          return { ...o, excludeStandards: ex.includes(standard) ? ex.filter(s => s !== standard) : [...ex, standard] };
-      }) }));
-
   const toggleTag = (tag: string) => {
       const normalizedTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
       setEditingItem(prev => {
@@ -4036,9 +4036,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const selectable = isSupportAdmin && u.id !== currentUser?.id;
     const checked = selectedUserIds.has(u.id);
     return (
-    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5"><button onClick={() => openCustomer(u)} title="View profile" className="hover:text-brand-green hover:underline decoration-dotted underline-offset-2 transition-colors text-left">{u.name || 'Unknown'}</button>{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<><span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>{(u.dietaryCertifications || []).length > 0 && <span className="text-[9px] font-black uppercase tracking-wide text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded w-fit">🛡️ {u.dietaryCertifications!.join(' · ')}</span>}</>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end items-center gap-1">{(u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && u.email && (<button onClick={() => composeEmailTo(u.email!, u.name)} title="Email this customer" className="p-2 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></button>)}{(() => {
+    <tr key={u.id} className={`transition-colors group ${u.archived ? 'opacity-60' : ''} ${checked ? 'bg-rose-50/50' : 'hover:bg-stone-50'}`}><td className="pl-6 pr-2 py-4 w-0">{selectable ? <input type="checkbox" checked={checked} onChange={() => setSelectedUserIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })} className="w-4 h-4 rounded border-stone-300 text-brand-red focus:ring-brand-red cursor-pointer align-middle" /> : null}</td><td className="px-6 py-4"><div className="font-bold text-stone-800 flex items-center gap-1.5"><button onClick={() => openCustomer(u)} title="View profile" className="hover:text-brand-green hover:underline decoration-dotted underline-offset-2 transition-colors text-left">{u.name || 'Unknown'}</button>{(u.students || []).some(s => s.subscription?.status === 'active') && <span title="Tots Club member" className="text-amber-500">★</span>}{u.archived && <span className="text-[9px] font-black uppercase tracking-wide bg-stone-200 text-stone-500 px-1.5 py-0.5 rounded">Archived</span>}</div><div className="text-xs text-stone-400 font-medium">{u.email || 'No Email'}</div></td><td className="px-6 py-4"><span className={`px-2 py-1 rounded text-[10px] font-black uppercase tracking-wide ${roleStyle(u.role).cls}`}>{roleStyle(u.role).label}</span></td><td className="px-6 py-4 font-mono font-bold text-stone-700">${(u.creditBalance || 0).toFixed(2)}</td><td className="px-6 py-4"><div className="flex flex-col gap-1">{u.role === Role.SCHOOL_ADMIN ? (<span className="font-bold text-xs text-stone-600">{u.schoolName} ({u.schoolCode})</span>) : (u.students?.map(s =><span key={s.id} className="text-xs font-bold text-stone-500 bg-white border border-stone-100 px-2 py-0.5 rounded w-fit flex items-center gap-1">{s.subscription?.status === 'active' && <span title="Tots Club" className="text-amber-500">★</span>}{s.name || 'Unknown'} ({s.grade})</span>))}</div></td><td className="px-6 py-4 text-right"><div className="flex justify-end items-center gap-1">{(u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN) && u.email && (<button onClick={() => composeEmailTo(u.email!, u.name)} title="Email this customer" className="p-2 rounded-lg text-stone-400 hover:text-brand-green hover:bg-emerald-50 transition-colors"><svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg></button>)}{(() => {
                         const acts: RowAction[] = [];
-                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Meal standard', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
+                        if (u.role === Role.SCHOOL_ADMIN) { acts.push({ label: 'Edit access code', icon: riIcon(RA_ICON.accessCode), onClick: () => handleEditSchoolCode(u) }); acts.push({ label: 'Pricing & rebate', icon: riIcon(RA_ICON.standard), onClick: () => openDietModal(u) }); acts.push({ label: 'Billing method', icon: riIcon(RA_ICON.billing), onClick: () => openBillingModal(u) }); acts.push({ label: 'Service agreement', icon: '📝', onClick: () => openAgreementAdmin(u) }); acts.push({ label: 'Manage team', icon: riIcon(RA_ICON.team), onClick: () => setTeamSchoolId(u.id) }); }
                         const isCustomer = u.role === Role.PARENT || u.role === Role.SCHOOL_ADMIN;
                         const isInternal = u.role === Role.ADMIN || u.role === Role.SUPER_ADMIN || u.role === Role.STAFF || u.role === Role.DRIVER;
                         if (isCustomer) acts.push({ label: 'View orders', icon: riIcon(RA_ICON.orders), onClick: () => { setExpandedOrderMonths(new Set()); setViewingOrdersUser(u); } });
@@ -4770,29 +4770,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 </div>
                                                                 <button type="button" onClick={() => removeItemOption(o.id)} className="w-7 h-7 rounded-lg bg-stone-50 hover:bg-rose-50 text-stone-400 hover:text-brand-red flex items-center justify-center shrink-0">✕</button>
                                                             </div>
-                                                            {/* A standard-named upgrade (e.g. 'Halal') auto-hides at that standard's
-                                                                schools; this lets you hide OTHER upgrades (e.g. Organic Grass Fed)
-                                                                where they can't be sourced for a standard. */}
-                                                            {!MEAL_STANDARDS.some(s => slugifyOption(s) === slugifyOption(o.label)) ? (
-                                                                <div className="flex items-center flex-wrap gap-1.5 mt-2 pl-1">
-                                                                    <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide">Hide at:</span>
-                                                                    {MEAL_STANDARDS.map(std => {
-                                                                        const on = (o.excludeStandards || []).includes(std);
-                                                                        return (
-                                                                            <button key={std} type="button" onClick={() => toggleItemOptionExclude(o.id, std)} className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wide border transition-colors ${on ? 'bg-rose-50 border-rose-200 text-brand-red' : 'bg-white border-stone-200 text-stone-400 hover:border-stone-300'}`}>{std} schools</button>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            ) : (
-                                                                /* For a standard upgrade (e.g. Organic) the photo replaces the base
-                                                                   image at certified schools — parents recognize the real organic
-                                                                   product, so a branded carton beats a stamped conventional one. */
-                                                                <div className="flex items-center gap-2 mt-2 pl-1">
-                                                                    <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide shrink-0">{o.label} photo</span>
-                                                                    <input placeholder="https://… (shown at certified schools)" value={o.image || ''} onChange={e => setItemOptionImage(o.id, e.target.value)} className="flex-1 min-w-0 bg-stone-50 rounded-lg py-1.5 px-2 text-xs font-bold border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
-                                                                    {o.image && <img src={o.image} className="w-7 h-7 rounded-md object-cover border border-stone-200 shrink-0" />}
-                                                                </div>
-                                                            )}
+                                                            {/* Every upgrade can carry its own product photo (e.g. the actual organic
+                                                                carton) so parents see the real item they're choosing. */}
+                                                            <div className="flex items-center gap-2 mt-2 pl-1">
+                                                                <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide shrink-0">{o.label} photo</span>
+                                                                <input placeholder="https://… (image of this version)" value={o.image || ''} onChange={e => setItemOptionImage(o.id, e.target.value)} className="flex-1 min-w-0 bg-stone-50 rounded-lg py-1.5 px-2 text-xs font-bold border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                                {o.image && <img src={o.image} className="w-7 h-7 rounded-md object-cover border border-stone-200 shrink-0" />}
+                                                            </div>
                                                         </div>
                                                     ))}
                                                     {(editingItem.options || []).length === 0 && <p className="text-xs text-stone-400 italic">No upgrades yet.</p>}
@@ -5193,9 +5177,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="mt-3 space-y-1.5">
                                 {invList.map(iv => (
                                     <div key={iv.id} className="flex items-center gap-3 bg-white rounded-xl border border-stone-100 px-3 py-2">
-                                        <span className="font-bold text-stone-700 text-sm flex-1 min-w-0 truncate">{iv.email}</span>
+                                        <span className="min-w-0 flex-1 flex items-center gap-2">
+                                            <span className="font-bold text-stone-700 text-sm truncate">{iv.email}</span>
+                                            <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded shrink-0 ${iv.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-stone-100 text-stone-400'}`}>{iv.status}</span>
+                                        </span>
                                         <span className="text-[10px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-2 py-0.5 rounded">{iv.roleLabel}</span>
-                                        <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded ${iv.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-stone-100 text-stone-400'}`}>{iv.status}</span>
+                                        <button onClick={() => resendInvite(iv.id)} disabled={invBusy} className="text-[11px] font-black text-emerald-500 hover:text-emerald-700 uppercase tracking-wide disabled:opacity-50">Resend</button>
                                         {iv.status === 'pending' && (
                                             <button onClick={() => { try { navigator.clipboard.writeText(`${window.location.origin}/?invite=${iv.id}`); setInvMsg('✓ Link copied.'); } catch { /* noop */ } }} className="text-[11px] font-black text-stone-400 hover:text-stone-700 uppercase tracking-wide">Copy link</button>
                                         )}
@@ -8450,7 +8437,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         <Row k="School code" v={u.schoolCode || '—'} />
                                         <Row k="Billing method" v={(u.billingMethod || 'both')} />
                                         <Row k="Pay by check" v={u.allowCheck ? 'Allowed' : 'No'} />
-                                        {(u.dietaryCertifications || []).length > 0 && <Row k="Certifications" v={u.dietaryCertifications!.join(' · ')} />}
                                         <Row k="Outstanding" v={<span className={outstanding > 0 ? 'text-brand-red' : 'text-emerald-600'}>${outstanding.toFixed(2)}</span>} />
                                         <Row k="Agreement" v={drawerAgreement ? (drawerAgreement.status === 'signed' ? '✅ Signed' : drawerAgreement.status === 'sent' ? '✍️ Awaiting' : 'Draft') : '—'} />
                                     </>) : (<>
@@ -9526,33 +9512,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             );
         })()}
 
-        {/* School meal-standard (Halal / Kosher) manager */}
+        {/* School pricing & rebate manager */}
         {dietSchool && (
             <div className="fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4 animate-in fade-in duration-200">
                 <div className="bg-white rounded-[2rem] shadow-2xl border border-stone-100 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-200">
                     <div className="px-7 py-5 border-b border-stone-100 flex justify-between items-center">
                         <div>
-                            <h3 className="text-xl font-black text-stone-800 font-display">Meal Standard</h3>
+                            <h3 className="text-xl font-black text-stone-800 font-display">Pricing &amp; Rebate</h3>
                             <p className="text-xs text-stone-400 font-medium">{dietSchool.schoolName || dietSchool.name}</p>
                         </div>
                         <button onClick={() => setDietSchool(null)} className="w-8 h-8 rounded-full bg-stone-50 hover:bg-stone-100 text-stone-400 flex items-center justify-center transition-colors">✕</button>
                     </div>
                     <div className="p-7 space-y-4">
-                        <p className="text-sm text-stone-500 font-medium">Certify that <b>every meal</b> served to this school meets a standard. Parents will see a trust badge throughout their portal. Leave all off if not certified.</p>
-                        <div className="flex flex-col gap-2">
-                            {MEAL_STANDARDS.map(std => {
-                                const on = dietSel.includes(std);
-                                return (
-                                    <label key={std} className={`flex items-center justify-between px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all ${on ? 'border-emerald-400 bg-emerald-50' : 'border-stone-100 bg-stone-50 hover:border-stone-200'}`}>
-                                        <span className="font-black text-stone-800 flex items-center gap-2">🛡️ {std}</span>
-                                        <input type="checkbox" checked={on} onChange={() => setDietSel(prev => on ? prev.filter(x => x !== std) : [...prev, std])} className="w-5 h-5 accent-emerald-500" />
-                                    </label>
-                                );
-                            })}
-                        </div>
-
                         {/* Contracted flat per-meal rate (e.g. low-income / family-style schools) */}
-                        <div className="pt-4 border-t border-stone-100">
+                        <div>
                             <label className="text-sm font-black text-stone-800 flex items-center gap-2">💵 Flat meal rate</label>
                             <p className="text-xs text-stone-500 font-medium mt-1 mb-2">Bills this school’s <b>bulk orders</b> a flat price per meal (one entrée + sides/drink) instead of per item — any portion. Emergency meals still bill normally. Leave blank for standard per-item pricing. <b>Does not affect parent orders.</b></p>
                             <div className="relative w-40">

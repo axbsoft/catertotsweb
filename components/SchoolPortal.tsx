@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BulkOrder, BulkOrderItem, MenuItem, ViewMode, PortionSize, User, Announcement, Coupon, MealRating } from '../types';
-import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, foldStandardsIntoMenu, priceBulkLines, CARD_SURCHARGE_PCT, REMIT_TO } from '../constants';
+import { SCHOOLS, formatDateKey, MENU_ITEMS as STATIC_MENU_ITEMS, isSchoolOnBreak, portionPrice, priceBulkLines, CARD_SURCHARGE_PCT, REMIT_TO } from '../constants';
 import { stripeService } from '../services/stripeService';
 import { marketingService, evaluateCoupon } from '../services/marketingService';
 import { validateSchoolCode, ensureSchoolDirectory } from '../services/schoolService';
@@ -66,11 +66,10 @@ const SchoolPortal: React.FC<SchoolPortalProps> = ({
   onUpdateUser,
   announcements = []
 }) => {
-  // Fold the school's own certification (e.g. Organic) into its menu once, so every price,
-  // total, picker and image across the bulk builder/checkout reflects it automatically.
+  // Live menu, with the static sample as a fallback before the first load.
   const ITEMS = useMemo(
-      () => foldStandardsIntoMenu(menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS, user.dietaryCertifications || []),
-      [menuItems, user.dietaryCertifications]
+      () => (menuItems.length > 0 ? menuItems : STATIC_MENU_ITEMS),
+      [menuItems]
   );
   const getItem = (id: string) => ITEMS.find(i => i.id === id);
   // A contracted flat per-meal rate (e.g. low-income/family-style school). When set, bulk

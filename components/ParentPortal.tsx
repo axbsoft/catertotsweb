@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { User, OrderDetail, MenuItem, ViewMode, PortionSize, Student, MealRating, Announcement, Coupon } from '../types';
 import logo from '../src/assets/images/Webp.svg';
 import usdaOrganicSeal from '../src/assets/images/Organic_Certification[1].webp';
-import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, foldStandardsIntoMenu, UPGRADE_PRESETS, GRADE_OPTIONS, PALETTE_OPTIONS, sortMenuForPalette, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
+import { SCHOOLS, formatDateKey, ALLERGEN_LIST, isOrderEditable, getRefundRate, getOrderWindow, isSchoolOnBreak, allergenConflicts, mealAllergenConflicts, isItemSafe, itemOptionsDelta, itemOptionLabels, availableItemOptions, UPGRADE_PRESETS, GRADE_OPTIONS, PALETTE_OPTIONS, sortMenuForPalette, MEMBERSHIP_MONTHLY_PRICE, LUNCHES_PER_MONTH, slugifyOption, EMERGENCY_SIDE_IDS, EMERGENCY_DRINK_ID, isWithinBirthdayWindow, birthdayThisYear, BIRTHDAY_TREAT_WINDOW_DAYS, portionPrice, portionShort } from '../constants';
 import { stripeService } from '../services/stripeService'; // Import Stripe Service
 import { listSchoolDirectory, getSchoolDirectoryEntry } from '../services/schoolService';
 import MembershipPage from './MembershipPage';
@@ -377,10 +377,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const [activeSchoolBreak, setActiveSchoolBreak] = useState(false);
   const [activeSchoolDiet, setActiveSchoolDiet] = useState<string[]>([]);
 
-  // At a certified school the whole menu meets the standard, so any item offering that
-  // standard as an upgrade has it FOLDED into the price (and removed as a toggle). Deriving
-  // one menu here means every price, picker, total and label below reflects it automatically.
-  const menuItems = useMemo(() => foldStandardsIntoMenu(rawMenuItems, activeSchoolDiet), [rawMenuItems, activeSchoolDiet]);
+  // School-wide meal standards were retired — dietary preferences are per-item paid
+  // upgrades now, so parents always see the menu as-is.
+  const menuItems = rawMenuItems;
 
   // Customizer: dietary filter chips + which same-school siblings to also order for.
   const [dietaryFilter, setDietaryFilter] = useState<string[]>([]);

@@ -92,7 +92,7 @@ export const slugifyOption = (label: string): string =>
     String(label || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 // Suggested upgrades for quick-add in the admin editor and child preferences.
-export const UPGRADE_PRESETS = ['Halal', 'Organic'];
+export const UPGRADE_PRESETS = ['Halal', 'Kosher', 'Organic', 'Grass-Fed', 'Gluten-Free'];
 
 // Grade options for the child profile (Pre-K, K, then 1st–12th).
 export const GRADE_OPTIONS = ['Pre-K', 'K', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'];
