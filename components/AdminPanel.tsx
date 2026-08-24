@@ -3598,6 +3598,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Administration (Team) tab: search/filter + private staff-signup link.
   const [teamSearch, setTeamSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState<'ALL' | Role>('ALL');
+  // Personal email invites (the simple replacement for the shared signup code).
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [invEmail, setInvEmail] = useState('');
+  const [invRole, setInvRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'STAFF' | 'DRIVER'>('STAFF');
+  const [invBusy, setInvBusy] = useState(false);
+  const [invMsg, setInvMsg] = useState('');
+  const [invList, setInvList] = useState<any[]>([]);
+  const teamInviteApi = async (body: Record<string, any>) => {
+      const token = await auth.currentUser?.getIdToken();
+      const r = await fetch('/api/team/invite', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+      return { status: r.status, ...(await r.json().catch(() => ({}))) };
+  };
+  const loadInvites = async () => { const d = await teamInviteApi({ action: 'list' }); if (d.ok) setInvList(d.invites || []); };
+  const sendTeamInvite = async () => {
+      if (!invEmail.trim()) { setInvMsg('Enter their email.'); return; }
+      setInvBusy(true); setInvMsg('');
+      const d = await teamInviteApi({ action: 'create', email: invEmail.trim(), role: invRole });
+      setInvBusy(false);
+      if (!d.ok) { setInvMsg(d.error || 'Could not send the invite.'); return; }
+      try { await navigator.clipboard.writeText(d.link); } catch { /* clipboard optional */ }
+      setInvMsg(d.emailed ? '✓ Invite emailed (link also copied to your clipboard).' : '✓ Invite created — link copied to your clipboard (email is not configured, so send it yourself).');
+      setInvEmail('');
+      loadInvites();
+  };
+  const revokeInvite = async (id: string) => {
+      if (!window.confirm('Revoke this invite? The link will stop working.')) return;
+      const d = await teamInviteApi({ action: 'revoke', id });
+      if (d.ok) loadInvites(); else alert(d.error || 'Could not revoke.');
+  };
   const [staffLinkCopied, setStaffLinkCopied] = useState(false);
   const copyStaffSignupLink = () => {
       const code = window.prompt('Enter the staff signup code (set as STAFF_SIGNUP_CODE on the server). This goes in the private link.');
@@ -5129,15 +5158,49 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-stone-500 font-medium text-sm">{users.filter(u => [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER].includes(u.role)).length} internal accounts — Super Admins, Staff, Kitchen &amp; Drivers.</p>
                     </div>
                     <div className="flex gap-3 items-center flex-wrap">
+                        <button onClick={() => { setInviteOpen(v => !v); if (!inviteOpen) loadInvites(); }} title="Invite a teammate by email — they get a one-time link with their role already set" className="bg-brand-green text-white hover:bg-brand-greenDark rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap shadow-md shadow-brand-green/20">＋ Invite teammate</button>
                         <button onClick={() => window.open('/timeclock', '_blank')} title="Open the front-desk time-clock kiosk" className="bg-sky-50 text-sky-700 hover:bg-sky-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">🕐 Time-clock kiosk</button>
                         <button onClick={setKioskCode} title="Set the code that unlocks the kiosk tablet" className="bg-stone-100 text-stone-600 hover:bg-stone-200 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">⚙️ Kiosk code</button>
-                        <button onClick={copyStaffSignupLink} title="Copy a private signup link for new staff/drivers" className="bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-xl py-3 px-4 font-black uppercase text-[11px] tracking-widest transition-colors whitespace-nowrap">{staffLinkCopied ? 'Link copied!' : '🔗 Staff signup link'}</button>
                         <input placeholder="Search team..." value={teamSearch} onChange={(e) => setTeamSearch(e.target.value)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800 w-56" />
                         <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value as any)} className="bg-stone-50 border-none rounded-xl py-3 px-4 font-bold text-stone-800">
                             <option value="ALL">All</option><option value={Role.SUPER_ADMIN}>Super Admin</option><option value={Role.ADMIN}>Staff</option><option value={Role.STAFF}>Kitchen</option><option value={Role.DRIVER}>Drivers</option>
                         </select>
                     </div>
                 </div>
+
+                {/* Invite panel — email + role; the invite carries the role so there's no promote-after step */}
+                {inviteOpen && (
+                    <div className="mb-6 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input type="email" value={invEmail} onChange={e => { setInvEmail(e.target.value); setInvMsg(''); }} onKeyDown={e => { if (e.key === 'Enter') sendTeamInvite(); }} placeholder="teammate@email.com" className="flex-1 min-w-[220px] bg-white border border-stone-200 rounded-xl py-2.5 px-4 font-bold text-stone-800 text-sm outline-none focus:ring-2 focus:ring-emerald-200" />
+                            <select value={invRole} onChange={e => setInvRole(e.target.value as any)} className="bg-white border border-stone-200 rounded-xl py-2.5 px-3 font-bold text-stone-700 text-sm outline-none">
+                                <option value="STAFF">Kitchen</option>
+                                <option value="DRIVER">Driver</option>
+                                {currentUser?.role === Role.SUPER_ADMIN && <option value="ADMIN">Staff (office)</option>}
+                                {currentUser?.role === Role.SUPER_ADMIN && <option value="SUPER_ADMIN">Super Admin</option>}
+                            </select>
+                            <button onClick={sendTeamInvite} disabled={invBusy} className="px-5 py-2.5 bg-brand-green text-white rounded-xl font-black uppercase text-[11px] tracking-widest hover:bg-brand-greenDark transition-colors disabled:opacity-50">{invBusy ? 'Sending…' : 'Send invite'}</button>
+                        </div>
+                        {invMsg && <p className="text-[12px] font-bold text-stone-600 mt-2">{invMsg}</p>}
+                        {invList.length > 0 && (
+                            <div className="mt-3 space-y-1.5">
+                                {invList.map(iv => (
+                                    <div key={iv.id} className="flex items-center gap-3 bg-white rounded-xl border border-stone-100 px-3 py-2">
+                                        <span className="font-bold text-stone-700 text-sm flex-1 min-w-0 truncate">{iv.email}</span>
+                                        <span className="text-[10px] font-black uppercase tracking-wide bg-stone-100 text-stone-500 px-2 py-0.5 rounded">{iv.roleLabel}</span>
+                                        <span className={`text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded ${iv.status === 'pending' ? 'bg-amber-50 text-amber-600' : iv.status === 'accepted' ? 'bg-emerald-50 text-emerald-600' : 'bg-stone-100 text-stone-400'}`}>{iv.status}</span>
+                                        {iv.status === 'pending' && (
+                                            <>
+                                                <button onClick={() => { try { navigator.clipboard.writeText(`${window.location.origin}/?invite=${iv.id}`); setInvMsg('✓ Link copied.'); } catch { /* noop */ } }} className="text-[11px] font-black text-stone-400 hover:text-stone-700 uppercase tracking-wide">Copy link</button>
+                                                <button onClick={() => revokeInvite(iv.id)} className="text-[11px] font-black text-rose-400 hover:text-rose-600 uppercase tracking-wide">Revoke</button>
+                                            </>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
                 <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                     {(() => {
                         const internal = [Role.ADMIN, Role.SUPER_ADMIN, Role.STAFF, Role.DRIVER];

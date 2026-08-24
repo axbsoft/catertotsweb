@@ -181,7 +181,42 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
     }
     const sc = params.get('staff');
     if (sc) setStaffCode(sc);
+    const inv = params.get('invite');
+    if (inv) setInviteToken(inv);
   }, []);
+
+  // Personal team-invite mode (?invite=<token> link — email + role fixed by the invite).
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [inviteInfo, setInviteInfo] = useState<{ email: string; roleLabel: string; invitedByName: string } | null>(null);
+  const [inviteError, setInviteError] = useState('');
+  useEffect(() => {
+    if (!inviteToken) return;
+    (async () => {
+      try {
+        const r = await fetch('/api/team/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'info', token: inviteToken }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.ok) setInviteInfo({ email: d.email, roleLabel: d.roleLabel, invitedByName: d.invitedByName });
+        else setInviteError(d.error || 'This invite link is no longer valid.');
+      } catch { setInviteError('Could not check the invite — try again.'); }
+    })();
+  }, [inviteToken]);
+  const handleInviteAccept = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setLoading(true);
+    try {
+      if (password !== confirmPassword) throw new Error('Passwords do not match!');
+      const pwIssue = passwordProblem(password); if (pwIssue) throw new Error(pwIssue);
+      const name = `${firstName} ${lastName}`.trim();
+      if (!name) throw new Error('Please enter your name.');
+      const resp = await fetch('/api/team/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept', token: inviteToken, name, password }) });
+      const d = await resp.json().catch(() => ({}));
+      if (!(resp.ok && d.ok)) throw new Error(d.error || 'Could not create the account.');
+      const isIframe = window.self !== window.top;
+      await setPersistence(auth, isIframe ? inMemoryPersistence : browserLocalPersistence);
+      await signInWithEmailAndPassword(auth, inviteInfo!.email, password);
+    } catch (err: any) {
+      setError(err.message || 'Could not create the account.');
+    } finally { setLoading(false); }
+  };
 
   // Hidden team-signup mode (carried in a private ?staff=<code> link).
   const [staffCode, setStaffCode] = useState<string | null>(null);
@@ -407,6 +442,45 @@ const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   };
 
   const inputClass = "w-full bg-stone-50 border border-stone-200 rounded-2xl py-3.5 px-4 font-bold text-stone-800 focus:ring-2 focus:ring-brand-green focus:border-brand-green outline-none text-sm placeholder:text-stone-400 transition-all";
+
+  // Personal team invite (?invite=<token>). Email + role come from the invite itself.
+  if (inviteToken) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-brand-cream p-5">
+        <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="flex flex-col items-center mb-6">
+            <img src={logo} alt="CaterTots" className="h-16 w-auto max-w-[240px] object-contain" referrerPolicy="no-referrer" />
+            <h1 className="text-2xl font-black text-stone-800 font-display mt-4">Join the team</h1>
+            {inviteInfo && <p className="text-sm font-medium text-stone-500 text-center">{inviteInfo.invitedByName ? `${inviteInfo.invitedByName} invited you` : "You've been invited"} to CaterTots as <b>{inviteInfo.roleLabel}</b>.</p>}
+          </div>
+          <div className="bg-white rounded-[2rem] shadow-xl border border-stone-100 p-6 sm:p-8">
+            {inviteError ? (
+              <div className="text-center">
+                <p className="bg-rose-50 text-rose-600 p-3.5 rounded-2xl text-sm font-bold border border-rose-200">{inviteError}</p>
+                <button onClick={() => setInviteToken(null)} className="text-xs font-bold text-stone-400 hover:text-stone-600 mt-4">← Back to sign in</button>
+              </div>
+            ) : !inviteInfo ? (
+              <p className="text-center text-sm font-bold text-stone-400 py-6">Checking your invite…</p>
+            ) : (
+              <>
+                {error && <div className="bg-rose-50 text-rose-600 p-3.5 rounded-2xl text-sm font-bold text-center mb-4 border border-rose-200">{error}</div>}
+                <div className="bg-stone-50 border border-stone-200 rounded-2xl py-3 px-4 mb-4 text-sm font-bold text-stone-500">{inviteInfo.email}</div>
+                <form onSubmit={handleInviteAccept} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <input required value={firstName} onChange={e => setFirstName(e.target.value)} placeholder="First Name" className={inputClass} />
+                    <input required value={lastName} onChange={e => setLastName(e.target.value)} placeholder="Last Name" className={inputClass} />
+                  </div>
+                  <input required type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (8+ with letters & numbers)" className={inputClass} />
+                  <input required type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm password" className={inputClass} />
+                  <button type="submit" disabled={loading} className="w-full py-4 bg-brand-green text-white font-black rounded-2xl uppercase text-xs tracking-widest hover:bg-brand-greenDark transition-colors shadow-lg shadow-brand-green/20 disabled:opacity-50">{loading ? 'Creating…' : 'Accept invite & join'}</button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Hidden team signup (private link). Kept entirely separate from the parent/school flow.
   if (staffCode) {
