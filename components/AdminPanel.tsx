@@ -12,6 +12,7 @@ import { subscribeLunchFund, grantFromFund, LunchFund, AVG_LUNCH_PRICE } from '.
 import { marketingService } from '../services/marketingService';
 import { reprintJob } from '../services/printService';
 import { archiveCustomer, reassignAccount, deleteCustomer } from '../services/customerAdminService';
+import { resizeToDataUrl } from '../lib/imageResize';
 import OrderBuilder from './OrderBuilder';
 import { AiSettingsPanel } from './AiSettingsPanel';
 import { GpsSettingsPanel } from './GpsSettingsPanel';
@@ -3956,6 +3957,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // when they pick that version of the item.
   const setItemOptionImage = (id: string, image: string) =>
       setEditingItem(prev => ({ ...prev, options: (prev.options || []).map(o => o.id === id ? { ...o, image: image || undefined } : o) }));
+  // Upload a photo from disk for one upgrade row (resized client-side, stored with
+  // the menu photos) and drop its URL into that option's image field.
+  const [optionUploadingId, setOptionUploadingId] = useState('');
+  const uploadOptionPhoto = async (id: string, file: File) => {
+      setOptionUploadingId(id);
+      try {
+          const dataUrl = await resizeToDataUrl(file, 800);
+          const token = await auth.currentUser?.getIdToken();
+          const r = await fetch('/api/upload/image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ folder: 'menu_photos', dataUrl }) });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d?.url) throw new Error(d?.error || 'Upload failed.');
+          setItemOptionImage(id, d.url);
+      } catch (e: any) {
+          alert(e?.message || 'Could not upload the photo.');
+      } finally { setOptionUploadingId(''); }
+  };
   const toggleTag = (tag: string) => {
       const normalizedTag = tag.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
       setEditingItem(prev => {
@@ -4774,7 +4791,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                                                 carton) so parents see the real item they're choosing. */}
                                                             <div className="flex items-center gap-2 mt-2 pl-1">
                                                                 <span className="text-[9px] font-black text-stone-400 uppercase tracking-wide shrink-0">{o.label} photo</span>
-                                                                <input placeholder="https://… (image of this version)" value={o.image || ''} onChange={e => setItemOptionImage(o.id, e.target.value)} className="flex-1 min-w-0 bg-stone-50 rounded-lg py-1.5 px-2 text-xs font-bold border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                                <input placeholder="https://… or upload →" value={o.image || ''} onChange={e => setItemOptionImage(o.id, e.target.value)} className="flex-1 min-w-0 bg-stone-50 rounded-lg py-1.5 px-2 text-xs font-bold border border-stone-100 outline-none focus:ring-2 focus:ring-emerald-200" />
+                                                                <label className="px-2 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-white border border-emerald-200 text-emerald-600 hover:bg-emerald-50 cursor-pointer shrink-0 transition-colors" title="Upload a photo from your computer">
+                                                                    {optionUploadingId === o.id ? '…' : '⬆ Upload'}
+                                                                    <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadOptionPhoto(o.id, f); e.target.value = ''; }} />
+                                                                </label>
                                                                 {o.image && <img src={o.image} className="w-7 h-7 rounded-md object-cover border border-stone-200 shrink-0" />}
                                                             </div>
                                                         </div>
