@@ -982,9 +982,9 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
               // Only auto-apply upgrades that are actually offered at this school.
               const matching = availableItemOptions(item, activeSchoolDiet).filter(o => defaults.includes(o.id)).map(o => o.id);
               if (matching.length) {
+                  // Add-ons are single-select — only apply a default when nothing is chosen yet.
                   const cur = next[id] || [];
-                  const merged = Array.from(new Set([...cur, ...matching]));
-                  if (merged.length !== cur.length) { next[id] = merged; changed = true; }
+                  if (cur.length === 0) { next[id] = [matching[0]]; changed = true; }
               }
           });
           return changed ? { ...prev, selectedOptions: next } : prev;
@@ -1311,11 +1311,13 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
   const isFav = (id: string) => (activeStudent?.favoriteEntrees || []).includes(id);
   const isHidden = (id: string) => (activeStudent?.hiddenEntrees || []).includes(id);
 
-  // Toggle a paid upgrade (e.g. Halal) on a specific item in the meal.
+  // Pick a paid add-on for an item. SINGLE-select: the add-ons are versions of the
+  // item (organic milk vs soy milk), so choosing one replaces any other; tapping the
+  // selected one clears it.
   const toggleMealOption = (itemId: string, optionId: string) => {
       setMealSelection(prev => {
           const cur = prev.selectedOptions[itemId] || [];
-          const next = cur.includes(optionId) ? cur.filter(x => x !== optionId) : [...cur, optionId];
+          const next = cur.includes(optionId) ? [] : [optionId];
           return { ...prev, selectedOptions: { ...prev.selectedOptions, [itemId]: next } };
       });
   };
@@ -1328,7 +1330,7 @@ const ParentPortal: React.FC<ParentPortalProps> = ({
       const chosen = mealSelection.selectedOptions[it.id] || [];
       return (
           <div key={`ups_${it.id}`} className="flex flex-wrap items-center gap-2 -mt-3 mb-6 pl-1">
-              <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">✨ {it.name} add-ons:</span>
+              <span className="text-[10px] font-black text-amber-500 uppercase tracking-widest">✨ Addons:</span>
               {opts.map(o => {
                   const on = chosen.includes(o.id);
                   return (
