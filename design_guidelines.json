@@ -1,0 +1,386 @@
+{
+  "project_name": "Cater Tots Marketing Website",
+  "archetype": "Organic & Earthy meets High-Clarity Fresh Nutrition (Trust, Wholesome Vitality, Parent Reassurance)",
+  "brand_identity": {
+    "name": "Cater Tots",
+    "tagline": "Great Meals for Growing Minds",
+    "founded_year": 2001,
+    "location": "Orange County, California (Serving Orange, Los Angeles, Riverside & San Bernardino Counties)",
+    "address": "2929 S. Halladay Street, Santa Ana, CA 92705",
+    "phone": "(714) 751-8500",
+    "fax": "(714) 751-8600",
+    "email": "info@catertots.com",
+    "office_hours": "Monday – Friday: 8:00 AM – 1:00 PM PST",
+    "emergency_lunch_policy": "Emergency order available at $8.00/meal. Orders submitted 9:01 AM to 11:30 PM the day prior for Tue–Fri service; 9:01 AM Fri to 11:30 PM Sun for Monday service.",
+    "certifications_and_standards": [
+      "USDA Nutritional Guidelines Compliant",
+      "School Nutrition Association (SNA) Member",
+      "California School Nutrition Association (CSNA) Member",
+      "Orange County Health Care Agency (HCA) Inspected & Approved",
+      "Daily Local Farmer Produce Shipments",
+      "100% Hormone-Free Milk & Meats"
+    ]
+  },
+  "emotional_tone": "Warm, sunny Southern California vitality paired with clean clinical credibility. Delights kids with appetizing comfort foods while assuring parents and school administrators with strict USDA safety standards, dietitian oversight, and transparent ingredients.",
+  "color_palette": {
+    "theme_mode": "Light theme primary (warm organic cream base) with dark mode compatibility",
+    "base": {
+      "page_background": "#FFFCF4",
+      "page_background_dark": "#0F1216",
+      "card_surface": "#FFFFFF",
+      "card_surface_dark": "#1A1D23",
+      "surface_subtle": "#F7F5EE",
+      "surface_subtle_dark": "#15181D",
+      "border_subtle": "rgba(47, 143, 79, 0.12)",
+      "border_dark": "rgba(255, 255, 255, 0.08)"
+    },
+    "brand_colors": {
+      "primary_green": "#2F8F4F",
+      "primary_green_hover": "#24773F",
+      "deep_forest_green": "#1E6B39",
+      "fresh_lime": "#8FCB3F",
+      "lime_light": "#C5E86B",
+      "apple_red": "#E23B2E",
+      "warm_amber": "#F59E0B",
+      "honey_gold": "#FEF3C7"
+    },
+    "text": {
+      "primary": "#1C1917",
+      "secondary": "#57534E",
+      "muted": "#78716C",
+      "primary_dark": "#EDEDEC",
+      "secondary_dark": "#CFCAC4",
+      "muted_dark": "#8C8780"
+    },
+    "contrast_rules": {
+      "normal_text_contrast": "Minimum 4.5:1 ratio (APCA validated)",
+      "large_text_contrast": "Minimum 3:1 ratio",
+      "cta_buttons": "Solid brand green (#2F8F4F) with pure white (#FFFFFF) text or crisp Apple Red (#E23B2E) for high-urgency callouts (e.g. Emergency Lunch). Never rely on transparent button backgrounds."
+    }
+  },
+  "typography": {
+    "headline_font": "Outfit, sans-serif",
+    "headline_voice": "Friendly, energetic, welcoming, geometric without being sterile. Weight 700 to 900 for bold headers; weight 600 for overlines.",
+    "body_font": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+    "body_voice": "Ultra-legible, crisp line-height (leading-relaxed), 15px to 16px body for parents reading nutritional details.",
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl font-black font-display tracking-tight text-stone-900",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl font-extrabold font-display tracking-tight text-stone-900",
+      "h3": "text-xl sm:text-2xl font-bold font-display text-stone-800",
+      "h4": "text-lg sm:text-xl font-bold font-display text-stone-800",
+      "overline": "text-xs font-black uppercase tracking-[0.2em] text-brand-green",
+      "body": "text-base leading-relaxed text-stone-600",
+      "body_small": "text-sm leading-normal text-stone-500"
+    }
+  },
+  "layout_and_spacing": {
+    "spacing_philosophy": "Generous spacing scale (py-16 to py-28 for marketing sections) to prevent clinical clutter. Content sections breathe with warm cream whitespace.",
+    "max_container_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "bento_grid_rules": "Tetris-inspired asymmetric grid for homepage highlights and ingredient showcases; high-density structured card grids for the 6 menu categories.",
+    "border_radius": "rounded-3xl (24px) for cards, rounded-2xl for inner blocks, rounded-full for CTA badges and filter chips.",
+    "header_rules": "Sticky top bar with glassmorphic backdrop-blur-xl bg-white/90 border-b border-stone-200/80 z-50. Visible desktop navigation: Home, About Us, Menus, Our Dietitian, Contact, plus 'Order Lunch / Sign In' CTA button. Mobile slideout drawer for viewports under 768px.",
+    "footer_rules": "Full-width contrasting dark footer (bg-stone-900 text-stone-300 py-16) featuring Cater Tots logo, quick links, Orange County address, direct phone contact, certification trust badges, and emergency order disclaimer."
+  },
+  "pages_and_content_structure": {
+    "page_1_home": {
+      "route": "/",
+      "test_id": "page-home",
+      "sections": [
+        {
+          "section_name": "Hero Section",
+          "headline": "Great Meals for Growing Minds",
+          "subheadline": "Healthy, kid-tested, and parent-approved school lunch delivery & cafeteria catering across Orange County preschools and private schools since 2001.",
+          "badge": "Fresh Farm-To-School • Hormone-Free • OC Local Since 2001",
+          "ctas": [
+            { "label": "Explore Our Menus", "link": "/menus", "variant": "primary" },
+            { "label": "Meet Our Dietitian", "link": "/our-dietitian", "variant": "secondary" }
+          ],
+          "highlight_pill": "Emergency Lunch Available ($8) — Order by 11:30 PM the night prior!"
+        },
+        {
+          "section_name": "Emergency Order & Notice Callout",
+          "description": "Notice banner and quick card with post-it aesthetic detailing emergency lunch order windows and back-to-school announcements."
+        },
+        {
+          "section_name": "Welcome & Who We Are",
+          "headline": "Wholesome Meals Crafted with a Parent’s Heart",
+          "body": "As parents ourselves, we understand how demanding life can be. Cater Tots steps in to provide customized, hot and cold lunches kids actually want to eat, with entrees, farm-fresh sides, and hormone-free drinks.",
+          "service_pillars": [
+            "Pre-Ordered Daily Meals",
+            "A la Carte Programs",
+            "On-Site Serving Staff & Kitchen Management",
+            "Summer Camp & Event Catering"
+          ]
+        },
+        {
+          "section_name": "Our Ingredients Commitment",
+          "headline": "Farm Fresh Produce Delivered Daily",
+          "highlights": [
+            { "title": "Daily Farm Shipments", "desc": "Fresh fruits & veggies from local California farmers received every morning before prep." },
+            { "title": "100% Hormone-Free", "desc": "Only hormone-free certified milk, chicken, and meats." },
+            { "title": "Dietitian Approved", "desc": "Every recipe and ingredient is evaluated and vetted by Registered Dietitian April Murray." },
+            { "title": "USDA Guidelines", "desc": "Exceeds strict USDA child nutrition standards for balanced sodium, whole grains, and vitamins." }
+          ]
+        },
+        {
+          "section_name": "Kid-Approved Favorites Showcase",
+          "headline": "Picky-Eater Tested, Kid-Approved",
+          "items": [
+            { "name": "Macaroni & Cheese", "tag": "Comfort Classic", "desc": "Perfect pasta coated in a wholesome blend of real American and cheddar cheeses." },
+            { "name": "Spaghetti & Cheesy Beef Meatballs", "tag": "Protein Rich", "desc": "White wheat spaghetti topped with rich scratch marinara and tender cheesy meatballs." },
+            { "name": "Teriyaki Chicken Bowl", "tag": "Crowd Favorite", "desc": "Grilled chicken breast over fluffy steamed rice with signature Rice Road teriyaki sauce." },
+            { "name": "Cheese Quesadilla & Mexican Rice", "tag": "Vegetarian", "desc": "Warm flour tortilla layered with melted Monterey Jack & cheddar cheese with seasoned rice." },
+            { "name": "BBQ Chicken Sliders", "tag": "Kid Classic", "desc": "Boneless, skinless chicken tossed in savory Gayle's BBQ sauce on soft fresh slider rolls." }
+          ]
+        },
+        {
+          "section_name": "Dietitian Spotlight Teaser",
+          "headline": "Nutrition Backed by Science & Taste",
+          "dietitian": "April Murray, RD",
+          "quote": "Healthy food should taste delicious. Combining the foods kids love with the nutrition parents expect is how we build lifelong wellness."
+        }
+      ]
+    },
+    "page_2_about": {
+      "route": "/about",
+      "test_id": "page-about",
+      "headline": "Understanding What Kids Love & What Parents Want",
+      "story": "Started in 2001 in Orange County, CA, Cater Tots was founded by parents who saw the need for nutritious, hassle-free lunches. Over 24+ years, word-of-mouth recommendations expanded services to private, parochial, and preschool campuses throughout Orange, Los Angeles, Riverside, and San Bernardino counties.",
+      "values": [
+        { "title": "Simple is Best", "description": "Kid palates need accessible comfort. If it is not kid-friendly, it does not get on our menu." },
+        { "title": "Commitment to Quality", "description": "Strict sanitation, temperature-controlled delivery vans, and thorough recipe taste testing." },
+        { "title": "Community Partnership", "description": "Collaborating closely with principals, school cafeteria coordinators, and parent associations." }
+      ],
+      "certifications": [
+        "USDA National School Lunch Program Standards",
+        "School Nutrition Association (SNA)",
+        "California School Nutrition Association (CSNA)",
+        "Orange County Health Care Agency Approved"
+      ]
+    },
+    "page_3_menus": {
+      "route": "/menus",
+      "test_id": "page-menus",
+      "headline": "Nutritious Menus Built for Every Appetite",
+      "subheadline": "Every meal includes an entree, fresh farm-direct side, and beverage of choice. Filter our certified offerings below.",
+      "categories": [
+        {
+          "id": "soups-salads",
+          "name": "Soups & Salads",
+          "badge": "Crisp & Garden Fresh",
+          "items": [
+            { "name": "Western BBQ Chicken Salad", "diet": "High Protein", "desc": "Crisp greens, grilled chicken, sweet corn, black beans, tortilla strips, and BBQ drizzle." },
+            { "name": "Veggie Cobb Salad", "diet": "Vegetarian", "desc": "Hard-boiled egg, diced tomato, cucumber, shredded cheddar, and sunflower seeds over romaine." },
+            { "name": "Hearty Vegetable Soup", "diet": "Vegetarian • Gluten-Conscious", "desc": "Simmered carrots, celery, green beans, sweet peas, and diced tomatoes in garden vegetable broth." },
+            { "name": "Tomato Basil Bisque", "diet": "Vegetarian", "desc": "Smooth vine-ripened tomato soup paired with whole grain croutons." },
+            { "name": "Taco Beef Soup", "diet": "High Protein", "desc": "Lean seasoned ground beef, pinto beans, mild sweet peppers, and Mexican herbs." },
+            { "name": "Southwest Chicken Salad", "diet": "Signature Salad", "desc": "Tender chicken breast with chopped bell peppers, crisp corn, and light ranch dressing." }
+          ]
+        },
+        {
+          "id": "hot-entrees",
+          "name": "Hot Entrees",
+          "badge": "Warm & Satisfying",
+          "items": [
+            { "name": "Macaroni & Cheese", "diet": "Kid Favorite", "desc": "Tender elbow macaroni smothered in real cheddar and American cheese sauce." },
+            { "name": "Spaghetti with Beef Meatballs", "diet": "Classic Comfort", "desc": "White-wheat pasta with house marinara and juicy cheesy beef meatballs." },
+            { "name": "Teriyaki Chicken Rice Bowl", "diet": "Parent Recommended", "desc": "Charbroiled chicken breast glazed in authentic teriyaki sauce over fluffy steamed white rice." },
+            { "name": "Cheese Quesadilla & Spanish Rice", "diet": "Vegetarian", "desc": "Golden griddled flour tortilla stuffed with melted Jack and cheddar cheeses." },
+            { "name": "BBQ Chicken Sliders", "diet": "Crowd Pleaser", "desc": "Pulled lean chicken tossed with Gayle's sweet BBQ sauce on soft bakery slider buns." },
+            { "name": "Swedish Meatballs & Mashed Potatoes", "diet": "Hearty Warmth", "desc": "Savory beef meatballs smothered in mild gravy over creamy real mashed potatoes." },
+            { "name": "Cheese Tortellini in Garlic Olive Oil", "diet": "Vegetarian", "desc": "Three-cheese pasta tossed with crumbled feta, sweet garlic, and baby spinach." },
+            { "name": "Chicken Fiesta Taco Bowl", "diet": "High Protein", "desc": "Grilled diced chicken, mild salsa, sweet corn, and brown rice with cheddar cheese." }
+          ]
+        },
+        {
+          "id": "sandwiches-wraps",
+          "name": "Sandwiches, Bagels, Subs & Wraps",
+          "badge": "Handcrafted Daily",
+          "items": [
+            { "name": "Turkey & Cheddar Slider", "diet": "Deli Fresh", "desc": "Lean roast turkey breast with mild cheddar on a soft brioche slider bun." },
+            { "name": "Veggie Confetti Bagel", "diet": "Vegetarian", "desc": "Fresh bagel topped with whipped cream cheese, shredded carrots, cucumber, and sweet peppers." },
+            { "name": "Classic Turkey Breast Sub", "diet": "Lean Protein", "desc": "Sliced oven-roasted turkey, lettuce, and provolone on a fresh French mini baguette." },
+            { "name": "Garden Vegetable Wrap", "diet": "Vegetarian", "desc": "Crisp greens, cucumbers, carrots, and house hummus wrapped in a whole wheat tortilla." },
+            { "name": "Chicken Salad Sub", "diet": "House Recipe", "desc": "All-white meat chicken salad with crisp celery on a soft hoagie roll." },
+            { "name": "Warm Chicken Gyro Pita", "diet": "Mediterranean", "desc": "Seasoned chicken strips, diced tomatoes, and tzatziki drizzle folded into soft pita bread." }
+          ]
+        },
+        {
+          "id": "cold-entrees",
+          "name": "Other Cold Entrees",
+          "badge": "Grab-and-Go Favorites",
+          "items": [
+            { "name": "Two Cheese Cracker Stacker", "diet": "Kid Bento", "desc": "Sharp cheddar and Monterey Jack slices with whole grain crunchy crackers." },
+            { "name": "Pepperoni & Cheese Cracker Stacker", "diet": "High Energy", "desc": "All-beef pepperoni, Colby-Jack cubes, and artisan sea salt crackers." },
+            { "name": "Vanilla Yogurt & Honey Granola", "diet": "Calcium Rich", "desc": "Smooth low-fat vanilla yogurt accompanied by crunchy rolled oats and raisins." },
+            { "name": "Black Bean & Corn Salsa with Chips", "diet": "Vegetarian", "desc": "Zesty mild bean and corn relish served with crispy baked tortilla chips." },
+            { "name": "Creamy Hummus with Pita Wedges", "diet": "Plant Powered", "desc": "Silky chickpea dip served with whole wheat pita triangles and baby carrot sticks." },
+            { "name": "Bruschetta with Tomato Tapenade", "diet": "Italian Inspired", "desc": "Toasted mini French bread slices paired with freshly chopped tomato and basil tapenade." }
+          ]
+        },
+        {
+          "id": "sides",
+          "name": "Fresh Sides",
+          "badge": "Local Produce Daily",
+          "items": [
+            { "name": "California Fresh Fruit Medley", "diet": "Seasonal", "desc": "Bite-sized cantaloupe, honeydew, strawberries, and pineapples." },
+            { "name": "Seedless Sweet Grapes", "diet": "Antioxidants", "desc": "Chilled red and green California grapes, rinsed and stemmed." },
+            { "name": "Valencia Orange Slices", "diet": "Vitamin C Boost", "desc": "Sweet, juicy local California orange wedges." },
+            { "name": "Steamed Broccoli Florets", "diet": "Immunity Support", "desc": "Tender bright green broccoli florets steamed fresh daily." },
+            { "name": "Crisp Celery & Carrot Sticks", "diet": "Crunchy Fiber", "desc": "Chilled farm celery and rainbow carrot sticks served with light ranch dip." },
+            { "name": "Garden Veggie Medley", "diet": "Color Spectrum", "desc": "Assorted sliced cucumbers, baby tomatoes, and sugar snap peas." }
+          ]
+        },
+        {
+          "id": "drinks",
+          "name": "Hormone-Free Drinks",
+          "badge": "Clean Hydration",
+          "items": [
+            { "name": "Organic Lowfat 1% White Milk", "diet": "rBST Free", "desc": "Grade A California organic milk packed with vitamin D and calcium." },
+            { "name": "Organic Chocolate Milk", "diet": "Kid Favorite", "desc": "Rich, creamy lowfat cocoa milk without high-fructose corn syrup." },
+            { "name": "100% Organic Apple Juice", "diet": "No Added Sugar", "desc": "Cold-pressed pure organic apple juice boxes." },
+            { "name": "Pure Spring Bottled Water", "diet": "Zero Calories", "desc": "Eco-friendly natural spring water bottle (12 oz)." },
+            { "name": "100% Orange Juice", "diet": "Fresh Citrus", "desc": "Natural calcium-fortified pure orange juice." }
+          ]
+        }
+      ]
+    },
+    "page_4_dietitian": {
+      "route": "/our-dietitian",
+      "test_id": "page-our-dietitian",
+      "headline": "Meet Our Dietitian: April Murray, MS, RD",
+      "tagline": "Combining the Foods Kids Love with the Nutrition Parents Expect",
+      "bio": {
+        "intro": "April Murray is a renowned Registered Dietitian based in Orange County who practices and preaches that healthy food must taste delicious. Founder of Orange County Nutrition Coaching and creator of 'The Thin Kitchen', April has dedicated her career to instilling healthy, joyful food relationships from early childhood.",
+        "education": "Bachelor of Science in Clinical Nutrition from the University of California, Davis; completed Dietetic Internship Program at Stony Brook University, New York.",
+        "media": "In-demand nutrition expert featured in the Los Angeles Register, OC Family Magazine, and Southern California health broadcasts.",
+        "philosophy": "April consults for school food service programs, fine-tuning recipes to keep comfort foods like Mac & Cheese, Meatballs, and Quesadillas while incorporating hidden fiber, lower sodium, and organic produce. Her work ensures every Cater Tots meal satisfies the child's taste buds while fulfilling the parent's nutritional peace of mind.",
+        "personal_touch": "When she is not in the kitchen consulting on school recipes, April enjoys spending sunny afternoons on Orange County beaches with her miniature Australian Shepherd."
+      },
+      "nutritional_standards_grid": [
+        { "title": "Real Food First", "desc": "Eliminating artificial dyes, nitrates, and high-fructose corn syrup from school trays." },
+        { "title": "Whole Grain Goodness", "desc": "White-wheat spaghetti, whole grain slider buns, and high-fiber wraps that kids adore." },
+        { "title": "Farm-to-Tray Produce", "desc": "Daily fresh seasonal fruit & vegetable portions meeting strict USDA MyPlate guidelines." },
+        { "title": "Custom Dietary Sensitivity", "desc": "Carefully labeled vegetarian, dairy-conscious, and allergen-friendly substitutions." }
+      ],
+      "dietitian_inquiry_box": "Have a specific dietary question or food allergy inquiry? April's team collaborates directly with school families."
+    },
+    "page_5_contact": {
+      "route": "/contact",
+      "test_id": "page-contact",
+      "headline": "Let's Connect — We're Here for Your School & Family",
+      "subheadline": "Have questions about school lunch delivery, cafeteria management, camp catering, or pricing? Drop us a note or call our Santa Ana kitchen.",
+      "contact_details": {
+        "physical_address": "2929 S. Halladay Street, Santa Ana, CA 92705",
+        "phone": "(714) 751-8500",
+        "fax": "(714) 751-8600",
+        "email": "info@catertots.com",
+        "hours": "Monday – Friday: 8:00 AM – 1:00 PM PST",
+        "service_area": "Orange County, Long Beach/LA County, Riverside & San Bernardino Counties"
+      },
+      "form_fields": [
+        { "id": "parent_name", "label": "Your Name", "type": "text", "required": true, "placeholder": "Jane Doe" },
+        { "id": "email_address", "label": "Email Address", "type": "email", "required": true, "placeholder": "jane@example.com" },
+        { "id": "phone_number", "label": "Phone Number", "type": "tel", "required": false, "placeholder": "(714) 555-0199" },
+        { "id": "child_or_school", "label": "Child's Name & School Campus", "type": "text", "required": true, "placeholder": "e.g., St. Anne School, Laguna Niguel" },
+        { "id": "inquiry_type", "label": "Topic / Interest", "type": "select", "options": ["Parent Lunch Ordering Question", "New School Cafeteria Partnership", "Summer Camp Lunch Catering", "Dietary / Allergy Inquiry", "Emergency Lunch Question", "Other"] },
+        { "id": "message", "label": "Message", "type": "textarea", "required": true, "placeholder": "Tell us how we can help your student or school community..." }
+      ],
+      "faq_accordion": [
+        { "q": "How does emergency lunch ordering work?", "a": "If you missed the regular ordering cutoff, emergency meals can be purchased for $8. Orders must be submitted between 9:01 AM and 11:30 PM the day prior (or Friday 9:01 AM to Sunday 11:30 PM for Monday deliveries)." },
+        { "q": "Can my child choose their own sides and drinks?", "a": "Yes! Cater Tots allows complete meal customization. Every student can pair their hot or cold entree with their choice of seasonal fresh fruit, veggie, and hormone-free beverage." },
+        { "q": "Are your meals cooked fresh or frozen?", "a": "Our meals are prepared fresh daily in our commercial facility in Santa Ana using farm-delivered produce, and delivered in temperature-controlled vehicles directly to your child's campus." },
+        { "q": "How can our school partner with Cater Tots?", "a": "We offer complete turnkey solutions: pre-ordered meal delivery, on-site serving staff, and full cafeteria kitchen management. Contact us through this form or call (714) 751-8500 for a tasting consultation." }
+      ]
+    }
+  },
+  "curated_image_assets": {
+    "kids_lunch_eating_hero": {
+      "url": "https://images.unsplash.com/photo-1588075592806-bbe6da990469?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHwxfHxoZWFsdGh5JTIwa2lkcyUyMHNjaG9vbCUyMGx1bmNofGVufDB8fHx8MTc5MDY0MjQzMnww&ixlib=rb-4.1.0&q=85",
+      "description": "Happy diverse elementary school children enjoying wholesome lunch trays together in a bright school cafeteria",
+      "usage": "Homepage Hero Image / About Page Story Banner"
+    },
+    "fresh_bento_lunchbox": {
+      "url": "https://images.unsplash.com/photo-1656414270935-1dbf52b3bbca?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHwzfHxoZWFsdGh5JTIwa2lkcyUyMHNjaG9vbCUyMGx1bmNofGVufDB8fHx8MTc5MDY0MjQzMnww&ixlib=rb-4.1.0&q=85",
+      "description": "Vibrant compartmentalized bento school lunch featuring crisp orange slices, cherry tomatoes, and nutritious entrees",
+      "usage": "Homepage Ingredients / Custom Meal Builder Feature"
+    },
+    "toddler_healthy_snack": {
+      "url": "https://images.unsplash.com/photo-1595183241165-f6ba98b7d4eb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHwyfHxoZWFsdGh5JTIwa2lkcyUyMHNjaG9vbCUyMGx1bmNofGVufDB8fHx8MTc5MDY0MjQzMnww&ixlib=rb-4.1.0&q=85",
+      "description": "Young preschooler happily enjoying fresh nutritious fruits at an organic wooden dining table",
+      "usage": "About Page Preschool & Private School Spotlight"
+    },
+    "student_eating_lunch_close": {
+      "url": "https://images.unsplash.com/photo-1588075506694-d6ab61c85d2c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHw0fHxoZWFsdGh5JTIwa2lkcyUyMHNjaG9vbCUyMGx1bmNofGVufDB8fHx8MTc5MDY0MjQzMnww&ixlib=rb-4.1.0&q=85",
+      "description": "School student smiling while enjoying a healthy hot lunch meal",
+      "usage": "Kid-Approved Favorites Section"
+    },
+    "farm_fresh_produce_circle": {
+      "url": "https://images.unsplash.com/photo-1610348725531-843dff563e2c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTJ8MHwxfHNlYXJjaHwyfHxmcmVzaCUyMGZvb2QlMjB2ZWdldGFibGVzJTIwZnJ1aXR8ZW58MHx8fHwxNzkwNjQyNDQwfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Abundant harvest of crisp local California produce arranged neatly around a round cutting board",
+      "usage": "Ingredients & Quality Commitment Banner"
+    },
+    "california_market_produce": {
+      "url": "https://images.unsplash.com/photo-1488459716781-31db52582fe9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTJ8MHwxfHNlYXJjaHw0fHxmcmVzaCUyMGZvb2QlMjB2ZWdldGFibGVzJTIwZnJ1aXR8ZW58MHx8fHwxNzkwNjQyNDQwfDA&ixlib=rb-4.1.0&q=85",
+      "description": "Vibrant fresh market fruits and vegetables showcasing daily farm shipments",
+      "usage": "Menus Page Header & Fresh Sides Highlight"
+    },
+    "dietitian_april_murray_portrait": {
+      "url": "https://images.unsplash.com/photo-1585358682246-23acb1561f6b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHwxfHxkaWV0aXRpYW4lMjBudXRyaXRpb25pc3QlMjB3b21hbnxlbnwwfHx8fDE3OTA2NDI0NDB8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Warm, professional portrait of Registered Dietitian with fresh greens and wholesome produce",
+      "usage": "Our Dietitian Page Hero & Homepage Dietitian Introduction"
+    },
+    "dietitian_consultation_fruit": {
+      "url": "https://images.unsplash.com/photo-1675270616422-ae71e8c99db0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDN8MHwxfHNlYXJjaHw0fHxkaWV0aXRpYW4lMjBudXRyaXRpb25pc3QlMjB3b21hbnxlbnwwfHx8fDE3OTA2NDI0NDB8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Nutrition expert reviewing balanced wholesome food items and meal portions at consultation desk",
+      "usage": "Nutrition Philosophy & School Meal Planning Breakdown"
+    }
+  },
+  "motion_and_interactions": {
+    "hover_states": "translate-y-[-2px] with shadow-md for cards; active:scale-95 on CTA buttons; color transitions on nav links with duration-150 ease-out.",
+    "sticker_effect": "Optional .sticker class (from existing Cater Tots CSS: box-shadow 2px 3px 0px rgba(0,0,0,0.1)) for playful kid-friendly recipe tags and badges.",
+    "smooth_transitions": "Explicit transition on opacity, transform, and background-color. No universal 'transition: all' to prevent breaking layout calculations.",
+    "prefers_reduced_motion": "All keyframe animations respect @media (prefers-reduced-motion: reduce) by disabling bouncy transforms."
+  },
+  "testing_and_accessibility": {
+    "data_testid_convention": "All links, action buttons, category filter tabs, inputs, and announcement badges must contain kebab-case role-based data-testid attributes.",
+    "key_test_ids": [
+      "nav-brand-logo",
+      "nav-link-home",
+      "nav-link-about",
+      "nav-link-menus",
+      "nav-link-dietitian",
+      "nav-link-contact",
+      "nav-cta-order-lunch",
+      "nav-mobile-toggle",
+      "hero-cta-explore-menus",
+      "hero-cta-meet-dietitian",
+      "emergency-banner-alert",
+      "menu-category-filter-hot-entrees",
+      "menu-category-filter-soups-salads",
+      "menu-category-filter-sandwiches",
+      "menu-category-filter-cold-entrees",
+      "menu-category-filter-sides",
+      "menu-category-filter-drinks",
+      "menu-item-card",
+      "dietitian-bio-section",
+      "contact-form-name-input",
+      "contact-form-email-input",
+      "contact-form-school-input",
+      "contact-form-message-input",
+      "contact-form-submit-button",
+      "contact-form-success-banner",
+      "footer-phone-link",
+      "footer-email-link"
+    ]
+  },
+  "instructions_to_main_agent": [
+    "1. Implement a dedicated 5-page marketing site structure for Cater Tots in React (.js / .jsx / .tsx compliant) that seamlessly co-exists with or powers the public face of Cater Tots.",
+    "2. Route structure: '/' (Home), '/about' (About Us), '/menus' (Categorized Menu Gallery), '/our-dietitian' (April Murray Bio & Nutrition), '/contact' (Interactive Display Contact Form + FAQ).",
+    "3. Navigation Bar: Fixed or sticky with crystal glassmorphism (`backdrop-blur-xl bg-white/90 border-b border-stone-200/80 z-50`), featuring Cater Tots brand typography, active page pill indicators, and an 'Order Lunch / Sign In' CTA button.",
+    "4. Aesthetic: Do NOT make a generic corporate template. Use warm cream (#FFFCF4) background with radial lime dot pattern, brand green (#2F8F4F), cheerful apple red (#E23B2E), and Outfit display font paired with clean Inter body.",
+    "5. Use the curated Unsplash image URLs provided in `curated_image_assets` for real photography. Never use placeholder images or missing URLs.",
+    "6. Include all authentic Cater Tots historical details: founded in 2001 in Orange County, Santa Ana headquarters, April Murray (MS, RD, UC Davis / Stony Brook alumni), emergency lunch rules ($8 order cutoff), and full menu categories.",
+    "7. All buttons, links, inputs, and key sections MUST include data-testid attributes according to `testing_and_accessibility.key_test_ids`."
+  ]
+}

@@ -1,0 +1,242 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight, Leaf, ShieldCheck, HeartHandshake, Salad,
+  Truck, ChefHat, Sun, Star, AlarmClock, ClipboardList,
+} from "lucide-react";
+import {
+  IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES, CERTIFICATIONS,
+} from "../lib/data";
+
+const PILLAR_ICONS = [Truck, Salad, ChefHat, Sun];
+const INGREDIENT_ICONS = [Leaf, ShieldCheck, HeartHandshake, Salad];
+
+export default function Home() {
+  return (
+    <div data-testid="page-home">
+      {/* HERO */}
+      <section className="relative overflow-hidden dot-grid">
+        <div className="absolute -top-32 -right-24 h-96 w-96 rounded-full bg-brand-limeLight/40 blur-3xl" />
+        <div className="absolute top-40 -left-32 h-80 w-80 rounded-full bg-brand-lime/20 blur-3xl" />
+        <div className="container-x relative grid items-center gap-12 py-14 lg:grid-cols-2 lg:py-20">
+          <div className="animate-fade-up">
+            <span className="inline-flex items-center gap-2 rounded-full border border-brand-green/20 bg-white px-4 py-2 text-xs font-black uppercase tracking-widest text-brand-greenDark shadow-sticker">
+              <Sun className="h-4 w-4 text-brand-amber" /> OC Local • Hormone-Free • Since 2001
+            </span>
+            <h1 className="mt-6 font-display text-5xl font-black leading-[1.02] tracking-tight text-stone-900 sm:text-6xl lg:text-7xl">
+              Great meals for <span className="text-brand-green">growing</span>{" "}
+              <span className="relative whitespace-nowrap text-brand-red">minds
+                <svg className="absolute -bottom-2 left-0 w-full" height="10" viewBox="0 0 200 10" fill="none">
+                  <path d="M2 7C50 2 150 2 198 7" stroke="#8FCB3F" strokeWidth="4" strokeLinecap="round" />
+                </svg>
+              </span>
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-stone-600">
+              Healthy, kid-tested, parent-approved school lunch delivery and onsite cafeteria
+              management across Orange County preschools and private schools.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-4">
+              <Link to="/menus" className="btn-primary" data-testid="hero-cta-explore-menus">
+                Explore Our Menus <ArrowRight className="h-5 w-5" />
+              </Link>
+              <Link to="/our-dietitian" className="btn-ghost" data-testid="hero-cta-meet-dietitian">
+                Meet Our Dietitian
+              </Link>
+            </div>
+            <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm font-semibold text-stone-500">
+              <span className="flex items-center gap-2"><Leaf className="h-4 w-4 text-brand-green" /> Farm-fresh daily</span>
+              <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-brand-green" /> USDA guidelines</span>
+              <span className="flex items-center gap-2"><HeartHandshake className="h-4 w-4 text-brand-green" /> Dietitian approved</span>
+            </div>
+          </div>
+
+          <div className="relative animate-pop-in">
+            <div className="overflow-hidden rounded-5xl border-4 border-white shadow-soft">
+              <img src={IMAGES.heroKids} alt="Kids enjoying healthy school lunch" className="h-[420px] w-full object-cover lg:h-[520px]" />
+            </div>
+            <div className="absolute -bottom-6 -left-6 hidden rounded-4xl bg-white p-4 shadow-soft sm:block">
+              <img src="/mascot/lunchbox.png" alt="" className="h-20 w-20 object-contain" />
+            </div>
+            <div className="absolute -top-5 right-6 rotate-3 rounded-2xl bg-brand-red px-4 py-2 text-sm font-black text-white shadow-sticker">
+              Kid Approved! ★
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CALLOUT STRIP */}
+      <section className="container-x -mt-2">
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="card flex items-start gap-4 p-6 shadow-sm" data-testid="emergency-banner-alert">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-red/10 text-brand-red">
+              <AlarmClock className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-bold text-stone-900">Forgot to order lunch?</h3>
+              <p className="mt-1 text-sm text-stone-600">
+                Emergency meals are available at <strong>$8/meal</strong> — order any time from 9:01 AM until 11:30 PM the day prior to service.
+              </p>
+            </div>
+          </div>
+          <div className="card flex items-start gap-4 p-6 shadow-sm">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-green/10 text-brand-green">
+              <ClipboardList className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-bold text-stone-900">Welcome back to school!</h3>
+              <p className="mt-1 text-sm text-stone-600">
+                We're excited to be part of another year of your journey. Reach out anytime with menu comments and suggestions.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* WHO WE ARE / SERVICES */}
+      <section className="container-x py-20 lg:py-28">
+        <div className="grid gap-14 lg:grid-cols-2 lg:items-center">
+          <div className="relative order-2 lg:order-1">
+            <img src={IMAGES.bentoTray} alt="Fresh compartmentalized school lunch" className="w-full rounded-5xl border-4 border-white object-cover shadow-soft" />
+            <div className="absolute -bottom-6 right-6 rounded-3xl bg-brand-green px-5 py-4 text-white shadow-soft">
+              <p className="font-display text-3xl font-black leading-none">24+</p>
+              <p className="text-xs font-semibold uppercase tracking-widest">Years serving OC kids</p>
+            </div>
+          </div>
+          <div className="order-1 lg:order-2">
+            <p className="eyebrow">Who We Are</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
+              Wholesome meals crafted with a parent's heart
+            </h2>
+            <p className="mt-5 text-lg leading-relaxed text-stone-600">
+              As parents ourselves, we understand how demanding life can be. Cater Tots steps in
+              to provide customized hot and cold lunches kids actually want to eat — with entrees,
+              farm-fresh sides, and hormone-free drinks. We keep it simple, just the way your kids like it.
+            </p>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+              {SERVICE_PILLARS.map((p, i) => {
+                const Icon = PILLAR_ICONS[i];
+                return (
+                  <div key={p.title} className="rounded-3xl bg-white p-5 border border-brand-green/10 transition-transform duration-150 hover:-translate-y-1">
+                    <Icon className="h-6 w-6 text-brand-green" />
+                    <h3 className="mt-3 font-display text-base font-bold text-stone-900">{p.title}</h3>
+                    <p className="mt-1 text-sm text-stone-600">{p.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* INGREDIENTS */}
+      <section className="relative overflow-hidden bg-brand-greenDark py-20 text-white lg:py-28">
+        <div className="absolute -top-20 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-brand-lime/20 blur-3xl" />
+        <div className="container-x relative">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-brand-lime">Our Ingredients</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Farm-fresh produce, delivered daily
+            </h2>
+            <p className="mt-4 text-lg leading-relaxed text-white/80">
+              Meeting your child's nutritional needs is at the forefront of what we do. We only
+              purchase from reputable, USDA-approved suppliers and rate every ingredient with our dietitian.
+            </p>
+          </div>
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {INGREDIENT_HIGHLIGHTS.map((h, i) => {
+              const Icon = INGREDIENT_ICONS[i];
+              return (
+                <div key={h.title} className="rounded-4xl bg-white/10 p-6 backdrop-blur-sm ring-1 ring-white/15 transition-transform duration-150 hover:-translate-y-1">
+                  <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-lime text-brand-greenDark">
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <h3 className="mt-4 font-display text-lg font-bold">{h.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-white/75">{h.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* FAVORITES */}
+      <section className="container-x py-20 lg:py-28">
+        <div className="flex flex-col items-end justify-between gap-6 sm:flex-row">
+          <div className="max-w-xl">
+            <p className="eyebrow">Kid Approved</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
+              Picky-eater tested, kid-approved favorites
+            </h2>
+          </div>
+          <Link to="/menus" className="btn-ghost !py-3 !px-6 shrink-0">
+            See full menu <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {FAVORITES.map((f, i) => (
+            <div
+              key={f.name}
+              className={`group card overflow-hidden shadow-sm transition-transform duration-200 hover:-translate-y-1.5 hover:shadow-soft ${
+                i === 0 ? "lg:col-span-2 lg:row-span-1" : ""
+              }`}
+              data-testid="favorite-card"
+            >
+              <div className="relative overflow-hidden">
+                <img
+                  src={f.img}
+                  alt={f.name}
+                  className={`w-full object-cover transition-transform duration-500 group-hover:scale-105 ${i === 0 ? "h-56" : "h-48"}`}
+                />
+                <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-greenDark shadow-sticker">
+                  {f.tag}
+                </span>
+              </div>
+              <div className="p-6">
+                <h3 className="font-display text-xl font-bold text-stone-900">{f.name}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600">{f.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* DIETITIAN TEASER */}
+      <section className="container-x pb-20 lg:pb-28">
+        <div className="relative overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15">
+          <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
+            <div className="p-8 sm:p-12 lg:p-16">
+              <p className="eyebrow">Our Dietitian</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
+                Nutrition backed by science & taste
+              </h2>
+              <blockquote className="mt-6 border-l-4 border-brand-lime pl-5 text-lg italic leading-relaxed text-stone-700">
+                "Healthy food should taste delicious. Combining the foods kids love with the
+                nutrition parents expect is how we build lifelong wellness."
+              </blockquote>
+              <p className="mt-5 font-display text-lg font-bold text-brand-greenDark">— April Murray, RD</p>
+              <Link to="/our-dietitian" className="btn-primary mt-8">
+                Learn about April <ArrowRight className="h-5 w-5" />
+              </Link>
+            </div>
+            <div className="relative h-full min-h-[320px]">
+              <img src={IMAGES.dietitian} alt="Registered Dietitian April Murray" className="h-full w-full object-cover" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CERT STRIP */}
+      <section className="container-x pb-24">
+        <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 rounded-4xl border border-brand-green/10 bg-white px-8 py-8 text-center">
+          <span className="flex items-center gap-2 font-display text-sm font-black uppercase tracking-widest text-stone-400">
+            <Star className="h-4 w-4 text-brand-amber" /> Trusted & Certified
+          </span>
+          {CERTIFICATIONS.map((c) => (
+            <span key={c} className="text-sm font-bold text-stone-600">{c}</span>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

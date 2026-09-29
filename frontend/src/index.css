@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cream: #fffcf4;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--cream);
+  color: #292524;
+  font-family: "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #c5e86b;
+  color: #1e6b39;
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-[11px] font-black uppercase tracking-[0.22em] text-brand-green;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-brand-green px-7 py-3.5 text-base font-bold text-white shadow-soft transition-transform duration-150 hover:-translate-y-0.5 hover:bg-brand-greenDark active:scale-95;
+  }
+  .btn-red {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-brand-red px-7 py-3.5 text-base font-bold text-white transition-transform duration-150 hover:-translate-y-0.5 active:scale-95;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border-2 border-brand-green/25 bg-white px-7 py-3.5 text-base font-bold text-brand-greenDark transition-all duration-150 hover:border-brand-green hover:-translate-y-0.5 active:scale-95;
+  }
+  .container-x {
+    @apply mx-auto max-w-7xl px-5 sm:px-6 lg:px-8;
+  }
+  .card {
+    @apply rounded-4xl border border-brand-green/10 bg-white;
+  }
+}
+
+/* soft dotted texture used behind hero */
+.dot-grid {
+  background-image: radial-gradient(rgba(143, 203, 63, 0.35) 1.5px, transparent 1.5px);
+  background-size: 26px 26px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
