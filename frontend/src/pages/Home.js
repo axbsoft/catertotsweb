@@ -10,6 +10,7 @@ import {
 import { AudienceCTAs, FaqPreview } from "../components/HomeSections";
 import Standards from "../components/Standards";
 import AppShowcase from "../components/AppShowcase";
+import GoodStuff from "../components/GoodStuff";
 import { useContent } from "../lib/content";
 import { money } from "../lib/site";
 import { useSeo } from "../lib/seo";
@@ -104,6 +105,7 @@ export default function Home() {
       </section>
 
       <AppShowcase />
+      <GoodStuff />
 
       {/* WHO WE ARE / SERVICES */}
       <section className="container-x py-20 lg:py-28">

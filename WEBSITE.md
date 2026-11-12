@@ -44,6 +44,13 @@ The home page's "How it works" section shows three screenshots of the app
 (`frontend/public/app/`). They were taken with sample data — a made-up family
 and school — and show no prices. Replace the files to update them.
 
+## Food and brands on the home page
+
+"What's on the tray" shows a spread of our own dish photos and the brands on our
+menu, using our own product photos. The lists are at the top of
+`frontend/src/components/GoodStuff.js`. Only list a brand that is actually
+served, and remove it there if it stops being served.
+
 ## Logos of the standards and associations
 
 The home page, the About page and the footer list the standards we follow. To
