@@ -22,11 +22,11 @@ export default function Savings() {
   return (
     <section className="container-x pb-20 lg:pb-28" data-testid="savings">
       <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
-        <div className="relative mx-auto w-full max-w-xl">
+        <div className="relative mx-auto w-full max-w-xl" data-reveal="pop">
           <img src="/art/placeholder-savings.webp" alt="" width="484" height="350" loading="lazy" decoding="async" className="h-auto w-full" />
           <PlaceholderTag className="bottom-1 left-1/2 -translate-x-1/2" />
         </div>
-        <div>
+        <div data-reveal="right">
           <p className="eyebrow">Tots Club meal plan</p>
           <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
             Save up to 15% on every lunch

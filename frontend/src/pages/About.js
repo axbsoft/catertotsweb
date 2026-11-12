@@ -40,7 +40,7 @@ export default function About() {
         <div className="grid gap-14 lg:grid-cols-2 lg:items-center">
           <div className="relative">
             <img src={IMAGES.kidEating} alt="Child enjoying a healthy lunch" className="w-full rounded-5xl border-4 border-white object-cover shadow-soft" />
-            <div className="absolute -bottom-6 -right-4 hidden rounded-4xl bg-white p-4 shadow-soft sm:block">
+            <div className="absolute -bottom-6 -right-4 hidden animate-bob rounded-4xl bg-white p-4 shadow-soft sm:block">
               <img src="/mascot/eating.png" alt="" className="h-24 w-24 object-contain" />
             </div>
           </div>
@@ -88,7 +88,7 @@ export default function About() {
             Our commitment, on every tray
           </h2>
         </div>
-        <div className="mt-14 grid gap-6 md:grid-cols-3">
+        <div className="mt-14 grid gap-6 md:grid-cols-3" data-stagger>
           {VALUES.map((v) => (
             <div key={v.title} className="card p-8 transition-transform duration-150 hover:-translate-y-1.5 hover:shadow-soft">
               <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-lime/25 text-brand-greenDark">
@@ -103,7 +103,7 @@ export default function About() {
 
       {/* CERTS */}
       <section className="container-x pb-20 lg:pb-28">
-        <div className="rounded-5xl border border-brand-green/10 bg-white p-10 text-center">
+        <div className="rounded-5xl border border-brand-green/10 bg-white p-10 text-center" data-reveal>
           <p className="eyebrow">Standards & Memberships</p>
           <h2 className="mt-3 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl">
             Held to the highest nutritional standards

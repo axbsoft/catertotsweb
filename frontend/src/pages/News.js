@@ -22,7 +22,7 @@ export function NewsList() {
         {posts.length === 0 ? (
           <p className="py-16 text-center text-stone-500">No news just yet — check back soon.</p>
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3" data-stagger>
             {posts.map((p) => (
               <Link key={p.slug} to={`/news/${p.slug}`} data-testid="news-card"
                 className="group card flex flex-col overflow-hidden shadow-sm transition-transform duration-150 hover:-translate-y-1 hover:shadow-soft">

@@ -91,7 +91,7 @@ export default function Dietitian() {
               How April keeps meals both healthy and beloved
             </h2>
           </div>
-          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4" data-stagger>
             {STANDARDS.map((s) => (
               <div key={s.title} className="rounded-4xl bg-white/10 p-6 ring-1 ring-white/15 transition-transform duration-150 hover:-translate-y-1">
                 <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-lime text-brand-greenDark">

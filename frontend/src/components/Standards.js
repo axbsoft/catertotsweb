@@ -17,7 +17,7 @@ function Mark({ cert }) {
 // Four across; two across on a phone.
 export function StandardsList({ className = "" }) {
   return (
-    <ul className={`grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 ${className}`} data-testid="standards-list">
+    <ul className={`grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4 ${className}`} data-testid="standards-list" data-stagger>
       {CERTIFICATIONS.map((c) => (
         <li key={c.name} className="flex flex-col items-center gap-3 text-center">
           <span className="flex h-16 w-full items-center justify-center"><Mark cert={c} /></span>

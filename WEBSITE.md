@@ -59,6 +59,19 @@ replaced before the site goes live on catertots.com. Each shows a small
 
 `mascot-tray.webp` ("Who we are") is ours: our mascot with our own menu photos.
 
+## Motion, patterns and the mascot
+
+- Sections ease into view as the page is scrolled. Mark an element `data-reveal`
+  (or `data-reveal="left"`, `"right"`, `"pop"`), or a group `data-stagger` to bring
+  its children in one after another. The script is `frontend/src/lib/reveal.js`.
+- A slow-drifting food-doodle pattern in the brand colours sits behind the
+  "How it works" card and the green ingredients band: add `pattern-food` (white
+  lines, for dark backgrounds) or `pattern-food-green` to a section.
+- The mascot appears in a few places only: the home hero, "Who we are", the
+  ingredients band, the home FAQ, and the headers of Menus, FAQ and Contact
+  (`mascot="…"` on `PageHero`). Keep it sparing.
+- All of this is switched off for visitors whose device asks for reduced motion.
+
 ## Logos of the standards and associations
 
 The home page, the About page and the footer list the standards we follow. To

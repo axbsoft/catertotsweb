@@ -51,11 +51,32 @@ module.exports = {
           "0%": { opacity: "0", transform: "scale(0.9)" },
           "100%": { opacity: "1", transform: "scale(1)" },
         },
+        // These three move `translate` / `rotate` / `scale` rather than `transform`,
+        // so they add to any tilt or offset a class already gives the element.
+        bob: {
+          "0%, 100%": { translate: "0 0" },
+          "50%": { translate: "0 -10px" },
+        },
+        blob: {
+          "0%, 100%": { translate: "0 0", scale: "1" },
+          "33%": { translate: "26px -18px", scale: "1.08" },
+          "66%": { translate: "-18px 14px", scale: "0.95" },
+        },
+        wiggle: {
+          "0%, 84%, 100%": { rotate: "0deg" },
+          "88%": { rotate: "-7deg" },
+          "92%": { rotate: "6deg" },
+          "96%": { rotate: "-3deg" },
+        },
       },
       animation: {
         floaty: "floaty 6s ease-in-out infinite",
         "fade-up": "fade-up 0.7s ease-out both",
         "pop-in": "pop-in 0.5s ease-out both",
+        bob: "bob 5s ease-in-out infinite",
+        "bob-slow": "bob 7s ease-in-out infinite",
+        blob: "blob 18s ease-in-out infinite",
+        wiggle: "wiggle 5s ease-in-out infinite",
       },
     },
   },

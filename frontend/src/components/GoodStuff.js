@@ -9,7 +9,7 @@ import PlaceholderTag from "./Placeholder";
 export default function GoodStuff() {
   return (
     <section className="pt-20 lg:pt-28" data-testid="good-stuff">
-      <div className="container-x text-center">
+      <div className="container-x text-center" data-reveal>
         <p className="eyebrow">What's on the tray</p>
         <h2 className="mx-auto mt-3 max-w-2xl font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
           Good food, and brands you already know
@@ -21,7 +21,7 @@ export default function GoodStuff() {
       </div>
       {/* Wider than a phone on purpose, and centred: small screens see the middle of
           the spread at a readable size instead of the whole of it shrunk. */}
-      <div className="relative mt-8 flex justify-center overflow-hidden" data-testid="good-stuff-spread">
+      <div className="relative mt-8 flex justify-center overflow-hidden" data-testid="good-stuff-spread" data-reveal>
         <img src="/art/placeholder-strip.webp" width="1920" height="392" loading="lazy" decoding="async" alt=""
           className="h-auto w-[1100px] max-w-none shrink-0 sm:w-[1400px] xl:w-full xl:max-w-[1920px]" />
         <PlaceholderTag className="bottom-2 right-3" />

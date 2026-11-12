@@ -58,6 +58,7 @@ export default function Contact() {
         title="Let's connect — we're here for your school & family"
         subtitle="Questions about lunch delivery, cafeteria management, camp catering, or pricing? Drop us a note or call our Santa Ana kitchen."
         testId="contact-hero"
+        mascot="/mascot/welcome.png"
       />
 
       <section className="container-x pb-12">

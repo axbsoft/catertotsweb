@@ -13,6 +13,7 @@ import { NewsList, NewsPost } from "./pages/News";
 import NotFound from "./pages/NotFound";
 import { legacyTarget } from "./lib/legacy";
 import { ORDER_SITE } from "./lib/site";
+import { useScrollReveal } from "./lib/reveal";
 
 // The staff back end is its own bundle: visitors never download it.
 const Admin = lazy(() => import("./admin/Admin"));
@@ -39,10 +40,12 @@ function Fallback() {
 }
 
 function Site() {
+  useScrollReveal();
   return (
     <div className="flex min-h-screen flex-col bg-brand-cream">
       <Navbar />
-      <main className="flex-1">
+      {/* Nothing inside a page may widen it: anything past the edge is cut off. */}
+      <main className="flex-1 overflow-x-clip">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />

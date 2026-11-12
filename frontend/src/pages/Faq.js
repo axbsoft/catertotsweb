@@ -16,7 +16,7 @@ export default function Faq() {
 
   return (
     <div data-testid="page-faq">
-      <PageHero eyebrow="FAQ" title="Frequently asked questions" subtitle="Quick answers for families and for schools. Can't find yours? We're happy to help." testId="faq-hero" />
+      <PageHero eyebrow="FAQ" title="Frequently asked questions" subtitle="Quick answers for families and for schools. Can't find yours? We're happy to help." testId="faq-hero" mascot="/mascot/search.webp" />
       <section className="container-x max-w-3xl pb-8">
         <div className="mb-8 flex justify-center gap-2.5" data-testid="faq-audience-tabs">
           {TABS.map((t) => (

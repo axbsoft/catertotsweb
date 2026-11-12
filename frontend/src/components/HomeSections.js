@@ -15,7 +15,7 @@ const CTA_STYLES = {
 export function AudienceCTAs() {
   return (
     <section className="container-x pb-20 lg:pb-28" data-testid="audience-cta-section">
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2" data-stagger>
         {AUDIENCE_CTAS.map((c) => {
           const s = CTA_STYLES[c.key];
           const Icon = s.icon;
@@ -56,13 +56,15 @@ export function FaqPreview() {
   return (
     <section className="container-x pb-20 lg:pb-28" data-testid="home-faq-section">
       <div className="grid gap-10 lg:grid-cols-5">
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2" data-reveal="left">
           <SectionHeading eyebrow="FAQ" title="Questions families & schools ask us" subtitle="Can't find your answer? Our Santa Ana team is happy to help." />
           <Link to="/faq" className="btn-ghost mt-8" data-testid="home-faq-all-link">
             See all questions <ArrowRight className="h-4 w-4" />
           </Link>
+          {/* Too, looking for the answer. */}
+          <img src="/mascot/search.webp" alt="" width="400" height="567" loading="lazy" decoding="async" className="mt-10 hidden h-48 w-auto animate-bob-slow lg:block" data-testid="mascot-faq" />
         </div>
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-3" data-reveal="right">
           <FaqAccordion items={faqs} testId="home-faq" />
         </div>
       </div>

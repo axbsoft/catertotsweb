@@ -50,9 +50,62 @@ body {
   background-size: 26px 26px;
 }
 
+/* ------------------------------------------------------------------ motion --
+   Everything here is decoration: the site reads the same with it switched off,
+   and it is switched off for anyone who asks their device for reduced motion. */
+
+/* A food-doodle pattern in the brand's colours, drifting slowly behind a section.
+   Put .pattern-food (white lines, for dark backgrounds) or .pattern-food-green
+   (green lines, for light ones) on a section that is `relative overflow-hidden`;
+   its own content must be `relative` to sit above the pattern. */
+.pattern-food::before,
+.pattern-food-green::before {
+  content: "";
+  position: absolute;
+  inset: -220px;
+  background-size: 220px 220px;
+  pointer-events: none;
+  animation: pattern-drift 48s linear infinite;
+  will-change: translate;
+}
+.pattern-food::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22220%22 height=%22220%22 viewBox=%220 0 220 220%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-width=%222.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E %3Cg transform=%22translate(26 22) rotate(-12 22 26)%22%3E%3Cpath d=%22M22 14c-7-6-20-1-20 12 0 12 9 23 20 19 11 4 20-7 20-19 0-13-13-18-20-12z%22/%3E%3Cpath d=%22M22 14c0-6 3-10 8-12%22/%3E%3C/g%3E %3Cg transform=%22translate(132 20) rotate(24 24 26)%22%3E%3Cpath d=%22M30 12 8 44c-2 4 3 8 7 5l27-27z%22/%3E%3Cpath d=%22M30 12c-3-5-1-9 3-11M36 16c5-3 9-1 11 3M33 14c1-6 5-9 10-9%22/%3E%3Cpath d=%22M20 30l5 4M27 22l4 3%22/%3E%3C/g%3E %3Cg transform=%22translate(92 96) rotate(8 20 20)%22%3E%3Cpath d=%22M4 36C4 18 16 6 36 4c0 20-12 32-32 32z%22/%3E%3Cpath d=%22M4 36 22 18%22/%3E%3C/g%3E %3Cg transform=%22translate(20 132) rotate(-6 16 26)%22%3E%3Cpath d=%22M4 16h24v34H4z%22/%3E%3Cpath d=%22M4 16l6-10h12l6 10M10 6h12%22/%3E%3Cpath d=%22M10 30h12%22/%3E%3C/g%3E %3Cg transform=%22translate(150 140)%22%3E%3Ccircle cx=%2220%22 cy=%2222%22 r=%2215%22/%3E%3Cpath d=%22M20 7v30M9 12l22 20M31 12 9 32%22/%3E%3C/g%3E %3Cpath d=%22M98 44v12M92 50h12M196 104v10M191 109h10M74 190v10M69 195h10%22/%3E %3Ccircle cx=%2270%22 cy=%2286%22 r=%222.4%22/%3E%3Ccircle cx=%22188%22 cy=%2274%22 r=%222.4%22/%3E%3Ccircle cx=%22124%22 cy=%22186%22 r=%222.4%22/%3E%3Ccircle cx=%228%22 cy=%22104%22 r=%222.4%22/%3E %3C/svg%3E"); opacity: 0.09; }
+.pattern-food-green::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22220%22 height=%22220%22 viewBox=%220 0 220 220%22 fill=%22none%22 stroke=%22%232F8F4F%22 stroke-width=%222.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E %3Cg transform=%22translate(26 22) rotate(-12 22 26)%22%3E%3Cpath d=%22M22 14c-7-6-20-1-20 12 0 12 9 23 20 19 11 4 20-7 20-19 0-13-13-18-20-12z%22/%3E%3Cpath d=%22M22 14c0-6 3-10 8-12%22/%3E%3C/g%3E %3Cg transform=%22translate(132 20) rotate(24 24 26)%22%3E%3Cpath d=%22M30 12 8 44c-2 4 3 8 7 5l27-27z%22/%3E%3Cpath d=%22M30 12c-3-5-1-9 3-11M36 16c5-3 9-1 11 3M33 14c1-6 5-9 10-9%22/%3E%3Cpath d=%22M20 30l5 4M27 22l4 3%22/%3E%3C/g%3E %3Cg transform=%22translate(92 96) rotate(8 20 20)%22%3E%3Cpath d=%22M4 36C4 18 16 6 36 4c0 20-12 32-32 32z%22/%3E%3Cpath d=%22M4 36 22 18%22/%3E%3C/g%3E %3Cg transform=%22translate(20 132) rotate(-6 16 26)%22%3E%3Cpath d=%22M4 16h24v34H4z%22/%3E%3Cpath d=%22M4 16l6-10h12l6 10M10 6h12%22/%3E%3Cpath d=%22M10 30h12%22/%3E%3C/g%3E %3Cg transform=%22translate(150 140)%22%3E%3Ccircle cx=%2220%22 cy=%2222%22 r=%2215%22/%3E%3Cpath d=%22M20 7v30M9 12l22 20M31 12 9 32%22/%3E%3C/g%3E %3Cpath d=%22M98 44v12M92 50h12M196 104v10M191 109h10M74 190v10M69 195h10%22/%3E %3Ccircle cx=%2270%22 cy=%2286%22 r=%222.4%22/%3E%3Ccircle cx=%22188%22 cy=%2274%22 r=%222.4%22/%3E%3Ccircle cx=%22124%22 cy=%22186%22 r=%222.4%22/%3E%3Ccircle cx=%228%22 cy=%22104%22 r=%222.4%22/%3E %3C/svg%3E"); opacity: 0.1; }
+@keyframes pattern-drift { to { translate: 220px 220px; } }
+
+/* Sections ease into view as the page is scrolled. The page is only ever hidden
+   this way once the script that reveals it has started (it adds .reveal-on), so
+   nothing stays invisible if that script cannot run. */
+.reveal-on [data-reveal] {
+  opacity: 0;
+  translate: 0 28px;
+  /* `transform` stays quick, so a card's own hover lift is not slowed down. */
+  transition: opacity 0.7s ease-out, translate 0.7s ease-out, transform 0.15s ease-out;
+}
+/* Sideways slides are for wide screens only. On a phone an element waiting off to
+   the side would make the whole page scroll sideways, so there it rises instead. */
+@media (min-width: 1024px) {
+  .reveal-on [data-reveal="left"] { translate: -36px 0; }
+  .reveal-on [data-reveal="right"] { translate: 36px 0; }
+}
+.reveal-on [data-reveal="pop"] { translate: none; scale: 0.92; transition: opacity 0.6s ease-out, scale 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.reveal-on [data-reveal][data-revealed] { opacity: 1; translate: none; scale: none; }
+/* A group whose children arrive one after another. */
+.reveal-on [data-stagger] > * {
+  opacity: 0;
+  translate: 0 22px;
+  transition: opacity 0.6s ease-out, translate 0.6s ease-out, transform 0.15s ease-out;
+  transition-delay: calc(var(--i, 0) * 80ms), calc(var(--i, 0) * 80ms), 0s;
+}
+.reveal-on [data-stagger][data-revealed] > * { opacity: 1; translate: none; }
+
+/* The arrow on a button leans forward when the button is pointed at. */
+.btn-primary svg:last-child, .btn-red svg:last-child, .btn-ghost svg:last-child { transition: translate 0.2s ease-out; }
+.btn-primary:hover svg:last-child, .btn-red:hover svg:last-child, .btn-ghost:hover svg:last-child { translate: 4px 0; }
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     animation: none !important;
     scroll-behavior: auto !important;
   }
+  .reveal-on [data-reveal], .reveal-on [data-stagger] > * { opacity: 1 !important; translate: none !important; scale: none !important; transition: none !important; }
 }

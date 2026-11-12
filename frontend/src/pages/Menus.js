@@ -95,6 +95,7 @@ export default function Menus() {
         title="Nutritious menus built for every appetite"
         subtitle="Every meal includes an entree, a fresh farm-direct side, and a beverage of choice. Explore our certified, kid-tested offerings below."
         testId="menus-hero"
+        mascot="/mascot/menu.webp"
       />
 
       {/* FILTER TABS */}
@@ -179,7 +180,7 @@ export default function Menus() {
 
       {/* MEAL BUILDER NOTE */}
       <section className="container-x pb-8">
-        <div className="grid overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15 lg:grid-cols-2">
+        <div className="grid overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15 lg:grid-cols-2" data-reveal>
           <div className="p-8 sm:p-12">
             <p className="eyebrow">Build-a-Lunch</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900">

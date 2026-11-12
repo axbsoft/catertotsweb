@@ -30,8 +30,8 @@ function Phone({ screen, className = "" }) {
 export default function AppShowcase() {
   return (
     <section className="container-x pt-20 lg:pt-28" data-testid="how-it-works">
-      <div className="grid items-center gap-12 overflow-hidden rounded-5xl bg-brand-limeLight/30 px-6 py-12 ring-1 ring-brand-green/10 sm:px-10 lg:grid-cols-2 lg:gap-8 lg:py-16 lg:pl-14 lg:pr-6">
-        <div>
+      <div className="pattern-food-green relative grid items-center gap-12 overflow-hidden rounded-5xl bg-brand-limeLight/30 px-6 py-12 ring-1 ring-brand-green/10 sm:px-10 lg:grid-cols-2 lg:gap-8 lg:py-16 lg:pl-14 lg:pr-6">
+        <div className="relative" data-reveal="left">
           <p className="eyebrow">How it works</p>
           <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
             Lunch for the week, planned in minutes
@@ -55,10 +55,10 @@ export default function AppShowcase() {
 
         {/* Three screens: the middle one forward, the others tucked behind it. On a
             phone they sit in a row that scrolls sideways inside the card. */}
-        <div className="-mx-6 flex items-center gap-4 overflow-x-auto px-6 pb-2 sm:mx-0 sm:justify-center sm:gap-0 sm:overflow-visible sm:px-0 sm:pb-0" data-testid="app-screens">
-          <Phone screen={SCREENS[0]} className="w-[62%] max-w-[230px] sm:w-[32%] sm:translate-x-6 sm:-rotate-6 sm:opacity-95" />
-          <Phone screen={SCREENS[1]} className="relative z-10 w-[62%] max-w-[250px] sm:w-[38%]" />
-          <Phone screen={SCREENS[2]} className="w-[62%] max-w-[230px] sm:w-[32%] sm:-translate-x-6 sm:rotate-6 sm:opacity-95" />
+        <div className="relative -mx-6 flex items-center gap-4 overflow-x-auto px-6 pb-2 sm:mx-0 sm:justify-center sm:gap-0 sm:overflow-visible sm:px-0 sm:pb-0" data-testid="app-screens" data-reveal="right">
+          <Phone screen={SCREENS[0]} className="w-[62%] max-w-[230px] sm:w-[32%] sm:translate-x-6 sm:-rotate-6 sm:animate-bob-slow sm:opacity-95 sm:[animation-delay:-2s]" />
+          <Phone screen={SCREENS[1]} className="relative z-10 w-[62%] max-w-[250px] sm:w-[38%] sm:animate-bob" />
+          <Phone screen={SCREENS[2]} className="w-[62%] max-w-[230px] sm:w-[32%] sm:-translate-x-6 sm:rotate-6 sm:animate-bob-slow sm:opacity-95 sm:[animation-delay:-4s]" />
         </div>
       </div>
     </section>

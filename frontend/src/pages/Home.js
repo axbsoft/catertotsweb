@@ -19,6 +19,16 @@ import { useSeo } from "../lib/seo";
 const PILLAR_ICONS = [Truck, Salad, ChefHat, Sun];
 const INGREDIENT_ICONS = [Leaf, ShieldCheck, HeartHandshake, Salad];
 
+// A wavy edge in the page's own colour, laid over the top (or, turned round, the
+// bottom) of a coloured band so the band does not start on a hard line.
+function Wave({ className = "" }) {
+  return (
+    <svg viewBox="0 0 1440 48" preserveAspectRatio="none" aria-hidden="true" className={`pointer-events-none absolute inset-x-0 h-7 w-full text-brand-cream sm:h-10 ${className}`}>
+      <path fill="currentColor" d="M0 0h1440v18c-90 22-180 26-270 12S990 2 900 12s-180 34-270 26S450 6 360 10 180 40 90 34 30 22 0 18z" />
+    </svg>
+  );
+}
+
 export default function Home() {
   useSeo("", "Healthy school lunch delivery and onsite cafeteria management across Orange County since 2001. Kid-tested, dietitian-approved meals made fresh every day.");
   const emergency = useContent("emergency");
@@ -26,8 +36,8 @@ export default function Home() {
     <div data-testid="page-home">
       {/* HERO */}
       <section className="relative overflow-hidden dot-grid">
-        <div className="absolute -top-32 -right-24 h-96 w-96 rounded-full bg-brand-limeLight/40 blur-3xl" />
-        <div className="absolute top-40 -left-32 h-80 w-80 rounded-full bg-brand-lime/20 blur-3xl" />
+        <div className="absolute -top-32 -right-24 h-96 w-96 animate-blob rounded-full bg-brand-limeLight/40 blur-3xl" />
+        <div className="absolute top-40 -left-32 h-80 w-80 animate-blob rounded-full bg-brand-lime/20 blur-3xl [animation-delay:-9s]" />
         <div className="container-x relative grid items-center gap-12 py-14 lg:grid-cols-2 lg:py-20">
           <div className="animate-fade-up">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-green/20 bg-white px-4 py-2 text-xs font-black uppercase tracking-widest text-brand-greenDark shadow-sticker">
@@ -64,10 +74,10 @@ export default function Home() {
             <div className="overflow-hidden rounded-5xl border-4 border-white shadow-soft">
               <img src={IMAGES.heroKids} alt="Kids enjoying healthy school lunch" className="h-[420px] w-full object-cover lg:h-[520px]" />
             </div>
-            <div className="absolute -bottom-6 -left-6 hidden rounded-4xl bg-white p-4 shadow-soft sm:block">
+            <div className="absolute -bottom-6 -left-6 hidden animate-bob rounded-4xl bg-white p-4 shadow-soft sm:block">
               <img src="/mascot/lunchbox.png" alt="" className="h-20 w-20 object-contain" />
             </div>
-            <div className="absolute -top-5 right-6 rotate-3 rounded-2xl bg-brand-red px-4 py-2 text-sm font-black text-white shadow-sticker">
+            <div className="absolute -top-5 right-6 rotate-3 animate-wiggle rounded-2xl bg-brand-red px-4 py-2 text-sm font-black text-white shadow-sticker">
               Kid Approved! ★
             </div>
           </div>
@@ -76,10 +86,10 @@ export default function Home() {
 
       {/* CALLOUT STRIP */}
       <section className="container-x -mt-2">
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2" data-stagger>
           <div className="card flex items-start gap-4 p-6 shadow-sm" data-testid="emergency-banner-alert">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-red/10 text-brand-red">
-              <AlarmClock className="h-6 w-6" />
+              <AlarmClock className="h-6 w-6 animate-wiggle" />
             </div>
             <div>
               <h3 className="font-display text-lg font-bold text-stone-900">Forgot to order lunch?</h3>
@@ -111,7 +121,7 @@ export default function Home() {
       {/* WHO WE ARE / SERVICES */}
       <section className="container-x py-20 lg:py-28">
         <div className="grid gap-14 lg:grid-cols-2 lg:items-center">
-          <div className="relative order-2 lg:order-1">
+          <div className="relative order-2 lg:order-1" data-reveal="left">
             {/* Our mascot with a lunch: assembled from our own photos, a stand-in until
                 a designer makes the final artwork (public/art/mascot-tray.webp). */}
             <img src="/art/mascot-tray.webp" alt="Too, the Cater Tots chef, with a salad, fresh melon and organic milk" width="900" height="1060" loading="lazy" decoding="async" className="mx-auto h-auto w-full max-w-md" />
@@ -120,7 +130,7 @@ export default function Home() {
               <p className="text-xs font-semibold uppercase tracking-widest">Years serving OC kids</p>
             </div>
           </div>
-          <div className="order-1 lg:order-2">
+          <div className="order-1 lg:order-2" data-reveal="right">
             <p className="eyebrow">Who We Are</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
               Wholesome meals crafted with a parent's heart
@@ -147,10 +157,14 @@ export default function Home() {
       </section>
 
       {/* INGREDIENTS */}
-      <section className="relative overflow-hidden bg-brand-greenDark py-20 text-white lg:py-28">
+      <section className="pattern-food relative overflow-hidden bg-brand-greenDark py-24 text-white lg:py-32" data-testid="ingredients">
         <div className="absolute -top-20 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-brand-lime/20 blur-3xl" />
+        <Wave className="top-0" />
+        <Wave className="bottom-0 rotate-180" />
+        {/* Too, with the day's vegetables, in the corner on wide screens. */}
+        <img src="/mascot/veggies.png" alt="" width="800" height="974" loading="lazy" decoding="async" className="absolute bottom-3 right-[4%] hidden h-28 w-auto animate-bob-slow xl:block" data-testid="mascot-ingredients" />
         <div className="container-x relative">
-          <div className="mx-auto max-w-2xl text-center">
+          <div className="mx-auto max-w-2xl text-center" data-reveal>
             <p className="text-[11px] font-black uppercase tracking-[0.22em] text-brand-lime">Our Ingredients</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
               Farm-fresh produce, delivered daily
@@ -160,7 +174,7 @@ export default function Home() {
               purchase from reputable, USDA-approved suppliers and rate every ingredient with our dietitian.
             </p>
           </div>
-          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4" data-stagger>
             {INGREDIENT_HIGHLIGHTS.map((h, i) => {
               const Icon = INGREDIENT_ICONS[i];
               return (
@@ -179,7 +193,7 @@ export default function Home() {
 
       {/* FAVORITES */}
       <section className="container-x py-20 lg:py-28">
-        <div className="flex flex-col items-end justify-between gap-6 sm:flex-row">
+        <div className="flex flex-col items-end justify-between gap-6 sm:flex-row" data-reveal>
           <div className="max-w-xl">
             <p className="eyebrow">Kid Approved</p>
             <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
@@ -191,7 +205,7 @@ export default function Home() {
           </Link>
         </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-stagger>
           {FAVORITES.map((f) => (
             <div
               key={f.name}
@@ -226,7 +240,7 @@ export default function Home() {
 
       {/* DIETITIAN TEASER */}
       <section className="container-x pb-20 lg:pb-28">
-        <div className="relative overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15">
+        <div className="relative overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15" data-reveal>
           <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
             <div className="p-8 sm:p-12 lg:p-16">
               <p className="eyebrow">Our Dietitian</p>
@@ -252,7 +266,7 @@ export default function Home() {
       <AudienceCTAs />
       <FaqPreview />
 
-      <section className="container-x">
+      <section className="container-x" data-reveal>
         <Standards />
       </section>
     </div>
