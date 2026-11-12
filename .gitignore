@@ -32,3 +32,7 @@ credentials.json
 
 # Create React App output (frontend/build)
 build
+
+# Python bytecode
+__pycache__
+*.pyc
