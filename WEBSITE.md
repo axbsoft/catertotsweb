@@ -38,6 +38,12 @@ The one thing the site describes is the emergency meal, as a tab on the Menus
 page (`/menus?category=emergency-meal`): what it is, what it costs and when it
 can be ordered, with a button to the app.
 
+## Screens from the app
+
+The home page's "How it works" section shows three screenshots of the app
+(`frontend/public/app/`). They were taken with sample data — a made-up family
+and school — and show no prices. Replace the files to update them.
+
 ## Logos of the standards and associations
 
 The home page, the About page and the footer list the standards we follow. To
