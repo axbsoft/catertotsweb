@@ -3,13 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { FaqAccordion } from "../components/FaqAccordion";
 import { Phone, Mail, MapPin, Clock, Send, CheckCircle2, Loader2 } from "lucide-react";
 import { PageHero } from "../components/Shared";
-import { BRAND, FAQS } from "../lib/data";
+import { BRAND } from "../lib/data";
+import { api } from "../lib/api";
+import { useContent } from "../lib/content";
+import { useSeo } from "../lib/seo";
 
-// The API lives on the same domain as the site (/api/...), so the default is a
-// relative path and nothing needs configuring. REACT_APP_BACKEND_URL is honoured
-// when it is set -- the preview environment serves the backend from another origin
-// -- but when it was unset this used to build the literal URL "undefined/api".
-const API = `${process.env.REACT_APP_BACKEND_URL || ""}/api`;
 
 const INQUIRY_TYPES = [
   "Parent Lunch Ordering Question",
@@ -35,6 +33,9 @@ export default function Contact() {
   const initial = params.get("for") === "school" ? "school" : "parent";
   const [form, setForm] = useState(() => emptyFor(initial));
   const [status, setStatus] = useState("idle"); // idle | loading | success | error
+  const [trap, setTrap] = useState(""); // honeypot: hidden from people, filled by bots
+  const FAQS = useContent("faqs").items.slice(0, 6);
+  useSeo("Contact Us", "Talk to Cater Tots about school lunch delivery, cafeteria management, camp catering or pricing.");
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -42,13 +43,7 @@ export default function Contact() {
     e.preventDefault();
     setStatus("loading");
     try {
-      const res = await fetch(`${API}/contact`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-      if (!res.ok) throw new Error("Request failed");
-      await res.json();
+      await api("/contact", { method: "POST", body: { ...form, company: trap } });
       setStatus("success");
       setForm(emptyFor(form.audience));
     } catch (err) {
@@ -83,6 +78,10 @@ export default function Contact() {
                 </div>
               ) : (
                 <form onSubmit={submit} className="space-y-5" data-testid="contact-form">
+              <div className="hidden" aria-hidden="true">
+                <label htmlFor="contact-company">Company</label>
+                <input id="contact-company" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
+              </div>
                   <div className="grid grid-cols-2 gap-2 rounded-full bg-brand-cream p-1.5" role="radiogroup" data-testid="contact-audience-toggle">
                     {AUDIENCES.map((a) => (
                       <button

@@ -1,15 +1,51 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
-import { Menu, X, Phone } from "lucide-react";
-import { BRAND } from "../lib/data";
+import { Menu, X, ChevronDown, LogIn } from "lucide-react";
+import { ORDER_SITE } from "../lib/site";
 
 const LINKS = [
-  { to: "/", label: "Home", id: "home" },
   { to: "/about", label: "About Us", id: "about" },
-  { to: "/menus", label: "Menus", id: "menus" },
   { to: "/our-dietitian", label: "Our Dietitian", id: "dietitian" },
+  { to: "/menus", label: "Menus", id: "menus" },
+  { id: "order", label: "Order", children: [
+    { to: "/emergency-lunch", label: "Emergency Lunch", id: "emergency" },
+    { to: "/family-trays", label: "Family Trays", id: "trays" },
+    { to: "/birthday-treat", label: "Birthday Treat", id: "birthday" },
+  ] },
+  { to: "/news", label: "News", id: "news" },
+  { to: "/faq", label: "FAQ", id: "faq" },
   { to: "/contact", label: "Contact", id: "contact" },
 ];
+
+const pill = (active) => `rounded-full px-3.5 py-2 text-sm font-bold transition-colors duration-150 ${active ? "bg-brand-green text-white" : "text-stone-700 hover:bg-brand-green/10 hover:text-brand-greenDark"}`;
+
+function OrderMenu({ item, pathname }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const active = item.children.some((c) => pathname.startsWith(c.to));
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="true" data-testid="nav-link-order" className={`${pill(active)} inline-flex items-center gap-1`}>
+        {item.label} <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-2 w-56 rounded-3xl border border-brand-green/10 bg-white p-2 shadow-soft" data-testid="nav-order-menu">
+          {item.children.map((c) => (
+            <NavLink key={c.id} to={c.to} data-testid={`nav-link-${c.id}`} className={({ isActive }) => `block rounded-2xl px-4 py-2.5 text-sm font-bold ${isActive ? "bg-brand-green text-white" : "text-stone-700 hover:bg-brand-green/10"}`}>{c.label}</NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -36,76 +72,49 @@ export default function Navbar() {
       }`}
       data-testid="site-navbar"
     >
-      <nav className="container-x flex items-center justify-between py-3">
-        <Link to="/" className="flex items-center gap-2 shrink-0" data-testid="nav-brand-logo">
+      <nav className="container-x flex items-center justify-between gap-4 py-3">
+        <Link to="/" className="flex items-center gap-2 shrink-0" data-testid="nav-brand-logo" aria-label="Cater Tots — home">
           <img src="/brand/logo.png" alt="Cater Tots" className="h-11 w-auto" />
         </Link>
 
-        <div className="hidden lg:flex items-center gap-1">
-          {LINKS.map((l) => (
-            <NavLink
-              key={l.id}
-              to={l.to}
-              end={l.to === "/"}
-              data-testid={`nav-link-${l.id}`}
-              className={({ isActive }) =>
-                `rounded-full px-4 py-2 text-sm font-bold transition-colors duration-150 ${
-                  isActive
-                    ? "bg-brand-green text-white"
-                    : "text-stone-700 hover:bg-brand-green/10 hover:text-brand-greenDark"
-                }`
-              }
-            >
-              {l.label}
-            </NavLink>
-          ))}
+        <div className="hidden xl:flex items-center gap-0.5">
+          {LINKS.map((l) => l.children
+            ? <OrderMenu key={l.id} item={l} pathname={location.pathname} />
+            : <NavLink key={l.id} to={l.to} data-testid={`nav-link-${l.id}`} className={({ isActive }) => pill(isActive)}>{l.label}</NavLink>)}
         </div>
 
-        <div className="hidden lg:flex items-center gap-3">
-          <a
-            href={`tel:${BRAND.phone.replace(/[^0-9]/g, "")}`}
-            data-testid="nav-phone-link"
-            className="flex items-center gap-2 text-sm font-bold text-brand-greenDark"
-          >
-            <Phone className="h-4 w-4" />
-            {BRAND.phone}
+        {/* Parents order in the ordering system: these two are the way in. */}
+        <div className="hidden xl:flex items-center gap-2">
+          <a href={ORDER_SITE.signIn} data-testid="nav-sign-in" className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-bold text-brand-greenDark hover:bg-brand-green/10">
+            <LogIn className="h-4 w-4" /> Sign In
           </a>
-          <Link to="/contact" className="btn-red !px-5 !py-2.5 !text-sm" data-testid="nav-cta-contact">
-            Get Started
-          </Link>
+          <a href={ORDER_SITE.register} className="btn-red !px-5 !py-2.5 !text-sm" data-testid="nav-register">Register</a>
         </div>
 
-        <button
-          className="lg:hidden rounded-full p-2 text-brand-greenDark hover:bg-brand-green/10"
-          onClick={() => setOpen((v) => !v)}
-          data-testid="nav-mobile-toggle"
-          aria-label="Toggle menu"
-        >
-          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-2 xl:hidden">
+          <a href={ORDER_SITE.signIn} data-testid="nav-mobile-sign-in" className="rounded-full bg-brand-green px-4 py-2 text-sm font-bold text-white">Sign In</a>
+          <button
+            className="rounded-full p-2 text-brand-greenDark hover:bg-brand-green/10"
+            onClick={() => setOpen((v) => !v)}
+            data-testid="nav-mobile-toggle"
+            aria-label="Toggle menu"
+            aria-expanded={open}
+          >
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </nav>
 
       {open && (
-        <div className="lg:hidden border-t border-brand-green/10 bg-brand-cream" data-testid="nav-mobile-menu">
+        <div className="xl:hidden max-h-[calc(100vh-4.5rem)] overflow-y-auto border-t border-brand-green/10 bg-brand-cream" data-testid="nav-mobile-menu">
           <div className="container-x flex flex-col gap-1 py-4">
-            {LINKS.map((l) => (
-              <NavLink
-                key={l.id}
-                to={l.to}
-                end={l.to === "/"}
-                data-testid={`nav-mobile-link-${l.id}`}
-                className={({ isActive }) =>
-                  `rounded-2xl px-4 py-3 text-base font-bold transition-colors ${
-                    isActive ? "bg-brand-green text-white" : "text-stone-700 hover:bg-brand-green/10"
-                  }`
-                }
-              >
+            {LINKS.flatMap((l) => (l.children ? l.children : [l])).map((l) => (
+              <NavLink key={l.id} to={l.to} data-testid={`nav-mobile-link-${l.id}`}
+                className={({ isActive }) => `rounded-2xl px-4 py-3 text-base font-bold transition-colors ${isActive ? "bg-brand-green text-white" : "text-stone-700 hover:bg-brand-green/10"}`}>
                 {l.label}
               </NavLink>
             ))}
-            <Link to="/contact" className="btn-red mt-2 w-full" data-testid="nav-mobile-cta">
-              Get Started
-            </Link>
+            <a href={ORDER_SITE.register} className="btn-red mt-2 w-full" data-testid="nav-mobile-register">Register to order</a>
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles, ShieldCheck, Users, MapPin } from "lucide-react";
 import { PageHero } from "../components/Shared";
 import { IMAGES, CERTIFICATIONS, BRAND } from "../lib/data";
+import { useSeo } from "../lib/seo";
 
 const VALUES = [
   {
@@ -23,6 +24,7 @@ const VALUES = [
 ];
 
 export default function About() {
+  useSeo("About Us", "Founded by parents in 2001, Cater Tots makes nutritious, hassle-free lunches an everyday reality for schools and families across Southern California.");
   return (
     <div data-testid="page-about">
       <PageHero

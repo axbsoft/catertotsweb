@@ -1,12 +1,25 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Utensils } from "lucide-react";
 import { PageHero } from "../components/Shared";
-import { MENU_CATEGORIES, IMAGES } from "../lib/data";
+import { IMAGES } from "../lib/data";
+import { useContent } from "../lib/content";
+import { mediaUrl } from "../lib/api";
+import { useSeo } from "../lib/seo";
 
 export default function Menus() {
-  const [active, setActive] = useState(MENU_CATEGORIES[0].id);
-  const category = MENU_CATEGORIES.find((c) => c.id === active);
+  useSeo("Menus", "Browse the Cater Tots school lunch menu: hot entrées, soups and salads, sandwiches and wraps, cold entrées, fresh sides and drinks.");
+  // Staff can hide a dish without deleting it; hidden dishes never reach the page.
+  const MENU_CATEGORIES = useContent("menu").categories
+    .map((c) => ({ ...c, items: c.items.filter((i) => !i.hidden) }))
+    .filter((c) => c.items.length > 0);
+  // The chosen category lives in the address (/menus?category=sides) so it can be
+  // linked to, and so the previous site's category pages have somewhere to land.
+  const [params, setParams] = useSearchParams();
+  const category = MENU_CATEGORIES.find((c) => c.id === params.get("category")) || MENU_CATEGORIES[0];
+  const active = category ? category.id : "";
+  const setActive = (id) => setParams({ category: id }, { replace: true, preventScrollReset: true });
+  if (!category) return <div className="container-x py-24 text-center text-stone-500">Our menu is being updated — please check back shortly.</div>;
 
   return (
     <div data-testid="page-menus">
@@ -59,7 +72,7 @@ export default function Menus() {
             >
               <div className="relative overflow-hidden bg-brand-cream">
                 <img
-                  src={item.img}
+                  src={mediaUrl(item.img)}
                   alt={item.name}
                   loading="lazy"
                   decoding="async"

@@ -7,12 +7,17 @@ import {
 import {
   IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES, CERTIFICATIONS,
 } from "../lib/data";
-import { Testimonials, AudienceCTAs, FaqPreview } from "../components/HomeSections";
+import { AudienceCTAs, FaqPreview } from "../components/HomeSections";
+import { useContent } from "../lib/content";
+import { money } from "../lib/site";
+import { useSeo } from "../lib/seo";
 
 const PILLAR_ICONS = [Truck, Salad, ChefHat, Sun];
 const INGREDIENT_ICONS = [Leaf, ShieldCheck, HeartHandshake, Salad];
 
 export default function Home() {
+  useSeo("", "Healthy school lunch delivery and onsite cafeteria management across Orange County since 2001. Kid-tested, dietitian-approved meals made fresh every day.");
+  const emergency = useContent("order_pages").emergency;
   return (
     <div data-testid="page-home">
       {/* HERO */}
@@ -75,8 +80,11 @@ export default function Home() {
             <div>
               <h3 className="font-display text-lg font-bold text-stone-900">Forgot to order lunch?</h3>
               <p className="mt-1 text-sm text-stone-600">
-                Emergency meals are available at <strong>$8/meal</strong> — order any time from 9:01 AM until 11:30 PM the day prior to service.
+                Emergency meals are available at <strong>{money(emergency.price)}/meal</strong> — order any time from 9:01 AM until 11:30 PM the day prior to service.
               </p>
+              <Link to="/emergency-lunch" className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-red hover:underline" data-testid="emergency-banner-link">
+                Request an emergency lunch <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
           </div>
           <div className="card flex items-start gap-4 p-6 shadow-sm">
@@ -204,7 +212,6 @@ export default function Home() {
         </div>
       </section>
 
-      <Testimonials />
 
       {/* DIETITIAN TEASER */}
       <section className="container-x pb-20 lg:pb-28">

@@ -1,34 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Quote, School, Heart, Check } from "lucide-react";
-import { TESTIMONIALS, FAQS, AUDIENCE_CTAS } from "../lib/data";
+import { ArrowRight, School, Heart, Check } from "lucide-react";
+import { AUDIENCE_CTAS } from "../lib/data";
+import { useContent } from "../lib/content";
+import { ORDER_SITE } from "../lib/site";
 import { SectionHeading } from "./Shared";
 import { FaqAccordion } from "./FaqAccordion";
-
-export function Testimonials() {
-  return (
-    <section className="container-x pb-20 lg:pb-28" data-testid="testimonials-section">
-      <SectionHeading eyebrow="Kind Words" title="Loved by parents, trusted by schools" />
-      <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {TESTIMONIALS.map((t, i) => (
-          <figure
-            key={t.name}
-            className={`card relative flex flex-col p-8 shadow-sm transition-transform duration-200 hover:-translate-y-1 ${i === 1 ? "md:translate-y-6 hover:md:translate-y-5" : ""}`}
-            data-testid={`testimonial-card-${i}`}
-          >
-            <Quote className="h-8 w-8 text-brand-lime" />
-            <blockquote className="mt-4 flex-1 text-base leading-relaxed text-stone-700">"{t.quote}"</blockquote>
-            <figcaption className="mt-6 border-t border-brand-green/10 pt-5">
-              <p className="font-display font-bold text-stone-900">{t.name}</p>
-              <p className="text-sm text-brand-green">{t.role}</p>
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-      <p className="mt-10 text-xs text-stone-400" data-testid="testimonials-sample-note">Sample testimonials shown for illustration.</p>
-    </section>
-  );
-}
 
 const CTA_STYLES = {
   school: { icon: School, wrap: "bg-brand-greenDark text-white", sub: "text-white/75", btn: "bg-white text-brand-greenDark hover:bg-brand-cream", check: "text-brand-lime" },
@@ -56,13 +33,16 @@ export function AudienceCTAs() {
                   </li>
                 ))}
               </ul>
-              <Link
-                to={`/contact?for=${c.key}`}
-                className={`relative mt-8 inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold transition-colors duration-200 ${s.btn}`}
-                data-testid={`cta-${c.key}-button`}
-              >
-                {c.button} <ArrowRight className="h-5 w-5" />
-              </Link>
+              {/* Schools talk to us first; parents go straight to the ordering system. */}
+              {c.key === "parent" ? (
+                <a href={ORDER_SITE.register} className={`relative mt-8 inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold transition-colors duration-200 ${s.btn}`} data-testid="cta-parent-button">
+                  Register to order <ArrowRight className="h-5 w-5" />
+                </a>
+              ) : (
+                <Link to={`/contact?for=${c.key}`} className={`relative mt-8 inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold transition-colors duration-200 ${s.btn}`} data-testid={`cta-${c.key}-button`}>
+                  {c.button} <ArrowRight className="h-5 w-5" />
+                </Link>
+              )}
             </div>
           );
         })}
@@ -72,17 +52,18 @@ export function AudienceCTAs() {
 }
 
 export function FaqPreview() {
+  const faqs = useContent("faqs").items.slice(0, 6);
   return (
     <section className="container-x pb-20 lg:pb-28" data-testid="home-faq-section">
       <div className="grid gap-10 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <SectionHeading eyebrow="FAQ" title="Questions families & schools ask us" subtitle="Can't find your answer? Our Santa Ana team is happy to help." />
-          <Link to="/contact" className="btn-ghost mt-8" data-testid="home-faq-contact-link">
-            Ask us anything <ArrowRight className="h-4 w-4" />
+          <Link to="/faq" className="btn-ghost mt-8" data-testid="home-faq-all-link">
+            See all questions <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
         <div className="lg:col-span-3">
-          <FaqAccordion items={FAQS} testId="home-faq" />
+          <FaqAccordion items={faqs} testId="home-faq" />
         </div>
       </div>
     </section>

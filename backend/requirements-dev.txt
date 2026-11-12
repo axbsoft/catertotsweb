@@ -1,0 +1,5 @@
+# Local testing only — not installed on the host.
+-r requirements.txt
+pytest
+httpx
+mongomock-motor

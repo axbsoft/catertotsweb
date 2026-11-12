@@ -1,0 +1,92 @@
+[
+  {
+    "audience": "school",
+    "q": "Is your service one-size-fits-all?",
+    "a": "Yes - because our services are customized to each client. Our existing clients have varied administrative or payment options, levels of service, fundraising or rebate programs, and even different menus. We truly believe that a successful program requires a partnership with our clients – and that means tailoring our program to fit the needs of each and every client."
+  },
+  {
+    "audience": "school",
+    "q": "How much notice do you need to start service?",
+    "a": "It can be done in as little as one day but it typically takes about 2 weeks in order to allow families time to adjust and place their orders."
+  },
+  {
+    "audience": "school",
+    "q": "Do your contracts allow for early termination?",
+    "a": "Yes. We offer early termination for either party. However, we’re confident that you’ll be happy once you’re with us so early termination won’t be a concern!"
+  },
+  {
+    "audience": "school",
+    "q": "Do you have a minimum number of meals required in order to provide service?",
+    "a": "Yes. On services days, a client must have a minimum of 30 meals in order to receive service."
+  },
+  {
+    "audience": "school",
+    "q": "Is it required to have service 5 days a week?",
+    "a": "No. We provide service on any or all days of the week depending on the needs of the school site."
+  },
+  {
+    "audience": "school",
+    "q": "What type of orders do you accept?",
+    "a": "Online orders are accepted. Parents may contact our office for support with online ordering. In certain circumstances, orders may be placed directly by the school or parent organizations."
+  },
+  {
+    "audience": "school",
+    "q": "Do you require background checks on your staff?",
+    "a": "Yes. Any staff member that will have direct interaction with a school (such as a Driver or Manager) must have a clean background before being allowed on school property. For specific questions or concerns, please contact us directly."
+  },
+  {
+    "audience": "school",
+    "q": "Are deliveries made in private vehicles?",
+    "a": "Absolutely not; our products are delivered in commercial vehicles equipped with special food transport equipment."
+  },
+  {
+    "audience": "school",
+    "q": "Is your facility inspected by the local health department?",
+    "a": "Yes – and we continue to win the Award of Excellence each year. We’re proud of our facility and work diligently to assess and maintain our safety protocols to ensure the health of our employees and clients."
+  },
+  {
+    "audience": "school",
+    "q": "Do you offer a discount to clients for catered events?",
+    "a": "Yes. Contact us with details about your event and we’ll gladly see what we can do for you!"
+  },
+  {
+    "audience": "parent",
+    "q": "My student/family has food allergies and/or food intolerances. Are your meals safe for my student?",
+    "a": "Honestly, it depends. Although we would love the opportunity to feed your student, we are more concerned with their health and safety. If the allergy, intolerance, sensitivity, or aversion is life-threatening, please pack meals from home. We take great strides to be a nut-free facility and do all we can to avoid cross-contamination of allergens. Yet, there are many factors we cannot control: i.e. - a vendor delivery driver having peanut butter for breakfast. We do our best, but we never want to risk the health of a student simply for an order. Our Registered Dietitian Nutritionist, April Murray, MS RDN, is also available for further consultation. We encourage you to contact us directly so we can work together to determine the best decision for your family."
+  },
+  {
+    "audience": "parent",
+    "q": "Do you have certain nutritional standards your foods must meet to be on your menu?",
+    "a": "Yes. Although our school and corporate clients have the final say in the items we offer at their location, we keep your student’s nutritional health in mind by aiming to adhere to these standards: High Fructose Corn Syrup (HFCS) Free\n\nArtificial color/dye Free\n\nTrans Fat Free\n\nMSG Free\n\nNut Free\n\nHormone-Free Milk (no added hormones & no rBST)\n\n100% Juices\n\nCaffeine Free Drinks\n\nNote: Please refer to the Ingredients List located on your parent homepage for further inquiries about the components we use in our menu items."
+  },
+  {
+    "audience": "parent",
+    "q": "Can I change or cancel my order once it’s been placed?",
+    "a": "Yes. You may change or cancel an existing order before 9:00 am the business day prior to service. The client will be credited the full value of the meal when a cancellation is made within this time frame. For changes, you can make the necessary adjustment(s) by editing your current order or you may call our office for further online support."
+  },
+  {
+    "audience": "parent",
+    "q": "Do I get credit if my student is sick?",
+    "a": "Yes and we hope your student gets well soon! Cancellations for illness will be accepted by voicemail or e-mail until 8:00 am each service day. In this instance, half of the meal’s value will be placed on the parent account to be used on future orders within 12 months- This credit is not refundable. NOTE: Some school sites allow families to pick up a meal that has been cancelled on the day of service. Please contact your school for details."
+  },
+  {
+    "audience": "parent",
+    "q": "What is your policy for receiving credit for cancelled orders?",
+    "a": "Orders that were cancelled within the required time frame (before 9:00 am the prior business day) will be credited to your Cater Tots account. The amount credited back to your account will be applied to your next order."
+  },
+  {
+    "audience": "parent",
+    "q": "Help! I forgot my username and password!",
+    "a": "Your username is the email address you used when setting up your account. If you have forgotten your password, please click the “Forgot My Password” link and you will be sent your password to the email address on file. For further support, you may also contact our office."
+  },
+  {
+    "audience": "parent",
+    "q": "Do you store my credit card information?",
+    "a": "No. Once your information has been transmitted to the secure credit card processing website, we no longer have access to the full account number. After submittal, only the last 4 digits are available to us for payment confirmation. We do not keep credit card numbers in our system."
+  },
+  {
+    "audience": "parent",
+    "q": "When will my school’s menu be available to view and order from?",
+    "a": "Once the menu has been approved by our kitchen and office staff, we e-mail our schools and parents to notify them of the next service month menu’s availability. We try our best to uphold the standard of having our menus posted, at the latest, a week prior to the commencement of the next service month."
+  }
+]

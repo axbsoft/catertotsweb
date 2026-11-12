@@ -10,18 +10,177 @@
       "framework": "fastapi"
     }
   },
+  "redirects": [
+    {
+      "source": "/emergency-order-page",
+      "destination": "/emergency-lunch",
+      "permanent": true
+    },
+    {
+      "source": "/emergency-order-page-2",
+      "destination": "/emergency-lunch",
+      "permanent": true
+    },
+    {
+      "source": "/birthday-treat-2",
+      "destination": "/birthday-treat",
+      "permanent": true
+    },
+    {
+      "source": "/announcements",
+      "destination": "/news",
+      "permanent": true
+    },
+    {
+      "source": "/category/news",
+      "destination": "/news",
+      "permanent": true
+    },
+    {
+      "source": "/entrees",
+      "destination": "/menus",
+      "permanent": true
+    },
+    {
+      "source": "/menus/hot-entrees",
+      "destination": "/menus?category=hot-entrees",
+      "permanent": true
+    },
+    {
+      "source": "/menus/soups-and-salads",
+      "destination": "/menus?category=soups-salads",
+      "permanent": true
+    },
+    {
+      "source": "/menus/sandwiches-bagels-subs-wraps",
+      "destination": "/menus?category=sandwiches-wraps",
+      "permanent": true
+    },
+    {
+      "source": "/menus/other-cold-entrees",
+      "destination": "/menus?category=cold-entrees",
+      "permanent": true
+    },
+    {
+      "source": "/top-10-kids-favorite-foods",
+      "destination": "/news/top-10-kids-favorite-foods",
+      "permanent": true
+    },
+    {
+      "source": "/school-lunch-in-this-country-is-anything-but-childs-play",
+      "destination": "/news/school-lunch-in-this-country-is-anything-but-childs-play",
+      "permanent": true
+    },
+    {
+      "source": "/new-school-lunch-regulations-mean-children",
+      "destination": "/news/new-school-lunch-regulations-mean-children",
+      "permanent": true
+    },
+    {
+      "source": "/announcement",
+      "destination": "/news/announcement",
+      "permanent": true
+    },
+    {
+      "source": "/simple-lunch-ideas-for-kids",
+      "destination": "/news/simple-lunch-ideas-for-kids",
+      "permanent": true
+    },
+    {
+      "source": "/accountsetup",
+      "destination": "/news/accountsetup",
+      "permanent": true
+    },
+    {
+      "source": "/covid-19-precautions-and-safety-information",
+      "destination": "/news/covid-19-precautions-and-safety-information",
+      "permanent": true
+    },
+    {
+      "source": "/welcomesycamore",
+      "destination": "/news/welcomesycamore",
+      "permanent": true
+    },
+    {
+      "source": "/welcomehope",
+      "destination": "/news/welcomehope",
+      "permanent": true
+    },
+    {
+      "source": "/meal/:slug*",
+      "destination": "/menus",
+      "permanent": true
+    },
+    {
+      "source": "/meal_category/:slug*",
+      "destination": "/menus",
+      "permanent": true
+    },
+    {
+      "source": "/sign-in",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/my-account",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/order-page",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/shop",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/cart",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/checkout",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    }
+  ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    { "source": "/(.*)", "destination": { "service": "frontend" } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend"
+      }
+    }
   ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        }
       ]
     }
   ]

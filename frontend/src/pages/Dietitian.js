@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, GraduationCap, Newspaper, Apple, Leaf, Salad, HeartPulse } from "lucide-react";
 import { PageHero } from "../components/Shared";
 import { IMAGES } from "../lib/data";
+import { useSeo } from "../lib/seo";
 
 const STANDARDS = [
   { icon: Apple, title: "Real Food First", desc: "Eliminating artificial dyes, nitrates, and high-fructose corn syrup from school trays." },
@@ -12,6 +13,7 @@ const STANDARDS = [
 ];
 
 export default function Dietitian() {
+  useSeo("Our Dietitian", "Meet April Murray, the Registered Dietitian who reviews every Cater Tots recipe and menu.");
   return (
     <div data-testid="page-our-dietitian">
       <PageHero
