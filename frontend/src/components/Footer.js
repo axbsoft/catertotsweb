@@ -9,7 +9,7 @@ export default function Footer() {
   return (
     <footer className="mt-24 bg-stone-900 text-stone-300" data-testid="site-footer">
       <div className="container-x py-16">
-        {/* Brand, then four columns side by side: Explore, Order, Get in Touch, Standards. */}
+        {/* Brand, then four columns side by side: Explore, Parents, Get in Touch, Standards. */}
         <div className="grid grid-cols-2 gap-x-8 gap-y-12 lg:grid-cols-[1.35fr_0.75fr_0.8fr_1.35fr_1.3fr]">
           <div className="col-span-2 lg:col-span-1">
             <img src="/brand/logo-knockout.png" alt="Cater Tots" className="h-14 w-auto" />
@@ -30,14 +30,13 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div data-testid="footer-order">
-            <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Order</h4>
+          {/* The site takes no orders: these two go to the app. */}
+          <div data-testid="footer-parents">
+            <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Parents</h4>
             <ul className="mt-5 space-y-3 text-sm">
               <li><a href={ORDER_SITE.signIn} className="hover:text-white transition-colors" data-testid="footer-sign-in">Sign In</a></li>
               <li><a href={ORDER_SITE.register} className="hover:text-white transition-colors" data-testid="footer-register">Register</a></li>
               <li><Link to="/menus?category=emergency-meal" className="hover:text-white transition-colors">Emergency Meal</Link></li>
-              <li><Link to="/family-trays" className="hover:text-white transition-colors">Family Trays</Link></li>
-              <li><Link to="/birthday-treat" className="hover:text-white transition-colors">Birthday Treat</Link></li>
             </ul>
           </div>
 

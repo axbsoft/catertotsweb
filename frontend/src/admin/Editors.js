@@ -1,4 +1,4 @@
-// The four content editors: Menu, News, FAQ and Ordering info.
+// The four content editors: Menu, News, FAQ and Emergency meal.
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import Markdown from "../components/Markdown";
@@ -235,77 +235,31 @@ export function FaqEditor() {
   );
 }
 
-// ----------------------------------------------------------- Order pages ----
-const lines = (text) => text.split("\n").map((s) => s.trim()).filter(Boolean);
-
-export function OrderPagesEditor() {
-  const doc = useDoc("order_pages");
+// --------------------------------------------------------- Emergency meal ----
+// What the Emergency Meal tab on the Menus page says. Information only: the meal,
+// like everything else, is ordered in the app.
+export function EmergencyEditor() {
+  const doc = useDoc("emergency");
   if (!doc.data) return <p className="text-stone-500">{doc.message?.text || "Loading…"}</p>;
-  const { emergency: em, family_trays: ft, birthday: bd } = doc.data;
-  const set = (section, patch) => doc.change((d) => ({ ...d, [section]: { ...d[section], ...patch } }));
-  const num = (v) => (v === "" ? 0 : Number(v));
-  const Card = ({ title, on, onToggle, children }) => (
-    <section className="rounded-2xl border border-stone-200 bg-white p-5">
-      <div className="mb-4 flex items-center gap-3">
-        <h2 className="flex-1 text-lg font-black text-stone-900">{title}</h2>
-        <label className="flex items-center gap-2 text-sm font-semibold text-stone-700"><input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} /> Show on the website</label>
-      </div>
-      {children}
-    </section>
-  );
-
+  const em = doc.data;
+  const set = (patch) => doc.change((d) => ({ ...d, ...patch }));
   return (
-    <div className="space-y-5" data-testid="order-pages-editor">
-      <Notice tone="info">These are shown on the website for information. Nothing is ordered or paid for here — each one sends parents to the app to order.</Notice>
-      <SaveBar doc={doc} what="ordering info" />
-      {Card({ title: "Emergency meal (a tab on the Menus page)", on: em.enabled, onToggle: (v) => set("emergency", { enabled: v }), children: (
+    <div className="space-y-5" data-testid="emergency-editor">
+      <SaveBar doc={doc} what="emergency meal" />
+      <section className="rounded-2xl border border-stone-200 bg-white p-5">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="flex-1 text-lg font-black text-stone-900">Emergency meal</h2>
+          <label className="flex items-center gap-2 text-sm font-semibold text-stone-700"><input type="checkbox" checked={em.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Show on the Menus page</label>
+        </div>
+        <p className="mb-4 text-sm text-stone-600">This is the Emergency Meal tab on the Menus page. Parents order it in the app — the website only describes it.</p>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Labeled label="Price per meal ($)"><input type="number" step="0.01" min="0" className={inputCls} value={em.price} onChange={(e) => set("emergency", { price: num(e.target.value) })} data-testid="emergency-price" /></Labeled>
-          <Labeled label="This month's vegetarian entrée"><input className={inputCls} value={em.vegetarian_option} onChange={(e) => set("emergency", { vegetarian_option: e.target.value })} /></Labeled>
-          <Labeled label="This month's non-vegetarian entrée"><input className={inputCls} value={em.non_vegetarian_option} onChange={(e) => set("emergency", { non_vegetarian_option: e.target.value })} /></Labeled>
-          <Labeled label="When it can be ordered" hint="Leave empty to use the usual wording." className="sm:col-span-3"><textarea rows={3} className={inputCls} placeholder={EMERGENCY_WINDOW} value={em.ordering_window || ""} onChange={(e) => set("emergency", { ordering_window: e.target.value })} data-testid="emergency-window-input" /></Labeled>
-          <Labeled label="Extra note (optional)" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={em.note} onChange={(e) => set("emergency", { note: e.target.value })} /></Labeled>
+          <Labeled label="Price per meal ($)"><input type="number" step="0.01" min="0" className={inputCls} value={em.price} onChange={(e) => set({ price: e.target.value === "" ? 0 : Number(e.target.value) })} data-testid="emergency-price" /></Labeled>
+          <Labeled label="This month's vegetarian entrée"><input className={inputCls} value={em.vegetarian_option} onChange={(e) => set({ vegetarian_option: e.target.value })} /></Labeled>
+          <Labeled label="This month's non-vegetarian entrée"><input className={inputCls} value={em.non_vegetarian_option} onChange={(e) => set({ non_vegetarian_option: e.target.value })} /></Labeled>
+          <Labeled label="When it can be ordered" hint="Leave empty to use the usual wording." className="sm:col-span-3"><textarea rows={3} className={inputCls} placeholder={EMERGENCY_WINDOW} value={em.ordering_window || ""} onChange={(e) => set({ ordering_window: e.target.value })} data-testid="emergency-window-input" /></Labeled>
+          <Labeled label="Extra note (optional)" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={em.note} onChange={(e) => set({ note: e.target.value })} /></Labeled>
         </div>
-      ) })}
-      {Card({ title: "Family trays", on: ft.enabled, onToggle: (v) => set("family_trays", { enabled: v }), children: (
-        <div className="space-y-4">
-          <Labeled label="Price per tray ($)" className="max-w-[12rem]"><input type="number" step="0.01" min="0" className={inputCls} value={ft.price} onChange={(e) => set("family_trays", { price: num(e.target.value) })} /></Labeled>
-          <div>
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-stone-500">This week's menu — one tray option per line</span>
-            <div className="grid gap-3 sm:grid-cols-5">
-              {ft.days.map((d, i) => (
-                <Labeled key={d.day} label={d.day}><textarea rows={4} className={inputCls} value={d.options.join("\n")} onChange={(e) => set("family_trays", { days: ft.days.map((x, k) => (k === i ? { ...x, options: e.target.value.split("\n") } : x)) })} onBlur={(e) => set("family_trays", { days: ft.days.map((x, k) => (k === i ? { ...x, options: lines(e.target.value) } : x)) })} /></Labeled>
-              ))}
-            </div>
-          </div>
-          <Labeled label="Extra note on the page (optional)"><textarea rows={2} className={inputCls} value={ft.note} onChange={(e) => set("family_trays", { note: e.target.value })} /></Labeled>
-        </div>
-      ) })}
-      {Card({ title: "Birthday treats", on: bd.enabled, onToggle: (v) => set("birthday", { enabled: v }), children: (
-        <div className="space-y-4">
-          <Labeled label="Schools that have opted in — one per line"><textarea rows={4} className={inputCls} value={bd.schools.join("\n")} onChange={(e) => set("birthday", { schools: e.target.value.split("\n") })} onBlur={(e) => set("birthday", { schools: lines(e.target.value) })} /></Labeled>
-          <div>
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-stone-500">Treats</span>
-            <div className="space-y-2">
-              {bd.products.map((p, i) => {
-                const patch = (x) => set("birthday", { products: bd.products.map((q, k) => (k === i ? { ...q, ...x } : q)) });
-                return (
-                  <div key={i} className="grid items-center gap-2 rounded-xl border border-stone-200 p-2 sm:grid-cols-[2fr_6rem_2fr_2fr_auto_auto]">
-                    <input className={inputCls} aria-label="Treat name" value={p.name} onChange={(e) => patch({ name: e.target.value })} />
-                    <input className={inputCls} aria-label="Price" type="number" step="0.01" min="0" value={p.price} onChange={(e) => patch({ price: num(e.target.value) })} />
-                    <input className={inputCls} aria-label="Flavors, comma separated" placeholder="Flavors, comma separated" value={p.flavors.join(", ")} onChange={(e) => patch({ flavors: e.target.value.split(",").map((s) => s.trimStart()) })} onBlur={(e) => patch({ flavors: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
-                    <input className={inputCls} aria-label="Note" placeholder="Note, e.g. Gluten free" value={p.note} onChange={(e) => patch({ note: e.target.value })} />
-                    <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-stone-700"><input type="checkbox" checked={p.available} onChange={(e) => patch({ available: e.target.checked })} /> Available</label>
-                    <button className={`${iconBtn} hover:!text-red-600`} title="Delete" onClick={() => set("birthday", { products: bd.products.filter((_, k) => k !== i) })}><Trash2 className="h-4 w-4" /></button>
-                  </div>
-                );
-              })}
-            </div>
-            <button className={`${btnGhost} mt-2`} onClick={() => set("birthday", { products: [...bd.products, { name: "New treat", price: 0, note: "", flavors: [], available: false }] })}><Plus className="h-4 w-4" /> Add a treat</button>
-          </div>
-          <Labeled label="Extra note on the page (optional)"><textarea rows={2} className={inputCls} value={bd.note} onChange={(e) => set("birthday", { note: e.target.value })} /></Labeled>
-        </div>
-      ) })}
+      </section>
     </div>
   );
 }

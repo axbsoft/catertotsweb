@@ -75,6 +75,15 @@ def test_menu_round_trip_and_edit_conflict(api, auth):
     assert api.put("/api/admin/content/menu", headers=auth, json={"data": MENU, "version": 1}).json()["version"] == 2
 
 
+def test_emergency_meal_details_round_trip(api, auth):
+    meal = {"enabled": True, "price": 9.5, "vegetarian_option": "Mac & Cheese", "non_vegetarian_option": "Chicken Caesar Salad",
+            "ordering_window": "Order by 11:30pm the night before.", "note": ""}
+    assert api.put("/api/admin/content/emergency", headers=auth, json={"data": meal, "version": 0}).status_code == 200
+    assert api.get("/api/content/emergency").json()["data"]["price"] == 9.5
+    # The order pages the site once had are gone.
+    assert api.get("/api/content/order_pages").status_code == 404
+
+
 def test_malformed_content_is_rejected(api, auth):
     assert api.put("/api/admin/content/menu", headers=auth, json={"data": {"categories": [{"id": "Bad Id!", "name": "x"}]}, "version": 0}).status_code == 422
     assert api.put("/api/admin/content/nope", headers=auth, json={"data": {}, "version": 0}).status_code == 404

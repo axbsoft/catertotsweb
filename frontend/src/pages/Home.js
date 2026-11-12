@@ -18,7 +18,7 @@ const INGREDIENT_ICONS = [Leaf, ShieldCheck, HeartHandshake, Salad];
 
 export default function Home() {
   useSeo("", "Healthy school lunch delivery and onsite cafeteria management across Orange County since 2001. Kid-tested, dietitian-approved meals made fresh every day.");
-  const emergency = useContent("order_pages").emergency;
+  const emergency = useContent("emergency");
   return (
     <div data-testid="page-home">
       {/* HERO */}
@@ -81,7 +81,7 @@ export default function Home() {
             <div>
               <h3 className="font-display text-lg font-bold text-stone-900">Forgot to order lunch?</h3>
               <p className="mt-1 text-sm text-stone-600">
-                Emergency meals are available at <strong>{money(emergency.price)}/meal</strong> — order any time from 9:01 AM until 11:30 PM the day prior to service.
+                Emergency meals are available at <strong>{money(emergency.price)}/meal</strong> — order in the app any time from 9:01 AM until 11:30 PM the day prior to service.
               </p>
               <Link to="/menus?category=emergency-meal" className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-red hover:underline" data-testid="emergency-banner-link">
                 See the emergency meal <ArrowRight className="h-4 w-4" />

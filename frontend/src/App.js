@@ -10,7 +10,6 @@ import Contact from "./pages/Contact";
 import Faq from "./pages/Faq";
 import Terms from "./pages/Terms";
 import { NewsList, NewsPost } from "./pages/News";
-import { FamilyTrays, BirthdayTreat } from "./pages/OrderPages";
 import NotFound from "./pages/NotFound";
 import { legacyTarget } from "./lib/legacy";
 import { ORDER_SITE } from "./lib/site";
@@ -35,7 +34,7 @@ function Fallback() {
     if (target?.external) window.location.replace(ORDER_SITE[target.external]);
   }, [target]);
   if (target?.to) return <Navigate to={target.to} replace />;
-  if (target?.external) return <div className="container-x py-32 text-center text-stone-500">Taking you to the ordering site…</div>;
+  if (target?.external) return <div className="container-x py-32 text-center text-stone-500">Taking you to the app…</div>;
   return <NotFound />;
 }
 
@@ -55,8 +54,6 @@ function Site() {
           <Route path="/news" element={<NewsList />} />
           <Route path="/news/:slug" element={<NewsPost />} />
           <Route path="/emergency-lunch" element={<Navigate to="/menus?category=emergency-meal" replace />} />
-          <Route path="/family-trays" element={<FamilyTrays />} />
-          <Route path="/birthday-treat" element={<BirthdayTreat />} />
           <Route path="*" element={<Fallback />} />
         </Routes>
       </main>

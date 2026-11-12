@@ -6,7 +6,6 @@
 export const LEGACY_REDIRECTS = {
   "/emergency-order-page": "/menus?category=emergency-meal",
   "/emergency-order-page-2": "/menus?category=emergency-meal",
-  "/birthday-treat-2": "/birthday-treat",
   "/announcements": "/news",
   "/category/news": "/news",
   "/entrees": "/menus",
@@ -26,8 +25,12 @@ export const LEGACY_REDIRECTS = {
   "/welcomehope": "/news/welcomehope",
 };
 
-// Old pages that belonged to the ordering system, not this site.
+// Pages for ordering. This site takes no orders -- all ordering is in the app --
+// so these addresses go there.
 export const LEGACY_EXTERNAL = {
+  "/family-trays": "signIn",
+  "/birthday-treat": "signIn",
+  "/birthday-treat-2": "signIn",
   "/sign-in": "signIn",
   "/my-account": "signIn",
   "/order-page": "signIn",

@@ -27,11 +27,6 @@
       "permanent": true
     },
     {
-      "source": "/birthday-treat-2",
-      "destination": "/birthday-treat",
-      "permanent": true
-    },
-    {
       "source": "/announcements",
       "destination": "/news",
       "permanent": true
@@ -120,6 +115,21 @@
       "source": "/meal_category/:slug*",
       "destination": "/menus",
       "permanent": true
+    },
+    {
+      "source": "/family-trays",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/birthday-treat",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
+    },
+    {
+      "source": "/birthday-treat-2",
+      "destination": "https://orders.catertots.com/login.aspx",
+      "permanent": false
     },
     {
       "source": "/sign-in",

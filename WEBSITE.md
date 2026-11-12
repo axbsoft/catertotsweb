@@ -21,7 +21,7 @@ passcode, set `ADMIN_PASSCODE` on the host; that also signs everyone out.
 | Menu | Categories and dishes: names, descriptions, tags, photos, order, hide/show. |
 | News | Posts on `/news`: write, add a cover photo, publish or keep as a draft. |
 | FAQ | The questions on `/faq`, for parents and for schools. |
-| Ordering info | Emergency meal price, this month's entrées and when it can be ordered; family tray price and weekly menu; birthday treat schools and products. Each can be hidden. |
+| Emergency meal | The Emergency Meal tab on the Menus page: price, this month's entrées and when it can be ordered. It can be hidden. |
 
 Until a section is saved for the first time the website shows the content built
 into it, so the site is complete from the first deploy. Saving a section takes it
@@ -30,11 +30,13 @@ over. Changes appear on the website as soon as they are saved.
 ## Ordering
 
 **All ordering is in the app. This website takes no orders and no payments.**
-Sign In, Register and every "Order in the app" button use the two addresses in
-`frontend/src/lib/site.js` (`ORDER_SITE`); change them there when the app moves.
+There are no order pages and no order forms. Sign In and Register go to the app,
+using the two addresses in `frontend/src/lib/site.js` (`ORDER_SITE`); change them
+there when the app moves.
 
-The emergency meal is a tab on the Menus page (`/menus?category=emergency-meal`).
-Family Trays and Birthday Treat are pages that describe what is offered.
+The one thing the site describes is the emergency meal, as a tab on the Menus
+page (`/menus?category=emergency-meal`): what it is, what it costs and when it
+can be ordered, with a button to the app.
 
 ## Logos of the standards and associations
 

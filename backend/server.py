@@ -1,7 +1,7 @@
 """Cater Tots marketing site — API.
 
-Public:   content the site reads (menu, FAQs, ordering information, news), uploaded
-          images, and the contact form. The site takes no orders: ordering is in
+Public:   content the site reads (menu, FAQs, the emergency meal's details, news),
+          uploaded images, and the contact form. The site takes no orders: ordering is in
           the app.
 Staff:    everything under /admin — enter the passcode, edit the content above,
           read the inbox.
@@ -175,7 +175,7 @@ async def me(_: dict = Depends(staff)):
 
 # ------------------------------------------------------- editable content ----
 # Three documents hold the content staff edit as a whole: the menu, the FAQs and
-# the ordering information. Each is saved in one piece with a version number, so two people
+# the emergency meal's details. Each is saved in one piece with a version number, so two people
 # editing at once can't silently overwrite each other — the second save is refused
 # and asked to reload.
 class Dish(BaseModel):
@@ -207,7 +207,9 @@ class FaqDoc(BaseModel):
     items: List[Faq] = Field(max_length=200)
 
 
-class EmergencyPage(BaseModel):
+class EmergencyMeal(BaseModel):
+    """What the Menus page says about the emergency meal. It is information only:
+    like everything else, the meal is ordered in the app."""
     enabled: bool = True
     price: float = Field(ge=0, le=500)
     vegetarian_option: str = Field(default="", max_length=120)
@@ -216,40 +218,7 @@ class EmergencyPage(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-class TrayDay(BaseModel):
-    day: str = Field(max_length=20)
-    options: List[str] = Field(default_factory=list, max_length=12)
-
-
-class FamilyTraysPage(BaseModel):
-    enabled: bool = True
-    price: float = Field(ge=0, le=2000)
-    days: List[TrayDay] = Field(default_factory=list, max_length=7)
-    note: str = Field(default="", max_length=1000)
-
-
-class TreatProduct(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    price: float = Field(ge=0, le=2000)
-    note: str = Field(default="", max_length=200)
-    flavors: List[str] = Field(default_factory=list, max_length=12)
-    available: bool = True
-
-
-class BirthdayPage(BaseModel):
-    enabled: bool = True
-    schools: List[str] = Field(default_factory=list, max_length=200)
-    products: List[TreatProduct] = Field(default_factory=list, max_length=40)
-    note: str = Field(default="", max_length=1000)
-
-
-class OrderPagesDoc(BaseModel):
-    emergency: EmergencyPage
-    family_trays: FamilyTraysPage
-    birthday: BirthdayPage
-
-
-CONTENT_MODELS = {"menu": MenuDoc, "faqs": FaqDoc, "order_pages": OrderPagesDoc}
+CONTENT_MODELS = {"menu": MenuDoc, "faqs": FaqDoc, "emergency": EmergencyMeal}
 
 
 @api.get("/content/{key}")

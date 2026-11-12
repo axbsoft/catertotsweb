@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, Inbox as InboxIcon, LogOut, Trash2, Undo2 } from "lucide-react";
 import { api, getToken, setToken } from "../lib/api";
-import { FaqEditor, MenuEditor, NewsEditor, OrderPagesEditor } from "./Editors";
+import { EmergencyEditor, FaqEditor, MenuEditor, NewsEditor } from "./Editors";
 import { Labeled, Notice, btnDanger, btnGhost, btnPrimary, inputCls } from "./ui";
 
 const when = (isoStr) => (isoStr ? new Date(isoStr).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
@@ -113,7 +113,7 @@ export default function Admin() {
   if (!user) return <Login onDone={setUser} />;
 
   const tabs = [
-    ["inbox", openCount ? `Inbox (${openCount})` : "Inbox"], ["menu", "Menu"], ["news", "News"], ["faq", "FAQ"], ["orders", "Ordering info"],
+    ["inbox", openCount ? `Inbox (${openCount})` : "Inbox"], ["menu", "Menu"], ["news", "News"], ["faq", "FAQ"], ["emergency", "Emergency meal"],
   ];
   const signOut = () => { setToken(""); setUser(false); };
 
@@ -144,7 +144,7 @@ export default function Admin() {
         {tab === "menu" && <MenuEditor />}
         {tab === "news" && <NewsEditor />}
         {tab === "faq" && <FaqEditor />}
-        {tab === "orders" && <OrderPagesEditor />}
+        {tab === "emergency" && <EmergencyEditor />}
       </main>
     </div>
   );

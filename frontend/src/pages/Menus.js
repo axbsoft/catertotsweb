@@ -76,7 +76,7 @@ export default function Menus() {
   // The chosen category lives in the address (/menus?category=sides) so it can be
   // linked to, and so the previous site's category pages have somewhere to land.
   const [params, setParams] = useSearchParams();
-  const emergency = useContent("order_pages").emergency;
+  const emergency = useContent("emergency");
   const onEmergency = emergency.enabled && params.get("category") === EMERGENCY;
   const category = MENU_CATEGORIES.find((c) => c.id === params.get("category")) || MENU_CATEGORIES[0];
   const active = onEmergency ? EMERGENCY : category ? category.id : "";
