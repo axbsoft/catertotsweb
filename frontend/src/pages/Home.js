@@ -174,19 +174,17 @@ export default function Home() {
         </div>
 
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {FAVORITES.map((f, i) => (
+          {FAVORITES.map((f) => (
             <div
               key={f.name}
-              className={`group card overflow-hidden shadow-sm transition-transform duration-200 hover:-translate-y-1.5 hover:shadow-soft ${
-                i === 0 ? "lg:col-span-2 lg:row-span-1" : ""
-              }`}
+              className="group card overflow-hidden shadow-sm transition-transform duration-200 hover:-translate-y-1.5 hover:shadow-soft"
               data-testid="favorite-card"
             >
               <div className="relative overflow-hidden">
                 <img
                   src={f.img}
                   alt={f.name}
-                  className={`w-full object-cover transition-transform duration-500 group-hover:scale-105 ${i === 0 ? "h-56" : "h-48"}`}
+                  className={`w-full object-cover transition-transform duration-500 group-hover:scale-105 h-56`}
                 />
                 <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-greenDark shadow-sticker">
                   {f.tag}

@@ -34,3 +34,5 @@ Build a website for Cater Tots. Reference: catertots github repo for UI/design (
 - P1: Admin view to read contact submissions.
 - P2: Emergency Order & Announcements pages; add basic input validation (EmailStr) + spam protection (captcha/rate limit) on /api/contact.
 - P2: Tighten CORS origins for production; store created_at as native datetime.
+
+- 2026-06: Home "Kid Approved" favorites now 6 equal-size cards (3x2 grid), added Taco Bowl with Chicken.

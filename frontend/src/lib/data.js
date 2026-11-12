@@ -9,12 +9,6 @@ export const IMAGES = {
     "https://images.unsplash.com/photo-1656414270935-1dbf52b3bbca?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwyfHxoZWFsdGh5JTIwc2Nob29sJTIwbHVuY2glMjBraWRzJTIwY2FmZXRlcmlhfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
   produceTable:
     "https://images.unsplash.com/photo-1523755292440-3a72acfa3c24?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwyfHxmcmVzaCUyMHZlZ2V0YWJsZXMlMjBmcnVpdCUyMHByb2R1Y2UlMjBmYXJtfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
-  tomatoes:
-    "https://images.unsplash.com/photo-1568581789190-ae90a7da930b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwzfHxmcmVzaCUyMHZlZ2V0YWJsZXMlMjBmcnVpdCUyMHByb2R1Y2UlMjBmYXJtfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
-  colorfulPlate:
-    "https://images.unsplash.com/photo-1670164745517-5b41d4660613?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzl8MHwxfHNlYXJjaHw0fHxraWRzJTIwaGVhbHRoeSUyMGZvb2QlMjBwbGF0ZSUyMGNvbG9yZnVsfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
-  fruitPlate:
-    "https://images.unsplash.com/photo-1684160244466-b89ef03b7638?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzl8MHwxfHNlYXJjaHwxfHxraWRzJTIwaGVhbHRoeSUyMGZvb2QlMjBwbGF0ZSUyMGNvbG9yZnVsfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
   dietitian:
     "https://images.unsplash.com/photo-1675270882554-ab6817fb44f3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzZ8MHwxfHNlYXJjaHwyfHxmZW1hbGUlMjBudXRyaXRpb25pc3QlMjBkaWV0aXRpYW4lMjBwb3J0cmFpdHxlbnwwfHx8fDE3OTA2NDI2MDN8MA&ixlib=rb-4.1.0&q=85",
 };
@@ -46,11 +40,12 @@ export const INGREDIENT_HIGHLIGHTS = [
 ];
 
 export const FAVORITES = [
-  { name: "Macaroni & Cheese", tag: "Comfort Classic", desc: "Perfect pasta coated in a wholesome blend of real American and cheddar cheeses.", img: IMAGES.colorfulPlate },
-  { name: "Spaghetti & Cheesy Beef Meatballs", tag: "Protein Rich", desc: "White-wheat spaghetti topped with scratch marinara and tender cheesy meatballs.", img: IMAGES.bentoTray },
-  { name: "Teriyaki Chicken Bowl", tag: "Crowd Favorite", desc: "Grilled chicken breast over fluffy steamed rice with signature teriyaki sauce.", img: IMAGES.fruitPlate },
-  { name: "Cheese Quesadilla & Rice", tag: "Vegetarian", desc: "Warm flour tortilla layered with melted Monterey Jack & cheddar with seasoned rice.", img: IMAGES.kidEating },
-  { name: "BBQ Chicken Sliders", tag: "Kid Classic", desc: "Boneless chicken tossed in savory BBQ sauce on soft, fresh slider rolls.", img: IMAGES.colorfulPlate },
+  { name: "Macaroni & Cheese", tag: "Comfort Classic", desc: "Perfect pasta coated in a wholesome blend of real American and cheddar cheeses.", img: "/menu/tetrazzini.png" },
+  { name: "Teriyaki Chicken Bowl", tag: "Crowd Favorite", desc: "Grilled chicken breast over fluffy steamed rice with signature teriyaki sauce.", img: "/menu/teriyaki-chicken-bowl.png" },
+  { name: "Swedish Meatballs & Mash", tag: "Hearty Warmth", desc: "Savory beef meatballs in mild gravy over creamy real mashed potatoes.", img: "/menu/swedish-meatballs.png" },
+  { name: "Turkey Cheddar Slider", tag: "Deli Fresh", desc: "Lean roast turkey breast with mild cheddar on a soft brioche slider bun.", img: "/menu/turkey-cheddar-slider.jpg" },
+  { name: "Western BBQ Chicken Salad", tag: "Kid Classic", desc: "Crisp greens, grilled chicken, sweet corn, black beans, and a BBQ drizzle.", img: "/menu/western-bbq-chicken-salad.jpg" },
+  { name: "Taco Bowl with Chicken", tag: "High Protein", desc: "Grilled diced chicken, mild salsa, sweet corn, and rice with cheddar cheese.", img: "/menu/taco-bowl-chicken.png" },
 ];
 
 export const CERTIFICATIONS = [
@@ -66,14 +61,13 @@ export const MENU_CATEGORIES = [
     name: "Hot Entrees",
     badge: "Warm & Satisfying",
     items: [
-      { name: "Macaroni & Cheese", diet: "Kid Favorite", desc: "Tender elbow macaroni smothered in real cheddar and American cheese sauce." },
-      { name: "Spaghetti with Beef Meatballs", diet: "Classic Comfort", desc: "White-wheat pasta with house marinara and juicy cheesy beef meatballs." },
-      { name: "Teriyaki Chicken Rice Bowl", diet: "Parent Recommended", desc: "Charbroiled chicken glazed in authentic teriyaki sauce over steamed white rice." },
-      { name: "Cheese Quesadilla & Spanish Rice", diet: "Vegetarian", desc: "Golden griddled flour tortilla stuffed with melted Jack and cheddar cheeses." },
-      { name: "BBQ Chicken Sliders", diet: "Crowd Pleaser", desc: "Pulled lean chicken tossed with sweet BBQ sauce on soft bakery slider buns." },
-      { name: "Swedish Meatballs & Mashed Potatoes", diet: "Hearty Warmth", desc: "Savory beef meatballs in mild gravy over creamy real mashed potatoes." },
-      { name: "Cheese Tortellini in Garlic Oil", diet: "Vegetarian", desc: "Three-cheese pasta tossed with crumbled feta, sweet garlic, and baby spinach." },
-      { name: "Chicken Fiesta Taco Bowl", diet: "High Protein", desc: "Grilled diced chicken, mild salsa, sweet corn, and brown rice with cheddar." },
+      { name: "Teriyaki Chicken Bowl", diet: "Parent Recommended", desc: "Charbroiled chicken glazed in authentic teriyaki sauce over steamed white rice.", img: "/menu/teriyaki-chicken-bowl.png" },
+      { name: "Tetrazzini", diet: "Kid Favorite", desc: "Creamy baked pasta with tender chicken and a blend of melted cheeses.", img: "/menu/tetrazzini.png" },
+      { name: "Tortellini, Feta & Garlic", diet: "Vegetarian", desc: "Three-cheese tortellini tossed with crumbled feta, sweet garlic, and olive oil.", img: "/menu/tortellini-feta-garlic.png" },
+      { name: "Taco Bowl with Chicken", diet: "High Protein", desc: "Grilled diced chicken, mild salsa, sweet corn, and rice with cheddar cheese.", img: "/menu/taco-bowl-chicken.png" },
+      { name: "Sweet Chilli Meatballs", diet: "Crowd Pleaser", desc: "Tender beef meatballs glazed in a mild, sweet chilli sauce over rice.", img: "/menu/sweet-chilli-meatballs.png" },
+      { name: "Sweet & Sour Meatballs", diet: "Classic Comfort", desc: "Juicy meatballs in a tangy sweet-and-sour sauce with pineapple.", img: "/menu/sweet-sour-meatballs.png" },
+      { name: "Swedish Meatballs & Mashed Potatoes", diet: "Hearty Warmth", desc: "Savory beef meatballs in mild gravy over creamy real mashed potatoes.", img: "/menu/swedish-meatballs.png" },
     ],
   },
   {
@@ -81,12 +75,13 @@ export const MENU_CATEGORIES = [
     name: "Soups & Salads",
     badge: "Crisp & Garden Fresh",
     items: [
-      { name: "Western BBQ Chicken Salad", diet: "High Protein", desc: "Crisp greens, grilled chicken, sweet corn, black beans, and BBQ drizzle." },
-      { name: "Veggie Cobb Salad", diet: "Vegetarian", desc: "Hard-boiled egg, diced tomato, cucumber, and cheddar over romaine." },
-      { name: "Hearty Vegetable Soup", diet: "Vegetarian", desc: "Simmered carrots, celery, green beans, and peas in a garden vegetable broth." },
-      { name: "Tomato Basil Bisque", diet: "Vegetarian", desc: "Smooth vine-ripened tomato soup paired with whole grain croutons." },
-      { name: "Taco Beef Soup", diet: "High Protein", desc: "Lean seasoned ground beef, pinto beans, sweet peppers, and Mexican herbs." },
-      { name: "Southwest Chicken Salad", diet: "Signature Salad", desc: "Tender chicken breast with bell peppers, corn, and light ranch dressing." },
+      { name: "Western BBQ Chicken Salad", diet: "High Protein", desc: "Crisp greens, grilled chicken, sweet corn, black beans, and BBQ drizzle.", img: "/menu/western-bbq-chicken-salad.jpg" },
+      { name: "Veggie Cobb Salad", diet: "Vegetarian", desc: "Hard-boiled egg, diced tomato, cucumber, and cheddar over romaine.", img: "/menu/veggie-cobb-salad.jpg" },
+      { name: "Vegetable Soup", diet: "Vegetarian", desc: "Simmered carrots, celery, green beans, and peas in a garden vegetable broth.", img: "/menu/vegetable-soup.png" },
+      { name: "Vegetable Pasta Salad", diet: "Vegetarian", desc: "Chilled pasta with crisp seasonal vegetables and a light herb dressing.", img: "/menu/vegetable-pasta-salad.jpg" },
+      { name: "Taco Salad", diet: "Vegetarian", desc: "Crunchy greens, beans, corn, and cheddar with mild salsa and tortilla strips.", img: "/menu/taco-salad.png" },
+      { name: "Taco Beef Soup", diet: "High Protein", desc: "Lean seasoned ground beef, pinto beans, sweet peppers, and Mexican herbs.", img: "/menu/taco-beef-soup.jpg" },
+      { name: "Southwest Chicken Salad", diet: "Signature Salad", desc: "Tender chicken breast with bell peppers, corn, and light ranch dressing.", img: "/menu/southwest-chicken-salad.jpg" },
     ],
   },
   {
@@ -94,12 +89,14 @@ export const MENU_CATEGORIES = [
     name: "Sandwiches & Wraps",
     badge: "Handcrafted Daily",
     items: [
-      { name: "Turkey & Cheddar Slider", diet: "Deli Fresh", desc: "Lean roast turkey breast with mild cheddar on a soft brioche slider bun." },
-      { name: "Veggie Confetti Bagel", diet: "Vegetarian", desc: "Fresh bagel with whipped cream cheese, carrots, cucumber, and sweet peppers." },
-      { name: "Classic Turkey Breast Sub", diet: "Lean Protein", desc: "Oven-roasted turkey, lettuce, and provolone on a fresh French mini baguette." },
-      { name: "Garden Vegetable Wrap", diet: "Vegetarian", desc: "Crisp greens, cucumbers, carrots, and house hummus in a whole wheat tortilla." },
-      { name: "Chicken Salad Sub", diet: "House Recipe", desc: "All-white meat chicken salad with crisp celery on a soft hoagie roll." },
-      { name: "Warm Chicken Gyro Pita", diet: "Mediterranean", desc: "Seasoned chicken, diced tomatoes, and tzatziki folded into soft pita bread." },
+      { name: "Turkey Cheddar Slider", diet: "Deli Fresh", desc: "Lean roast turkey breast with mild cheddar on a soft brioche slider bun.", img: "/menu/turkey-cheddar-slider.jpg" },
+      { name: "Veggie Confetti Bagel", diet: "Vegetarian", desc: "Fresh bagel with whipped cream cheese, carrots, cucumber, and sweet peppers.", img: "/menu/veggie-confetti-bagel.png" },
+      { name: "Vegetable Wrap", diet: "Vegetarian", desc: "Crisp greens, cucumbers, carrots, and house hummus in a whole wheat tortilla.", img: "/menu/vegetable-wrap.png" },
+      { name: "Turkey Bagel", diet: "Lean Protein", desc: "Sliced oven-roasted turkey and provolone layered on a fresh bagel.", img: "/menu/turkey-bagel.png" },
+      { name: "Turkey Sub", diet: "Lean Protein", desc: "Oven-roasted turkey, lettuce, and provolone on a fresh French mini baguette.", img: "/menu/turkey-sub.png" },
+      { name: "Chicken Salad Sub", diet: "House Recipe", desc: "All-white meat chicken salad with crisp celery on a soft hoagie roll.", img: "/menu/chicken-salad-sub.jpg" },
+      { name: "Veggie & Cheese Bagel", diet: "Vegetarian", desc: "Toasted bagel with cream cheese and layers of crunchy fresh vegetables.", img: "/menu/veggie-cheese-bagel.jpg" },
+      { name: "Chicken Gyro", diet: "Mediterranean", desc: "Seasoned chicken, diced tomatoes, and tzatziki folded into soft pita bread.", img: "/menu/chicken-gyro.jpg" },
     ],
   },
   {
@@ -107,12 +104,13 @@ export const MENU_CATEGORIES = [
     name: "Cold Entrees",
     badge: "Grab-and-Go",
     items: [
-      { name: "Two Cheese Cracker Stacker", diet: "Kid Bento", desc: "Sharp cheddar and Monterey Jack slices with whole grain crunchy crackers." },
-      { name: "Pepperoni & Cheese Stacker", diet: "High Energy", desc: "All-beef pepperoni, Colby-Jack cubes, and artisan sea salt crackers." },
-      { name: "Vanilla Yogurt & Granola", diet: "Calcium Rich", desc: "Smooth low-fat vanilla yogurt with crunchy rolled oats and raisins." },
-      { name: "Black Bean & Corn Salsa", diet: "Vegetarian", desc: "Zesty mild bean and corn relish served with crispy baked tortilla chips." },
-      { name: "Creamy Hummus with Pita", diet: "Plant Powered", desc: "Silky chickpea dip with whole wheat pita triangles and baby carrot sticks." },
-      { name: "Bruschetta with Tapenade", diet: "Italian Inspired", desc: "Toasted mini French bread with freshly chopped tomato and basil tapenade." },
+      { name: "Two Cheese Cracker Stacker", diet: "Kid Bento", desc: "Sharp cheddar and Monterey Jack slices with whole grain crunchy crackers.", img: "/menu/two-cheese-cracker-stacker.jpg" },
+      { name: "Pepperoni & Cheese Stacker", diet: "High Energy", desc: "All-beef pepperoni, Colby-Jack cubes, and artisan sea salt crackers.", img: "/menu/pepperoni-cheese-stacker.jpg" },
+      { name: "Vanilla Yogurt & Granola", diet: "Calcium Rich", desc: "Smooth low-fat vanilla yogurt with crunchy rolled oats and raisins.", img: "/menu/vanilla-yogurt-granola.jpg" },
+      { name: "Black Bean & Corn Salsa with Chips", diet: "Vegetarian", desc: "Zesty mild bean and corn relish served with crispy baked tortilla chips.", img: "/menu/black-bean-corn-salsa.jpg" },
+      { name: "Hummus with Pita", diet: "Plant Powered", desc: "Silky chickpea dip with whole wheat pita triangles and baby carrot sticks.", img: "/menu/hummus-pita.jpg" },
+      { name: "Parmesan Bread with Marinara", diet: "Italian Inspired", desc: "Warm parmesan bread served with a cup of rich marinara for dipping.", img: "/menu/parmesan-bread-marinara.jpg" },
+      { name: "Bruschetta with Tomato Tapenade", diet: "Italian Inspired", desc: "Toasted mini French bread with freshly chopped tomato and basil tapenade.", img: "/menu/bruschetta-tapenade.jpg" },
     ],
   },
   {
@@ -120,12 +118,14 @@ export const MENU_CATEGORIES = [
     name: "Fresh Sides",
     badge: "Local Produce Daily",
     items: [
-      { name: "California Fruit Medley", diet: "Seasonal", desc: "Bite-sized cantaloupe, honeydew, strawberries, and pineapple." },
-      { name: "Seedless Sweet Grapes", diet: "Antioxidants", desc: "Chilled red and green California grapes, rinsed and stemmed." },
-      { name: "Valencia Orange Slices", diet: "Vitamin C", desc: "Sweet, juicy local California orange wedges." },
-      { name: "Steamed Broccoli Florets", diet: "Immunity", desc: "Tender bright green broccoli florets steamed fresh daily." },
-      { name: "Celery & Carrot Sticks", diet: "Crunchy Fiber", desc: "Chilled farm celery and rainbow carrot sticks with light ranch dip." },
-      { name: "Garden Veggie Medley", diet: "Color Spectrum", desc: "Sliced cucumbers, baby tomatoes, and sugar snap peas." },
+      { name: "Fruit Medley", diet: "Seasonal", desc: "Bite-sized cantaloupe, honeydew, strawberries, and pineapple.", img: "/menu/fruit-medley.jpg" },
+      { name: "Grapes", diet: "Antioxidants", desc: "Chilled red and green California grapes, rinsed and stemmed.", img: "/menu/grapes.jpg" },
+      { name: "Fresh Melon", diet: "Hydrating", desc: "Sweet, juicy slices of ripe seasonal California melon.", img: "/menu/fresh-melon.jpg" },
+      { name: "Orange Slices", diet: "Vitamin C", desc: "Sweet, juicy local California orange wedges.", img: "/menu/orange-slices.jpg" },
+      { name: "Broccoli Florets", diet: "Immunity", desc: "Tender bright green broccoli florets steamed fresh daily.", img: "/menu/broccoli-florets.jpg" },
+      { name: "Celery Sticks", diet: "Crunchy Fiber", desc: "Chilled farm celery sticks served with a light ranch dip.", img: "/menu/celery-sticks.jpg" },
+      { name: "Fresh Veggie Medley", diet: "Color Spectrum", desc: "Sliced cucumbers, baby tomatoes, carrots, and sugar snap peas.", img: "/menu/fresh-veggie-medley.jpg" },
+      { name: "Cinnamon Toast Crunch", diet: "Kid Treat", desc: "A wholesome crunchy cinnamon side kids look forward to.", img: "/menu/cinnamon-toast-crunch.jpg" },
     ],
   },
   {
@@ -133,11 +133,13 @@ export const MENU_CATEGORIES = [
     name: "Hormone-Free Drinks",
     badge: "Clean Hydration",
     items: [
-      { name: "Organic Lowfat White Milk", diet: "rBST Free", desc: "Grade A California organic milk packed with vitamin D and calcium." },
-      { name: "Organic Chocolate Milk", diet: "Kid Favorite", desc: "Rich, creamy lowfat cocoa milk without high-fructose corn syrup." },
-      { name: "100% Organic Apple Juice", diet: "No Added Sugar", desc: "Cold-pressed pure organic apple juice boxes." },
-      { name: "Pure Spring Bottled Water", diet: "Zero Calories", desc: "Eco-friendly natural spring water bottle (12 oz)." },
-      { name: "100% Orange Juice", diet: "Fresh Citrus", desc: "Natural calcium-fortified pure orange juice." },
+      { name: "Organic Lowfat Milk", diet: "rBST Free", desc: "Grade A California organic milk packed with vitamin D and calcium.", img: "/menu/organic-milk.jpg" },
+      { name: "Organic Chocolate Milk", diet: "Kid Favorite", desc: "Rich, creamy lowfat cocoa milk without high-fructose corn syrup.", img: "/menu/organic-chocolate-milk.jpg" },
+      { name: "Organic Apple Juice", diet: "No Added Sugar", desc: "Cold-pressed pure organic apple juice boxes.", img: "/menu/organic-apple-juice.jpg" },
+      { name: "Bottled Water", diet: "Zero Calories", desc: "Eco-friendly natural spring water bottle.", img: "/menu/bottled-water.png" },
+      { name: "Milk", diet: "Calcium Rich", desc: "Classic cold lowfat white milk — a lunchtime staple.", img: "/menu/milk.png" },
+      { name: "Chocolate Milk", diet: "Kid Favorite", desc: "Creamy chocolate milk kids love alongside any entree.", img: "/menu/chocolate-milk.jpg" },
+      { name: "Apple Juice", diet: "Fresh Fruit", desc: "Crisp, naturally sweet apple juice in a kid-friendly box.", img: "/menu/apple-juice.png" },
     ],
   },
 ];

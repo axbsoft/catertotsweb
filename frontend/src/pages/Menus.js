@@ -53,17 +53,25 @@ export default function Menus() {
           {category.items.map((item, i) => (
             <div
               key={item.name}
-              className="card p-6 shadow-sm transition-transform duration-150 hover:-translate-y-1 hover:shadow-soft animate-fade-up"
+              className="group card overflow-hidden shadow-sm transition-transform duration-150 hover:-translate-y-1 hover:shadow-soft animate-fade-up"
               style={{ animationDelay: `${i * 40}ms` }}
               data-testid="menu-item-card"
             >
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="font-display text-lg font-bold text-stone-900">{item.name}</h3>
+              <div className="relative overflow-hidden bg-brand-cream">
+                <img
+                  src={item.img}
+                  alt={item.name}
+                  loading="lazy"
+                  className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-red shadow-sticker">
+                  {item.diet}
+                </span>
               </div>
-              <span className="mt-2 inline-block rounded-full bg-brand-red/10 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-red">
-                {item.diet}
-              </span>
-              <p className="mt-3 text-sm leading-relaxed text-stone-600">{item.desc}</p>
+              <div className="p-5">
+                <h3 className="font-display text-lg font-bold text-stone-900">{item.name}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600">{item.desc}</p>
+              </div>
             </div>
           ))}
         </div>
