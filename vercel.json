@@ -1,15 +1,19 @@
 {
-  "buildCommand": "vite build",
-  "outputDirectory": "dist",
-  "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ],
-  "functions": {
-    "api/menu/extract-calendar.ts": { "maxDuration": 60 },
-    "api/menu/extract.ts": { "maxDuration": 60 },
-    "api/menu/nutrition.ts": { "maxDuration": 60 },
-    "api/menu/photo.ts": { "maxDuration": 60 }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend",
+      "framework": "create-react-app"
+    },
+    "backend": {
+      "root": "backend",
+      "framework": "fastapi"
+    }
   },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -20,18 +24,5 @@
         { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
       ]
     }
-  ],
-  "crons": [
-    { "path": "/api/cron/run", "schedule": "0 20 * * *" },
-    { "path": "/api/cron/delivery-geofence", "schedule": "*/10 13-23 * * *" },
-    { "path": "/api/cron/print?pass=preorder", "schedule": "0 17 * * *" },
-    { "path": "/api/cron/print?pass=morning", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/digest?job=evening", "schedule": "0 * * * *" },
-    { "path": "/api/cron/digest?job=morning", "schedule": "0 * * * *" },
-    { "path": "/api/cron/digest?job=weekly", "schedule": "0 * * * *" },
-    { "path": "/api/cron/due", "schedule": "0 * * * *" },
-    { "path": "/api/cron/contact-sync", "schedule": "30 6 * * *" },
-    { "path": "/api/cron/track-snapshot", "schedule": "30 3 * * *" },
-    { "path": "/api/quickbooks/auto-sync", "schedule": "0 7 * * *" }
   ]
 }

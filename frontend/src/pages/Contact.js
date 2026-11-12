@@ -5,7 +5,11 @@ import { Phone, Mail, MapPin, Clock, Send, CheckCircle2, Loader2 } from "lucide-
 import { PageHero } from "../components/Shared";
 import { BRAND, FAQS } from "../lib/data";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+// The API lives on the same domain as the site (/api/...), so the default is a
+// relative path and nothing needs configuring. REACT_APP_BACKEND_URL is honoured
+// when it is set -- the preview environment serves the backend from another origin
+// -- but when it was unset this used to build the literal URL "undefined/api".
+const API = `${process.env.REACT_APP_BACKEND_URL || ""}/api`;
 
 const INQUIRY_TYPES = [
   "Parent Lunch Ordering Question",

@@ -29,3 +29,6 @@ credentials.json
 *.pem
 *.key
 .credentials
+
+# Create React App output (frontend/build)
+build
