@@ -44,12 +44,20 @@ The home page's "How it works" section shows three screenshots of the app
 (`frontend/public/app/`). They were taken with sample data — a made-up family
 and school — and show no prices. Replace the files to update them.
 
-## Food and brands on the home page
+## Artwork on the home page
 
-"What's on the tray" shows a spread of our own dish photos and the brands on our
-menu, using our own product photos. The lists are at the top of
-`frontend/src/components/GoodStuff.js`. Only list a brand that is actually
-served, and remove it there if it stops being served.
+Three pictures in `frontend/public/art/` are stand-ins until a designer makes the
+final artwork. Each was assembled from our own menu photos and mascot; replace a
+file, keeping its name, to change it.
+
+| File | Where it shows |
+| --- | --- |
+| `tray-strip.webp` | "What's on the tray": the wide spread of dishes and brand products. |
+| `mascot-tray.webp` | "Who we are": the mascot with a lunch. |
+| `savings.webp` | "Tots Club meal plan": the picture behind the 10% and 15% stickers. The stickers and the wording are in `frontend/src/components/Savings.js`. |
+
+Only show food and brands that are actually served, and keep the percentages the
+same as the plans in the app.
 
 ## Logos of the standards and associations
 

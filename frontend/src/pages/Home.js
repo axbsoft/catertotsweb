@@ -11,6 +11,7 @@ import { AudienceCTAs, FaqPreview } from "../components/HomeSections";
 import Standards from "../components/Standards";
 import AppShowcase from "../components/AppShowcase";
 import GoodStuff from "../components/GoodStuff";
+import Savings from "../components/Savings";
 import { useContent } from "../lib/content";
 import { money } from "../lib/site";
 import { useSeo } from "../lib/seo";
@@ -111,8 +112,10 @@ export default function Home() {
       <section className="container-x py-20 lg:py-28">
         <div className="grid gap-14 lg:grid-cols-2 lg:items-center">
           <div className="relative order-2 lg:order-1">
-            <img src={IMAGES.bentoTray} alt="Fresh compartmentalized school lunch" className="w-full rounded-5xl border-4 border-white object-cover shadow-soft" />
-            <div className="absolute -bottom-6 right-6 rounded-3xl bg-brand-green px-5 py-4 text-white shadow-soft">
+            {/* Our mascot with a lunch: assembled from our own photos, a stand-in until
+                a designer makes the final artwork (public/art/mascot-tray.webp). */}
+            <img src="/art/mascot-tray.webp" alt="Too, the Cater Tots chef, with a salad, fresh melon and organic milk" width="900" height="1060" loading="lazy" decoding="async" className="mx-auto h-auto w-full max-w-md" />
+            <div className="absolute bottom-2 right-2 rounded-3xl bg-brand-green px-5 py-4 text-white shadow-soft sm:right-8">
               <p className="font-display text-3xl font-black leading-none">24+</p>
               <p className="text-xs font-semibold uppercase tracking-widest">Years serving OC kids</p>
             </div>
@@ -218,6 +221,8 @@ export default function Home() {
         </div>
       </section>
 
+
+      <Savings />
 
       {/* DIETITIAN TEASER */}
       <section className="container-x pb-20 lg:pb-28">
