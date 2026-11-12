@@ -44,20 +44,20 @@ The home page's "How it works" section shows three screenshots of the app
 (`frontend/public/app/`). They were taken with sample data — a made-up family
 and school — and show no prices. Replace the files to update them.
 
-## Artwork on the home page
+## Before launch: replace the placeholder pictures
 
-Three pictures in `frontend/public/art/` are stand-ins until a designer makes the
-final artwork. Each was assembled from our own menu photos and mascot; replace a
-file, keeping its name, to change it.
+Two pictures on the home page are **not ours**. They come from another company's
+website and stand in, at the owner's request, until a designer makes Cater Tots'
+own. They show that company's food and brands, and it owns them, so they must be
+replaced before the site goes live on catertots.com. Each shows a small
+"Placeholder image" tag.
 
-| File | Where it shows |
-| --- | --- |
-| `tray-strip.webp` | "What's on the tray": the wide spread of dishes and brand products. |
-| `mascot-tray.webp` | "Who we are": the mascot with a lunch. |
-| `savings.webp` | "Tots Club meal plan": the picture behind the 10% and 15% stickers. The stickers and the wording are in `frontend/src/components/Savings.js`. |
+| File in `frontend/public/art/` | Where it shows | When replacing |
+| --- | --- | --- |
+| `placeholder-strip.webp` | "What's on the tray" | Remove `<PlaceholderTag>` in `components/GoodStuff.js`. |
+| `placeholder-savings.webp` | "Tots Club meal plan" | Remove `<PlaceholderTag>` in `components/Savings.js`. Its 5% / 10% / 15% stickers are the other company's offers; ours are 10% and 15%. |
 
-Only show food and brands that are actually served, and keep the percentages the
-same as the plans in the app.
+`mascot-tray.webp` ("Who we are") is ours: our mascot with our own menu photos.
 
 ## Logos of the standards and associations
 

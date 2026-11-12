@@ -1,11 +1,10 @@
-// "What's on the tray": one wide picture of our own dishes, sides and the brand
-// products on our menu, running edge to edge.
+// "What's on the tray": one wide picture of food and brand products, edge to edge.
 //
-// The picture (public/art/tray-strip.webp) is assembled from Cater Tots' own menu
-// photos, cut out from their backgrounds. It is a stand-in until a designer makes
-// the final artwork: replace that one file to change it. Only show food and brands
-// that are actually served.
+// PLACEHOLDER: the picture is from another company's website, used at the owner's
+// request until a designer makes our own. Replace public/art/placeholder-strip.webp
+// before launch (see WEBSITE.md) and remove the tag below.
 import React from "react";
+import PlaceholderTag from "./Placeholder";
 
 export default function GoodStuff() {
   return (
@@ -22,10 +21,10 @@ export default function GoodStuff() {
       </div>
       {/* Wider than a phone on purpose, and centred: small screens see the middle of
           the spread at a readable size instead of the whole of it shrunk. */}
-      <div className="mt-8 flex justify-center overflow-hidden" data-testid="good-stuff-spread">
-        <img src="/art/tray-strip.webp" width="2880" height="700" loading="lazy" decoding="async"
-          alt="Cater Tots lunches, fresh fruit and vegetables, with Horizon Organic milk, Honest Kids juice and Cinnamon Toast Crunch"
+      <div className="relative mt-8 flex justify-center overflow-hidden" data-testid="good-stuff-spread">
+        <img src="/art/placeholder-strip.webp" width="1920" height="392" loading="lazy" decoding="async" alt=""
           className="h-auto w-[1100px] max-w-none shrink-0 sm:w-[1400px] xl:w-full xl:max-w-[1920px]" />
+        <PlaceholderTag className="bottom-2 right-3" />
       </div>
     </section>
   );

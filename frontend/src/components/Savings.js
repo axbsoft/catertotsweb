@@ -1,28 +1,16 @@
-// The meal plan, with the savings shown as stickers on a picture of our food.
+// The meal plan, beside a picture of food with savings stickers.
 //
 // Like everything else, the plan is bought in the app; this only describes it. The
-// two percentages are the app's own (semester and annual plans) -- change them here
-// if the plans change. The picture (public/art/savings.webp) is assembled from our
-// own menu photos and is a stand-in until a designer makes the final artwork.
+// two percentages in the list are the app's own (semester and annual plans).
+//
+// PLACEHOLDER: the picture is from another company's website, used at the owner's
+// request until a designer makes our own -- its stickers (5%, 10%, 15%) are that
+// company's offers, not ours. Replace public/art/placeholder-savings.webp before
+// launch (see WEBSITE.md) and remove the tag below.
 import React from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { ORDER_SITE } from "../lib/site";
-
-// A sticker: a circle with a scalloped edge.
-function Sticker({ children, className = "" }) {
-  const points = Array.from({ length: 28 }, (_, i) => {
-    const r = i % 2 ? 44 : 50, a = (i / 28) * Math.PI * 2;
-    return `${50 + r * Math.cos(a)},${50 + r * Math.sin(a)}`;
-  }).join(" ");
-  return (
-    <span className={`absolute grid place-items-center ${className}`}>
-      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full drop-shadow-md" aria-hidden="true">
-        <polygon points={points} fill="#FFC83D" stroke="#FFC83D" strokeWidth="5" strokeLinejoin="round" />
-      </svg>
-      <span className="relative text-center font-display font-black uppercase leading-[0.95] text-stone-900">{children}</span>
-    </span>
-  );
-}
+import PlaceholderTag from "./Placeholder";
 
 const POINTS = [
   "A full lunch — entrée, two sides and a drink — every day you order",
@@ -35,9 +23,8 @@ export default function Savings() {
     <section className="container-x pb-20 lg:pb-28" data-testid="savings">
       <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
         <div className="relative mx-auto w-full max-w-xl">
-          <img src="/art/savings.webp" alt="" width="1100" height="820" loading="lazy" decoding="async" className="h-auto w-full" />
-          <Sticker className="left-[38%] top-[2%] h-[21%] w-[16%] -rotate-6 text-[clamp(0.6rem,2.1vw,1.05rem)]">10%<br />off</Sticker>
-          <Sticker className="right-[3%] top-[30%] h-[30%] w-[22%] rotate-6 text-[clamp(0.8rem,3vw,1.5rem)]">15%<br />off</Sticker>
+          <img src="/art/placeholder-savings.webp" alt="" width="484" height="350" loading="lazy" decoding="async" className="h-auto w-full" />
+          <PlaceholderTag className="bottom-1 left-1/2 -translate-x-1/2" />
         </div>
         <div>
           <p className="eyebrow">Tots Club meal plan</p>
