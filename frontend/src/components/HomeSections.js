@@ -25,6 +25,7 @@ export function Testimonials() {
           </figure>
         ))}
       </div>
+      <p className="mt-10 text-xs text-stone-400" data-testid="testimonials-sample-note">Sample testimonials shown for illustration.</p>
     </section>
   );
 }

@@ -37,3 +37,4 @@ Build a website for Cater Tots. Reference: catertots github repo for UI/design (
 
 - 2026-06: Home "Kid Approved" favorites now 6 equal-size cards (3x2 grid), added Taco Bowl with Chicken.
 - 2026-06: Menu photos converted to 800px WebP (24MB -> 1.9MB total), lazy loading + async decoding on Home and Menus cards.
+- 2026-06: Home: Testimonials (SAMPLE quotes, labelled), School/Parent CTA cards -> /contact?for=school|parent, FAQ preview (6 Qs, shared FaqAccordion). Contact: Parent/School toggle pre-selected via ?for=, audience saved (backend Literal parent|school). Tested iteration_2: 100%.

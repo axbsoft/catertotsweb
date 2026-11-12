@@ -1,0 +1,25 @@
+{
+  "summary": "Tested new Home sections (Testimonials, Audience CTAs, FAQ preview) and Contact audience pre-selection/toggle + backend audience validation. Backend 8/8 pytest pass (audience parent/school persisted to db.contact_submissions, default parent, invalid values 'teacher','School','',null,1 -> 422). Frontend: all 26 checks passed — 3 testimonial cards, school/parent CTA cards, CTA buttons navigate to /contact?for=school|parent with correct aria-checked, inquiry select and field label; toggle switches selection + inquiry; UI submit POSTs audience='school' and shows success banner; home FAQ 6 items, single-open accordion works, contact link -> /contact; contact FAQ works; regression: 6 equal favorite cards (389x356), /menus 10 imgs (7 webp) none broken, no horizontal overflow at 390px on 5 pages.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home - Testimonials", "issues": ["Requirement says testimonials are 'clearly-labelled SAMPLE text', but the rendered UI has no 'Sample' label anywhere; only a code comment in data.js. Visitors would read them as real quotes. Add a visible label (e.g. a small 'Sample testimonials' note) or confirm with the user."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_contact_audience.py", "/app/backend/tests/test_api.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": ["Add a visible SAMPLE label to the Testimonials section (testimonials-section) so it matches the user's choice"],
+  "critical_code_review_comments": [
+    "Contact.js reads ?for= only in the useState initializer. If you're already on /contact and go to /contact?for=school, the selection won't update because the component doesn't remount. Nothing in the UI triggers this today, but a useEffect on params would fix it.",
+    "The school-field placeholder 'St. Anne School, Laguna Niguel' stays the same for both audiences. Parent mode could use a child-name placeholder.",
+    "Older notes from iteration 1 still apply: email is not validated as EmailStr, and CORS uses a wildcard with credentials."
+  ],
+  "updated_files": ["/app/backend/tests/test_contact_audience.py (new)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A - public site",
+  "seed_data_creation": "None. All TEST_ contact submissions (API and UI) were deleted by id.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Audience tests are in backend/tests/test_contact_audience.py. FaqAccordion testIds: home uses 'home-faq-toggle/answer-{i}', contact uses 'faq-list-toggle/answer-{i}'. Item 0 is open by default and only one item opens at a time."
+}
