@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Leaf, ShieldCheck, HeartHandshake, Salad,
-  Truck, ChefHat, Sun, AlarmClock, ClipboardList,
+  Truck, ChefHat, Sun, AlarmClock, Megaphone,
 } from "lucide-react";
 import {
   IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES,
@@ -32,6 +32,8 @@ function Wave({ className = "" }) {
 export default function Home() {
   useSeo("", "Healthy school lunch delivery and onsite cafeteria management across Orange County since 2001. Kid-tested, dietitian-approved meals made fresh every day.");
   const emergency = useContent("emergency");
+  const notice = useContent("notice");
+  const showNotice = notice.enabled && (notice.title || notice.text);
   return (
     <div data-testid="page-home">
       {/* HERO */}
@@ -86,7 +88,7 @@ export default function Home() {
 
       {/* CALLOUT STRIP */}
       <section className="container-x -mt-2">
-        <div className="grid gap-5 md:grid-cols-2" data-stagger>
+        <div className={`grid gap-5 ${showNotice ? "md:grid-cols-2" : ""}`} data-stagger>
           <div className="card flex items-start gap-4 p-6 shadow-sm" data-testid="emergency-banner-alert">
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-red/10 text-brand-red">
               <AlarmClock className="h-6 w-6 animate-wiggle" />
@@ -101,17 +103,22 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <div className="card flex items-start gap-4 p-6 shadow-sm">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-green/10 text-brand-green">
-              <ClipboardList className="h-6 w-6" />
+          {/* The notice: staff change it through the year, or switch it off, in the
+              back end. It is not written here, so it cannot go out of date. */}
+          {showNotice && (
+            <div className="card flex items-start gap-4 p-6 shadow-sm" data-testid="home-notice">
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-green/10 text-brand-green">
+                <Megaphone className="h-6 w-6" />
+              </div>
+              <div>
+                {notice.title && <h3 className="font-display text-lg font-bold text-stone-900">{notice.title}</h3>}
+                {notice.text && <p className="mt-1 text-sm text-stone-600">{notice.text}</p>}
+                {notice.link_label && notice.link_url && (/^\/(?![/\\])/.test(notice.link_url)
+                  ? <Link to={notice.link_url} className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-green hover:underline" data-testid="home-notice-link">{notice.link_label} <ArrowRight className="h-4 w-4" /></Link>
+                  : <a href={notice.link_url} className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-green hover:underline" data-testid="home-notice-link">{notice.link_label} <ArrowRight className="h-4 w-4" /></a>)}
+              </div>
             </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-stone-900">Welcome back to school!</h3>
-              <p className="mt-1 text-sm text-stone-600">
-                We're excited to be part of another year of your journey. Reach out anytime with menu comments and suggestions.
-              </p>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 

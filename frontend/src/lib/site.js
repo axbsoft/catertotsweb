@@ -27,4 +27,14 @@ export const EMERGENCY_DEFAULT = {
   note: "",
 };
 
+// The notice card on the home page until staff change it at /admin → Home notice.
+// Deliberately not tied to a time of year.
+export const NOTICE_DEFAULT = {
+  enabled: true,
+  title: "We'd love to hear from you",
+  text: "Tell us what your child loved, or what you'd like to see on the menu. Comments and suggestions are welcome all year.",
+  link_label: "Contact us",
+  link_url: "/contact",
+};
+
 export const money = (n) => `$${Number(n || 0).toFixed(2)}`;

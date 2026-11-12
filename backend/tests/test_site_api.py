@@ -84,6 +84,19 @@ def test_emergency_meal_details_round_trip(api, auth):
     assert api.get("/api/content/order_pages").status_code == 404
 
 
+def test_home_notice_can_be_changed_hidden_and_only_links_safely(api, auth):
+    assert api.get("/api/content/notice").status_code == 404          # nothing saved → the built-in notice shows
+    notice = {"enabled": True, "title": "Closed for winter break", "text": "Back on January 5.", "link_label": "Read more", "link_url": "/news/winter-break"}
+    assert api.put("/api/admin/content/notice", headers=auth, json={"data": notice, "version": 0}).status_code == 200
+    assert api.get("/api/content/notice").json()["data"]["title"] == "Closed for winter break"
+    hidden = {**notice, "enabled": False}
+    assert api.put("/api/admin/content/notice", headers=auth, json={"data": hidden, "version": 1}).json()["data"]["enabled"] is False
+    for bad in ["javascript:alert(1)", "http://insecure.example", "//evil.example", "/\\evil.example", "data:text/html,x", "/news page"]:
+        r = api.put("/api/admin/content/notice", headers=auth, json={"data": {**notice, "link_url": bad}, "version": 2})
+        assert r.status_code == 422, bad
+    assert api.put("/api/admin/content/notice", headers=auth, json={"data": {**notice, "link_url": "https://catertots.com/news"}, "version": 2}).status_code == 200
+
+
 def test_malformed_content_is_rejected(api, auth):
     assert api.put("/api/admin/content/menu", headers=auth, json={"data": {"categories": [{"id": "Bad Id!", "name": "x"}]}, "version": 0}).status_code == 422
     assert api.put("/api/admin/content/nope", headers=auth, json={"data": {}, "version": 0}).status_code == 404

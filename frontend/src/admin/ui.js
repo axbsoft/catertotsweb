@@ -25,7 +25,7 @@ export function Notice({ tone = "info", children }) {
   return <div className={`rounded-xl border px-4 py-3 text-sm ${tones[tone]}`} role={tone === "error" ? "alert" : "status"}>{children}</div>;
 }
 
-// One of the three whole-document sections (menu, FAQs, emergency meal): load it,
+// One of the whole-document sections (menu, FAQs, emergency meal, home notice): load it,
 // edit a local copy, save it back. `version` is what the server last gave us; the
 // server refuses a save made against an older version, so two people editing at
 // once can't silently overwrite each other.

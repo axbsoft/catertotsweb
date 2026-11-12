@@ -1,10 +1,10 @@
-// The four content editors: Menu, News, FAQ and Emergency meal.
+// The content editors: Menu, News, FAQ, Emergency meal and Home notice.
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import Markdown from "../components/Markdown";
 import { api, mediaUrl } from "../lib/api";
 import { SEED_NEWS } from "../lib/content";
-import { EMERGENCY_WINDOW } from "../lib/site";
+import { EMERGENCY_WINDOW, NOTICE_DEFAULT } from "../lib/site";
 import { ImageInput, Labeled, Notice, SaveBar, btnDanger, btnGhost, btnPrimary, inputCls, moved, useDoc } from "./ui";
 
 const iconBtn = "grid h-8 w-8 place-items-center rounded-lg text-stone-500 hover:bg-stone-200 hover:text-stone-900 disabled:opacity-30";
@@ -259,6 +259,37 @@ export function EmergencyEditor() {
           <Labeled label="When it can be ordered" hint="Leave empty to use the usual wording." className="sm:col-span-3"><textarea rows={3} className={inputCls} placeholder={EMERGENCY_WINDOW} value={em.ordering_window || ""} onChange={(e) => set({ ordering_window: e.target.value })} data-testid="emergency-window-input" /></Labeled>
           <Labeled label="Extra note (optional)" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={em.note} onChange={(e) => set({ note: e.target.value })} /></Labeled>
         </div>
+      </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ Home notice ----
+// The notice card near the top of the home page. Change it with the seasons
+// ("Welcome back to school!", "Closed for winter break"), or switch it off.
+export function NoticeEditor() {
+  const doc = useDoc("notice");
+  if (!doc.data) return <p className="text-stone-500">{doc.message?.text || "Loading…"}</p>;
+  const n = doc.data;
+  const set = (patch) => doc.change((d) => ({ ...d, ...patch }));
+  const badLink = n.link_url && !/^(\/|\/[^/\\\s][^\\\s]*|https:\/\/\S+)$/.test(n.link_url);
+  return (
+    <div className="space-y-5" data-testid="notice-editor">
+      <SaveBar doc={doc} what="home notice" />
+      <section className="rounded-2xl border border-stone-200 bg-white p-5">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h2 className="flex-1 text-lg font-black text-stone-900">Home page notice</h2>
+          <label className="flex items-center gap-2 text-sm font-semibold text-stone-700"><input type="checkbox" checked={n.enabled} onChange={(e) => set({ enabled: e.target.checked })} data-testid="notice-enabled" /> Show on the home page</label>
+        </div>
+        <p className="mb-4 text-sm text-stone-600">The card beside "Forgot to order lunch?" near the top of the home page. Use it for whatever is current — a welcome back in August, a holiday closure, a menu change — and switch it off when there is nothing to say.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Labeled label="Heading" className="sm:col-span-2"><input className={inputCls} maxLength={80} value={n.title} onChange={(e) => set({ title: e.target.value })} data-testid="notice-title" /></Labeled>
+          <Labeled label="Message" className="sm:col-span-2"><textarea rows={3} className={inputCls} maxLength={400} value={n.text} onChange={(e) => set({ text: e.target.value })} data-testid="notice-text" /></Labeled>
+          <Labeled label="Link text (optional)" hint='For example "Read more".'><input className={inputCls} maxLength={40} value={n.link_label} onChange={(e) => set({ link_label: e.target.value })} /></Labeled>
+          <Labeled label="Link goes to (optional)" hint="A page on this site, like /news or /contact, or a full address starting with https://"><input className={inputCls} maxLength={300} placeholder="/news" value={n.link_url} onChange={(e) => set({ link_url: e.target.value.trim() })} data-testid="notice-link" /></Labeled>
+        </div>
+        {badLink && <div className="mt-4"><Notice tone="warn">That link won't save: start it with / for a page on this site, or https:// for another website.</Notice></div>}
+        <button className={`${btnGhost} mt-5`} onClick={() => doc.change({ ...NOTICE_DEFAULT })}>Put back the standard notice</button>
       </section>
     </div>
   );

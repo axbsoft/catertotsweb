@@ -22,6 +22,7 @@ passcode, set `ADMIN_PASSCODE` on the host; that also signs everyone out.
 | News | Posts on `/news`: write, add a cover photo, publish or keep as a draft. |
 | FAQ | The questions on `/faq`, for parents and for schools. |
 | Emergency meal | The Emergency Meal tab on the Menus page: price, this month's entrées and when it can be ordered. It can be hidden. |
+| Home notice | The notice card near the top of the home page: heading, message and an optional link. Change it through the year, or switch it off. |
 
 Until a section is saved for the first time the website shows the content built
 into it, so the site is complete from the first deploy. Saving a section takes it

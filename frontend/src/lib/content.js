@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { MENU_CATEGORIES, FAQS } from "./data";
-import { EMERGENCY_DEFAULT } from "./site";
+import { EMERGENCY_DEFAULT, NOTICE_DEFAULT } from "./site";
 import SEED_FAQS from "./seed/faqs.json";
 import SEED_POSTS from "./seed/posts.json";
 
@@ -21,6 +21,7 @@ export const BUILT_IN = {
   menu: { categories: MENU_CATEGORIES },
   faqs: { items: BUILT_IN_FAQS },
   emergency: EMERGENCY_DEFAULT,
+  notice: NOTICE_DEFAULT,
 };
 
 // The last saved version each visitor's browser has seen, so a returning visitor

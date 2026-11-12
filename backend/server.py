@@ -174,8 +174,8 @@ async def me(_: dict = Depends(staff)):
 
 
 # ------------------------------------------------------- editable content ----
-# Three documents hold the content staff edit as a whole: the menu, the FAQs and
-# the emergency meal's details. Each is saved in one piece with a version number, so two people
+# Four documents hold the content staff edit as a whole: the menu, the FAQs, the
+# emergency meal's details and the home page's notice. Each is saved in one piece with a version number, so two people
 # editing at once can't silently overwrite each other — the second save is refused
 # and asked to reload.
 class Dish(BaseModel):
@@ -218,7 +218,21 @@ class EmergencyMeal(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-CONTENT_MODELS = {"menu": MenuDoc, "faqs": FaqDoc, "emergency": EmergencyMeal}
+class HomeNotice(BaseModel):
+    """The notice card near the top of the home page: a seasonal greeting, a
+    closure, a reminder. Staff change it through the year or switch it off."""
+    enabled: bool = True
+    title: str = Field(default="", max_length=80)
+    text: str = Field(default="", max_length=400)
+    link_label: str = Field(default="", max_length=40)
+    # A page on this site ("/news/...") or a full https address. Nothing else, so a
+    # notice can never carry a javascript: or other unsafe link. A second slash or a
+    # backslash straight after the first is refused too: browsers read "//host" and
+    # "/\\host" as another website.
+    link_url: str = Field(default="", max_length=300, pattern=r"^(/|/[^/\\\s][^\\\s]*|https://[^\s]+)?$")
+
+
+CONTENT_MODELS = {"menu": MenuDoc, "faqs": FaqDoc, "emergency": EmergencyMeal, "notice": HomeNotice}
 
 
 @api.get("/content/{key}")
