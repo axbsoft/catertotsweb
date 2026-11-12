@@ -4,8 +4,8 @@
 // engines update their links; this copy makes them work on any host, and catches a
 // trailing slash or a capital letter.
 export const LEGACY_REDIRECTS = {
-  "/emergency-order-page": "/emergency-lunch",
-  "/emergency-order-page-2": "/emergency-lunch",
+  "/emergency-order-page": "/menus?category=emergency-meal",
+  "/emergency-order-page-2": "/menus?category=emergency-meal",
   "/birthday-treat-2": "/birthday-treat",
   "/announcements": "/news",
   "/category/news": "/news",

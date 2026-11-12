@@ -6,9 +6,7 @@ import pytest
 
 os.environ.setdefault("MONGO_URL", "mongodb://unused")
 os.environ.setdefault("DB_NAME", "catertots_test")
-os.environ.setdefault("JWT_SECRET", "test-secret-not-used-anywhere-real")
-os.environ.setdefault("ADMIN_EMAIL", "owner@example.org")
-os.environ.setdefault("ADMIN_PASSWORD", "first-run-password")
+os.environ.setdefault("ADMIN_PASSCODE", "test-passcode")
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 
@@ -26,6 +24,6 @@ def api():
 
 @pytest.fixture()
 def auth(api):
-    r = api.post("/api/admin/login", json={"email": "owner@example.org", "password": "first-run-password"})
+    r = api.post("/api/admin/login", json={"passcode": "test-passcode"})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}

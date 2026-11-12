@@ -2,7 +2,8 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Sparkles, ShieldCheck, Users, MapPin } from "lucide-react";
 import { PageHero } from "../components/Shared";
-import { IMAGES, CERTIFICATIONS, BRAND } from "../lib/data";
+import { StandardsList } from "../components/Standards";
+import { IMAGES, BRAND } from "../lib/data";
 import { useSeo } from "../lib/seo";
 
 const VALUES = [
@@ -107,13 +108,7 @@ export default function About() {
           <h2 className="mt-3 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl">
             Held to the highest nutritional standards
           </h2>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-            {CERTIFICATIONS.map((c) => (
-              <span key={c} className="rounded-full bg-brand-green/8 px-5 py-2.5 text-sm font-bold text-brand-greenDark ring-1 ring-brand-green/15">
-                {c}
-              </span>
-            ))}
-          </div>
+          <StandardsList className="mt-8" />
           <Link to="/contact" className="btn-primary mt-10">
             Partner with us <ArrowRight className="h-5 w-5" />
           </Link>

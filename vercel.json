@@ -13,12 +13,17 @@
   "redirects": [
     {
       "source": "/emergency-order-page",
-      "destination": "/emergency-lunch",
+      "destination": "/menus?category=emergency-meal",
       "permanent": true
     },
     {
       "source": "/emergency-order-page-2",
-      "destination": "/emergency-lunch",
+      "destination": "/menus?category=emergency-meal",
+      "permanent": true
+    },
+    {
+      "source": "/emergency-lunch",
+      "destination": "/menus?category=emergency-meal",
       "permanent": true
     },
     {

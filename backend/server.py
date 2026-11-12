@@ -1,15 +1,15 @@
 """Cater Tots marketing site — API.
 
-Public:   content the site reads (menu, FAQs, order pages, news), uploaded images,
-          and the forms visitors send (contact, emergency lunch / family tray /
-          birthday treat requests).
-Staff:    everything under /admin — sign in, edit the content above, read the inbox,
-          manage staff accounts.
+Public:   content the site reads (menu, FAQs, ordering information, news), uploaded
+          images, and the contact form. The site takes no orders: ordering is in
+          the app.
+Staff:    everything under /admin — enter the passcode, edit the content above,
+          read the inbox.
 
 Settings (environment variables):
-  MONGO_URL, DB_NAME            the database
-  JWT_SECRET                    long random string that signs staff sessions
-  ADMIN_EMAIL, ADMIN_PASSWORD   the first staff account, created on first sign-in
+  MONGO_URL, DB_NAME   the database (DB_NAME defaults to "catertots_site")
+  ADMIN_PASSCODE       optional: replaces the built-in staff passcode
+  JWT_SECRET           optional: key that signs staff sessions
 """
 import base64
 import hashlib
@@ -18,7 +18,6 @@ import io
 import json
 import os
 import re
-import secrets
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
@@ -34,17 +33,21 @@ from pydantic import BaseModel, Field, ValidationError
 load_dotenv()
 
 MONGO_URL = os.environ.get("MONGO_URL")
-DB_NAME = os.environ.get("DB_NAME")
-JWT_SECRET = os.environ.get("JWT_SECRET", "")
-ADMIN_EMAIL = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD") or ""
+DB_NAME = os.environ.get("DB_NAME") or "catertots_site"
+# One shared passcode opens the staff pages. This is a stopgap until staff sign in
+# with their Google accounts; it is short, so sign-in below is rate-limited.
+ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE") or "Tots1"
+# The key that signs staff sessions. The passcode is part of it, so changing the
+# passcode signs everyone out.
+SIGNING_KEY = hashlib.sha256(
+    f"cater-tots-site|{os.environ.get('JWT_SECRET') or MONGO_URL}|{ADMIN_PASSCODE}".encode()).digest()
 SESSION_HOURS = 12
 
 # Connect only when the database is configured. Building the client at import time
-# with a missing DB_NAME raised before the app existed, so on a host where the two
-# variables are not set yet EVERY route failed -- including /health, the one meant
+# with nothing to connect to raised before the app existed, so on a host where the
+# database is not set up yet EVERY route failed -- including /health, the one meant
 # to tell you what is wrong. Now the app always starts and says so plainly.
-client = AsyncIOMotorClient(MONGO_URL) if MONGO_URL and DB_NAME else None
+client = AsyncIOMotorClient(MONGO_URL) if MONGO_URL else None
 db = client[DB_NAME] if client is not None else None
 
 app = FastAPI(title="Cater Tots API")
@@ -59,7 +62,7 @@ def now_iso() -> str:
 def need_db():
     if db is None:
         # Fail loudly rather than pretend something was saved.
-        raise HTTPException(503, "The site is not connected to a database yet (set MONGO_URL and DB_NAME).")
+        raise HTTPException(503, "The site is not connected to a database yet (set MONGO_URL).")
     return db
 
 
@@ -93,145 +96,65 @@ def slugify(text: str) -> str:
 
 
 # -------------------------------------------------------------------- auth ----
-def hash_password(password: str, salt: Optional[bytes] = None) -> str:
-    salt = salt or secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
-    return f"scrypt${salt.hex()}${digest.hex()}"
-
-
-def check_password(password: str, stored: str) -> bool:
-    try:
-        _, salt_hex, digest_hex = stored.split("$")
-        return hmac.compare_digest(hash_password(password, bytes.fromhex(salt_hex)).split("$")[2], digest_hex)
-    except Exception:
-        return False
-
-
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-def make_token(user: dict) -> str:
-    body = _b64(json.dumps({"uid": str(user["_id"]), "exp": int(time.time()) + SESSION_HOURS * 3600}).encode())
-    sig = _b64(hmac.new(JWT_SECRET.encode(), body.encode(), hashlib.sha256).digest())
-    return f"{body}.{sig}"
+def _sign(body: str) -> str:
+    return _b64(hmac.new(SIGNING_KEY, body.encode(), hashlib.sha256).digest())
 
 
-def read_token(token: str) -> Optional[dict]:
+def make_token() -> str:
+    body = _b64(json.dumps({"exp": int(time.time()) + SESSION_HOURS * 3600}).encode())
+    return f"{body}.{_sign(body)}"
+
+
+def token_is_good(token: str) -> bool:
     try:
         body, sig = token.split(".")
-        good = _b64(hmac.new(JWT_SECRET.encode(), body.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(sig, good):
-            return None
-        data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
-        return data if data.get("exp", 0) > time.time() else None
+        if not hmac.compare_digest(sig, _sign(body)):
+            return False
+        return json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))).get("exp", 0) > time.time()
     except Exception:
-        return None
+        return False
 
 
-def public_user(u: dict) -> dict:
-    return {"id": str(u["_id"]), "email": u["email"], "name": u.get("name", ""), "role": u.get("role", "editor")}
+# Everyone who knows the passcode is the same person as far as the site can tell,
+# so changes are recorded as made by "staff".
+STAFF = {"email": "staff"}
 
 
 async def staff(request: Request) -> dict:
-    """Dependency: the signed-in staff member, or 401."""
-    if not JWT_SECRET:
-        raise HTTPException(503, "Staff sign-in is not set up yet (set JWT_SECRET).")
+    """Dependency: lets the request through only with a session from /admin/login."""
     header = request.headers.get("authorization", "")
-    data = read_token(header[7:]) if header.lower().startswith("bearer ") else None
-    if not data:
-        raise HTTPException(401, "Please sign in.")
-    user = await need_db().users.find_one({"_id": oid(data["uid"])})
-    if not user:
-        raise HTTPException(401, "Please sign in.")  # account removed since the token was issued
-    return user
-
-
-async def admin_only(user: dict = Depends(staff)) -> dict:
-    if user.get("role") != "admin":
-        raise HTTPException(403, "Only an administrator can do that.")
-    return user
+    if not (header.lower().startswith("bearer ") and token_is_good(header[7:])):
+        raise HTTPException(401, "Please enter the staff passcode.")
+    return STAFF
 
 
 class LoginIn(BaseModel):
-    email: str = Field(max_length=200)
-    password: str = Field(max_length=200)
+    passcode: str = Field(max_length=200)
 
 
 @api.post("/admin/login")
 async def login(payload: LoginIn, request: Request):
     d = need_db()
-    if not JWT_SECRET:
-        raise HTTPException(503, "Staff sign-in is not set up yet (set JWT_SECRET).")
-    email = payload.email.strip().lower()
-    await throttle(f"login:{client_ip(request)}:{email}", limit=8, window_sec=900)
-
-    user = await d.users.find_one({"email": email})
-    # First sign-in: with no staff accounts yet, the ADMIN_EMAIL / ADMIN_PASSWORD from
-    # the host's settings create the first administrator.
-    if not user and ADMIN_EMAIL and ADMIN_PASSWORD and email == ADMIN_EMAIL \
-            and hmac.compare_digest(payload.password, ADMIN_PASSWORD) and await d.users.count_documents({}) == 0:
-        res = await d.users.insert_one({"email": email, "name": "Administrator", "role": "admin",
-                                        "password": hash_password(payload.password), "created_at": now_iso()})
-        user = await d.users.find_one({"_id": res.inserted_id})
-    if not user or not check_password(payload.password, user.get("password", "")):
-        raise HTTPException(401, "That email and password don't match.")
-    await d.throttle.delete_many({"key": f"login:{client_ip(request)}:{email}"})
-    return {"token": make_token(user), "user": public_user(user)}
+    key = f"login:{client_ip(request)}"
+    await throttle(key, limit=8, window_sec=900)
+    if not hmac.compare_digest(payload.passcode.encode(), ADMIN_PASSCODE.encode()):
+        raise HTTPException(401, "That passcode isn't right.")
+    await d.throttle.delete_many({"key": key})
+    return {"token": make_token()}
 
 
 @api.get("/admin/me")
-async def me(user: dict = Depends(staff)):
-    return public_user(user)
-
-
-class PasswordIn(BaseModel):
-    current: str = Field(max_length=200)
-    new: str = Field(min_length=10, max_length=200)
-
-
-@api.post("/admin/password")
-async def change_password(payload: PasswordIn, user: dict = Depends(staff)):
-    if not check_password(payload.current, user.get("password", "")):
-        raise HTTPException(400, "Your current password isn't right.")
-    await need_db().users.update_one({"_id": user["_id"]}, {"$set": {"password": hash_password(payload.new)}})
-    return {"ok": True}
-
-
-class StaffIn(BaseModel):
-    email: str = Field(max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    name: str = Field(default="", max_length=120)
-    role: Literal["admin", "editor"] = "editor"
-    password: str = Field(min_length=10, max_length=200)
-
-
-@api.get("/admin/users")
-async def list_staff(_: dict = Depends(admin_only)):
-    return [public_user(u) async for u in need_db().users.find().sort("email", 1)]
-
-
-@api.post("/admin/users")
-async def add_staff(payload: StaffIn, _: dict = Depends(admin_only)):
-    d = need_db()
-    email = payload.email.strip().lower()
-    if await d.users.find_one({"email": email}):
-        raise HTTPException(409, "There is already an account with that email.")
-    res = await d.users.insert_one({"email": email, "name": payload.name.strip(), "role": payload.role,
-                                    "password": hash_password(payload.password), "created_at": now_iso()})
-    return public_user(await d.users.find_one({"_id": res.inserted_id}))
-
-
-@api.delete("/admin/users/{user_id}")
-async def remove_staff(user_id: str, me_: dict = Depends(admin_only)):
-    if str(me_["_id"]) == user_id:
-        raise HTTPException(400, "You can't remove your own account.")
-    await need_db().users.delete_one({"_id": oid(user_id)})
+async def me(_: dict = Depends(staff)):
     return {"ok": True}
 
 
 # ------------------------------------------------------- editable content ----
 # Three documents hold the content staff edit as a whole: the menu, the FAQs and
-# the order pages. Each is saved in one piece with a version number, so two people
+# the ordering information. Each is saved in one piece with a version number, so two people
 # editing at once can't silently overwrite each other — the second save is refused
 # and asked to reload.
 class Dish(BaseModel):
@@ -268,6 +191,7 @@ class EmergencyPage(BaseModel):
     price: float = Field(ge=0, le=500)
     vegetarian_option: str = Field(default="", max_length=120)
     non_vegetarian_option: str = Field(default="", max_length=120)
+    ordering_window: str = Field(default="", max_length=600)  # when it can be ordered; blank = the usual wording
     note: str = Field(default="", max_length=1000)
 
 
@@ -511,10 +435,7 @@ async def get_image(media_id: str):
                     headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
-# ------------------------------------------------- forms visitors send us ----
-INBOX_KINDS = ("contact", "emergency", "family_tray", "birthday")
-
-
+# ---------------------------------------------------- the contact form ----
 class ContactCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=3, max_length=200)
@@ -533,48 +454,15 @@ async def create_contact(payload: ContactCreate, request: Request):
         return {"success": True, "id": "", "message": "Thanks! We received your message and will be in touch soon."}
     await throttle(f"form:{client_ip(request)}", limit=8, window_sec=600)
     data = payload.model_dump(exclude={"company"})
-    data.update(kind="contact", handled=False, created_at=now_iso())
+    data.update(handled=False, created_at=now_iso())
     result = await d.contact_submissions.insert_one(data)
     return {"success": True, "id": str(result.inserted_id),
             "message": "Thanks! We received your message and will be in touch soon."}
 
 
-class OrderRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=120)          # parent / family name
-    email: str = Field(default="", max_length=200)
-    phone: str = Field(default="", max_length=40)
-    school: str = Field(min_length=1, max_length=200)
-    service_date: str = Field(default="", max_length=40)
-    # What was asked for, as label -> value, exactly as the page showed it. Kept as
-    # plain text so the inbox reads the way the form did.
-    details: Dict[str, str] = Field(default_factory=dict)
-    estimated_total: float = Field(default=0, ge=0, le=100000)
-    notes: str = Field(default="", max_length=2000)
-    company: str = Field(default="", max_length=200)          # honeypot
-
-
-@api.post("/requests/{kind}")
-async def create_request(kind: str, payload: OrderRequest, request: Request):
-    if kind not in ("emergency", "family_tray", "birthday"):
-        raise HTTPException(404, "Not found.")
-    d = need_db()
-    if payload.company:
-        return {"success": True, "id": ""}
-    if len(payload.details) > 40 or any(len(k) > 120 or len(v) > 500 for k, v in payload.details.items()):
-        raise HTTPException(400, "That request is too long.")
-    if not payload.email and not payload.phone:
-        raise HTTPException(400, "Please give us an email or a phone number so we can confirm your order.")
-    await throttle(f"form:{client_ip(request)}", limit=8, window_sec=600)
-    data = payload.model_dump(exclude={"company"})
-    data.update(kind=kind, handled=False, created_at=now_iso())
-    result = await d.contact_submissions.insert_one(data)
-    return {"success": True, "id": str(result.inserted_id)}
-
-
 def submission_out(s: dict) -> dict:
     out = {k: v for k, v in s.items() if k != "_id"}
     out["id"] = str(s["_id"])
-    out.setdefault("kind", "contact")   # messages saved before the inbox existed
     out.setdefault("handled", False)
     return out
 
@@ -590,9 +478,9 @@ class HandledIn(BaseModel):
 
 
 @api.patch("/admin/inbox/{item_id}")
-async def mark_handled(item_id: str, payload: HandledIn, user: dict = Depends(staff)):
+async def mark_handled(item_id: str, payload: HandledIn, _: dict = Depends(staff)):
     await need_db().contact_submissions.update_one(
-        {"_id": oid(item_id)}, {"$set": {"handled": payload.handled, "handled_by": user["email"], "handled_at": now_iso()}})
+        {"_id": oid(item_id)}, {"$set": {"handled": payload.handled, "handled_at": now_iso()}})
     return {"ok": True}
 
 
@@ -606,8 +494,7 @@ async def delete_submission(item_id: str, _: dict = Depends(staff)):
 @api.get("/health")
 async def health():
     return {"status": "alive", "service": "cater-tots",
-            "database": "configured" if db is not None else "not configured",
-            "staff_sign_in": "configured" if JWT_SECRET else "not configured"}
+            "database": "configured" if db is not None else "not configured"}
 
 
 # Mounted twice on purpose. The site calls /api/contact, and a host can hand this

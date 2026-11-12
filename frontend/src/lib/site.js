@@ -1,7 +1,8 @@
 // Facts about the business that pages share. Menu, FAQs, news and the order pages
 // are editable by staff at /admin; what is here changes rarely.
 
-// Parents order lunches in the existing ordering system.
+// All ordering happens in the app; this site takes no orders or payments. These two
+// addresses are the only place to change when the app moves.
 export const ORDER_SITE = {
   signIn: "https://orders.catertots.com/login.aspx",
   register: "https://orders.catertots.com/addaccount/parent/default.aspx",
@@ -18,15 +19,19 @@ export const DOCS = {
   treatIngredients: "/docs/birthday-treats-selection-ingredients-2019.pdf",
 };
 
-// The three order pages as they stand on the previous site. Staff change prices,
-// this month's options and the school list at /admin → Order pages; these are the
-// values shown until they do.
+// When an emergency meal can be ordered. Staff can reword it at /admin.
+export const EMERGENCY_WINDOW = "Orders need to be placed and paid for anytime between 9:01am until 11:30pm the day prior to service for Tuesday-Friday service days, and between 9:01am Fri until 11:30pm Sunday for a Monday service day.";
+
+// What the site says about the emergency meal, family trays and birthday treats.
+// Staff change prices, this month's options and the school list at
+// /admin → Ordering info; these are the values shown until they do.
 export const ORDER_PAGES_DEFAULT = {
   emergency: {
     enabled: true,
     price: 9,
     vegetarian_option: "Mac & Cheese",
     non_vegetarian_option: "Chicken Caesar Salad",
+    ordering_window: EMERGENCY_WINDOW,
     note: "",
   },
   family_trays: {

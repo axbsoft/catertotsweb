@@ -1,14 +1,74 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Utensils } from "lucide-react";
+import { AlarmClock, ArrowRight, Check, Utensils } from "lucide-react";
 import { PageHero } from "../components/Shared";
 import { IMAGES } from "../lib/data";
 import { useContent } from "../lib/content";
 import { mediaUrl } from "../lib/api";
 import { useSeo } from "../lib/seo";
+import { EMERGENCY_WINDOW, ORDER_SITE, money } from "../lib/site";
+
+// The emergency meal is a tab of its own beside the menu categories.
+const EMERGENCY = "emergency-meal";
+
+function EmergencyMeal({ cfg, dishes }) {
+  // Show the dish's photo when this month's entrée is on the menu. Compared loosely,
+  // so "Mac & Cheese" finds "Macaroni & Cheese".
+  const plain = (s) => (s || "").toLowerCase().replace(/macaroni/g, "mac").replace(/\band\b/g, "").replace(/[^a-z0-9]/g, "");
+  const photo = (name) => dishes.find((d) => plain(d.name) === plain(name))?.img;
+  const entrees = [
+    { kind: "Vegetarian", name: cfg.vegetarian_option },
+    { kind: "Non-vegetarian", name: cfg.non_vegetarian_option },
+  ].filter((e) => e.name);
+  return (
+    <section className="container-x py-12" data-testid="menu-emergency">
+      <div className="grid gap-6 lg:grid-cols-5">
+        <div className="card p-7 shadow-sm sm:p-10 lg:col-span-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-red/10 text-brand-red"><AlarmClock className="h-5 w-5" /></span>
+            <div className="mr-auto">
+              <p className="eyebrow !text-brand-red">Forgot to order?</p>
+              <h2 className="font-display text-2xl font-extrabold text-stone-900 sm:text-3xl">Emergency Meal</h2>
+            </div>
+            <span className="rounded-full bg-brand-red px-4 py-2 font-display text-base font-black text-white" data-testid="emergency-price">{money(cfg.price)} <span className="text-xs font-bold opacity-80">per meal</span></span>
+          </div>
+          <p className="mt-6 text-lg leading-relaxed text-stone-700" data-testid="emergency-window">{cfg.ordering_window || EMERGENCY_WINDOW}</p>
+          <ul className="mt-6 space-y-2.5 text-stone-600">
+            {[
+              "One hot entrée — vegetarian or non-vegetarian — in a regular portion.",
+              "Apples (sliced or whole), carrot sticks and a water.",
+              "Delivered only on days your school has Cater Tots service.",
+            ].map((line) => (
+              <li key={line} className="flex items-start gap-2.5"><Check className="mt-1 h-4 w-4 shrink-0 text-brand-green" />{line}</li>
+            ))}
+          </ul>
+          {cfg.note && <p className="mt-5 rounded-2xl bg-brand-amber/10 p-4 text-sm text-stone-700">{cfg.note}</p>}
+          <a href={ORDER_SITE.signIn} className="btn-red mt-8" data-testid="emergency-order-link">Order in the app <ArrowRight className="h-5 w-5" /></a>
+        </div>
+        <div className="lg:col-span-2">
+          <h3 className="font-display text-lg font-bold text-stone-900">This month's entrées</h3>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-1" data-testid="emergency-entrees">
+            {entrees.map((e) => (
+              <div key={e.kind} className="card flex items-center gap-4 overflow-hidden p-3 shadow-sm">
+                {photo(e.name)
+                  ? <img src={mediaUrl(photo(e.name))} alt="" loading="lazy" className="h-20 w-20 shrink-0 rounded-3xl object-cover" />
+                  : <span className="grid h-20 w-20 shrink-0 place-items-center rounded-3xl bg-brand-lime/25 text-brand-greenDark"><Utensils className="h-7 w-7" /></span>}
+                <div>
+                  <p className="text-xs font-black uppercase tracking-wider text-brand-green">{e.kind}</p>
+                  <p className="mt-0.5 font-display text-lg font-bold leading-snug text-stone-900">{e.name}</p>
+                </div>
+              </div>
+            ))}
+            {entrees.length === 0 && <p className="text-sm text-stone-500">This month's entrées will be posted shortly.</p>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export default function Menus() {
-  useSeo("Menus", "Browse the Cater Tots school lunch menu: hot entrées, soups and salads, sandwiches and wraps, cold entrées, fresh sides and drinks.");
+  useSeo("Menus", "Browse the Cater Tots school lunch menu: hot entrées, soups and salads, sandwiches and wraps, cold entrées, fresh sides and drinks — plus the emergency meal for when you forget to order.");
   // Staff can hide a dish without deleting it; hidden dishes never reach the page.
   const MENU_CATEGORIES = useContent("menu").categories
     .map((c) => ({ ...c, items: c.items.filter((i) => !i.hidden) }))
@@ -16,9 +76,16 @@ export default function Menus() {
   // The chosen category lives in the address (/menus?category=sides) so it can be
   // linked to, and so the previous site's category pages have somewhere to land.
   const [params, setParams] = useSearchParams();
+  const emergency = useContent("order_pages").emergency;
+  const onEmergency = emergency.enabled && params.get("category") === EMERGENCY;
   const category = MENU_CATEGORIES.find((c) => c.id === params.get("category")) || MENU_CATEGORIES[0];
-  const active = category ? category.id : "";
+  const active = onEmergency ? EMERGENCY : category ? category.id : "";
   const setActive = (id) => setParams({ category: id }, { replace: true, preventScrollReset: true });
+  // Arriving from a link to the emergency meal (the home page, the footer): bring
+  // the tabs to the top so the answer is on screen, not below the page header.
+  const tabs = useRef(null);
+  const arrivedOnEmergency = useRef(onEmergency);
+  useEffect(() => { if (arrivedOnEmergency.current) tabs.current?.scrollIntoView({ block: "start" }); }, []);
   if (!category) return <div className="container-x py-24 text-center text-stone-500">Our menu is being updated — please check back shortly.</div>;
 
   return (
@@ -31,14 +98,14 @@ export default function Menus() {
       />
 
       {/* FILTER TABS */}
-      <section className="container-x">
-        <div className="flex flex-wrap justify-center gap-2.5" data-testid="menu-category-filters">
+      <section className="container-x scroll-mt-24" ref={tabs}>
+        <div className="flex flex-wrap justify-center gap-2" data-testid="menu-category-filters">
           {MENU_CATEGORIES.map((c) => (
             <button
               key={c.id}
               onClick={() => setActive(c.id)}
               data-testid={`menu-category-filter-${c.id}`}
-              className={`rounded-full px-5 py-2.5 text-sm font-bold transition-all duration-150 ${
+              className={`rounded-full px-4 py-2.5 text-sm font-bold transition-all duration-150 ${
                 active === c.id
                   ? "bg-brand-green text-white shadow-soft"
                   : "bg-white text-stone-600 ring-1 ring-brand-green/15 hover:ring-brand-green/40"
@@ -47,11 +114,25 @@ export default function Menus() {
               {c.name} <span className="ml-1 text-xs font-black opacity-60">{c.items.length}</span>
             </button>
           ))}
+          {emergency.enabled && (
+            <button
+              onClick={() => setActive(EMERGENCY)}
+              data-testid={`menu-category-filter-${EMERGENCY}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-bold transition-all duration-150 ${
+                active === EMERGENCY
+                  ? "bg-brand-red text-white shadow-soft"
+                  : "bg-white text-brand-red ring-1 ring-brand-red/25 hover:ring-brand-red/50"
+              }`}
+            >
+              <AlarmClock className="h-4 w-4" /> Emergency Meal
+            </button>
+          )}
         </div>
       </section>
 
-      {/* ITEMS */}
-      <section className="container-x py-14">
+      {onEmergency ? <EmergencyMeal cfg={emergency} dishes={MENU_CATEGORIES.flatMap((c) => c.items)} /> : (
+      /* ITEMS */
+      <section className="container-x py-12">
         <div className="mb-8 flex items-center gap-3">
           <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-lime/25 text-brand-greenDark">
             <Utensils className="h-5 w-5" />
@@ -94,6 +175,7 @@ export default function Menus() {
           ))}
         </div>
       </section>
+      )}
 
       {/* MEAL BUILDER NOTE */}
       <section className="container-x pb-8">

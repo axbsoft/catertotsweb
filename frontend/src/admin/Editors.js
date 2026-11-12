@@ -1,9 +1,10 @@
-// The four content editors: Menu, News, FAQ and Order pages.
+// The four content editors: Menu, News, FAQ and Ordering info.
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import Markdown from "../components/Markdown";
 import { api, mediaUrl } from "../lib/api";
 import { SEED_NEWS } from "../lib/content";
+import { EMERGENCY_WINDOW } from "../lib/site";
 import { ImageInput, Labeled, Notice, SaveBar, btnDanger, btnGhost, btnPrimary, inputCls, moved, useDoc } from "./ui";
 
 const iconBtn = "grid h-8 w-8 place-items-center rounded-lg text-stone-500 hover:bg-stone-200 hover:text-stone-900 disabled:opacity-30";
@@ -243,7 +244,7 @@ export function OrderPagesEditor() {
     <section className="rounded-2xl border border-stone-200 bg-white p-5">
       <div className="mb-4 flex items-center gap-3">
         <h2 className="flex-1 text-lg font-black text-stone-900">{title}</h2>
-        <label className="flex items-center gap-2 text-sm font-semibold text-stone-700"><input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} /> Taking requests</label>
+        <label className="flex items-center gap-2 text-sm font-semibold text-stone-700"><input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} /> Show on the website</label>
       </div>
       {children}
     </section>
@@ -251,13 +252,15 @@ export function OrderPagesEditor() {
 
   return (
     <div className="space-y-5" data-testid="order-pages-editor">
-      <SaveBar doc={doc} what="order page settings" />
-      {Card({ title: "Emergency lunch", on: em.enabled, onToggle: (v) => set("emergency", { enabled: v }), children: (
+      <Notice tone="info">These are shown on the website for information. Nothing is ordered or paid for here — each one sends parents to the app to order.</Notice>
+      <SaveBar doc={doc} what="ordering info" />
+      {Card({ title: "Emergency meal (a tab on the Menus page)", on: em.enabled, onToggle: (v) => set("emergency", { enabled: v }), children: (
         <div className="grid gap-4 sm:grid-cols-3">
           <Labeled label="Price per meal ($)"><input type="number" step="0.01" min="0" className={inputCls} value={em.price} onChange={(e) => set("emergency", { price: num(e.target.value) })} data-testid="emergency-price" /></Labeled>
           <Labeled label="This month's vegetarian entrée"><input className={inputCls} value={em.vegetarian_option} onChange={(e) => set("emergency", { vegetarian_option: e.target.value })} /></Labeled>
           <Labeled label="This month's non-vegetarian entrée"><input className={inputCls} value={em.non_vegetarian_option} onChange={(e) => set("emergency", { non_vegetarian_option: e.target.value })} /></Labeled>
-          <Labeled label="Extra note on the page (optional)" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={em.note} onChange={(e) => set("emergency", { note: e.target.value })} /></Labeled>
+          <Labeled label="When it can be ordered" hint="Leave empty to use the usual wording." className="sm:col-span-3"><textarea rows={3} className={inputCls} placeholder={EMERGENCY_WINDOW} value={em.ordering_window || ""} onChange={(e) => set("emergency", { ordering_window: e.target.value })} data-testid="emergency-window-input" /></Labeled>
+          <Labeled label="Extra note (optional)" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={em.note} onChange={(e) => set("emergency", { note: e.target.value })} /></Labeled>
         </div>
       ) })}
       {Card({ title: "Family trays", on: ft.enabled, onToggle: (v) => set("family_trays", { enabled: v }), children: (

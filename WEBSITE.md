@@ -10,14 +10,18 @@ The public website (catertots.com) and its staff back end.
 
 ## What staff can change at `/admin`
 
+`/admin` opens with one shared staff passcode. This is a stopgap until staff sign
+in with their Google accounts. The server checks the passcode and slows down
+repeated wrong guesses (8 tries per 15 minutes from one address). To change the
+passcode, set `ADMIN_PASSCODE` on the host; that also signs everyone out.
+
 | Tab | What it controls |
 | --- | --- |
-| Inbox | Contact messages and order requests (emergency lunch, family trays, birthday treats). Mark each done. **Nobody is emailed — check it through the day.** |
+| Inbox | Messages from the Contact page. Mark each done. **Nobody is emailed — check it through the day.** |
 | Menu | Categories and dishes: names, descriptions, tags, photos, order, hide/show. |
 | News | Posts on `/news`: write, add a cover photo, publish or keep as a draft. |
 | FAQ | The questions on `/faq`, for parents and for schools. |
-| Order pages | Emergency lunch price and this month's entrées; family tray price and weekly menu; birthday treat schools and products. Each page can be switched off. |
-| Staff | Add or remove staff accounts (administrators only). |
+| Ordering info | Emergency meal price, this month's entrées and when it can be ordered; family tray price and weekly menu; birthday treat schools and products. Each can be hidden. |
 
 Until a section is saved for the first time the website shows the content built
 into it, so the site is complete from the first deploy. Saving a section takes it
@@ -25,13 +29,19 @@ over. Changes appear on the website as soon as they are saved.
 
 ## Ordering
 
-Parents order lunches in the existing ordering system; **Sign In** and
-**Register** link to `orders.catertots.com` (`frontend/src/lib/site.js`).
+**All ordering is in the app. This website takes no orders and no payments.**
+Sign In, Register and every "Order in the app" button use the two addresses in
+`frontend/src/lib/site.js` (`ORDER_SITE`); change them there when the app moves.
 
-The emergency lunch, family tray and birthday treat pages send a **request** to
-the Inbox. **They do not take payment** — the previous site charged a card on
-those forms; this one does not handle card details. Staff confirm each request
-and arrange payment.
+The emergency meal is a tab on the Menus page (`/menus?category=emergency-meal`).
+Family Trays and Birthday Treat are pages that describe what is offered.
+
+## Logos of the standards and associations
+
+The home page, the About page and the footer list the standards we follow. To
+show an organisation's logo, put the file in `frontend/public/logos/` and name it
+in `CERTIFICATIONS` in `frontend/src/lib/data.js`. Until a logo is named, the
+organisation's name is shown.
 
 ## Deploying (Vercel)
 
@@ -43,13 +53,13 @@ Set these on the project (see `backend/.env.example`):
 
 | Variable | Needed for |
 | --- | --- |
-| `MONGO_URL`, `DB_NAME` | Anything that is saved: the back end, forms, uploaded photos. |
-| `JWT_SECRET` | Staff sign-in. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Creating the first staff account. |
+| `MONGO_URL` | Anything that is saved: the back end, the contact form, uploaded photos. |
+| `DB_NAME` (optional) | The database's name; `catertots_site` if not set. |
+| `ADMIN_PASSCODE` (optional) | Replaces the built-in staff passcode. |
 | `REACT_APP_GA_ID` (optional) | Google Analytics. |
 
 Without a database the website still works and shows its built-in content; the
-forms and `/admin` report that they are not connected.
+contact form and `/admin` report that they are not connected.
 
 ## Running it on your computer
 

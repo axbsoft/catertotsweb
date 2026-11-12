@@ -1,22 +1,24 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Phone, Mail, MapPin, Clock, Facebook, Twitter } from "lucide-react";
-import { BRAND, CERTIFICATIONS } from "../lib/data";
+import { BRAND } from "../lib/data";
+import { FooterStandards } from "./Standards";
 import { ORDER_SITE, SOCIAL } from "../lib/site";
 
 export default function Footer() {
   return (
     <footer className="mt-24 bg-stone-900 text-stone-300" data-testid="site-footer">
       <div className="container-x py-16">
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-4">
-          <div className="lg:col-span-1">
+        {/* Brand, then four columns side by side: Explore, Order, Get in Touch, Standards. */}
+        <div className="grid grid-cols-2 gap-x-8 gap-y-12 lg:grid-cols-[1.35fr_0.75fr_0.8fr_1.35fr_1.3fr]">
+          <div className="col-span-2 lg:col-span-1">
             <img src="/brand/logo-knockout.png" alt="Cater Tots" className="h-14 w-auto" />
-            <p className="mt-5 text-sm leading-relaxed text-stone-400">
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-stone-400">
               Healthy school lunches for growing minds. Proudly feeding kids across {BRAND.serviceArea} since {BRAND.founded}.
             </p>
           </div>
 
-          <div>
+          <div data-testid="footer-explore">
             <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Explore</h4>
             <ul className="mt-5 space-y-3 text-sm">
               <li><Link to="/about" className="hover:text-white transition-colors">About Us</Link></li>
@@ -26,17 +28,20 @@ export default function Footer() {
               <li><Link to="/faq" className="hover:text-white transition-colors">FAQ</Link></li>
               <li><Link to="/contact" className="hover:text-white transition-colors">Contact</Link></li>
             </ul>
-            <h4 className="mt-8 font-display text-sm font-black uppercase tracking-widest text-brand-lime">Order</h4>
+          </div>
+
+          <div data-testid="footer-order">
+            <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Order</h4>
             <ul className="mt-5 space-y-3 text-sm">
               <li><a href={ORDER_SITE.signIn} className="hover:text-white transition-colors" data-testid="footer-sign-in">Sign In</a></li>
               <li><a href={ORDER_SITE.register} className="hover:text-white transition-colors" data-testid="footer-register">Register</a></li>
-              <li><Link to="/emergency-lunch" className="hover:text-white transition-colors">Emergency Lunch</Link></li>
+              <li><Link to="/menus?category=emergency-meal" className="hover:text-white transition-colors">Emergency Meal</Link></li>
               <li><Link to="/family-trays" className="hover:text-white transition-colors">Family Trays</Link></li>
               <li><Link to="/birthday-treat" className="hover:text-white transition-colors">Birthday Treat</Link></li>
             </ul>
           </div>
 
-          <div>
+          <div className="col-span-2 sm:col-span-1" data-testid="footer-contact">
             <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Get in Touch</h4>
             <ul className="mt-5 space-y-4 text-sm">
               <li className="flex items-start gap-3">
@@ -49,25 +54,18 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-3">
                 <Mail className="h-4 w-4 shrink-0 text-brand-lime" />
-                <a href={`mailto:${BRAND.email}`} className="hover:text-white" data-testid="footer-email-link">{BRAND.email}</a>
+                <a href={`mailto:${BRAND.email}`} className="break-all hover:text-white" data-testid="footer-email-link">{BRAND.email}</a>
               </li>
-              <li className="flex items-center gap-3">
-                <Clock className="h-4 w-4 shrink-0 text-brand-lime" />
+              <li className="flex items-start gap-3">
+                <Clock className="mt-0.5 h-4 w-4 shrink-0 text-brand-lime" />
                 <span>{BRAND.hours}</span>
               </li>
             </ul>
           </div>
 
-          <div>
+          <div className="col-span-2 sm:col-span-1" data-testid="footer-standards">
             <h4 className="font-display text-sm font-black uppercase tracking-widest text-brand-lime">Standards</h4>
-            <ul className="mt-5 space-y-3 text-sm">
-              {CERTIFICATIONS.map((c) => (
-                <li key={c} className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-brand-lime" />
-                  {c}
-                </li>
-              ))}
-            </ul>
+            <FooterStandards />
           </div>
         </div>
 

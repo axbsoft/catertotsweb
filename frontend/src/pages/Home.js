@@ -2,12 +2,13 @@ import React from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, Leaf, ShieldCheck, HeartHandshake, Salad,
-  Truck, ChefHat, Sun, Star, AlarmClock, ClipboardList,
+  Truck, ChefHat, Sun, AlarmClock, ClipboardList,
 } from "lucide-react";
 import {
-  IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES, CERTIFICATIONS,
+  IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES,
 } from "../lib/data";
 import { AudienceCTAs, FaqPreview } from "../components/HomeSections";
+import Standards from "../components/Standards";
 import { useContent } from "../lib/content";
 import { money } from "../lib/site";
 import { useSeo } from "../lib/seo";
@@ -82,8 +83,8 @@ export default function Home() {
               <p className="mt-1 text-sm text-stone-600">
                 Emergency meals are available at <strong>{money(emergency.price)}/meal</strong> — order any time from 9:01 AM until 11:30 PM the day prior to service.
               </p>
-              <Link to="/emergency-lunch" className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-red hover:underline" data-testid="emergency-banner-link">
-                Request an emergency lunch <ArrowRight className="h-4 w-4" />
+              <Link to="/menus?category=emergency-meal" className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-brand-red hover:underline" data-testid="emergency-banner-link">
+                See the emergency meal <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </div>
@@ -241,16 +242,8 @@ export default function Home() {
       <AudienceCTAs />
       <FaqPreview />
 
-      {/* CERT STRIP */}
-      <section className="container-x pb-24">
-        <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 rounded-4xl border border-brand-green/10 bg-white px-8 py-8 text-center">
-          <span className="flex items-center gap-2 font-display text-sm font-black uppercase tracking-widest text-stone-400">
-            <Star className="h-4 w-4 text-brand-amber" /> Trusted & Certified
-          </span>
-          {CERTIFICATIONS.map((c) => (
-            <span key={c} className="text-sm font-bold text-stone-600">{c}</span>
-          ))}
-        </div>
+      <section className="container-x">
+        <Standards />
       </section>
     </div>
   );

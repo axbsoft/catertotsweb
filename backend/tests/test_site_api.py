@@ -14,45 +14,36 @@ def png_data_url(size=(2400, 1200)):
 
 
 # ---- sign-in -------------------------------------------------------------
-def test_first_sign_in_creates_the_administrator(api, auth):
-    me = api.get("/api/admin/me", headers=auth).json()
-    assert me["email"] == "owner@example.org" and me["role"] == "admin"
+def test_the_passcode_opens_the_back_end(api, auth):
+    assert api.get("/api/admin/me", headers=auth).status_code == 200
 
 
-def test_wrong_password_is_refused(api):
-    assert api.post("/api/admin/login", json={"email": "owner@example.org", "password": "nope"}).status_code == 401
+def test_a_wrong_passcode_is_refused(api):
+    for wrong in ["nope", "", "TEST-PASSCODE", "test-passcode "]:
+        assert api.post("/api/admin/login", json={"passcode": wrong}).status_code == 401, wrong
 
 
-def test_env_password_only_works_while_there_are_no_accounts(api, auth):
-    # Change the password; the one in the host's settings must stop working.
-    r = api.post("/api/admin/password", headers=auth, json={"current": "first-run-password", "new": "a-much-better-one"})
-    assert r.status_code == 200
-    assert api.post("/api/admin/login", json={"email": "owner@example.org", "password": "first-run-password"}).status_code == 401
-    assert api.post("/api/admin/login", json={"email": "owner@example.org", "password": "a-much-better-one"}).status_code == 200
-
-
-def test_repeated_bad_sign_ins_are_slowed_down(api):
-    codes = [api.post("/api/admin/login", json={"email": "x@example.org", "password": "bad"}).status_code for _ in range(10)]
+def test_repeated_bad_passcodes_are_slowed_down(api):
+    codes = [api.post("/api/admin/login", json={"passcode": "bad"}).status_code for _ in range(10)]
     assert codes[:8] == [401] * 8 and codes[-1] == 429
+    # Even the right passcode has to wait once the limit is reached.
+    assert api.post("/api/admin/login", json={"passcode": "test-passcode"}).status_code == 429
 
 
 def test_every_staff_route_needs_a_session(api):
     for method, path in [("get", "/api/admin/me"), ("get", "/api/admin/inbox"), ("get", "/api/admin/posts"),
-                         ("get", "/api/admin/users"), ("put", "/api/admin/content/menu"), ("post", "/api/admin/media"),
-                         ("post", "/api/admin/posts"), ("delete", "/api/admin/posts/000000000000000000000000")]:
+                         ("put", "/api/admin/content/menu"), ("post", "/api/admin/media"),
+                         ("post", "/api/admin/posts"), ("delete", "/api/admin/posts/000000000000000000000000"),
+                         ("delete", "/api/admin/inbox/000000000000000000000000")]:
         assert getattr(api, method)(path).status_code == 401, path
     assert api.get("/api/admin/me", headers={"Authorization": "Bearer forged.token"}).status_code == 401
 
 
-def test_editors_cannot_manage_staff(api, auth):
-    r = api.post("/api/admin/users", headers=auth, json={"email": "cook@example.org", "name": "Cook", "role": "editor", "password": "long-enough-pw"})
-    assert r.status_code == 200
-    editor = {"Authorization": "Bearer " + api.post("/api/admin/login", json={"email": "cook@example.org", "password": "long-enough-pw"}).json()["token"]}
-    assert api.get("/api/admin/users", headers=editor).status_code == 403
-    assert api.put("/api/admin/content/menu", headers=editor, json={"data": MENU, "version": 0}).status_code == 200  # but can edit content
-    # A removed account's session stops working immediately.
-    assert api.delete(f"/api/admin/users/{r.json()['id']}", headers=auth).status_code == 200
-    assert api.get("/api/admin/me", headers=editor).status_code == 401
+def test_changing_the_passcode_signs_everyone_out(api, auth, monkeypatch):
+    import hashlib
+    import server
+    monkeypatch.setattr(server, "SIGNING_KEY", hashlib.sha256(b"a different passcode").digest())
+    assert api.get("/api/admin/me", headers=auth).status_code == 401
 
 
 # ---- content -------------------------------------------------------------
@@ -103,26 +94,25 @@ def test_non_images_are_refused(api, auth):
     assert api.post("/api/admin/media", headers=auth, json={"data_url": "data:text/html;base64,PGI+"}).status_code == 400
 
 
-# ---- forms and inbox -----------------------------------------------------
-def test_forms_reach_the_inbox(api, auth):
+# ---- contact form and inbox ----------------------------------------------
+def test_messages_reach_the_inbox(api, auth):
     c = api.post("/api/contact", json={"name": "Dana", "email": "dana@example.org", "message": "Hello", "audience": "school"})
     assert c.status_code == 200 and c.json()["success"] is True
-    o = api.post("/api/requests/emergency", json={"name": "Pat", "phone": "714-555-0100", "school": "Heritage Oak", "service_date": "2026-11-13",
-                                                    "details": {"Child": "Sam", "Lunch pack": "Vegetarian"}, "estimated_total": 9})
-    assert o.status_code == 200
     box = api.get("/api/admin/inbox", headers=auth).json()
-    assert {i["kind"] for i in box} == {"contact", "emergency"} and all(i["handled"] is False for i in box)
+    assert len(box) == 1 and box[0]["name"] == "Dana" and box[0]["handled"] is False
     api.patch(f"/api/admin/inbox/{box[0]['id']}", headers=auth, json={"handled": True})
-    assert sum(i["handled"] for i in api.get("/api/admin/inbox", headers=auth).json()) == 1
+    assert api.get("/api/admin/inbox", headers=auth).json()[0]["handled"] is True
+    assert api.delete(f"/api/admin/inbox/{box[0]['id']}", headers=auth).status_code == 200
+    assert api.get("/api/admin/inbox", headers=auth).json() == []
 
 
-def test_bots_and_unreachable_requests(api, auth):
+def test_bots_are_dropped_and_the_site_takes_no_orders(api, auth):
     # Honeypot filled: accepted politely, stored nowhere.
     assert api.post("/api/contact", json={"name": "Bot", "email": "b@b.co", "message": "spam", "company": "ACME"}).status_code == 200
     assert api.get("/api/admin/inbox", headers=auth).json() == []
-    # An order we could never confirm (no email, no phone) is refused.
-    assert api.post("/api/requests/birthday", json={"name": "Pat", "school": "JUB"}).status_code == 400
-    assert api.post("/api/requests/anything", json={"name": "Pat", "school": "JUB", "phone": "1"}).status_code == 404
+    # Ordering is in the app; nothing on this site accepts an order.
+    for kind in ["emergency", "family_tray", "birthday"]:
+        assert api.post(f"/api/requests/{kind}", json={"name": "Pat", "school": "JUB", "phone": "1"}).status_code == 404
 
 
 def test_form_flooding_is_slowed_down(api):

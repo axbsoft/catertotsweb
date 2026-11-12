@@ -6,7 +6,10 @@ export function PageHero({ eyebrow, title, subtitle, testId }) {
     <section className="relative overflow-hidden dot-grid" data-testid={testId}>
       <div className="absolute -top-24 -left-24 h-72 w-72 rounded-full bg-brand-limeLight/40 blur-3xl" />
       <div className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-brand-lime/20 blur-3xl" />
-      <div className="container-x relative py-16 sm:py-20 lg:py-24 text-center">
+      {/* Fade the pattern into the page, so the header has no hard bottom edge for
+          whatever comes next to sit across. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent to-brand-cream" />
+      <div className="container-x relative pb-12 pt-16 text-center sm:pb-14 sm:pt-20 lg:pb-16 lg:pt-24">
         {eyebrow && <p className="eyebrow animate-fade-up">{eyebrow}</p>}
         <h1 className="mx-auto mt-4 max-w-3xl font-display text-4xl font-black tracking-tight text-stone-900 sm:text-5xl lg:text-6xl animate-fade-up">
           {title}

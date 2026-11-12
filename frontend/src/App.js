@@ -10,7 +10,7 @@ import Contact from "./pages/Contact";
 import Faq from "./pages/Faq";
 import Terms from "./pages/Terms";
 import { NewsList, NewsPost } from "./pages/News";
-import { EmergencyLunch, FamilyTrays, BirthdayTreat } from "./pages/OrderPages";
+import { FamilyTrays, BirthdayTreat } from "./pages/OrderPages";
 import NotFound from "./pages/NotFound";
 import { legacyTarget } from "./lib/legacy";
 import { ORDER_SITE } from "./lib/site";
@@ -54,7 +54,7 @@ function Site() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/news" element={<NewsList />} />
           <Route path="/news/:slug" element={<NewsPost />} />
-          <Route path="/emergency-lunch" element={<EmergencyLunch />} />
+          <Route path="/emergency-lunch" element={<Navigate to="/menus?category=emergency-meal" replace />} />
           <Route path="/family-trays" element={<FamilyTrays />} />
           <Route path="/birthday-treat" element={<BirthdayTreat />} />
           <Route path="*" element={<Fallback />} />

@@ -14,7 +14,7 @@ const INQUIRY_TYPES = [
   "New School Cafeteria Partnership",
   "Summer Camp Lunch Catering",
   "Dietary / Allergy Inquiry",
-  "Emergency Lunch Question",
+  "Emergency Meal Question",
   "Other",
 ];
 
