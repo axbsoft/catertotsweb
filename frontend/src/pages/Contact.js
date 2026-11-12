@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Phone, Mail, MapPin, Clock, Send, CheckCircle2, ChevronDown, Loader2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { FaqAccordion } from "../components/FaqAccordion";
+import { Phone, Mail, MapPin, Clock, Send, CheckCircle2, Loader2 } from "lucide-react";
 import { PageHero } from "../components/Shared";
 import { BRAND, FAQS } from "../lib/data";
 
@@ -14,12 +16,21 @@ const INQUIRY_TYPES = [
   "Other",
 ];
 
-const EMPTY = { name: "", email: "", phone: "", child_or_school: "", inquiry_type: INQUIRY_TYPES[0], message: "" };
+const AUDIENCES = [
+  { key: "parent", label: "I'm a Parent", inquiry: INQUIRY_TYPES[0] },
+  { key: "school", label: "I'm a School", inquiry: INQUIRY_TYPES[1] },
+];
+
+const emptyFor = (audience) => ({
+  name: "", email: "", phone: "", child_or_school: "", message: "",
+  audience, inquiry_type: AUDIENCES.find((a) => a.key === audience).inquiry,
+});
 
 export default function Contact() {
-  const [form, setForm] = useState(EMPTY);
+  const [params] = useSearchParams();
+  const initial = params.get("for") === "school" ? "school" : "parent";
+  const [form, setForm] = useState(() => emptyFor(initial));
   const [status, setStatus] = useState("idle"); // idle | loading | success | error
-  const [openFaq, setOpenFaq] = useState(0);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -35,7 +46,7 @@ export default function Contact() {
       if (!res.ok) throw new Error("Request failed");
       await res.json();
       setStatus("success");
-      setForm(EMPTY);
+      setForm(emptyFor(form.audience));
     } catch (err) {
       setStatus("error");
     }
@@ -68,6 +79,18 @@ export default function Contact() {
                 </div>
               ) : (
                 <form onSubmit={submit} className="space-y-5" data-testid="contact-form">
+                  <div className="grid grid-cols-2 gap-2 rounded-full bg-brand-cream p-1.5" role="radiogroup" data-testid="contact-audience-toggle">
+                    {AUDIENCES.map((a) => (
+                      <button
+                        key={a.key} type="button" role="radio" aria-checked={form.audience === a.key}
+                        onClick={() => setForm((f) => ({ ...f, audience: a.key, inquiry_type: a.inquiry }))}
+                        className={`rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-200 ${form.audience === a.key ? "bg-brand-green text-white shadow-sm" : "text-stone-600 hover:text-brand-greenDark"}`}
+                        data-testid={`contact-audience-${a.key}-button`}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="grid gap-5 sm:grid-cols-2">
                     <Field label="Your Name" required>
                       <input
@@ -87,7 +110,7 @@ export default function Contact() {
                         placeholder="(714) 555-0199" data-testid="contact-form-phone-input" className={inputCls}
                       />
                     </Field>
-                    <Field label="Child's Name & School">
+                    <Field label={form.audience === "school" ? "School Name & City" : "Child's Name & School"}>
                       <input
                         type="text" value={form.child_or_school} onChange={set("child_or_school")}
                         placeholder="St. Anne School, Laguna Niguel" data-testid="contact-form-school-input" className={inputCls}
@@ -166,25 +189,8 @@ export default function Contact() {
               Quick answers for families & schools
             </h2>
           </div>
-          <div className="mt-10 space-y-3" data-testid="faq-list">
-            {FAQS.map((f, i) => {
-              const isOpen = openFaq === i;
-              return (
-                <div key={i} className="card overflow-hidden">
-                  <button
-                    onClick={() => setOpenFaq(isOpen ? -1 : i)}
-                    className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
-                    data-testid={`faq-toggle-${i}`}
-                  >
-                    <span className="font-display text-base font-bold text-stone-900 sm:text-lg">{f.q}</span>
-                    <ChevronDown className={`h-5 w-5 shrink-0 text-brand-green transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-5 text-sm leading-relaxed text-stone-600 animate-fade-up">{f.a}</div>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mt-10">
+            <FaqAccordion items={FAQS} />
           </div>
         </div>
       </section>

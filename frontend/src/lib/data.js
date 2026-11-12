@@ -149,4 +149,32 @@ export const FAQS = [
   { q: "Can my child choose their own sides and drinks?", a: "Yes! Cater Tots allows complete meal customization. Every student pairs their hot or cold entree with a choice of seasonal fresh fruit, veggie, and hormone-free beverage." },
   { q: "Are your meals cooked fresh or frozen?", a: "Our meals are prepared fresh daily in our Santa Ana facility using farm-delivered produce, and delivered in temperature-controlled vehicles directly to your child's campus." },
   { q: "How can our school partner with Cater Tots?", a: "We offer complete turnkey solutions: pre-ordered meal delivery, on-site serving staff, and full cafeteria kitchen management. Reach out through the form or call (714) 751-8500 for a tasting consultation." },
+  { q: "Where do your ingredients come from?", a: "We receive a daily shipment of fresh fruits and veggies purchased from local farmers, use only hormone-free milk and meat, and only purchase ingredients from reputable USDA approved suppliers. All of our ingredients are rated by our dietitian." },
+  { q: "Do you cater summer camps and events?", a: "Yes! Don't forget to inquire about our summer camp lunch offerings. We also offer A la Carte Programs, Event Catering & Corporate Catering." },
+];
+
+// Sample testimonials — replace with real quotes from your families and schools.
+export const TESTIMONIALS = [
+  { quote: "My son is the pickiest eater I know, and he actually looks forward to lunch now. Being able to pick his entree, side and drink makes all the difference.", name: "Sarah M.", role: "Parent, Irvine" },
+  { quote: "Cater Tots took our lunch program off our plate entirely. Meals arrive on time, the kids are happy, and parents love the menu variety.", name: "Principal R. Alvarez", role: "Elementary School, Orange County" },
+  { quote: "Knowing a registered dietitian reviews every menu gives me real peace of mind. Hormone-free milk and fresh fruit every day — that's what sold me.", name: "Jason & Lily T.", role: "Parents, Tustin" },
+];
+
+export const AUDIENCE_CTAS = [
+  {
+    key: "school",
+    eyebrow: "For Schools",
+    title: "Bring Cater Tots to your campus",
+    text: "From pre-ordered meal delivery to on-site serving staff and full kitchen management, we handle lunch so your team can focus on learning.",
+    points: ["Pre-ordered meals & A la Carte programs", "On-site serving staff & kitchen management", "USDA nutritional guidelines, every meal"],
+    button: "Partner with us",
+  },
+  {
+    key: "parent",
+    eyebrow: "For Parents",
+    title: "Healthy lunches, one less thing to do",
+    text: "As parents ourselves, we take care of your child's school lunch with the care that a parent provides — customized with their favorite entrees, sides and drinks.",
+    points: ["Kid-approved, dietitian-rated menus", "Fresh local produce & hormone-free milk", "Emergency lunch option if you forget"],
+    button: "Get lunch for my child",
+  },
 ];

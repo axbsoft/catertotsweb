@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-from typing import Optional, Annotated
+from typing import Optional, Annotated, Literal
 
 from fastapi import FastAPI, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,6 +27,7 @@ class ContactSubmission(BaseModel):
     phone: Optional[str] = ""
     child_or_school: Optional[str] = ""
     inquiry_type: Optional[str] = "Other"
+    audience: Literal["parent", "school"] = "parent"
     message: str
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -37,6 +38,7 @@ class ContactCreate(BaseModel):
     phone: Optional[str] = ""
     child_or_school: Optional[str] = ""
     inquiry_type: Optional[str] = "Other"
+    audience: Literal["parent", "school"] = "parent"
     message: str
 
 

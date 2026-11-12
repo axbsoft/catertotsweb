@@ -7,6 +7,7 @@ import {
 import {
   IMAGES, SERVICE_PILLARS, INGREDIENT_HIGHLIGHTS, FAVORITES, CERTIFICATIONS,
 } from "../lib/data";
+import { Testimonials, AudienceCTAs, FaqPreview } from "../components/HomeSections";
 
 const PILLAR_ICONS = [Truck, Salad, ChefHat, Sun];
 const INGREDIENT_ICONS = [Leaf, ShieldCheck, HeartHandshake, Salad];
@@ -203,6 +204,8 @@ export default function Home() {
         </div>
       </section>
 
+      <Testimonials />
+
       {/* DIETITIAN TEASER */}
       <section className="container-x pb-20 lg:pb-28">
         <div className="relative overflow-hidden rounded-5xl bg-brand-cream ring-1 ring-brand-green/15">
@@ -227,6 +230,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <AudienceCTAs />
+      <FaqPreview />
 
       {/* CERT STRIP */}
       <section className="container-x pb-24">
