@@ -30,6 +30,24 @@ def test_repeated_bad_passcodes_are_slowed_down(api):
     assert api.post("/api/admin/login", json={"passcode": "test-passcode"}).status_code == 429
 
 
+def test_the_back_end_opens_without_a_database_but_saves_nothing(api, monkeypatch):
+    import server
+    monkeypatch.setattr(server, "db", None)
+    monkeypatch.setattr(server, "_guesses", {})
+    assert api.post("/api/admin/login", json={"passcode": "wrong"}).status_code == 401
+    r = api.post("/api/admin/login", json={"passcode": "test-passcode"})
+    assert r.status_code == 200 and r.json()["database"] is False
+    auth = {"Authorization": f"Bearer {r.json()['token']}"}
+    assert api.get("/api/admin/me", headers=auth).json() == {"ok": True, "database": False}
+    # Looking is allowed; saving says plainly why it can't.
+    r = api.put("/api/admin/content/menu", headers=auth, json={"data": MENU, "version": 0})
+    assert r.status_code == 503 and "MONGO_URL" in r.json()["detail"]
+    assert api.get("/api/admin/inbox", headers=auth).status_code == 503
+    # Wrong guesses are still limited.
+    codes = [api.post("/api/admin/login", json={"passcode": "bad"}).status_code for _ in range(10)]
+    assert codes[:8] == [401] * 8 and codes[-1] == 429
+
+
 def test_every_staff_route_needs_a_session(api):
     for method, path in [("get", "/api/admin/me"), ("get", "/api/admin/inbox"), ("get", "/api/admin/posts"),
                          ("put", "/api/admin/content/menu"), ("post", "/api/admin/media"),

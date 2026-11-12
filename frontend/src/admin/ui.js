@@ -42,7 +42,9 @@ export function useDoc(key) {
       const r = await api(`/content/${key}`);
       setData(r.data); setVersion(r.version);
     } catch (e) {
-      if (e.status === 404) { setData(JSON.parse(JSON.stringify(BUILT_IN[key]))); setVersion(0); }
+      // 404: nothing saved yet. 503: no database yet. Either way, show what the
+      // website is showing -- its built-in content.
+      if (e.status === 404 || e.status === 503) { setData(JSON.parse(JSON.stringify(BUILT_IN[key]))); setVersion(0); }
       else setMessage({ tone: "error", text: e.message });
     }
     setDirty(false);

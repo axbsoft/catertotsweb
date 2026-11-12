@@ -62,7 +62,7 @@ def now_iso() -> str:
 def need_db():
     if db is None:
         # Fail loudly rather than pretend something was saved.
-        raise HTTPException(503, "The site is not connected to a database yet (set MONGO_URL).")
+        raise HTTPException(503, "Nothing can be saved yet: the site is not connected to a database (set MONGO_URL).")
     return db
 
 
@@ -136,20 +136,41 @@ class LoginIn(BaseModel):
     passcode: str = Field(max_length=200)
 
 
+# Wrong-guess counts for when there is no database to keep them in. A serverless
+# host may start a fresh process per request, so this slows guessing less reliably
+# than the database does -- but with no database there is nothing behind the
+# passcode yet: no inbox, and nothing can be saved.
+_guesses: Dict[str, List[float]] = {}
+
+
+def throttle_in_memory(key: str, limit: int, window_sec: int) -> None:
+    recent = [t for t in _guesses.get(key, []) if t > time.time() - window_sec]
+    if len(recent) >= limit:
+        raise HTTPException(429, "Too many attempts. Please wait a few minutes and try again.")
+    _guesses[key] = recent + [time.time()]
+
+
 @api.post("/admin/login")
 async def login(payload: LoginIn, request: Request):
-    d = need_db()
+    # The back end opens with or without a database, so staff can look around before
+    # one is connected. Without one it shows the built-in content and saves nothing.
     key = f"login:{client_ip(request)}"
-    await throttle(key, limit=8, window_sec=900)
+    if db is not None:
+        await throttle(key, limit=8, window_sec=900)
+    else:
+        throttle_in_memory(key, limit=8, window_sec=900)
     if not hmac.compare_digest(payload.passcode.encode(), ADMIN_PASSCODE.encode()):
         raise HTTPException(401, "That passcode isn't right.")
-    await d.throttle.delete_many({"key": key})
-    return {"token": make_token()}
+    if db is not None:
+        await db.throttle.delete_many({"key": key})
+    else:
+        _guesses.pop(key, None)
+    return {"token": make_token(), "database": db is not None}
 
 
 @api.get("/admin/me")
 async def me(_: dict = Depends(staff)):
-    return {"ok": True}
+    return {"ok": True, "database": db is not None}
 
 
 # ------------------------------------------------------- editable content ----

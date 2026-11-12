@@ -58,8 +58,9 @@ Set these on the project (see `backend/.env.example`):
 | `ADMIN_PASSCODE` (optional) | Replaces the built-in staff passcode. |
 | `REACT_APP_GA_ID` (optional) | Google Analytics. |
 
-Without a database the website still works and shows its built-in content; the
-contact form and `/admin` report that they are not connected.
+Without a database the website still works and shows its built-in content.
+`/admin` still opens with the passcode so staff can look around, and says at the
+top that nothing can be saved; the contact form reports that it cannot send.
 
 ## Running it on your computer
 

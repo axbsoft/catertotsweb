@@ -105,7 +105,11 @@ export function NewsEditor() {
   const [msg, setMsg] = useState(null);
 
   const load = useCallback(async () => {
-    try { setState(await api("/admin/posts", { auth: true })); } catch (e) { setMsg({ tone: "error", text: e.message }); }
+    try { setState(await api("/admin/posts", { auth: true })); }
+    catch (e) {
+      // No database yet: show the screen as it is before any post has been saved.
+      if (e.status === 503) setState({ started: false, posts: [] }); else setMsg({ tone: "error", text: e.message });
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
 

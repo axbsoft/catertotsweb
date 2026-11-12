@@ -18,7 +18,7 @@ function Login({ onDone }) {
     e.preventDefault(); setBusy(true); setError("");
     try {
       const r = await api("/admin/login", { method: "POST", body: { passcode } });
-      setToken(r.token); onDone(true);
+      setToken(r.token); onDone({ database: r.database !== false });
     } catch (err) { setError(err.message); setPasscode(""); }
     setBusy(false);
   };
@@ -43,7 +43,7 @@ function Inbox({ onCount }) {
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { const list = await api("/admin/inbox", { auth: true }); setItems(list); onCount(list.filter((i) => !i.handled).length); }
-    catch (e) { setError(e.message); }
+    catch (e) { if (e.status === 503) setItems([]); else setError(e.message); } // 503: no database yet, so no messages yet
   }, [onCount]);
   useEffect(() => { load(); }, [load]);
 
@@ -96,7 +96,7 @@ function Inbox({ onCount }) {
 
 // ------------------------------------------------------------------- Shell ----
 export default function Admin() {
-  const [user, setUser] = useState(undefined); // undefined = checking, false = locked, true = open
+  const [user, setUser] = useState(undefined); // undefined = checking, false = locked, { database } = open
   const [tab, setTab] = useState("inbox");
   const [openCount, setOpenCount] = useState(0);
 
@@ -106,7 +106,7 @@ export default function Admin() {
     const robots = document.createElement("meta"); robots.name = "robots"; robots.content = "noindex, nofollow";
     document.head.appendChild(robots);
     if (!getToken()) { setUser(false); return; }
-    api("/admin/me", { auth: true }).then(() => setUser(true)).catch(() => { setToken(""); setUser(false); });
+    api("/admin/me", { auth: true }).then((r) => setUser({ database: r.database !== false })).catch(() => { setToken(""); setUser(false); });
   }, []);
 
   if (user === undefined) return <div className="grid min-h-screen place-items-center bg-stone-100 text-stone-400">Loading…</div>;
@@ -135,6 +135,11 @@ export default function Admin() {
         </div>
       </nav>
       <main className="mx-auto max-w-5xl px-4 py-6">
+        {!user.database && (
+          <div className="mb-5" data-testid="no-database-notice">
+            <Notice tone="warn"><strong>You're looking around — nothing can be saved yet.</strong> The website isn't connected to a database, so this shows the content built into the site, changes won't save, and the inbox is empty. Add <code className="rounded bg-amber-100 px-1">MONGO_URL</code> in Vercel (Settings → Environment Variables) and redeploy to switch saving on.</Notice>
+          </div>
+        )}
         {tab === "inbox" && <Inbox onCount={setOpenCount} />}
         {tab === "menu" && <MenuEditor />}
         {tab === "news" && <NewsEditor />}
