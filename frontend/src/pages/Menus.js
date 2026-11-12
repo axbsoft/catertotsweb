@@ -31,7 +31,7 @@ export default function Menus() {
                   : "bg-white text-stone-600 ring-1 ring-brand-green/15 hover:ring-brand-green/40"
               }`}
             >
-              {c.name}
+              {c.name} <span className="ml-1 text-xs font-black opacity-60">{c.items.length}</span>
             </button>
           ))}
         </div>
@@ -67,13 +67,15 @@ export default function Menus() {
                   height="800"
                   className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
-                <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-red shadow-sticker">
-                  {item.diet}
-                </span>
+                {item.diet && (
+                  <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-red shadow-sticker">
+                    {item.diet}
+                  </span>
+                )}
               </div>
               <div className="p-5">
                 <h3 className="font-display text-lg font-bold text-stone-900">{item.name}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-stone-600">{item.desc}</p>
+                {item.desc && <p className="mt-2 text-sm leading-relaxed text-stone-600">{item.desc}</p>}
               </div>
             </div>
           ))}

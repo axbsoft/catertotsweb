@@ -1,4 +1,5 @@
 // Central content for the Cater Tots marketing site.
+import MORE_DISHES from "./menu-more.json";
 
 export const IMAGES = {
   heroKids:
@@ -40,7 +41,7 @@ export const INGREDIENT_HIGHLIGHTS = [
 ];
 
 export const FAVORITES = [
-  { name: "Macaroni & Cheese", tag: "Comfort Classic", desc: "Perfect pasta coated in a wholesome blend of real American and cheddar cheeses.", img: "/menu/tetrazzini.webp" },
+  { name: "Macaroni & Cheese", tag: "Comfort Classic", desc: "Perfect pasta coated in a wholesome blend of real American and cheddar cheeses.", img: "/menu/more/macaroni-cheese.webp" },
   { name: "Teriyaki Chicken Bowl", tag: "Crowd Favorite", desc: "Grilled chicken breast over fluffy steamed rice with signature teriyaki sauce.", img: "/menu/teriyaki-chicken-bowl.webp" },
   { name: "Swedish Meatballs & Mash", tag: "Hearty Warmth", desc: "Savory beef meatballs in mild gravy over creamy real mashed potatoes.", img: "/menu/swedish-meatballs.webp" },
   { name: "Turkey Cheddar Slider", tag: "Deli Fresh", desc: "Lean roast turkey breast with mild cheddar on a soft brioche slider bun.", img: "/menu/turkey-cheddar-slider.webp" },
@@ -55,7 +56,9 @@ export const CERTIFICATIONS = [
   "OC Health Care Agency Approved",
 ];
 
-export const MENU_CATEGORIES = [
+// The dishes written up by hand: each has a description and a tag. These lead
+// every category on the Menus page.
+const FEATURED_MENU = [
   {
     id: "hot-entrees",
     name: "Hot Entrees",
@@ -143,6 +146,17 @@ export const MENU_CATEGORIES = [
     ],
   },
 ];
+
+// The full menu = the featured dishes above + every other dish published on the
+// previous catertots.com (menu-more.json: name and photo, plus a Vegetarian /
+// Gluten-Free tag where the old site marked the dish "(V)" or "(GF)"). Those have
+// no description because the old site never gave them one — nothing is invented.
+export const MENU_CATEGORIES = FEATURED_MENU.map((c) => ({
+  ...c,
+  items: [...c.items, ...(MORE_DISHES[c.id] || [])],
+}));
+
+export const DISH_COUNT = MENU_CATEGORIES.reduce((n, c) => n + c.items.length, 0);
 
 export const FAQS = [
   { q: "How does emergency lunch ordering work?", a: "Missed the regular cutoff? Emergency meals can be purchased for $8. Orders must be submitted between 9:01 AM and 11:30 PM the day prior (or Friday 9:01 AM to Sunday 11:30 PM for Monday deliveries)." },
