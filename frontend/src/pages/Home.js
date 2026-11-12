@@ -35,7 +35,7 @@ export default function Home() {
   return (
     <div data-testid="page-home">
       {/* HERO */}
-      <section className="relative overflow-hidden dot-grid">
+      <section className="relative overflow-hidden">
         <div className="absolute -top-32 -right-24 h-96 w-96 animate-blob rounded-full bg-brand-limeLight/40 blur-3xl" />
         <div className="absolute top-40 -left-32 h-80 w-80 animate-blob rounded-full bg-brand-lime/20 blur-3xl [animation-delay:-9s]" />
         <div className="container-x relative grid items-center gap-12 py-14 lg:grid-cols-2 lg:py-20">

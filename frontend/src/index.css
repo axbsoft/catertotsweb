@@ -44,12 +44,6 @@ body {
   }
 }
 
-/* soft dotted texture used behind hero */
-.dot-grid {
-  background-image: radial-gradient(rgba(143, 203, 63, 0.35) 1.5px, transparent 1.5px);
-  background-size: 26px 26px;
-}
-
 /* ------------------------------------------------------------------ motion --
    Everything here is decoration: the site reads the same with it switched off,
    and it is switched off for anyone who asks their device for reduced motion. */
