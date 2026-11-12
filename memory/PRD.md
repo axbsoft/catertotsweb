@@ -36,3 +36,4 @@ Build a website for Cater Tots. Reference: catertots github repo for UI/design (
 - P2: Tighten CORS origins for production; store created_at as native datetime.
 
 - 2026-06: Home "Kid Approved" favorites now 6 equal-size cards (3x2 grid), added Taco Bowl with Chicken.
+- 2026-06: Menu photos converted to 800px WebP (24MB -> 1.9MB total), lazy loading + async decoding on Home and Menus cards.

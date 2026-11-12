@@ -180,10 +180,14 @@ export default function Home() {
               className="group card overflow-hidden shadow-sm transition-transform duration-200 hover:-translate-y-1.5 hover:shadow-soft"
               data-testid="favorite-card"
             >
-              <div className="relative overflow-hidden">
+              <div className="relative overflow-hidden bg-brand-cream">
                 <img
                   src={f.img}
                   alt={f.name}
+                  loading="lazy"
+                  decoding="async"
+                  width="800"
+                  height="800"
                   className={`w-full object-cover transition-transform duration-500 group-hover:scale-105 h-56`}
                 />
                 <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-greenDark shadow-sticker">

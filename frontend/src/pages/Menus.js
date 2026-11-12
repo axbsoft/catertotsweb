@@ -62,6 +62,9 @@ export default function Menus() {
                   src={item.img}
                   alt={item.name}
                   loading="lazy"
+                  decoding="async"
+                  width="800"
+                  height="800"
                   className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-xs font-black uppercase tracking-wide text-brand-red shadow-sticker">
