@@ -2,11 +2,17 @@ import React, { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AlarmClock, ArrowRight, Check, Utensils } from "lucide-react";
 import { PageHero } from "../components/Shared";
-import { IMAGES } from "../lib/data";
 import { useContent } from "../lib/content";
 import { mediaUrl } from "../lib/api";
 import { useSeo } from "../lib/seo";
 import { EMERGENCY_WINDOW, ORDER_SITE, money } from "../lib/site";
+
+// The Build-a-Lunch picture: one of each choice, cut out of our own menu photos.
+const LUNCH_PARTS = [
+  { label: "Entrée", img: "/art/lunch-entree.webp", alt: "Teriyaki chicken bowl" },
+  { label: "Side", img: "/art/lunch-side.webp", alt: "Orange slices" },
+  { label: "Drink", img: "/art/lunch-drink.webp", alt: "Organic milk" },
+];
 
 // The emergency meal is a tab of its own beside the menu categories.
 const EMERGENCY = "emergency-meal";
@@ -200,8 +206,19 @@ export default function Menus() {
               Ask about pricing <ArrowRight className="h-5 w-5" />
             </Link>
           </div>
-          <div className="relative min-h-[280px]">
-            <img src={IMAGES.produceTable} alt="Fresh daily produce" className="h-full w-full object-cover" />
+          {/* The three choices, in our own food: an entrée, a side and a drink. */}
+          <div className="flex items-center justify-center bg-brand-limeLight/35 p-6 sm:p-10" data-testid="build-a-lunch-picture">
+            <ol className="flex w-full max-w-lg items-stretch justify-center gap-2 sm:gap-3">
+              {LUNCH_PARTS.map((part, i) => (
+                <React.Fragment key={part.label}>
+                  {i > 0 && <li aria-hidden="true" className="flex items-center font-display text-2xl font-black text-brand-green sm:text-3xl">+</li>}
+                  <li className="flex min-w-0 flex-1 flex-col items-center rounded-4xl bg-white p-3 text-center shadow-sm ring-1 ring-brand-green/10 sm:p-4">
+                    <img src={part.img} alt={part.alt} width="480" height="480" loading="lazy" decoding="async" className="aspect-square w-full object-contain" />
+                    <span className="mt-2 text-[11px] font-black uppercase tracking-wider text-brand-green">{i + 1} · {part.label}</span>
+                  </li>
+                </React.Fragment>
+              ))}
+            </ol>
           </div>
         </div>
       </section>

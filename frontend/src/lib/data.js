@@ -6,8 +6,6 @@ export const IMAGES = {
     "https://images.unsplash.com/photo-1588075592806-bbe6da990469?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwxfHxoZWFsdGh5JTIwc2Nob29sJTIwbHVuY2glMjBraWRzJTIwY2FmZXRlcmlhfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
   kidEating:
     "https://images.unsplash.com/photo-1588075506694-d6ab61c85d2c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwzfHxoZWFsdGh5JTIwc2Nob29sJTIwbHVuY2glMjBraWRzJTIwY2FmZXRlcmlhfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
-  produceTable:
-    "https://images.unsplash.com/photo-1523755292440-3a72acfa3c24?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwyfHxmcmVzaCUyMHZlZ2V0YWJsZXMlMjBmcnVpdCUyMHByb2R1Y2UlMjBmYXJtfGVufDB8fHx8MTc5MDY0MjYwM3ww&ixlib=rb-4.1.0&q=85",
   dietitian:
     "https://images.unsplash.com/photo-1675270882554-ab6817fb44f3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzZ8MHwxfHNlYXJjaHwyfHxmZW1hbGUlMjBudXRyaXRpb25pc3QlMjBkaWV0aXRpYW4lMjBwb3J0cmFpdHxlbnwwfHx8fDE3OTA2NDI2MDN8MA&ixlib=rb-4.1.0&q=85",
 };

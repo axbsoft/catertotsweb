@@ -36,7 +36,7 @@ export default function About() {
       />
 
       {/* STORY */}
-      <section className="container-x py-16 lg:py-24">
+      <section className="container-x pb-16 lg:pb-24">
         <div className="grid gap-14 lg:grid-cols-2 lg:items-center">
           <div className="relative">
             <img src={IMAGES.kidEating} alt="Child enjoying a healthy lunch" className="w-full rounded-5xl border-4 border-white object-cover shadow-soft" />

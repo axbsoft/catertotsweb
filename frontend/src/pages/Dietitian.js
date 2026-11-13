@@ -24,7 +24,7 @@ export default function Dietitian() {
       />
 
       {/* BIO */}
-      <section className="container-x py-16 lg:py-20" data-testid="dietitian-bio-section">
+      <section className="container-x pb-16 lg:pb-20" data-testid="dietitian-bio-section">
         <div className="grid gap-14 lg:grid-cols-5 lg:items-start">
           <div className="lg:col-span-2">
             <div className="sticky top-24">
