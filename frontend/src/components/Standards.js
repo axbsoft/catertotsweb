@@ -1,16 +1,16 @@
 // The standards we follow and the associations we belong to, shown on the home
 // page, the About page and in the footer.
 //
-// Each one shows its organisation's logo once a file is named for it in
-// CERTIFICATIONS (lib/data.js). Until then it shows a badge and the name, so the
-// row reads properly either way.
+// Each one shows its organisation's logo (named in CERTIFICATIONS, lib/data.js).
+// One without a logo shows a badge and its name, so the row reads properly either
+// way.
 import React from "react";
 import { BadgeCheck, Star } from "lucide-react";
 import { CERTIFICATIONS } from "../lib/data";
 
 function Mark({ cert }) {
   return cert.logo
-    ? <img src={cert.logo} alt="" loading="lazy" className="max-h-16 w-auto max-w-full object-contain sm:max-w-[11rem]" />
+    ? <img src={cert.logo} alt="" loading="lazy" className="max-h-16 w-auto max-w-full object-contain sm:max-w-[14rem]" />
     : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-green/10 text-brand-green"><BadgeCheck className="h-7 w-7" /></span>;
 }
 

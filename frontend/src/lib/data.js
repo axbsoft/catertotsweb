@@ -45,14 +45,13 @@ export const FAVORITES = [
   { name: "Taco Bowl with Chicken", tag: "High Protein", desc: "Grilled diced chicken, mild salsa, sweet corn, and rice with cheddar cheese.", img: "/menu/taco-bowl-chicken.webp" },
 ];
 
-// The standards we follow and the associations we belong to. To show an
-// organisation's logo, put the file in public/logos/ and give its address as `logo`
-// (for example "/logos/usda.png"). Until then its name is shown.
+// The standards we follow and the associations we belong to, each with the
+// organisation's logo (public/logos/). An entry with no `logo` shows its name only.
 export const CERTIFICATIONS = [
-  { name: "USDA Nutrition Standards", logo: "" },
-  { name: "School Nutrition Association (SNA)", logo: "" },
-  { name: "California School Nutrition Association", logo: "" },
-  { name: "OC Health Care Agency Approved", logo: "" },
+  { name: "USDA Nutrition Standards", logo: "/logos/usda.webp" },
+  { name: "School Nutrition Association (SNA)", logo: "/logos/sna.webp" },
+  { name: "California School Nutrition Association", logo: "/logos/csna.webp" },
+  { name: "OC Health Care Agency Approved", logo: "/logos/ochca.webp" },
 ];
 
 // The dishes written up by hand: each has a description and a tag. These lead

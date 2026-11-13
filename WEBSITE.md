@@ -75,10 +75,12 @@ replaced before the site goes live on catertots.com. Each shows a small
 
 ## Logos of the standards and associations
 
-The home page, the About page and the footer list the standards we follow. To
-show an organisation's logo, put the file in `frontend/public/logos/` and name it
-in `CERTIFICATIONS` in `frontend/src/lib/data.js`. Until a logo is named, the
-organisation's name is shown.
+The home page, the About page and the footer show the logos of the standards we
+follow and the associations we belong to: USDA, the School Nutrition Association,
+the California School Nutrition Association and the OC Health Care Agency. The
+files are in `frontend/public/logos/` and are named in `CERTIFICATIONS` in
+`frontend/src/lib/data.js`. These logos belong to those organisations; show one
+only while the membership or approval it stands for is current.
 
 ## Deploying (Vercel)
 
